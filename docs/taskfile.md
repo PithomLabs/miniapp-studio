@@ -200,9 +200,25 @@ revives pre-offboard invitations (trigger safeguard).
 
 ### `task dev:capability-refresh`
 Refreshes the tenant's capability snapshot (tool registry +
-connector state) and prints the summary with staleness. Connector
-state honestly reports unconfigured from this verb (no manager
-attached). See [capabilities](capabilities.md).
+connector state + attestation join) and prints the summary with
+staleness. Connector state honestly reports unconfigured from
+this verb (no manager attached). See
+[capabilities](capabilities.md).
+
+## Attestation tasks
+
+### `task dev:attest-record`
+Records a connection attestation (`TENANT`, `PROVIDER`, `REF`
+connection ID, `BY` attester; `-- --evidence NOTE --ttl-hours N`,
+default 24h, max 720h). Evidence notes must be identities-only.
+
+### `task dev:attest-revoke`
+Revokes attestation `ATTEST_ID` in `TENANT`. History survives;
+the row stops backing refresh entries.
+
+### `task dev:attest-list`
+Lists attestation metadata with live/expired/revoked state. See
+[attestations](attestations.md).
 
 ## Serve tasks (local UI)
 

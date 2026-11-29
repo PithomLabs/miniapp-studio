@@ -2,6 +2,7 @@ package capability
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sync"
 	"testing"
@@ -9,8 +10,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/PithomLabs/miniapp-studio/attest"
 	"github.com/PithomLabs/miniapp-studio/dbenv"
 	"github.com/PithomLabs/miniapp-studio/fly"
+	"github.com/PithomLabs/miniapp-studio/receipts"
 	"github.com/PithomLabs/miniapp-studio/store"
 	"github.com/PithomLabs/miniapp-studio/testdb"
 )
@@ -163,6 +166,97 @@ func TestCapabilityTenantIsolationAndStale(t *testing.T) {
 	fresh, _, err := svc.Read(ctx, "tenant-cap-5", 3*time.Hour, time.Now())
 	if err != nil || fresh.Stale {
 		t.Fatalf("fresh-threshold read = %+v, %v", fresh, err)
+	}
+}
+
+// TestCapabilityAttestationJoin wires the real attestation service:
+// a live row backs its connection entry, revocation withdraws it,
+// and attestations for vanished connections publish as drift.
+func TestCapabilityAttestationJoin(t *testing.T) {
+	fake := fly.NewFakeConnectorManager()
+	fake.Connections = []fly.Connection{{ID: "c1", Provider: "google", ConnectionType: "oauth"}}
+	svc, owner := testService(t, scriptedLister(), fake)
+	ctx := context.Background()
+	asvc, err := attest.New(svc.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.WithAttestations(asvc)
+	id, err := asvc.Record(ctx, "tenant-atj-1", "", "google", "c1", "op", "verified", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := asvc.Record(ctx, "tenant-atj-1", "", "google", "gone", "op", "verified", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Refresh(ctx, "tenant-atj-1", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	snap, _, err := svc.Read(ctx, "tenant-atj-1", 0, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var backed, drift *Entry
+	for i := range snap.Entries {
+		switch snap.Entries[i].Ref {
+		case "c1":
+			backed = &snap.Entries[i]
+		case "gone":
+			drift = &snap.Entries[i]
+		}
+	}
+	if backed == nil || !backed.Attested {
+		t.Fatalf("live attestation not joined: %+v", snap.Entries)
+	}
+	if drift == nil || drift.State != StateFailed {
+		t.Fatalf("vanished attestation not drift: %+v", snap.Entries)
+	}
+	if err := asvc.Revoke(ctx, "tenant-atj-1", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Refresh(ctx, "tenant-atj-1", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	snap, _, err = svc.Read(ctx, "tenant-atj-1", 0, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range snap.Entries {
+		if snap.Entries[i].Ref == "c1" && snap.Entries[i].Attested {
+			t.Fatal("revoked attestation still joined")
+		}
+	}
+	_ = owner
+}
+
+// TestCapabilityEmitsReceipt wires an emitter and asserts the
+// publish receipt lands with exact action and counts.
+func TestCapabilityEmitsReceipt(t *testing.T) {
+	svc, owner := testService(t, scriptedLister(
+		DeclaredTool{Name: "a", Bound: true},
+		DeclaredTool{Name: "b", Bound: true},
+	), nil)
+	ctx := context.Background()
+	svc.WithEmitter(receipts.New(svc.db))
+	if err := svc.Refresh(ctx, "tenant-em-1", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var action, outcome, details string
+	if err := owner.QueryRow(ctx, `SELECT action, outcome, details FROM app.audit_events WHERE tenant_id = 'tenant-em-1'`).Scan(&action, &outcome, &details); err != nil {
+		t.Fatalf("receipt missing: %v", err)
+	}
+	if action != "snapshot.published" || outcome != "ok" {
+		t.Fatalf("receipt = %s/%s", action, outcome)
+	}
+	// Parse, don't substring-match: JSONB re-serializes stored
+	// documents (spacing/quotes normalized), so exact-string
+	// assertions on the raw column are brittle by construction.
+	var decoded map[string]string
+	if err := json.Unmarshal([]byte(details), &decoded); err != nil {
+		t.Fatalf("details not JSON: %q (%v)", details, err)
+	}
+	if decoded["tools"] != "2" || decoded["connections"] != "0" {
+		t.Fatalf("details = %v", decoded)
 	}
 }
 

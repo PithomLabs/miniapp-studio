@@ -36,6 +36,9 @@ vars:
   INVITE_ID: ''
   TOKEN_FILE: ''
   SESSION_TOKEN_FILE: ''
+  REF: ''
+  BY: ''
+  ATTEST_ID: ''
 
 tasks:
   bind:
@@ -187,6 +190,50 @@ tasks:
         msg: "Pass BINDING=<id> (no default)"
     cmds:
       - "{{.STUDIO}} dev operator-offboard --tenant {{.TENANT}} --binding {{.BINDING}} --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}}"
+
+  attest-record:
+    desc: Record a connection attestation (TENANT/PROVIDER/REF/BY overridable; EVIDENCE/TTL via --)
+    preconditions:
+      - sh: test -f "{{.METADATA_FILE}}"
+        msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
+      - sh: test -f "{{.DSN_FILE}}"
+        msg: "Run task dev:bind first (missing {{.DSN_FILE}})"
+      - sh: test -n "{{.TENANT}}"
+        msg: "Pass TENANT=<id> (no default)"
+      - sh: test -n "{{.PROVIDER}}"
+        msg: "Pass PROVIDER=<id> (no default)"
+      - sh: test -n "{{.REF}}"
+        msg: "Pass REF=<connection id> (no default)"
+      - sh: test -n "{{.BY}}"
+        msg: "Pass BY=<attester binding> (no default)"
+    cmds:
+      - "{{.STUDIO}} dev attest-record --tenant {{.TENANT}} --provider {{.PROVIDER}} --ref {{.REF}} --by {{.BY}} --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} {{.CLI_ARGS}}"
+
+  attest-revoke:
+    desc: Revoke an attestation (TENANT/ATTEST_ID overridable)
+    preconditions:
+      - sh: test -f "{{.METADATA_FILE}}"
+        msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
+      - sh: test -f "{{.DSN_FILE}}"
+        msg: "Run task dev:bind first (missing {{.DSN_FILE}})"
+      - sh: test -n "{{.TENANT}}"
+        msg: "Pass TENANT=<id> (no default)"
+      - sh: test -n "{{.ATTEST_ID}}"
+        msg: "Pass ATTEST_ID=<id> (no default)"
+    cmds:
+      - "{{.STUDIO}} dev attest-revoke --tenant {{.TENANT}} --id {{.ATTEST_ID}} --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}}"
+
+  attest-list:
+    desc: List attestations for a tenant (TENANT overridable)
+    preconditions:
+      - sh: test -f "{{.METADATA_FILE}}"
+        msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
+      - sh: test -f "{{.DSN_FILE}}"
+        msg: "Run task dev:bind first (missing {{.DSN_FILE}})"
+      - sh: test -n "{{.TENANT}}"
+        msg: "Pass TENANT=<id> (no default)"
+    cmds:
+      - "{{.STUDIO}} dev attest-list --tenant {{.TENANT}} --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}}"
 
   capability-refresh:
     desc: Refresh a tenant capability snapshot and print the summary (TENANT overridable)

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/PithomLabs/miniapp-studio/receipts"
 	"github.com/PithomLabs/miniapp-studio/store"
 )
 
@@ -46,6 +47,28 @@ type Broker struct {
 	kekID string
 	db    *pgxpool.Pool
 	ex    Exchanger
+	emit  *receipts.Emitter
+}
+
+// WithEmitter attaches lifecycle receipt emission (P11); receipts
+// commit atomically with the state they describe. A nil emitter
+// preserves the previous behavior (no receipts).
+func (b *Broker) WithEmitter(e *receipts.Emitter) *Broker {
+	b.emit = e
+	return b
+}
+
+func (b *Broker) receipt(ctx context.Context, tx pgx.Tx, tenant, action, outcome string, details map[string]string) error {
+	if b.emit == nil {
+		return nil
+	}
+	// Authority is the owner terminal (verbs carry no session
+	// identity yet); server handlers will bind real bindings later.
+	return b.emit.EmitTx(ctx, tx, receipts.Receipt{
+		Tenant: tenant, Tool: receipts.ToolBroker, Action: action, Outcome: outcome,
+		Agent: "studio-broker", AuthorityKind: receipts.AuthorityOwner, AuthorityID: "local-operator",
+		Details: details,
+	})
 }
 
 // New wires the broker to its pool and provider exchanger. A nil KEK
@@ -94,7 +117,7 @@ SET refresh_ct = EXCLUDED.refresh_ct, kek_id = EXCLUDED.kek_id,
 		if err != nil {
 			return fmt.Errorf("broker: enroll %s/%s: %w", tenant, provider, err)
 		}
-		return nil
+		return b.receipt(ctx, tx, tenant, "credential.enrolled", "ok", map[string]string{"provider": provider})
 	})
 }
 
@@ -158,11 +181,20 @@ WHERE tenant_id = $1 AND provider = $2 FOR UPDATE`,
 		if revoked || version != cred.version {
 			return ErrCredentialSuperseded
 		}
-		return tx.QueryRow(ctx, `
+		if err := tx.QueryRow(ctx, `
 INSERT INTO studio.broker_leases (id, tenant_id, provider, capability, intent_hash, single_use, expires_at, credential_version)
 VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7), $8)
 RETURNING expires_at`,
-			leaseID, tenant, provider, capability, intentHash, singleUse, ttl.Seconds(), cred.version).Scan(&expires)
+			leaseID, tenant, provider, capability, intentHash, singleUse, ttl.Seconds(), cred.version).Scan(&expires); err != nil {
+			return err
+		}
+		su := "false"
+		if singleUse {
+			su = "true"
+		}
+		return b.receipt(ctx, tx, tenant, "lease.minted", "ok", map[string]string{
+			"provider": provider, "capability": capability, "lease": leaseID, "single_use": su,
+		})
 	})
 	if err != nil {
 		if errors.Is(err, ErrCredentialSuperseded) {
@@ -199,7 +231,17 @@ WHERE l.tenant_id = $1 AND l.id = $2 AND l.capability = $3 AND l.intent_hash = $
 			return err
 		}
 		consumed = cmd.RowsAffected() == 1
-		return nil
+		if !consumed {
+			return nil
+		}
+		var provider string
+		if err := tx.QueryRow(ctx, `SELECT provider FROM studio.broker_leases WHERE tenant_id = $1 AND id = $2`,
+			tenant, leaseID).Scan(&provider); err != nil {
+			return err
+		}
+		return b.receipt(ctx, tx, tenant, "lease.consumed", "ok", map[string]string{
+			"provider": provider, "capability": capability, "lease": leaseID,
+		})
 	})
 	if err != nil {
 		return fmt.Errorf("broker: consume lease %s: %w", leaseID, err)
@@ -236,11 +278,13 @@ WHERE tenant_id = $1 AND provider = $2 FOR UPDATE`,
 		if revoked {
 			return nil // idempotent: already dead
 		}
-		_, err = tx.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `
 UPDATE studio.broker_credentials
 SET revoked_at = now(), version = version + 1
-WHERE tenant_id = $1 AND provider = $2`, tenant, provider)
-		return err
+WHERE tenant_id = $1 AND provider = $2`, tenant, provider); err != nil {
+			return err
+		}
+		return b.receipt(ctx, tx, tenant, "credential.revoked", "ok", map[string]string{"provider": provider})
 	})
 	if err != nil {
 		return fmt.Errorf("broker: revoke %s/%s: %w", tenant, provider, err)
@@ -249,6 +293,32 @@ WHERE tenant_id = $1 AND provider = $2`, tenant, provider)
 		return fmt.Errorf("broker: revoke %s/%s: %w", tenant, provider, ErrCredentialNotFound)
 	}
 	return nil
+}
+
+// CredentialState reports whether a credential is enrolled and
+// whether it is revoked. Metadata only: no KEK use, no refresh
+// plaintext, no ciphertext leaves the database.
+func (b *Broker) CredentialState(ctx context.Context, tenant, provider string) (enrolled, revoked bool, err error) {
+	if tenant == "" || provider == "" {
+		return false, false, fmt.Errorf("broker: credential state requires tenant and provider")
+	}
+	err = store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+		qerr := tx.QueryRow(ctx, `
+SELECT revoked_at IS NOT NULL FROM studio.broker_credentials
+WHERE tenant_id = $1 AND provider = $2`, tenant, provider).Scan(&revoked)
+		if qerr != nil {
+			if errors.Is(qerr, pgx.ErrNoRows) {
+				return nil
+			}
+			return qerr
+		}
+		enrolled = true
+		return nil
+	})
+	if err != nil {
+		return false, false, fmt.Errorf("broker: credential state %s/%s: %w", tenant, provider, err)
+	}
+	return enrolled, revoked, nil
 }
 
 // Leases lists lease metadata for a tenant (optionally one
@@ -336,7 +406,10 @@ WHERE tenant_id = $1 AND provider = $2 AND revoked_at IS NULL
 			return err
 		}
 		revoked = cmd.RowsAffected() == 1
-		return nil
+		if !revoked {
+			return nil
+		}
+		return b.receipt(ctx, tx, tenant, "credential.auto-revoked", "invalid_grant", map[string]string{"provider": provider})
 	})
 	return revoked, err
 }

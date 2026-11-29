@@ -40,7 +40,7 @@ import (
 
 func runDev(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: studio dev <bind|setup|doctor|init|reset|test|fingerprint|diag-roles|serve-init|serve|secrets-validate|secrets-plan|broker-init-kek|broker-enroll|broker-revoke|broker-leases|invite-create|invite-accept|invite-revoke|invite-resend|invite-list|operator-offboard|capability-refresh> [flags]")
+		return fmt.Errorf("usage: studio dev <bind|setup|doctor|init|reset|test|fingerprint|diag-roles|serve-init|serve|secrets-validate|secrets-plan|broker-init-kek|broker-enroll|broker-revoke|broker-leases|invite-create|invite-accept|invite-revoke|invite-resend|invite-list|operator-offboard|capability-refresh|attest-record|attest-revoke|attest-list> [flags]")
 	}
 	switch args[0] {
 	case "bind":
@@ -89,8 +89,14 @@ func runDev(args []string) error {
 		return runDevOperatorOffboard(args[1:], os.Stdout)
 	case "capability-refresh":
 		return runDevCapabilityRefresh(args[1:], os.Stdout)
+	case "attest-record":
+		return runDevAttestRecord(args[1:], os.Stdout)
+	case "attest-revoke":
+		return runDevAttestRevoke(args[1:], os.Stdout)
+	case "attest-list":
+		return runDevAttestList(args[1:], os.Stdout)
 	default:
-		return fmt.Errorf("unknown dev command %q (want bind|setup|doctor|init|reset|test|fingerprint|diag-roles|serve-init|serve|secrets-validate|secrets-plan|broker-init-kek|broker-enroll|broker-revoke|broker-leases|invite-create|invite-accept|invite-revoke|invite-resend|invite-list|operator-offboard|capability-refresh)", args[0])
+		return fmt.Errorf("unknown dev command %q (want bind|setup|doctor|init|reset|test|fingerprint|diag-roles|serve-init|serve|secrets-validate|secrets-plan|broker-init-kek|broker-enroll|broker-revoke|broker-leases|invite-create|invite-accept|invite-revoke|invite-resend|invite-list|operator-offboard|capability-refresh|attest-record|attest-revoke|attest-list)", args[0])
 	}
 }
 
@@ -687,6 +693,10 @@ var dbTestPackages = []string{
 	"./broker/...",
 	"./invite/...",
 	"./capability/...",
+	"./attest/...",
+	"./automation/...",
+	"./availability/...",
+	"./w1pilot/...",
 }
 
 func runDevTest(args []string) error {

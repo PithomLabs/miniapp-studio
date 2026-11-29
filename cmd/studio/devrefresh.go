@@ -6,8 +6,10 @@ import (
 	"io"
 	"time"
 
+	"github.com/PithomLabs/miniapp-studio/attest"
 	"github.com/PithomLabs/miniapp-studio/capability"
 	"github.com/PithomLabs/miniapp-studio/dbenv"
+	"github.com/PithomLabs/miniapp-studio/receipts"
 )
 
 // runDevCapabilityRefresh refreshes a tenant's capability snapshot
@@ -44,6 +46,10 @@ func runDevCapabilityRefresh(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	svc.WithEmitter(receipts.New(pool))
+	if asvc, err := attest.New(pool); err == nil {
+		svc.WithAttestations(asvc)
+	}
 	now := time.Now()
 	if err := svc.Refresh(ctx, tenant, now); err != nil {
 		return redactDSN(fmt.Errorf("dev capability-refresh: %w", err), dsn)
@@ -60,7 +66,11 @@ func runDevCapabilityRefresh(args []string, stdout io.Writer) error {
 		case capability.StateFailed:
 			failed++
 		}
-		fmt.Fprintf(stdout, "%s %s/%s@%s state=%s\n", e.Kind, e.Provider, e.Operation, e.Version, e.State)
+		att := ""
+		if e.Attested {
+			att = " attested"
+		}
+		fmt.Fprintf(stdout, "%s %s/%s@%s state=%s%s\n", e.Kind, e.Provider, e.Operation, e.Version, e.State, att)
 	}
 	fmt.Fprintf(stdout, "snapshot for tenant %s: tools=%s build=%s entries=%d implemented=%d failed=%d connectors_configured=%v stale=%v sources=%d\n",
 		tenant, snap.ToolsVersion, snap.Build, len(snap.Entries), impl, failed, snap.ConnectorsConfigured, snap.Stale, len(prov))

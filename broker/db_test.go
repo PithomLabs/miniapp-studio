@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PithomLabs/miniapp-studio/dbenv"
+	"github.com/PithomLabs/miniapp-studio/receipts"
 	"github.com/PithomLabs/miniapp-studio/store"
 	"github.com/PithomLabs/miniapp-studio/testdb"
 )
@@ -443,6 +444,84 @@ func TestBrokerConcurrentMintRevokeStaysTyped(t *testing.T) {
 		if err := b.Consume(ctx, "tenant-rv-5", l.ID, l.Capability, l.IntentHash); !errors.Is(err, ErrLeaseSuperseded) {
 			t.Fatalf("lease %s consumable after revoke race: %v", l.ID, err)
 		}
+	}
+}
+
+// TestBrokerEmitsReceipts wires an emitter and asserts the audit
+// trail: one row per lifecycle fact, exact actions, and no token
+// material in details (canary).
+func TestBrokerEmitsReceipts(t *testing.T) {
+	ex := &fakeExchanger{wantRefresh: "canary-refresh-emit", access: "canary-access-emit", ttl: time.Hour}
+	b, owner := testBroker(t, ex)
+	ctx := context.Background()
+	b.WithEmitter(receipts.New(b.db))
+	if err := b.Enroll(ctx, "tenant-em-1", "prov", []byte("canary-refresh-emit")); err != nil {
+		t.Fatal(err)
+	}
+	intent := intentFor("x")
+	leaseID, _, _, err := b.Mint(ctx, "tenant-em-1", "prov", "cap", intent, 10*time.Minute, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Consume(ctx, "tenant-em-1", leaseID, "cap", intent); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := owner.Query(ctx, `SELECT action, outcome, details FROM app.audit_events WHERE tenant_id = 'tenant-em-1' ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var actions []string
+	var dump strings.Builder
+	for rows.Next() {
+		var action, outcome string
+		var details []byte
+		if err := rows.Scan(&action, &outcome, &details); err != nil {
+			t.Fatal(err)
+		}
+		actions = append(actions, action+"/"+outcome)
+		dump.Write(details)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"credential.enrolled/ok", "lease.minted/ok", "lease.consumed/ok"}
+	if strings.Join(actions, ",") != strings.Join(want, ",") {
+		t.Fatalf("audit actions = %v, want %v", actions, want)
+	}
+	for _, leak := range []string{"canary-refresh-emit", "canary-access-emit"} {
+		if strings.Contains(dump.String(), leak) {
+			t.Fatalf("audit details leaked %q", leak)
+		}
+	}
+}
+
+// TestBrokerFailedMintEmitsNothing proves receipts roll back with
+// the state they describe: a superseded mint leaves no receipt.
+func TestBrokerFailedMintEmitsNothing(t *testing.T) {
+	gate := &gateExchanger{entered: make(chan struct{}), release: make(chan struct{}), access: "a", ttl: time.Hour}
+	b, owner := testBroker(t, gate)
+	ctx := context.Background()
+	b.WithEmitter(receipts.New(b.db))
+	if err := b.Enroll(ctx, "tenant-em-2", "prov", []byte("r")); err != nil {
+		t.Fatal(err)
+	}
+	mintErr := make(chan error, 1)
+	go func() {
+		_, _, _, err := b.Mint(ctx, "tenant-em-2", "prov", "cap", intentFor("x"), time.Minute, true)
+		mintErr <- err
+	}()
+	<-gate.entered
+	if err := b.Revoke(ctx, "tenant-em-2", "prov"); err != nil {
+		t.Fatalf("revoke: %v", err)
+	}
+	close(gate.release)
+	if err := <-mintErr; !errors.Is(err, ErrCredentialSuperseded) {
+		t.Fatalf("mint err = %v", err)
+	}
+	var n int
+	if err := owner.QueryRow(ctx, `SELECT COUNT(*) FROM app.audit_events WHERE tenant_id = 'tenant-em-2' AND action = 'lease.minted'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("failed mint left %d receipts (err=%v)", n, err)
 	}
 }
 

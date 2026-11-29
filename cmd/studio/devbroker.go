@@ -14,6 +14,7 @@ import (
 
 	"github.com/PithomLabs/miniapp-studio/broker"
 	"github.com/PithomLabs/miniapp-studio/dbenv"
+	"github.com/PithomLabs/miniapp-studio/receipts"
 	"github.com/PithomLabs/miniapp-studio/secrets"
 )
 
@@ -150,6 +151,7 @@ func runDevBrokerEnroll(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	b.WithEmitter(receipts.New(pool))
 	if err := b.Enroll(ctx, f.tenant, f.provider, refresh); err != nil {
 		return redactDSN(fmt.Errorf("dev broker-enroll: %w", err), dsn)
 	}
@@ -180,6 +182,7 @@ func runDevBrokerRevoke(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	b.WithEmitter(receipts.New(pool))
 	if err := b.Revoke(ctx, f.tenant, f.provider); err != nil {
 		return redactDSN(fmt.Errorf("dev broker-revoke: %w", err), dsn)
 	}

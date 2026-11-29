@@ -9,7 +9,7 @@ import (
 
 // TestPrivilegeParity pins U5.12 invariant 5: the test role carries
 // EXACTLY the live role's privilege set on run databases — derived
-// from the migration grant audit (000002/3/5/6/9/10/11/12/13/14/28/29/30/31/32), and
+// from the migration grant audit (000002/3/5/6/9/10/11/12/13/14/28/29/30/31/32/33/34/35), and
 // enforced here against the live catalog so any future migration that
 // widens studio_app without widening the mirror fails loudly.
 //
@@ -54,12 +54,17 @@ func TestPrivilegeParity(t *testing.T) {
 		"artifact_blobs", "artifact_verifications", "artifact_test_runs",
 		"checkpoints", "sprite_lifecycle_receipts",
 		"broker_credentials", "broker_leases",
-		"invitations", "capability_snapshots"}
-	// F35-14: DELETE revoked on the F0 tables (000031/000032); the
-	// mirror grants the remainder without it.
+		"invitations", "capability_snapshots",
+		"attestations", "automations",
+		"pilot_waits", "pilot_markers"}
+	// F35-14: DELETE revoked on the F0 tables (000031/000032/000033);
+	// the mirror grants the remainder without it. 000034/000035 never
+	// grant DELETE in the first place.
 	noDelete := map[string]bool{
 		"broker_credentials": true, "broker_leases": true,
 		"invitations": true, "capability_snapshots": true,
+		"attestations": true, "automations": true,
+		"pilot_waits": true, "pilot_markers": true,
 	}
 	for _, table := range studioTables {
 		for _, priv := range []string{"SELECT", "INSERT", "UPDATE", "DELETE"} {

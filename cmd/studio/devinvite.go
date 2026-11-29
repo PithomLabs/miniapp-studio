@@ -11,6 +11,7 @@ import (
 
 	"github.com/PithomLabs/miniapp-studio/dbenv"
 	"github.com/PithomLabs/miniapp-studio/invite"
+	"github.com/PithomLabs/miniapp-studio/receipts"
 	"github.com/PithomLabs/miniapp-studio/secrets"
 	"github.com/PithomLabs/miniapp-studio/store"
 )
@@ -100,6 +101,7 @@ func inviteService(fs *flag.FlagSet, f *inviteFlags) (*invite.Service, context.C
 		pool.Close()
 		return nil, nil, func() {}, "", err
 	}
+	svc.WithEmitter(receipts.New(pool))
 	cleanup := func() { cancel(); pool.Close() }
 	return svc, ctx, cleanup, dsn, nil
 }
@@ -274,6 +276,15 @@ func runDevOperatorOffboard(args []string, stdout io.Writer) error {
 	defer pool.Close()
 	if err := store.OffboardOperator(ctx, pool, f.tenant, binding); err != nil {
 		return redactDSN(fmt.Errorf("dev operator-offboard: %w", err), dsn)
+	}
+	// Post-commit emission (the offboard helper owns no tx to join):
+	// loud on failure, since the state change already landed.
+	if err := receipts.New(pool).Emit(ctx, receipts.Receipt{
+		Tenant: f.tenant, Tool: receipts.ToolOperator, Action: "operator.offboarded", Outcome: "ok",
+		Agent: "studio-operator", AuthorityKind: receipts.AuthorityOwner, AuthorityID: "local-operator",
+		Details: map[string]string{"binding": binding},
+	}); err != nil {
+		return redactDSN(fmt.Errorf("dev operator-offboard: offboarded but receipt failed: %w", err), dsn)
 	}
 	fmt.Fprintf(stdout, "offboarded %s/%s (outstanding invitations revoked)\n", f.tenant, binding)
 	return nil

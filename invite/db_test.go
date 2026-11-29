@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PithomLabs/miniapp-studio/dbenv"
+	"github.com/PithomLabs/miniapp-studio/receipts"
 	"github.com/PithomLabs/miniapp-studio/store"
 	"github.com/PithomLabs/miniapp-studio/testdb"
 )
@@ -247,6 +248,66 @@ func TestInviteConcurrentAccept(t *testing.T) {
 // TestInviteRowsHoldNoTokens is the canary proof: the raw token from
 // Create must appear nowhere in stored rows, and failure paths must
 // not echo presented tokens.
+// TestInviteEmitsReceipts wires an emitter and asserts the audit
+// trail plus canary-freedom: raw invitation and session tokens
+// must never reach audit details.
+func TestInviteEmitsReceipts(t *testing.T) {
+	svc, owner, _ := testService(t)
+	ctx := context.Background()
+	svc.WithEmitter(receipts.New(svc.db))
+	_, token, err := svc.Create(ctx, "tenant-em-1", "op-a", "owner-op", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, sessToken, err := svc.Accept(ctx, token, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := owner.Query(ctx, `SELECT action, outcome, details FROM app.audit_events WHERE tenant_id = 'tenant-em-1' ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var actions []string
+	var dump strings.Builder
+	for rows.Next() {
+		var action, outcome string
+		var details []byte
+		if err := rows.Scan(&action, &outcome, &details); err != nil {
+			t.Fatal(err)
+		}
+		actions = append(actions, action+"/"+outcome)
+		dump.Write(details)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"invitation.created/ok", "invitation.accepted/ok"}
+	if strings.Join(actions, ",") != strings.Join(want, ",") {
+		t.Fatalf("audit actions = %v, want %v", actions, want)
+	}
+	for _, leak := range []string{token, sessToken} {
+		if strings.Contains(dump.String(), leak) {
+			t.Fatal("audit details leaked a token")
+		}
+	}
+}
+
+// TestInviteFailedAcceptEmitsNothing proves the atomic-acceptance
+// rollback extends to receipts: a refused accept leaves no row.
+func TestInviteFailedAcceptEmitsNothing(t *testing.T) {
+	svc, owner, _ := testService(t)
+	ctx := context.Background()
+	svc.WithEmitter(receipts.New(svc.db))
+	if _, _, err := svc.Accept(ctx, "definitely-not-a-token", time.Now()); !errors.Is(err, ErrInviteInvalid) {
+		t.Fatalf("accept err = %v", err)
+	}
+	var n int
+	if err := owner.QueryRow(ctx, `SELECT COUNT(*) FROM app.audit_events WHERE tenant_id = 'tenant-em-2'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("refused accept left %d receipts (err=%v)", n, err)
+	}
+}
+
 func TestInviteRowsHoldNoTokens(t *testing.T) {
 	svc, owner, _ := testService(t)
 	ctx := context.Background()

@@ -205,14 +205,21 @@ var studioTables = []string{
 	"checkpoints", "sprite_lifecycle_receipts",
 	"broker_credentials", "broker_leases",
 	"invitations", "capability_snapshots",
+	"attestations",
+	"automations",
+	"pilot_waits", "pilot_markers",
 }
 
-// f0NoDeleteTables are F0 tables whose DELETE grant was revoked
-// (F35-14, migrations 000031/000032): no code path deletes from
-// them, so the mirror grants SELECT/INSERT/UPDATE only.
+// f0NoDeleteTables are F0/R1 tables without a DELETE grant (F35-14
+// revocations in 000031/000032, never-granted in 000033/000034/000035):
+// no code path deletes from them, so the mirror grants
+// SELECT/INSERT/UPDATE only.
 var f0NoDeleteTables = []string{
 	"broker_credentials", "broker_leases",
 	"invitations", "capability_snapshots",
+	"attestations",
+	"automations",
+	"pilot_waits", "pilot_markers",
 }
 
 // frameworkTables mirrors the 000002 app.* DML grant set.

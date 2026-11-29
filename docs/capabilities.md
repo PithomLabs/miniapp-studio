@@ -16,6 +16,9 @@ call edges from refresh into those surfaces.
 - **Connectors**: each live-list connection = `implemented`;
   unconfigured manager = snapshot-level `unavailable` marker;
   list failure = refresh error, previous snapshot retained.
+- **Attestations**: live rows back matching entries (`attested`
+  + provenance); attestations for vanished connections publish
+  as failed drift entries. See [attestations](attestations.md).
 - **Stale**: computed at read time from `refreshed_at`.
 - **Planned**: unsupported by the existing contract (no
   declaration source exists) — never emitted, documented here.

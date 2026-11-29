@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/PithomLabs/miniapp-studio/receipts"
 	"github.com/PithomLabs/miniapp-studio/store"
 )
 
@@ -54,7 +55,8 @@ type Invitation struct {
 
 // Service issues invitation calls against an application-role pool.
 type Service struct {
-	db *pgxpool.Pool
+	db   *pgxpool.Pool
+	emit *receipts.Emitter
 }
 
 // New wires the service to its pool.
@@ -63,6 +65,25 @@ func New(db *pgxpool.Pool) (*Service, error) {
 		return nil, fmt.Errorf("invite: pool is required")
 	}
 	return &Service{db: db}, nil
+}
+
+// WithEmitter attaches lifecycle receipt emission (P11); receipts
+// commit atomically with the state they describe. A nil emitter
+// preserves the previous behavior (no receipts).
+func (s *Service) WithEmitter(e *receipts.Emitter) *Service {
+	s.emit = e
+	return s
+}
+
+func (s *Service) receipt(ctx context.Context, tx pgx.Tx, tenant, action, outcome string, details map[string]string) error {
+	if s.emit == nil {
+		return nil
+	}
+	return s.emit.EmitTx(ctx, tx, receipts.Receipt{
+		Tenant: tenant, Tool: receipts.ToolInvite, Action: action, Outcome: outcome,
+		Agent: "studio-invite", AuthorityKind: receipts.AuthorityOwner, AuthorityID: "local-operator",
+		Details: details,
+	})
 }
 
 // Create records an invitation for binding in tenant, invited by the
@@ -92,11 +113,15 @@ func (s *Service) Create(ctx context.Context, tenant, binding, invitedBy string,
 		return "", "", err
 	}
 	err = store.InTenantTx(ctx, s.db, tenant, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `
 INSERT INTO studio.invitations (tenant_id, id, token_hash, binding_id, invited_by, expires_at)
 VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6))`,
-			tenant, id, store.HashToken(token), binding, invitedBy, ttl.Seconds())
-		return err
+			tenant, id, store.HashToken(token), binding, invitedBy, ttl.Seconds()); err != nil {
+			return err
+		}
+		return s.receipt(ctx, tx, tenant, "invitation.created", "ok", map[string]string{
+			"binding": binding, "invite": id, "invited_by": invitedBy,
+		})
 	})
 	if err != nil {
 		return "", "", fmt.Errorf("invite: create for tenant %s: %w", tenant, err)
@@ -149,6 +174,20 @@ func (s *Service) acceptWithExpiry(ctx context.Context, rawToken string, session
 	if err != nil || !created.Valid {
 		return fail()
 	}
+	// Arm tx-scoped tenant context for the receipt insert: the audit
+	// table's RLS policy checks it on write, and this transaction
+	// deliberately starts without one (unauthenticated endpoint).
+	// The tenant comes from the verified token (function output),
+	// never client input; set_config(..., true) is transaction-local
+	// (SET LOCAL equivalent), so it rolls back with everything.
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, tenant); err != nil {
+		return fail()
+	}
+	if err := s.receipt(ctx, tx, tenant, "invitation.accepted", "ok", map[string]string{
+		"binding": binding,
+	}); err != nil {
+		return fail()
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return fail()
 	}
@@ -173,7 +212,17 @@ WHERE tenant_id = $1 AND id = $2 AND revoked_at IS NULL AND consumed_at IS NULL`
 			return err
 		}
 		revoked = cmd.RowsAffected() == 1
-		return nil
+		if !revoked {
+			return nil
+		}
+		var binding string
+		if err := tx.QueryRow(ctx, `SELECT binding_id FROM studio.invitations WHERE tenant_id = $1 AND id = $2`,
+			tenant, inviteID).Scan(&binding); err != nil {
+			return err
+		}
+		return s.receipt(ctx, tx, tenant, "invitation.revoked", "ok", map[string]string{
+			"binding": binding, "invite": inviteID,
+		})
 	})
 	if err != nil {
 		return fmt.Errorf("invite: revoke: %w", err)
@@ -228,7 +277,12 @@ WHERE tenant_id = $1 AND id = $2`, tenant, inviteID).Scan(&binding, &invitedBy);
 INSERT INTO studio.invitations (tenant_id, id, token_hash, binding_id, invited_by, expires_at)
 VALUES ($1, $2, $3, $4, $5, now() + make_interval(secs => $6))`,
 			tenant, id, store.HashToken(token), binding, invitedBy, ttl.Seconds())
-		return err
+		if err != nil {
+			return err
+		}
+		return s.receipt(ctx, tx, tenant, "invitation.resent", "ok", map[string]string{
+			"binding": binding, "invite": id, "replaces": inviteID,
+		})
 	})
 	if err != nil {
 		return "", "", err

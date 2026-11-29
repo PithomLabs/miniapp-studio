@@ -26,12 +26,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/PithomLabs/miniapp-studio/attest"
 	"github.com/PithomLabs/miniapp-studio/fly"
+	"github.com/PithomLabs/miniapp-studio/receipts"
 	"github.com/PithomLabs/miniapp-studio/store"
 	"github.com/PithomLabs/miniapp-studio/tools"
 )
@@ -49,13 +52,17 @@ var ErrNoSnapshot = errors.New("capability: no snapshot published")
 
 // Entry is one refreshed capability in CapabilityRef shape
 // (provider/operation/version). Connection entries carry no version
-// — the connector contract has none — and say so with "".
+// — the connector contract has none — and say so with "". Ref pins
+// the attested subject for connections (connection ID; empty for
+// tools). Attested marks entries backed by a live attestation row.
 type Entry struct {
 	Kind      string `json:"kind"` // "tool" | "connection"
 	Provider  string `json:"provider"`
 	Operation string `json:"operation"`
 	Version   string `json:"version"`
+	Ref       string `json:"ref,omitempty"`
 	State     string `json:"state"`
+	Attested  bool   `json:"attested,omitempty"`
 	Detail    string `json:"detail,omitempty"`
 }
 
@@ -103,11 +110,35 @@ func DefaultToolLister() (string, string, []DeclaredTool, error) {
 	return string(m.Version), tools.Build, out, nil
 }
 
+// AttestationReader lists live attestations for refresh
+// consumption. attest.Service satisfies it; tests inject doubles.
+type AttestationReader interface {
+	Live(ctx context.Context, tenant string) ([]attest.Attestation, error)
+}
+
 // Service collects and publishes capability snapshots.
 type Service struct {
 	db    *pgxpool.Pool
 	tools ToolLister
 	conns fly.ConnectorManager // nil means unconfigured (honest marker, not error)
+	emit  *receipts.Emitter
+	attr  AttestationReader // nil skips attestation join (previous behavior)
+}
+
+// WithEmitter attaches lifecycle receipt emission (P11); receipts
+// commit atomically with the state they describe. A nil emitter
+// preserves the previous behavior (no receipts).
+func (s *Service) WithEmitter(e *receipts.Emitter) *Service {
+	s.emit = e
+	return s
+}
+
+// WithAttestations attaches the attestation join: live rows back
+// matching connection entries, and attestations for connections
+// absent from the live list publish as failed drift entries.
+func (s *Service) WithAttestations(r AttestationReader) *Service {
+	s.attr = r
+	return s
 }
 
 // New wires the service. A nil ConnectorManager is allowed and
@@ -150,11 +181,37 @@ func (s *Service) Refresh(ctx context.Context, tenant string, now time.Time) err
 			return fmt.Errorf("capability: connector list: %w", err)
 		}
 		for _, c := range conns {
-			entries = append(entries, Entry{Kind: "connection", Provider: c.Provider, Operation: c.ConnectionType, State: StateImplemented})
+			entries = append(entries, Entry{Kind: "connection", Provider: c.Provider, Operation: c.ConnectionType, Ref: c.ID, State: StateImplemented})
 		}
 		prov = append(prov, SourceProvenance{Source: "connector-manager", CheckedAt: now, Count: len(conns)})
 	} else {
 		prov = append(prov, SourceProvenance{Source: "connector-manager", CheckedAt: now, Note: "manager unconfigured: connection state unavailable"})
+	}
+	if s.attr != nil {
+		live, err := s.attr.Live(ctx, tenant)
+		if err != nil {
+			return fmt.Errorf("capability: attestations: %w", err)
+		}
+		seen := map[string]int{}
+		for i := range entries {
+			if entries[i].Kind == "connection" {
+				seen[entries[i].Provider+"\x00"+entries[i].Ref] = i
+			}
+		}
+		for _, a := range live {
+			if a.Subject != attest.SubjectConnection {
+				continue
+			}
+			if i, ok := seen[a.Provider+"\x00"+a.Ref]; ok {
+				entries[i].Attested = true
+				entries[i].Detail = "attested by " + a.By + " at " + a.AttestedAt.Format(time.RFC3339)
+			} else {
+				entries = append(entries, Entry{Kind: "connection", Provider: a.Provider,
+					Ref: a.Ref, State: StateFailed,
+					Detail: "attested but absent from the live connection list"})
+			}
+		}
+		prov = append(prov, SourceProvenance{Source: "attestations", CheckedAt: now, Count: len(live)})
 	}
 	snap := map[string]any{
 		"tools_version": version, "build": build, "entries": entries,
@@ -178,7 +235,22 @@ SET snapshot = EXCLUDED.snapshot, provenance = EXCLUDED.provenance, refreshed_at
 		if err != nil {
 			return fmt.Errorf("capability: publish: %w", err)
 		}
-		return nil
+		if s.emit == nil {
+			return nil
+		}
+		tools, conns := 0, 0
+		for _, e := range entries {
+			if e.Kind == "tool" {
+				tools++
+			} else {
+				conns++
+			}
+		}
+		return s.emit.EmitTx(ctx, tx, receipts.Receipt{
+			Tenant: tenant, Tool: receipts.ToolCapability, Action: "snapshot.published", Outcome: "ok",
+			Agent: "studio-capability", AuthorityKind: receipts.AuthorityOwner, AuthorityID: "local-operator",
+			Details: map[string]string{"tools": strconv.Itoa(tools), "connections": strconv.Itoa(conns)},
+		})
 	})
 }
 

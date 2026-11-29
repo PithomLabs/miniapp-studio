@@ -1,467 +1,414 @@
-# Miniapp Studio — Implementation Agent Guidelines
+# Agent-Driven Miniapp Development and Delivery Protocol
 
-**Purpose:** A reusable operating standard for coding agents implementing Miniapp Studio across Phases B–E. These guidelines are intended to produce changes that are secure, reliable, recoverable, reviewable, and straightforward for both agents and human operators to understand.
+**Document ID:** AMDP-001  
+**Version:** 0.1  
+**Status:** Proposed — for architectural adoption  
+**Scope:** Miniapp Studio, coding agents, CLI, MCP, HTTP API, local development, and environment promotion
 
-**Authority:** Follow the current governing roadmap, architecture decisions, phase plan, and task-specific implementation directive. This guide supplies cross-cutting engineering and proof standards; it does not authorize scope expansion or override a phase gate. Where a task-specific directive is stricter, follow the stricter rule. Where a conflict exists, stop and report it rather than silently choosing a new architecture.
+## 1. Purpose
 
----
+Define a standard protocol through which a coding agent can use Miniapp Studio to discover, create, implement, validate, dry-run, test, deploy, and promote Miniapp-based applications.
 
-## 1. Non-negotiable engineering contract
+The goal is to make Miniapp Studio easy for coding agents to operate without requiring them to understand its internal implementation, infrastructure topology, database schema, authentication mechanics, or provider-specific integrations.
 
-### 1.1 Solve the underlying problem
+The agent should describe the intended outcome. Miniapp Studio should orchestrate the process, enforce policy, resolve dependencies, manage environments, and provide actionable feedback.
 
-Do not patch the immediate symptom and declare the task complete. For every defect or requested change:
+This protocol governs the **authoring, validation, and delivery lifecycle**. It does not introduce another business-process primitive or replace the existing Automation, Capability, Connector, Connection, Gate, Effect, and Evidence architecture.
 
-1. Reproduce the failure on the unmodified baseline when practical.
-2. Identify the violated invariant and the actual failure mechanism.
-3. Trace the complete execution path, including callers, persistence, process boundaries, retries, recovery, and user-visible effects.
-4. Fix the problem at the component that owns the invariant.
-5. Add regression tests that fail before the fix and pass afterward.
-6. Exercise relevant concurrency, crash, restart, malformed-input, and unauthorized-access paths.
-7. Explain residual risks and any behavior that remains unverified.
+## 2. Governing architecture
 
-A workaround is not a durable fix when the underlying race, privilege gap, unsafe ownership boundary, or invalid state transition remains possible.
+Four interfaces expose one authoritative Studio application:
 
-### 1.2 Preserve phase discipline
+| Interface | Responsibility |
+|---|---|
+| Studio CLI | Canonical operational interface for coding agents; deterministic, scriptable, location-independent |
+| Studio MCP | Complementary interface for agent tool discovery and invocation |
+| Studio HTTP API | Versioned remote contract used by CLI, MCP, and other authorized clients |
+| Studio UI | Human-facing interface for management, review, authorization, and oversight |
 
-- Implement only the authorized phase and task scope.
-- Respect the phase sequence and its exit gates. Do not implement later-phase functionality early because it appears convenient.
-- Keep deferred items deferred unless an authorized directive explicitly changes their status.
-- Do not refactor unrelated code or redesign accepted architecture without concrete evidence of a foundational defect and explicit authorization.
-- Do not modify Miniapp framework behavior to compensate for a Studio defect unless a demonstrated framework-level problem and the approved process justify it.
-- Do not add a new workflow engine, adapter, framework, or persistence mechanism merely to avoid understanding the current design.
-- Do not commit, push, deploy, provision infrastructure, or perform live provider operations unless explicitly authorized.
+All four interfaces must use the same application services, domain rules, authorization policies, and authoritative state.
 
-### 1.3 Be precise about evidence
+No interface may bypass another interface's security or governance requirements.
 
-Never describe an assumption, mock, fake, unit test, or source-code inspection as a live production verification. Label evidence accurately:
+### 2.1 Location independence
 
-- **Code-verified:** implementation and static inspection establish the behavior, but it has not been exercised end to end.
-- **Unit-tested:** isolated test exercises the behavior, often with fakes or controlled dependencies.
-- **Integration-tested:** real collaborating components are exercised together in a controlled environment.
-- **Live-tested:** the actual external service, operating-system boundary, provider, or deployed environment was exercised.
-- **Specified / unverified:** behavior is based on documentation, an unpinned source, an assumption, or a test that could not be run.
+Three locations must remain independent:
 
-For each acceptance claim, record the evidence category, exact command or procedure, result, and remaining limitation. A documentation statement is not proof that the runtime enforces it.
+1. **Agent location:** developer machine, Fly Sprite, or another supported workspace.
+2. **Studio location:** local development instance or authoritative Fly Machine-hosted Control Plane.
+3. **Execution environment:** local, preview, staging, or production.
 
----
+The Studio CLI operates regardless of these locations. It selects the appropriate authenticated Studio endpoint and execution target from explicit configuration and authorization.
 
-## 2. Locked Miniapp Studio architecture and product constraints
+A Fly Sprite is primarily an agent workspace. It may host the Studio CLI and a local MCP bridge. It does not become an independent Studio backend or acquire business authority merely by hosting the agent.
 
-These invariants apply to all implementation work unless a later, explicit architecture decision changes them.
+The Control Plane remains authoritative for identity, authorization, Miniapp registration, capability availability, deployments, approvals, and evidence.
 
-### 2.1 Product and tenant boundaries
+## 3. Domain boundaries
 
-- Studio is the authoritative multi-tenant control plane and permanent record of business conversations, approvals, builds, artifacts, and deployments.
-- One Studio control plane serves multiple tenants; each tenant may have multiple application workspaces.
-- Each application workspace has a dedicated, long-lived Builder Sprite. Builds reuse that Builder; they do not receive a shared Builder across tenants.
-- An approved application runs in a separate Runtime Sprite. The Runtime Sprite is not a coding environment and must not run the coding agent or Agent Gateway.
-- Users interact with Studio, not directly with Sprite terminals.
-- Studio-to-Sprite communication uses authenticated HTTPS commands and callbacks. Do not introduce a permanent browser-to-Sprite socket.
-- Studio Postgres rows are the source of truth. Sprite files, agent sessions, deduplication records, and outbox entries are execution state that must be reconciled with Studio.
+The protocol must preserve these distinctions:
 
-### 2.2 Trust and credential boundaries
+- **Miniapp:** Versioned Go executable unit exposing typed, versioned Capabilities.
+- **Capability:** A declared business or technical operation exposed by a Miniapp.
+- **Connector:** Provider-specific implementation behind a provider-neutral Capability.
+- **Connection:** Tenant-owned provider authorization and credential context.
+- **Automation:** Declarative business-process definition that composes Capabilities and governed execution steps.
+- **Development workflow:** The lifecycle used to author, validate, package, and deliver a Miniapp.
+- **Deployment:** Installation of a specific immutable Miniapp artifact into an authorized environment.
+- **Activation:** Authorization to make a particular Automation or capability available for actual use.
 
-- Builder Sprites are execution environments, not trusted holders of production connector credentials.
-- Provider credentials belong to the connector boundary and must be narrowly scoped.
-- An agent must not grant itself permissions, approve its own proposals, or bypass Studio authorization.
-- Clarification, proposal, and authorization are separate operations.
-- Agent Gateway is agent-independent through its adapter contract; OpenCode is the initial adapter. Do not silently bind Studio architecture to OpenCode-specific behavior.
-- The Builder may hold only the minimum scoped credentials required for its authorized Gateway function. It must not receive production connector secrets.
+Creating a Miniapp does not automatically create an Automation, authorize an external effect, or activate a production business process.
 
-### 2.3 Exclusive Miniapp application contract
+The development workflow is a protocol over existing platform concepts, not a new runtime semantic abstraction.
 
-**Miniapp is the exclusive application framework. Go is the exclusive implementation language for Miniapp applications. MiniappSpec is the canonical application specification. Miniapp framework/runtime is the exclusive execution model.**
+## 4. Canonical agent workflow
 
-Every AI-generated Miniapp must:
+The Studio should offer one coherent workflow with the following stages.
 
-- be implemented in Go;
-- use the Miniapp framework;
-- conform to MiniappSpec; and
-- execute through the Miniapp runtime.
+### Stage 1 — Connect and establish context
 
-Python, JavaScript/TypeScript/Node, or another framework/runtime must not become an alternative implementation or execution path for a Miniapp. Other languages may be used for infrastructure, Gateway, coding-agent software, and development tooling where appropriate; that does not relax the Miniapp application contract.
+The agent establishes an authenticated Studio session and discovers:
 
-Agent instructions alone are not enforcement. Where the phase scope includes the relevant layer, reinforce the contract in assignment construction, MiniappSpec validation/admission, build/test tooling, Runtime provisioning, deployment, and negative regression tests. Do not claim the full artifact-admission gate exists before its authorized phase.
+- Studio endpoint and version.
+- Current agent identity and authorization scope.
+- Tenant and project context.
+- Available workspaces and environments.
+- Supported Miniapp templates and development capabilities.
+- Available CLI operations and complementary MCP tools.
 
-### 2.4 Current restrictions to preserve
+The agent must not guess the tenant, project, or target environment.
 
-- F1 operator session issuance and G-01 stale `PENDING` invocation ownership remain deferred/open as documented. Consequential Miniapp business writes remain disabled until G-01 is fixed and accepted.
-- P5 golden-path scope remains unchanged; do not expand the current roadmap into unrelated application examples or generalized task-management functionality.
-- Do not introduce DBOS or another workflow engine without a demonstrated need and authorization.
-- Do not change frozen plans or accepted architecture documents unless explicitly instructed.
+Missing permissions or ambiguous context must produce a clear blocker rather than silently selecting a privileged default.
 
----
+### Stage 2 — Discover
 
-## 3. Security pre-flight: boundaries, identities, and permissions
+The agent asks Studio what it can build and what constraints apply.
 
-Complete this analysis before changing security-sensitive code.
+Discovery should expose:
 
-### 3.1 Write the threat and trust model first
+- Miniapp templates and scaffolding options.
+- Capability contracts and versions.
+- Supported Connector and Connection requirements.
+- Required permissions and effect classifications.
+- Runtime and deployment profiles.
+- Available validation and test suites.
+- Environment policies and promotion requirements.
 
-State explicitly:
+Discovery must distinguish an advertised capability from one that is installed, attested, available, and authorized for the current tenant and environment.
 
-- which components, processes, identities, and users are trusted;
-- which components or inputs are untrusted or less privileged;
-- which assets must be protected (signing keys, provider tokens, tenant data, build artifacts, session files, callbacks, and host files);
-- what each actor can read, write, execute, create, delete, or invoke;
-- where data crosses a process, filesystem, network, tenant, or privilege boundary; and
-- how an attacker or compromised agent could exploit each boundary.
+### Stage 3 — Create and scaffold
 
-Do not use vague labels such as “secure directory” or “private key.” Identify the concrete OS identity, path, mode, ownership, API, and enforcement mechanism.
+The agent requests a new Miniapp using an approved template or an existing project.
 
-### 3.2 Build an actor × resource × operation permission matrix
+Studio should provide:
 
-For every identity and shared resource, document the intended permissions. Include at least:
+- Repository or workspace initialization instructions.
+- Required Go module and dependency conventions.
+- Frozen Capability contracts.
+- Required interface and metadata templates.
+- Local test configuration.
+- Standard validation commands.
+- Relevant Skills and development instructions.
 
-| Actor | Resource | Read | Write/create | Delete/replace | Required denial |
-|---|---|---:|---:|---:|---|
-| Gateway process | Signing key material | Yes | As required for rotation | As authorized | Other tenants' keys |
-| Agent process | Signing key material | No | No | No | All key reads and writes |
-| Agent process | Question handoff | Only its authorized answer path | Question submission only | No gateway-owned content | Keys, other builds, gateway state |
-| Gateway process | Question handoff | Yes | Yes | Controlled cleanup | Other tenants' handoff data |
-| Agent process | Answer handoff | Yes, within its build | No gateway impersonation | No gateway-owned files | Other builds and protected paths |
+The agent remains responsible for implementing the Miniapp's code. Studio provides the contract, scaffold, and development context.
 
-This table is illustrative. Replace it with the exact identities, UID/GID values, paths, groups, file types, and modes for the task. Verify both allowed and denied operations under the real identities. A setup script that creates users without applying those identities to the running processes does not establish isolation.
+The agent should not need to manually construct internal Studio database records or understand deployment infrastructure.
 
-### 3.3 Enforce least privilege at the actual execution boundary
+### Stage 4 — Implement
 
-- Apply OS identity separation at process creation and service provisioning, not only in setup scripts or documentation.
-- Do not invent unsupported service API fields or assume a platform supports a privilege mechanism.
-- If the required identity drop or privilege boundary cannot be established, fail closed. Never fall back to running the agent with Gateway privileges.
-- Set supplementary groups deliberately and verify effective UID, GID, and groups from the spawned process.
-- Verify actual denied access (for example, `EACCES` when the agent attempts to read Gateway keys) as well as permitted handoff operations.
-- Treat a fake-backed refusal/plumbing test as useful unit evidence, not proof of a real privilege drop. Record the live proof as a separate gate when the environment is available.
+The agent implements the Miniapp using its ordinary coding tools.
 
-### 3.4 Verify permissions across the entire lifecycle
+Studio should expose the required development context and validation operations without duplicating the coding agent's terminal, filesystem, Git, or editor functionality.
 
-For every file and directory, specify and test:
+The agent may request contract documentation, examples, test fixtures, and validation feedback.
 
-- owner and group at creation;
-- mode at creation and after installation;
-- parent directory permissions and sticky/setgid behavior;
-- permissions after atomic replacement or rotation;
-- permissions on temporary, staged, backup, and copied artifacts;
-- cleanup and deletion behavior; and
-- what happens after restart, upgrade, interrupted setup, or partial failure.
+The agent must not receive owner-level Fly credentials, database credentials, raw tenant provider credentials, or unrestricted Control Plane access.
 
-Check every copy of a secret, not just its canonical path. Remove staged key copies after installation and ensure they are not world-readable, included in logs, emitted in errors, or left in temporary directories.
+### Stage 5 — Validate locally
 
----
+Before packaging or deployment, the agent requests validation.
 
-## 4. Safe filesystem and untrusted-input handling
+The standard validation pipeline should cover:
 
-Treat every path writable by an agent, tenant, or lower-privileged process as adversarial.
+1. Formatting and static analysis.
+2. Go build and dependency checks.
+3. Unit tests.
+4. Capability contract conformance.
+5. Version and compatibility checks.
+6. Required security and policy checks.
+7. Integration tests using mocks or approved local test dependencies.
 
-### 4.1 Defend against symlinks and path races
+Validation results must be structured and attributable to the tested source revision.
 
-- Use directory-relative operations rooted in a trusted directory where supported (for example, `os.OpenRoot`).
-- Use `O_NOFOLLOW` when opening paths that must not follow symlinks.
-- Use `O_EXCL` for creation when an existing path must never be overwritten.
-- Check file type, owner, and mode on the opened file descriptor using `fstat`-style checks; do not rely on a separate `stat` followed by a path-based open.
-- Read or write through the validated descriptor rather than resolving the path again.
-- Use safe atomic replacement when replacement is intended. Define how existing files are handled based on ownership and type.
-- Do not assume flags or filesystem semantics are honored identically by every platform. Test the actual target OS and filesystem behavior.
+A failed validation must identify the failure, affected contract or package, and actionable remediation. The agent should not need to infer internal Studio implementation details.
 
-### 4.2 Bound and validate all data
+### Stage 6 — Package an immutable artifact
 
-- Set explicit limits for file size, line length, record count, request body size, decoded payload size, stderr capture, CLI output, and other unbounded input.
-- Validate type, ownership, expected naming, schema, encoding, and required fields before trusting a handoff or artifact.
-- Reject malformed, oversized, unexpected, or ambiguous content safely and observably.
-- Do not print large binary payloads or secrets to terminal output. Truncate with an explicit notice or write to a controlled output file.
-- For collectors, avoid check-then-open TOCTOU sequences. Open safely, validate the descriptor, then read from that descriptor.
-- Surface scanner/read errors. Do not silently treat incomplete input as a valid empty result.
+On successful validation, Studio creates or coordinates creation of a reproducible Miniapp artifact.
 
-### 4.3 Make failures safe and diagnosable
+The artifact should identify:
 
-- Fail closed on key, ownership, signature, schema, path, and tenant-boundary validation failures.
-- Return enough diagnostic context for an operator to identify the failure without exposing secrets or cross-tenant information.
-- Do not turn all database errors into “not found,” or all malformed records into silently ignored data.
-- For record stores, isolate corrupt records where safe, report the corruption, and continue only when the contract explicitly permits it.
+- Source revision.
+- Miniapp identity and version.
+- Build toolchain and dependencies.
+- Capability declarations and exact version pins.
+- Build and validation evidence.
+- Artifact digest.
+- Applicable attestations and compatibility information.
 
----
+Artifacts are immutable. Rebuilding changed source produces a new artifact identity or digest.
 
-## 5. Concurrency, idempotency, retries, and state-machine integrity
+An Automation or deployment must never silently resolve a floating `latest` version or substitute a different artifact.
 
-Concurrency and failure recovery are security concerns whenever commands can cause external side effects.
+### Stage 7 — Dry-run
 
-### 5.1 Model the state machine before coding
+The agent requests a dry-run against a specified target environment.
 
-For each command, session, build, callback, and outbox item, enumerate:
+A dry-run must:
 
-- valid states and transitions;
-- which component owns each transition;
-- the transaction or durable write that makes the transition authoritative;
-- what happens if the process crashes immediately before or after that write;
-- whether the operation is safe to repeat;
-- how stale or unauthorized transitions are rejected; and
-- the explicit next action for every terminal or degraded state.
+- Resolve the target environment and its policies.
+- Verify required permissions and dependencies.
+- Validate capability and version compatibility.
+- Resolve required Connections without exposing credentials.
+- Inspect effect declarations and applicable Gates.
+- Produce an execution plan.
+- Identify expected effects, evidence, blockers, and risks.
+- Simulate execution where supported.
 
-Do not infer success from a progress message or a partially completed operation. Terminality must be based on authoritative outcomes, such as the actual supervised process result or a validated protocol event.
+**A dry-run must not perform real external writes or irreversible business effects.**
 
-### 5.2 Claim work before dispatch
+A dry-run is not the same as an integration test against a provider sandbox. Provider sandbox tests may create test records or other sandbox mutations, but they must use separately authorized sandbox Connections and be explicitly classified as sandbox tests.
 
-- Use durable atomic claims before dispatching work that must not execute twice.
-- Use in-process mutexes or singleflight only as additional coordination; they do not replace durable claims across process restarts or multiple Gateway instances.
-- Define lock ordering and prove that it cannot deadlock.
-- Fence stale turns, commands, and session updates at the component that owns the state.
-- Reject the same idempotency/message identifier when reused with a different payload or identity.
+Dry-run results should clearly state which checks were simulated, which were actually executed, and which remain unverified.
 
-### 5.3 Treat ambiguous crash outcomes as indeterminate
+### Stage 8 — Deploy and test in applicable environments
 
-**Never automatically drop a stale in-progress claim merely because the Gateway restarted.** A crash may occur after an agent performed work or emitted an event but before the Gateway persisted command completion.
+The protocol recognizes four environment classes.
 
-Use this rule:
+| Environment | Purpose | Required boundary |
+|---|---|---|
+| Local | Developer testing and rapid iteration | Local configuration, mocks, or explicitly authorized test dependencies |
+| Preview | Temporary validation of a proposed artifact | Isolated environment, tenant scope, and sandbox credentials |
+| Staging | Persistent pre-production verification | Production-like configuration with non-production credentials and controlled access |
+| Production | Actual authorized use | Explicit production policy, live Connections, approval requirements, and operational safeguards |
 
-- Drop a claim only when the system can prove dispatch never began and no child process was started.
-- If a process may have started, or its events may already have reached durable storage or an external recipient, mark the outcome **indeterminate**.
-- Reconcile the process, persisted events, outbox, and Studio state before deciding the next action.
-- Do not blindly relaunch the same logical command from an indeterminate state.
-- Use an explicit authorized recovery operation, with a new fenced turn or invocation identity, when work must continue.
-- Preserve a stable logical event/message identity so duplicate delivery can be recognized without pretending the side effect itself ran exactly once.
+Not every Miniapp or tenant necessarily requires every environment. Studio resolves applicable environments based on policy and deployment profile.
 
-The honest target is at-most-once dispatch with explicit reconciliation and recovery for ambiguous outcomes. Do not claim exactly-once execution unless the complete end-to-end side-effect boundary actually provides and proves it.
+The same artifact should be promoted between environments. Configuration and Connection bindings may differ, but the artifact must not be silently rebuilt or modified during promotion.
 
-### 5.4 Align retry semantics with freshness and replay protection
+A production deployment is distinct from production activation of an Automation.
 
-- Understand the lifetime of timestamps, nonces, signatures, tokens, leases, and idempotency keys.
-- If a signed envelope is retried after its freshness window, create a fresh authenticated attempt while preserving the stable logical message identity and payload.
-- Do not weaken receiver-side freshness or signature validation simply to make retries pass.
-- Verify that stale forged data is still rejected.
-- Require HTTPS for non-loopback transport where the protocol depends on transport confidentiality/authenticity; document any intentional local exception.
-- Test retry behavior across the actual configured skew, timeout, and retention windows.
+### Stage 9 — Register and expose Capabilities
 
-### 5.5 Make recovery and requeue explicit
+After a successful deployment and required verification, Studio may register the Miniapp's declared Capabilities.
 
-- Every failed/degraded terminal state must have a documented operator-visible status and an authorized recovery path, or be explicitly final.
-- Requeue must preserve the logical message identity when required for deduplication, record the operator action, and validate build/tenant ownership.
-- Recovery must not fabricate “resumed” or “completed” events. Emit them only after the corresponding operation is verified.
-- Ensure a durable reconciliation/backstop exists for work that cannot be delivered or completed during the first attempt.
+A Capability must not become available for invocation merely because its code compiled or its artifact was deployed.
 
----
+Availability requires the applicable registration, compatibility, attestation, policy, and authorization checks.
 
-## 6. Process, service, and provisioning lifecycle
+Automation definitions may then reference the exact authorized Capability versions.
 
-### 6.1 Supervise processes independently of request lifetimes
+### Stage 10 — Promote and activate
 
-- Agent process lifetime must not accidentally inherit a short-lived HTTP request context.
-- Define cancellation, shutdown, timeout, and restart semantics explicitly.
-- Handle SIGTERM/graceful shutdown and ensure supervised children receive the intended signal.
-- Manage process groups and descendants so grandchildren are not orphaned.
-- Reap only processes whose identity is verified; protect against PID reuse by checking process start time and expected executable identity where applicable.
-- Bound stderr and diagnostic buffers while retaining useful failure context.
+The agent may prepare a promotion request and present its supporting evidence.
 
-### 6.2 Make provisioning non-disruptive by default
+Studio calculates the required changes and checks:
 
-For shared, long-lived Builder services:
+- Artifact identity and digest.
+- Environment compatibility.
+- Capability versions and attestations.
+- Required Connection bindings.
+- Effect and permission changes.
+- Security and tenant policies.
+- Required human approvals.
 
-- Create the service only when absent.
-- Preserve an existing healthy service and any active sessions.
-- Treat service-inspection errors and unhealthy states as explicit failures requiring diagnosis; do not delete/recreate automatically.
-- Make upgrades an explicit guarded operation, with binary identity/digest checks and an active-session policy.
-- Coordinate concurrent provisioning across all actors that can provision the same Sprite. A process-local mutex is insufficient when multiple CLI or service processes can act concurrently.
-- Verify the resulting service state after setup or upgrade.
+Effectful production changes require the applicable human authorization. An agent cannot approve its own proposed change or widen its own authority.
 
-### 6.3 Make binary and dependency identity auditable
+Activation of an Automation remains a separate governed operation.
 
-- Pin tool, SDK, binary, and external source versions when the plan requires it.
-- Record and verify digests for installed binaries and bundled source material.
-- If a source cannot be fetched or pinned, mark claims that depend on it as unverified rather than silently claiming verification.
-- Do not assume an upstream CLI option, exit code, event format, or session behavior from a comment or a mutable documentation page. Test the pinned version.
+### Stage 11 — Observe and recover
 
----
+After deployment, agents and authorized operators should be able to inspect:
 
-## 7. Agent-friendly implementation instructions
+- Deployment status and artifact identity.
+- Health and validation results.
+- Available Capability versions.
+- Run and execution outcomes.
+- Effects and Evidence.
+- Failures, warnings, and policy refusals.
+- Rollback eligibility and recovery actions.
 
-Every task prompt or implementation assignment should give the coding agent enough information to act without guessing.
+Rollback must identify the exact prior artifact and deployment state. It must not blindly reverse external business effects or retry an operation whose outcome is UNKNOWN.
 
-### 7.1 Required task specification
+## 5. CLI and MCP operational contract
 
-Provide these sections, even if some are brief:
+The Studio CLI is the canonical operational interface.
 
-1. **Goal:** observable outcome and reason for the change.
-2. **Scope:** exact packages, files, interfaces, and phase boundary.
-3. **Current behavior:** relevant execution path and known failure evidence.
-4. **Invariant:** behavior that must always hold, including security/tenant boundaries.
-5. **Threat/boundary model:** trusted actors, untrusted inputs, protected assets, and authority.
-6. **Required behavior:** precise inputs, outputs, state transitions, ownership, permissions, and errors.
-7. **Failure cases:** concurrency, retries, crash windows, restart, malformed data, unauthorized access, and partial failure.
-8. **Validation:** exact red/green tests, integration/live checks, database baseline, commands, and expected evidence.
-9. **Forbidden changes:** explicitly list scope expansions, fallback paths, framework changes, credential use, live operations, and commits that are not authorized.
-10. **Deliverable and stop condition:** required report/doc updates and the exact point at which the agent must stop.
+Its logical operation families should include:
 
-### 7.2 Do not leave dangerous choices implicit
+| Operation family | Purpose |
+|---|---|
+| Context | Establish identity, tenant, project, workspace, and environment |
+| Discovery | Discover templates, Miniapps, Capabilities, Connectors, and policies |
+| Scaffold | Initialize a new Miniapp |
+| Inspect | Inspect source, contract, artifact, deployment, and Automation state |
+| Validate | Run build, test, conformance, and security checks |
+| Package | Produce an immutable artifact |
+| Dry-run | Produce a side-effect-free execution plan |
+| Deploy/promote | Deploy and promote authorized artifacts |
+| Register | Register or update Capability availability |
+| Observe/recover | Inspect results, diagnose failures, and request safe recovery |
 
-Specify exact paths, payload shapes, allowed commands, ownership and modes, terminal conditions, retry behavior, timeout rules, and error behavior. Require the agent to investigate platform/library capabilities rather than inventing unsupported APIs or silently substituting a different mechanism.
+These are logical operation families, not assertions that the existing CLI already implements every command.
 
-When a decision is reversible and grounded in the existing architecture, state the default and rationale. If an essential choice is genuinely unresolvable within the task's authority, stop and report the blocker. Do not ask the user to repeat information already available in the governing plan or repository.
+Actual commands should reuse the existing `cmd/studio` CLI conventions. Do not introduce a second CLI framework or duplicate existing development verbs.
 
-### 7.3 Require root-cause evidence
+MCP exposes complementary agent-oriented tools for discovery and invocation. It may provide more conversational interaction, but it must delegate to the same application services and policies.
 
-For each finding, the implementation report must state:
+The CLI and MCP should not independently implement Miniapp lifecycle logic.
 
-- original reproduction and why it fails;
-- violated invariant and root cause;
-- ownership boundary where the fix belongs;
-- durable change made;
-- regression test that would have failed before the change;
-- concurrency/crash/security cases exercised;
-- evidence category (unit, integration, or live); and
-- residual risk or deferred proof.
+## 6. Stable machine-readable responses
 
----
+Every operation intended for agent consumption should return a versioned, predictable response.
 
-## 8. Testing and verification standard
+At minimum, responses should communicate:
 
-### 8.1 Test the boundary, not just the happy path
+- Protocol and response version.
+- Operation identifier.
+- Operation status.
+- Current tenant, project, and environment context where appropriate.
+- Resource or artifact identifier.
+- Artifact digest where applicable.
+- Policy and authorization outcome.
+- Validation results.
+- Errors and warnings.
+- Missing prerequisites.
+- Evidence references.
+- Whether retry is safe.
+- The next permitted action.
 
-Pair normal behavior tests with adversarial and negative tests appropriate to the change. Examples include:
+The CLI should support stable JSON output, deterministic exit codes, and non-interactive operation.
 
-- unauthorized identity attempts to read keys or modify Gateway-owned files;
-- symlink reads and writes targeting secrets or unrelated files;
-- path replacement between validation and use;
-- oversized, truncated, malformed, or unexpected input;
-- concurrent identical requests and concurrent distinct requests;
-- reuse of an idempotency key with altered payload;
-- crash after claim, after process start, after event persistence, and before completion;
-- stale timestamps, signatures, turns, or session updates;
-- duplicate callback delivery and retry after the freshness window;
-- process exit after intermediate error output;
-- SIGTERM, child/grandchild cleanup, and process recovery;
-- service provisioning while another build is active; and
-- outbox failure, requeue, and reconciliation.
+Human-readable output may supplement JSON but must not replace the machine-readable contract.
 
-For crash tests, place the crash at the boundary between two durable or externally visible actions. A generic “restart test” is not sufficient if it misses the dangerous window.
+Secrets, access tokens, credential contents, and sensitive provider responses must never appear in ordinary command output or diagnostic logs.
 
-### 8.2 Reproduce red before green
+## 7. Security and authorization
 
-- Run the smallest deterministic reproduction against the original code before changing it.
-- Record the expected failure and actual result.
-- Implement the fix and run the same reproduction.
-- Add the regression test to the permanent suite; do not rely only on a one-off probe.
-- Do not change the test to accept a weaker invariant merely to make the implementation pass.
+Security applies throughout the complete development and delivery lifecycle.
 
-### 8.3 PostgreSQL test baseline — mandatory
+The following invariants are mandatory:
 
-**Use the user's existing PostgreSQL 19 Docker instance only, at `127.0.0.1:5434`.** This is the uniform database baseline for this project.
+1. Every operation is authenticated and authorized server-side.
+2. Identity is scoped to the agent, tenant, project, workspace, and required operation.
+3. Tokens are short-lived, revocable, and least-privilege.
+4. Co-location in a Sprite, Machine, workspace, or Fly organization grants no implicit authority.
+5. Tenant provider credentials remain behind the authorized Connection and Credential Broker mechanisms.
+6. Agents cannot read raw credentials or bypass the broker.
+7. Agents cannot approve their own effectful actions.
+8. Production and live effects require explicit policy authorization.
+9. CLI, MCP, HTTP API, and UI cannot be used to bypass a restriction imposed through another interface.
+10. Every material operation is auditable.
+11. Failed authorization and invalid context fail closed.
+12. Cross-tenant isolation is tested at every relevant boundary.
 
-Before database-backed verification:
+Security validation must include negative tests, failure injection, token revocation, and cross-tenant access attempts.
 
-1. Connect to the established Docker PostgreSQL endpoint using the approved local connection method.
-2. Run `SELECT version();` and `SHOW server_version;`.
-3. Confirm the server is PostgreSQL **19.x**.
-4. Record the exact version and endpoint in the evidence report.
+## 8. Environment and artifact invariants
 
-Rules:
+The protocol must enforce the following:
 
-- Use isolated disposable databases or schemas for tests. Never drop, reset, or overwrite user-owned data.
-- Do not substitute PostgreSQL 16, 17, 18, SQLite, mocks, or another server and describe the result as equivalent PG19 verification.
-- If PostgreSQL 19 at `127.0.0.1:5434` is unavailable or reports another major version, stop database-backed testing and report the exact connection/version failure. Continue only non-database work that remains valid, and clearly mark the relevant gates blocked.
-- Do not hide failed database tests behind skips or alternate configurations.
+- Environments are explicit; no implicit production defaults.
+- Local, preview, staging, and production credentials are separate.
+- Sandbox and live Connection bindings cannot be interchanged silently.
+- Artifact identity remains immutable across promotion.
+- Capability versions are pinned exactly.
+- Environment configuration is separate from artifact contents.
+- Production deployment and Automation activation are separate governed decisions.
+- Dry-run execution cannot silently become a real effect.
+- A failed or uncertain effect is not blindly retried.
+- Deployment rollback does not imply business-effect compensation.
 
-### 8.4 Standard repository gates
+Fly-specific infrastructure operations should remain behind Studio's deployment adapters. Coding agents should not need to manipulate Fly Machines, networking, secrets, or lifecycle APIs directly to complete an ordinary Miniapp development workflow.
 
-Run the task-required gates, serially where specified, and record exact commands and exit codes. The standard Go gate set for this project is:
+## 9. Failure and recovery behavior
 
-```sh
-gofmt -l .
-go vet ./...
-go build ./...
-go test -p 1 ./...
-go test -race -p 1 ./gateway ./store ./tools ./server ./cmd/studio ./cmd/gateway
-```
+Every operation must distinguish:
 
-Run only packages/commands that exist in the repository and are relevant to the task; explain any adjustment. Re-verify static binary/build properties when the plan requires them. A green build does not replace database, concurrency, adversarial, or live verification.
+- **Rejected:** Invalid request or authorization refusal.
+- **Blocked:** Required prerequisite is missing.
+- **Failed:** Operation did not complete successfully.
+- **Succeeded:** Operation completed and evidence is available.
+- **Unknown:** Completion or external outcome cannot safely be determined.
+- **Pending approval:** Human authorization is required.
+- **In progress:** Execution has started but is not complete.
 
-### 8.5 Keep test doubles in their proper role
+Responses should identify whether the operation can safely be retried.
 
-- Fakes and scripted runners are valuable for deterministic edge cases and unit coverage.
-- They do not prove external CLI behavior, real UID separation, Sprite sleep/wake behavior, provider OAuth scopes, network policy, or production service semantics.
-- Add live checks to the authorized runbook for facts that can only be established in the target environment.
-- Never run live operations merely to strengthen evidence when the phase/task has not authorized them.
+Unknown outcomes involving external effects require reconciliation or human intervention rather than automatic retries.
 
----
+## 10. MVP and roadmap boundaries
 
-## 9. Documentation, runbooks, and operational truth
+The protocol defines the intended end-to-end experience. It does not mean every stage must be fully implemented before W1.
 
-- Update evidence documents and runbooks in the same change as behavior changes.
-- Remove statements that no longer match the code. Do not leave contradictory comments, fictitious future sections, stale test counts, or claims of live verification that did not occur.
-- Include exact prerequisites, commands, expected outcomes, rollback/stop conditions, and evidence to capture in owner-run live procedures.
-- Keep secrets, OAuth credentials, and production tokens owner-held. Do not request them in chat or place them in implementation logs.
-- Make operational status expose degraded conditions, stuck/indeterminate work, failed outbox items, corrupt records, and required operator action without leaking sensitive data.
-- Distinguish “not implemented,” “implemented but untested,” “unit-tested,” “integration-tested,” and “live-verified.”
+**Early MVP / W1 demonstration**
 
----
+- Agent establishes Studio context.
+- Agent discovers the required development contracts.
+- Agent creates or works with the demo Miniapp.
+- Agent uses the existing CLI and local development workflow.
+- Build, unit, and Capability conformance validation.
+- Dry-run or equivalent explicitly side-effect-free plan.
+- Sandbox-only integration testing where required.
+- Inspectable result and evidence.
 
-## 10. Phase B-specific cautions carried forward
+**Post-MVP Next**
 
-These points are especially important while completing the current Agent Gateway correction work. They do not authorize Phase B Part 2 live operations.
+- Full CLI catalog conformance.
+- Automated remote CLI authentication and client lifecycle.
+- General-purpose Miniapp scaffold catalog.
+- Fully automated preview and staging provisioning.
+- Workspace bootstrap and MCP bridge packaging.
+- Cross-agent bootstrap compatibility.
+- Generalized artifact promotion and rollback experience.
+- Richer deployment orchestration and environment management.
 
-### 10.1 B1 — real identity isolation
+The existing W1 critical path must not be expanded merely to deliver the entire long-term protocol.
 
-`SysProcAttr.Credential` is acceptable only when the actual agent process is always spawned with the configured identity and there is no unprivileged fallback path. Missing UID/GID configuration or a failed credential drop must refuse the spawn. Unit tests can prove refusal and plumbing; the real different-UID drop and key-read denial remain live verification requirements for the authorized runbook.
+## 11. Acceptance criteria
 
-### 10.2 F2/F3 — file-drop safety
+The protocol is considered correctly implemented only when tests demonstrate:
 
-Use directory-rooted, symlink-safe operations; verify ownership and regular-file type on opened descriptors; impose size limits; and define safe replacement behavior. Test both secret exfiltration and victim-file clobbering attempts, including races and restart windows.
+1. A coding agent can operate Studio through the CLI without relying on MCP.
+2. The same CLI workflow works with local and remote Studio endpoints.
+3. MCP invokes the same authorized application operations.
+4. CLI and MCP cannot bypass one another's authorization restrictions.
+5. An agent can discover contracts and scaffold a Miniapp.
+6. An agent can validate a Miniapp and obtain structured results.
+7. A dry-run produces an inspectable plan without external writes.
+8. A sandbox integration test is distinguishable from a dry-run.
+9. An immutable artifact can be deployed and identified in an authorized environment.
+10. Promotion retains the same artifact digest.
+11. Production deployment and Automation activation require their separate policy checks.
+12. An agent cannot access another tenant's source, credentials, artifacts, or deployments.
+13. Expired and revoked identities fail closed.
+14. A Sprite restart does not destroy authoritative Studio state.
+15. Failed and UNKNOWN operations are reported without unsafe automatic retries.
+16. Every material operation produces auditable evidence.
 
-### 10.3 F4 — ambiguous dispatch recovery
+## 12. Architectural decision
 
-Persist a claim before dispatch. A stale claim is not automatically retryable. If process start or side effects may have occurred, classify it as indeterminate, reconcile events/outbox/process identity, and avoid relaunching the same logical command. Any authorized continuation must use the explicit recovery path and a new fenced turn/invocation identity. Test the exact crash window after an event reaches durable outbox storage but before command completion is recorded.
+Adopt this protocol as the standard agent-facing Miniapp authoring and delivery workflow.
 
-### 10.4 F5/F6 — honest terminality and continuation
+Keep the responsibilities distinct:
 
-Intermediate agent error output is diagnostic progress, not necessarily terminal failure. Determine terminality from the actual supervised process outcome and validated question-yield behavior. A resumed event must follow a verified launch; never fabricate recovery success. Reject stale turns.
+- R0 freezes platform runtime semantics and policy contracts.
+- AMDP defines how coding agents use Studio to author, validate, and deliver Miniapps.
+- CLI provides the canonical operational interface.
+- MCP provides complementary native agent-tool integration.
+- HTTP API provides the shared remote contract.
+- UI provides human management and authorization.
+- Fly Machines host the authoritative Studio Control Plane.
+- Fly Sprites host replaceable agent workspaces.
 
-### 10.5 F7 — preserve shared services
-
-Provisioning a second build must not delete or restart a healthy shared Builder Gateway service or interrupt another build's active session. Create-if-absent is the default; unhealthy or uninspectable service state fails closed; upgrades are explicit and guarded. Verify coordination across independent provisioner processes, not only goroutines.
-
-### 10.6 F8/F9 — outbox operability and freshness
-
-Provide a tenant/build-scoped inspect and authorized requeue path; preserve logical message identity where required. Re-sign each delivery attempt with fresh freshness metadata while preserving the logical message and payload. Do not weaken Studio-side signature/skew validation. Surface enqueue failure and degraded state rather than silently losing events.
-
----
-
-## 11. Final implementation-agent sign-off checklist
-
-Before reporting completion, confirm every applicable item:
-
-### Scope and architecture
-- [ ] Work belongs to the authorized phase and task.
-- [ ] Locked architecture and Miniapp application contract remain intact.
-- [ ] No deferred item, live operation, framework change, or commit was performed without authorization.
-
-### Security and boundaries
-- [ ] Threat model and actor/resource/operation permission matrix are documented.
-- [ ] OS identity and file permissions are enforced at runtime, not merely described.
-- [ ] Secret copies, staging paths, logs, and error paths have been reviewed.
-- [ ] Untrusted paths are symlink-safe, race-safe, type/ownership-checked, and size-bounded.
-- [ ] Authentication, tenant/build ownership, turn fencing, and transport requirements are enforced.
-
-### State, concurrency, and recovery
-- [ ] Durable claims precede side-effecting dispatch.
-- [ ] Concurrent duplicate and distinct requests are tested.
-- [ ] Crash windows and ambiguous outcomes are handled without blind replay.
-- [ ] Retry freshness, idempotency identity, and replay protection are tested together.
-- [ ] Every failure/degraded state has an honest status and authorized next step.
-- [ ] Provisioning and shutdown cannot disrupt unrelated active work or leak child processes.
-
-### Verification and evidence
-- [ ] Red reproduction exists for each reported defect where practical.
-- [ ] Regression tests prove the invariant, including adversarial/negative cases.
-- [ ] PostgreSQL 19 at `127.0.0.1:5434` was verified before DB-backed tests; no substitute was used.
-- [ ] Required formatting, vet, build, unit, race, integration, and live gates are accurately reported.
-- [ ] Test skips, failures, unavailability, and unverified claims are disclosed.
-- [ ] Documentation and runbooks describe actual behavior and remaining live gates.
-
-### Completion report
-- [ ] Summary of changes by finding/invariant.
-- [ ] Root cause and ownership boundary for each fix.
-- [ ] Red/green test evidence and exact commands/exit codes.
-- [ ] PostgreSQL 19 version evidence and isolation method.
-- [ ] Evidence classification for each acceptance claim.
-- [ ] Residual risks, deferred work, and live checks still required.
-- [ ] Explicit statement of what was not done and the exact stop point.
-
-**Completion rule:** Report completion only when the authorized acceptance criteria are met. If a required gate is blocked, state that the phase/task is not fully verified; do not convert a blocker into a pass by substituting a weaker test or changing the claim.
+**The intended user experience is outcome-oriented:** an agent should be able to request, implement, validate, dry-run, test, and prepare a Miniapp for promotion through a small, stable set of Studio operations. Miniapp Studio—not the agent—must manage the underlying contracts, environments, authorization, infrastructure, and execution details.
