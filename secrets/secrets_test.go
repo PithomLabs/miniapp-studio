@@ -11,8 +11,8 @@ import (
 func testRegistry(t *testing.T) *Registry {
 	t.Helper()
 	r, err := NewRegistry([]Variable{
-		{Name: "T_SECRET", Scope: ScopeDeployment, Sensitivity: SensitivitySecret, Rotation: "rotating"},
-		{Name: "T_CONFIG", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Default: "dflt"},
+		{Name: "T_SECRET", Scope: ScopeDeployment, Sensitivity: SensitivitySecret, Rotation: "rotating", Consumers: []string{"server"}, Environments: []string{"dev"}},
+		{Name: "T_CONFIG", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Default: "dflt", Environments: []string{"dev"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -21,13 +21,27 @@ func testRegistry(t *testing.T) *Registry {
 }
 
 func TestRegistryRejectsSecretsWithDefaults(t *testing.T) {
-	if _, err := NewRegistry([]Variable{{Name: "S", Scope: ScopeDeployment, Sensitivity: SensitivitySecret, Rotation: "static", Default: "x"}}); err == nil {
+	if _, err := NewRegistry([]Variable{{Name: "S", Scope: ScopeDeployment, Sensitivity: SensitivitySecret, Rotation: "static", Default: "x", Environments: []string{"dev"}}}); err == nil {
 		t.Fatal("secret with default accepted")
 	}
 }
 
+func TestRegistryRejectsSecretsNamingCLI(t *testing.T) {
+	bad := Variable{Name: "S", Scope: ScopeDeployment, Sensitivity: SensitivitySecret, Rotation: "rotating", Consumers: []string{"server", "cli"}, Environments: []string{"dev"}}
+	if _, err := NewRegistry([]Variable{bad}); err == nil {
+		t.Fatal("secret with cli consumer accepted")
+	}
+}
+
+func TestRegistryRequiresEnvironments(t *testing.T) {
+	bad := Variable{Name: "S", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static"}
+	if _, err := NewRegistry([]Variable{bad}); err == nil {
+		t.Fatal("variable without environments accepted")
+	}
+}
+
 func TestRegistryRejectsDuplicatesAndBadNames(t *testing.T) {
-	base := Variable{Name: "S", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static"}
+	base := Variable{Name: "S", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Environments: []string{"dev"}}
 	if _, err := NewRegistry([]Variable{base, base}); err == nil {
 		t.Fatal("duplicate name accepted")
 	}
@@ -143,8 +157,8 @@ func TestStudioRegistryLoads(t *testing.T) {
 	if _, ok := reg.Lookup("STUDIO_DATABASE_URL"); !ok {
 		t.Fatal("STUDIO_DATABASE_URL missing")
 	}
-	if n := len(reg.Names()); n != 13 {
-		t.Fatalf("registry size = %d, want 13", n)
+	if n := len(reg.Names()); n != 14 {
+		t.Fatalf("registry size = %d, want 14", n)
 	}
 	// Completeness: every secret has a Fly destination, no config does.
 	got := map[string]bool{}

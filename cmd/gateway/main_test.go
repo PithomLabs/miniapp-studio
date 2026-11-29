@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PithomLabs/miniapp-studio/agentenv"
 	"github.com/PithomLabs/miniapp-studio/gateway"
 )
 
@@ -129,6 +130,7 @@ func testSupervisor(t *testing.T) *gateway.Supervisor {
 		UID: uint32(os.Geteuid()), GID: egid, Groups: []uint32{egid},
 		IOGID: egid, Set: true, AllowSameUID: true,
 	}
+	s.BaseEnv = agentenv.Base("/usr/bin:/bin", t.TempDir(), os.TempDir())
 	return s
 }
 
@@ -209,6 +211,7 @@ func TestCheckAgentSpawnRealDrop(t *testing.T) {
 		UID: uint32(uid), GID: uint32(gid), Groups: []uint32{uint32(gid)},
 		IOGID: uint32(gid), Set: true,
 	}
+	s.BaseEnv = agentenv.Base("/usr/bin:/bin", t.TempDir(), os.TempDir())
 	if err := checkAgentSpawn(context.Background(), s, "true"); err != nil {
 		t.Errorf("privileged drop refused: %v", err)
 	}

@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/PithomLabs/miniapp-studio/agentenv"
 	"github.com/PithomLabs/miniapp-studio/approve"
 	"github.com/PithomLabs/miniapp-studio/gateway"
 	"github.com/PithomLabs/miniapp-studio/generate"
@@ -312,6 +313,9 @@ func NewLocalAgent(stateDir string) (*gateway.OpenCodeAdapter, error) {
 	}
 	sup := gateway.NewSupervisor()
 	sup.Agent = localOperatorIdentity()
+	// Same-UID local spawn: the operator's own PATH/HOME are already
+	// the child's; copied by explicit name, never inherited wholesale.
+	sup.BaseEnv = agentenv.BaseFromProcess()
 	return &gateway.OpenCodeAdapter{
 		Runner:   sup,
 		Sessions: sessions,

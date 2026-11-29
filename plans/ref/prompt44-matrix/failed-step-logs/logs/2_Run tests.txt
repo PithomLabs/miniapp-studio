@@ -1,0 +1,8 @@
+2026-11-29T09:02:00Z === RUN   TestCheckoutTotal
+2026-11-29T09:02:01Z === RUN   TestCheckoutTotal/cart_with_discount
+2026-11-29T09:02:01Z     checkout_test.go:88: total = 900, want 1000
+2026-11-29T09:02:01Z --- FAIL: TestCheckoutTotal (0.01s)
+2026-11-29T09:02:01Z     --- FAIL: TestCheckoutTotal/cart_with_discount (0.00s)
+2026-11-29T09:02:01Z FAIL
+2026-11-29T09:02:01Z FAIL	github.com/acme/api/checkout	0.015s
+2026-11-29T09:02:01Z Error: Process completed with exit code 1.

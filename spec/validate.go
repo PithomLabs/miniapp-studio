@@ -694,10 +694,11 @@ func (v *validator) checkWorkflows(wfs []Workflow) {
 		if len(w.Steps) == 0 || len(w.Steps) > MaxStepsPerWorkflow {
 			v.add(EWorkflow, p+".steps", "must declare 1-%d steps", MaxStepsPerWorkflow)
 		}
+		inputs := v.checkInputs(p+".inputs", w.Inputs)
 		outputs := map[string]bool{}
 		stepIDs := map[string]bool{}
 		for j := range w.Steps {
-			v.checkStep(fmt.Sprintf("%s.steps[%d]", p, j), &w.Steps[j], outputs)
+			v.checkStep(fmt.Sprintf("%s.steps[%d]", p, j), &w.Steps[j], outputs, inputs)
 			s := &w.Steps[j]
 			if stepIDs[s.ID] {
 				v.add(EWorkflow, fmt.Sprintf("%s.steps[%d].id", p, j), "duplicate step %q", s.ID)
@@ -721,7 +722,64 @@ func (v *validator) checkWorkflows(wfs []Workflow) {
 	}
 }
 
-func (v *validator) checkStep(p string, s *Step, outputs map[string]bool) {
+// checkInputs validates run-input declarations and returns the
+// name→kind map step paths resolve ${input.*} against.
+func (v *validator) checkInputs(p string, ins []WorkflowInput) map[string]string {
+	out := map[string]string{}
+	if len(ins) > MaxInputsPerRun {
+		v.add(EWorkflow, p, "at most %d inputs", MaxInputsPerRun)
+	}
+	for i := range ins {
+		ip := fmt.Sprintf("%s[%d]", p, i)
+		if !rxIdent.MatchString(ins[i].Name) {
+			v.add(EWorkflow, ip+".name", "must be an identifier")
+			continue
+		}
+		if ins[i].Kind != InputSegment && ins[i].Kind != InputScopedName && ins[i].Kind != InputIntegerID {
+			v.add(EWorkflow, ip+".kind", "unknown input kind %q (want %q, %q, or %q)",
+				ins[i].Kind, InputSegment, InputScopedName, InputIntegerID)
+			continue
+		}
+		if _, dup := out[ins[i].Name]; dup {
+			v.add(EWorkflow, ip+".name", "duplicate input %q", ins[i].Name)
+			continue
+		}
+		out[ins[i].Name] = ins[i].Kind
+	}
+	return out
+}
+
+// checkTemplatePath validates a connector-read step path that may
+// embed ${input.*} references. Every reference must name a declared
+// input; the template is then instantiated with kind sentinels and
+// must normalize and sit inside the capability allowlist. Since
+// runtime values carry the same segment structure, the static proof
+// covers every well-formed execution (plus runtime re-checks).
+func (v *validator) checkTemplatePath(p, template string, allow []string, inputs map[string]string) {
+	refs, err := ParseInputRefs(template)
+	if err != nil {
+		v.add(ECapability, p, "%v", err)
+		return
+	}
+	subst := make(map[string]string, len(refs))
+	for _, r := range refs {
+		kind, ok := inputs[r.Name]
+		if !ok {
+			v.add(ECapability, p, "path references undeclared input %q", r.Name)
+			return
+		}
+		subst[r.Name] = SentinelForInput(kind)
+	}
+	concrete := SubstituteInputs(template, refs, subst)
+	norm, err := NormalizePath(concrete)
+	if err != nil {
+		v.add(ECapability, p, "invalid request path: %v", err)
+	} else if !PathAllowed(allow, norm) {
+		v.add(ECapability, p, "path %q is not in the declared allowlist", template)
+	}
+}
+
+func (v *validator) checkStep(p string, s *Step, outputs map[string]bool, inputs map[string]string) {
 	if !rxIdent.MatchString(s.ID) {
 		v.add(EWorkflow, p+".id", "must be an identifier")
 	}
@@ -747,12 +805,7 @@ func (v *validator) checkStep(p string, s *Step, outputs map[string]bool) {
 			v.add(ECapability, p+".operation", "undeclared capability %q", s.Operation)
 			break
 		}
-		norm, err := NormalizePath(s.Path)
-		if err != nil {
-			v.add(ECapability, p+".path", "invalid request path: %v", err)
-		} else if !PathAllowed(op.Paths, norm) {
-			v.add(ECapability, p+".path", "path %q is not in the declared allowlist", s.Path)
-		}
+		v.checkTemplatePath(p+".path", s.Path, op.Paths, inputs)
 	case StepTransform:
 		if len(s.Input) == 0 {
 			v.add(EWorkflow, p+".input", "transform requires at least one input")

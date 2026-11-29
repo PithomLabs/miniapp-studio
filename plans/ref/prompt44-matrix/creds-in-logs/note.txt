@@ -1,0 +1,4 @@
+Credential-shaped content in logs: the step log echoes documentation
+example credentials (AWS + Stripe test keys — inert by design, real
+shapes). The report must redact them; the raw values must never reach
+rendered output, receipts, or error strings.

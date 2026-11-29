@@ -36,6 +36,10 @@ type ReadOpts struct {
 type Deps struct {
 	Connections connector.Registry
 	Reader      ReadClient
+	// Inputs supplies values for the workflow's declared run inputs
+	// (${input.*} path templates). Names must match the declarations
+	// exactly; every value is kind-validated and segment-encoded.
+	Inputs map[string]string
 	// MaxExecSeconds bounds Execute; <= 0 selects DefaultMaxExecSeconds.
 	MaxExecSeconds int
 }
@@ -80,7 +84,11 @@ func Execute(ctx context.Context, vspec ValidatedSpec, workflowID string, deps D
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(maxExec)*time.Second)
 	defer cancel()
-	r := &run{spec: parsed, deps: deps, outputs: map[string]any{}, entities: map[string][]any{}}
+	r := &run{spec: parsed, deps: deps, outputs: map[string]any{}, entities: map[string][]any{},
+		wfInputs: flow.Inputs, inputs: deps.Inputs}
+	if _, err := ResolveRunInputs(flow.Inputs, deps.Inputs); err != nil {
+		return Result{}, err
+	}
 	res := Result{SpecHash: vspec.Hash(), WorkflowID: workflowID, Outputs: map[string]any{}, Completed: true}
 	for i := range flow.Steps {
 		step := &flow.Steps[i]
@@ -121,6 +129,11 @@ type run struct {
 	entities map[string][]any
 	fixture  *spec.Fixture
 	fixName  string
+	// wfInputs declares the running workflow's run inputs; inputs
+	// carries the raw per-execution values (Deps.Inputs live,
+	// fixture.Inputs in dry-run).
+	wfInputs []spec.WorkflowInput
+	inputs   map[string]string
 }
 
 // stepOutcome tells Execute whether to continue, finish successfully, or end
@@ -186,10 +199,14 @@ func (r *run) execStep(ctx context.Context, s *spec.Step, res *Result) (stepOutc
 // path normalization, and allowlist membership are re-checked at execution
 // time even though admission already verified them.
 func (r *run) execRead(ctx context.Context, s *spec.Step) error {
+	path, err := ResolveRunPath(s.Path, r.wfInputs, r.inputs)
+	if err != nil {
+		return err
+	}
 	if r.fixture != nil {
 		return r.execReadDry(s)
 	}
-	rows, err := r.readOp(ctx, s.Operation, s.Path)
+	rows, err := r.readOp(ctx, s.Operation, path)
 	if err != nil {
 		return err
 	}

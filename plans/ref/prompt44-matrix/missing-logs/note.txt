@@ -1,0 +1,4 @@
+Missing or inaccessible logs: the job failed but the log download
+answers 404 (expired retention). The investigator must report the
+failed step from job metadata and mark log evidence unavailable —
+never invent log contents.

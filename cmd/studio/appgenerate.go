@@ -22,6 +22,8 @@ import (
 
 func appGenerate(_ appVerb, args []string, out io.Writer) error {
 	var intent, intentFile, appID, owner, model, root, dotenvPath string
+	var delegate bool
+	var socketPath, tokenFile string
 	fs, format, err := appFlags(args[0], args[1:], out, func(fs *flag.FlagSet) {
 		fs.StringVar(&intent, "intent", "", "plain-English intent")
 		fs.StringVar(&intentFile, "intent-file", "", "read intent from file")
@@ -30,6 +32,9 @@ func appGenerate(_ appVerb, args []string, out io.Writer) error {
 		fs.StringVar(&model, "model", "", "model id (default: STUDIO_DEFAULT_MODEL or openrouter/free)")
 		fs.StringVar(&root, "dir", "apps", "workspace parent directory")
 		fs.StringVar(&dotenvPath, "dotenv", "", "dotenv file with config values")
+		fs.BoolVar(&delegate, "delegate", false, "generate via the control plane (no local credentials)")
+		fs.StringVar(&socketPath, "control-socket", "", "control socket (default "+DefaultControlSocket+")")
+		fs.StringVar(&tokenFile, "operator-token-file", "", "delegation token file (default ~/.config/miniapp-studio/operator-token.txt)")
 	})
 	if err != nil {
 		return err
@@ -55,10 +60,15 @@ func appGenerate(_ appVerb, args []string, out io.Writer) error {
 		return failApp(out, format, appID, AppErrUsage,
 			fmt.Sprintf("verb generate: %v", err), NextFixUsage, AppExitUsage)
 	}
-	if err := secrets.MaterializeForChildren(secrets.StudioRegistry(), dotenv, "OPENROUTER_API_KEY"); err != nil {
-		return failApp(out, format, appID, AppErrUnauthorized,
-			fmt.Sprintf("verb generate: %v (set OPENROUTER_API_KEY, *_FILE, or --dotenv)", err),
-			NextFixUsage, AppExitError)
+	// Delegated mode bypasses local credential materialization entirely:
+	// the key never enters this process. Direct mode keeps the legacy
+	// owner-explicit path (documented residual, never the agent default).
+	if !delegate {
+		if err := secrets.MaterializeForChildren(secrets.StudioRegistry(), dotenv, "OPENROUTER_API_KEY"); err != nil {
+			return failApp(out, format, appID, AppErrUnauthorized,
+				fmt.Sprintf("verb generate: %v (set OPENROUTER_API_KEY, *_FILE, or --dotenv)", err),
+				NextFixUsage, AppExitError)
+		}
 	}
 	if err := wizard.CheckAppID(appID); err != nil {
 		return failApp(out, format, appID, AppErrUsage, err.Error(), NextFixUsage, AppExitUsage)
@@ -83,6 +93,9 @@ func appGenerate(_ appVerb, args []string, out io.Writer) error {
 			return failApp(out, format, appID, AppErrValidation, "verb generate: intent file exceeds size bound", NextFixUsage, AppExitUsage)
 		}
 		text = string(raw)
+	}
+	if delegate {
+		return appGenerateDelegated(out, format, appID, owner, model, text, specPath, socketPath, tokenFile)
 	}
 	ag, err := newWizardAgent(filepath.Join(root, ".wizard-state"))
 	if err != nil {

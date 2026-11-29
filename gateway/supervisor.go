@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+
+	"github.com/PithomLabs/miniapp-studio/agentenv"
 )
 
 // maxStderrTail bounds the retained stderr per run. Diagnostic tails aid
@@ -50,6 +52,10 @@ type Supervisor struct {
 	procs map[string]*Process
 	// Agent is the mandatory drop identity; Start refuses when unset.
 	Agent AgentCredential
+	// BaseEnv is the mandatory explicit child-environment base; Start
+	// refuses when PATH or HOME is absent. Children never inherit the
+	// gateway's environment (agentenv policy: no secret can cross).
+	BaseEnv agentenv.Vars
 }
 
 // Process is one supervised child. Stdout streams the child's stdout for
@@ -96,7 +102,8 @@ func (b *tailBuffer) Snapshot() []byte {
 }
 
 // Start launches name with args in dir, capturing both output streams.
-// Env augments the gateway's own environment. Duplicate ids are refused.
+// The child environment is built fresh from BaseEnv plus validated env
+// extras (agentenv policy) — never inherited. Duplicate ids are refused.
 //
 // The child runs through a umask-pinning wrapper (agent-created files
 // land group-writable for the inbox group), in its own process group, as
@@ -132,7 +139,14 @@ func (s *Supervisor) Start(ctx context.Context, id, dir, name string, args []str
 		"umask 007; exec \"$@\"", "studio-agent-sh", name)
 	cmd.Args = append(cmd.Args, args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), env...)
+	if s.BaseEnv["PATH"] == "" || s.BaseEnv["HOME"] == "" {
+		return nil, fmt.Errorf("gateway: child base environment requires PATH and HOME (refusing inheritance)")
+	}
+	childEnv, err := agentenv.Build(s.BaseEnv, env)
+	if err != nil {
+		return nil, fmt.Errorf("gateway: child environment refused: %w", err)
+	}
+	cmd.Env = childEnv
 	if err := applyChildIdentity(cmd, s.Agent); err != nil {
 		return nil, err
 	}

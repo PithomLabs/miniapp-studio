@@ -9,7 +9,8 @@
 //   - `deploy-request` (not `deploy`) because the agent-facing command
 //     executes only through the trusted broker after owner
 //     authorization (D4).
-//   - All 14 verbs are live as of S8; the S1 stub table is retired.
+//   - All 15 verbs are live (14 as of S8 plus additive preflight);
+//     the S1 stub table is retired.
 package main
 
 import (
@@ -25,6 +26,7 @@ import (
 const appUsageText = `usage: studio app <init|new|generate|validate|test|review|approve|deploy-request|status|runs|logs|stop|rollback|run-release> [flags]
 
 lifecycle (each verb: --format text|json):
+  preflight       verify declared dependencies before generation
   init            scaffold a new miniapp workspace
   new             declare a miniapp from intent (wizard)
   generate        intent-to-spec generation (headless)
@@ -46,6 +48,7 @@ type appVerb struct {
 }
 
 var appVerbs = []appVerb{
+	{"preflight", appPreflight},
 	{"init", appInit},
 	{"new", appNew},
 	{"generate", appGenerate},

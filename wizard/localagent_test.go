@@ -22,14 +22,15 @@ func TestLocalAgentProductionPath(t *testing.T) {
 	argsFile := filepath.Join(binDir, "argv.txt")
 	envFile := filepath.Join(binDir, "env.txt")
 	script := "#!/bin/sh\necho \"$@\" > " + argsFile + "\n" +
-		"echo \"$STUDIO_PROBE_VAR\" > " + envFile + "\n" +
+		"echo \"secret=${STUDIO_PROBE_SECRET-unset}\" > " + envFile + "\n" +
+		"echo \"home=${HOME-unset}\" >> " + envFile + "\n" +
 		"echo '{\"sessionID\":\"test-sess-1\"}'\n"
 	scriptPath := filepath.Join(binDir, "opencode")
 	if err := os.WriteFile(scriptPath, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
-	t.Setenv("STUDIO_PROBE_VAR", "probe-value")
+	t.Setenv("STUDIO_PROBE_SECRET", "SECRET-sentinel-value")
 
 	ag, err := NewLocalAgent(t.TempDir())
 	if err != nil {
@@ -73,13 +74,21 @@ loop:
 	if !strings.Contains(string(argv), "--model openrouter/free") {
 		t.Fatalf("child argv = %q", argv)
 	}
-	// Parent environment reaches the child (the credential handoff).
+	// Parent secrets never reach the child (agentenv policy); only the
+	// explicit base (PATH/HOME/...) does. This pins the retirement of
+	// the old credential-handoff inheritance.
 	env, err := os.ReadFile(envFile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(string(env)) != "probe-value" {
-		t.Fatalf("child env = %q", env)
+	if strings.Contains(string(env), "SECRET-sentinel-value") {
+		t.Fatalf("parent secret reached child env: %q", env)
+	}
+	if !strings.Contains(string(env), "secret=unset") {
+		t.Fatalf("sentinel var present in child env: %q", env)
+	}
+	if !strings.Contains(string(env), "home=") || strings.Contains(string(env), "home=unset") || strings.Contains(string(env), "home=\n") {
+		t.Fatalf("base HOME missing from child env: %q", env)
 	}
 	ag.Shutdown(context.Background())
 }

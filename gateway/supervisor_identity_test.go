@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/PithomLabs/miniapp-studio/agentenv"
 )
 
 // testSupervisor returns a supervisor configured with the test process's
@@ -35,6 +37,7 @@ func testSupervisor(t *testing.T) *Supervisor {
 		UID: uint32(euid), GID: uint32(egid), Groups: flat,
 		IOGID: uint32(egid), Set: true, AllowSameUID: true,
 	}
+	s.BaseEnv = agentenv.Base("/usr/bin:/bin", t.TempDir(), os.TempDir())
 	return s
 }
 
@@ -91,6 +94,7 @@ func TestSupervisorAgentIdentityDrop(t *testing.T) {
 	}
 	s := NewSupervisor()
 	s.Agent = AgentCredential{UID: 65534, GID: 65534, Groups: []uint32{65534}, IOGID: 65534, Set: true}
+	s.BaseEnv = agentenv.Base("/usr/bin:/bin", t.TempDir(), os.TempDir())
 	p, err := s.Start(context.Background(), "drop", t.TempDir(), "sh", []string{"-c", "id -u"}, nil)
 	if err != nil {
 		t.Fatalf("privileged drop refused: %v", err)

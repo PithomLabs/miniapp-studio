@@ -247,9 +247,30 @@ type Component struct {
 // in order; a branch whose condition is falsy ends the workflow (guard
 // semantics). v1 has no other control-flow edges.
 type Workflow struct {
-	ID      string  `json:"id"`
-	Trigger Trigger `json:"trigger"`
-	Steps   []Step  `json:"steps"`
+	ID      string          `json:"id"`
+	Trigger Trigger         `json:"trigger"`
+	Inputs  []WorkflowInput `json:"inputs,omitempty"`
+	Steps   []Step          `json:"steps"`
+}
+
+// Input kinds with value rules enforced at runtime. The set is closed:
+// unknown kinds fail validation (extend deliberately, never silently).
+// Each kind fixes its segment structure so sentinel substitution proves
+// every well-formed runtime value allowlist-safe: segment is exactly one
+// path segment, scoped-name exactly a scope/name pair, integer-id digits.
+const (
+	InputSegment    = "segment"
+	InputScopedName = "scoped-name"
+	InputIntegerID  = "integer-id"
+)
+
+// WorkflowInput declares one run-supplied value a workflow's paths may
+// reference as ${input.<name>}. Values arrive per execution (caller
+// inputs live, fixture inputs in dry-run) and are kind-validated,
+// segment-encoded, then allowlist-checked before any outbound call.
+type WorkflowInput struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
 }
 
 // Trigger starts a workflow. v1 admits manual triggers only.
@@ -432,12 +453,14 @@ type Limits struct {
 // workflows the expectations apply to: empty with non-empty Expect
 // applies to every pairing (legacy); listing workflows restricts
 // value comparison to those pairs (other pairs still run for
-// structural success, without value assertions).
+// structural success, without value assertions). Inputs supplies
+// run-input values for ${input.*} path templates in dry-run.
 type Fixture struct {
-	Name      string         `json:"name"`
-	Input     map[string]any `json:"input,omitempty"`
-	Expect    map[string]any `json:"expect,omitempty"`
-	Workflows []string       `json:"workflows,omitempty"`
+	Name      string            `json:"name"`
+	Input     map[string]any    `json:"input,omitempty"`
+	Expect    map[string]any    `json:"expect,omitempty"`
+	Workflows []string          `json:"workflows,omitempty"`
+	Inputs    map[string]string `json:"inputs,omitempty"`
 }
 
 // PresentationSection carries layout tokens. Theming beyond light/dark is roadmap.

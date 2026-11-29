@@ -112,7 +112,7 @@ func TestAppBadFlagJSON(t *testing.T) {
 // Every verb has a handler and usage documents it. Handlers are
 // covered by their own verb tests; this guards the inventory.
 func TestAppVerbsAllWired(t *testing.T) {
-	want := []string{"init", "new", "generate", "validate", "test", "review",
+	want := []string{"preflight", "init", "new", "generate", "validate", "test", "review",
 		"approve", "deploy-request", "status", "runs", "logs", "stop", "rollback", "run-release"}
 	if len(appVerbs) != len(want) {
 		t.Fatalf("verbs = %d, want %d", len(appVerbs), len(want))

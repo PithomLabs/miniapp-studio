@@ -1,0 +1,3 @@
+Failed workflow with multiple jobs: one green, two red with distinct
+failed steps. The investigator must attribute each job's failure to
+its own failed step, not blame the whole run on one job.

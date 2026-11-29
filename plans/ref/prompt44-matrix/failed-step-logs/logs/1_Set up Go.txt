@@ -1,0 +1,2 @@
+2026-11-29T09:01:02Z Successfully downloaded Go 1.27.3
+2026-11-29T09:01:05Z go version go1.27.3 linux/amd64

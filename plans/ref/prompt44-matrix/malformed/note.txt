@@ -1,0 +1,3 @@
+Malformed or incomplete provider responses: run without id, jobs
+without the jobs array. Normalization must reject both loudly —
+never coerce into empty success.

@@ -28,10 +28,14 @@ can't slip in later.
 | `STUDIO_SENDER` | config | static | |
 | `STUDIO_WORKSPACE_ROOT` | config | static | |
 | `STUDIO_DEFAULT_MODEL` | config | static | Default `openrouter/free` |
-| `OPENROUTER_API_KEY` | secret | rotating | Model API key |
+| `OPENROUTER_API_KEY` | secret | rotating | Model API key (server consumer only) |
+| `STUDIO_OPERATOR_TOKEN_FILE` | config | rotating | Path; file is audited; CLI delegation credential |
 
 Registration rejects duplicate names, malformed names, unknown
-enums, and — structurally — any secret carrying a default.
+enums, missing environments, and — structurally — any secret carrying
+a default or naming `cli` as a consumer (agent-invoked CLI processes
+share the owner's UID, so raw secrets stay server-side; CLI flows use
+scoped delegation).
 
 ## Precedence and conflicts
 
@@ -125,6 +129,21 @@ failure, and prints a secret-free receipt.
 **BLOCKED (P1-4, prompt43):** live provisioning refuses until
 independent owner authorization exists; see the remediation
 evidence. Fake-backed sequence tests still run.
+
+## Reference template
+
+`studio config template` renders the registry as a reference dotenv
+file (`~/.config/miniapp-studio/.env` by default): every variable with
+a placeholder (`<set-via-bootstrap>`) or its real config default, plus
+per-entry comments. The generator reads registry metadata only — never
+resolved values — so output is safe to store owner-readably and to
+generate agent-side. Files are never silently overwritten (`--force`
+regenerates).
+
+The reference file is documentation, not configuration: angle-bracket
+placeholders are reserved syntax and every runtime dotenv parser
+refuses them (`reference placeholder, not a value`), and no loader
+auto-discovers the file — all dotenv/config paths stay explicit.
 
 ## Tenant broker (decided: option A, server-side mint)
 

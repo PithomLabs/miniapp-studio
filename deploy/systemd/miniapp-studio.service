@@ -1,0 +1,58 @@
+# Miniapp Studio trusted control plane (system systemd unit).
+# Installed ONCE by the owner (sudo); the agent can never install,
+# start, or modify it. Review before installing:
+#   sudo cp miniapp-studio.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now miniapp-studio
+#
+# Runs as the dedicated miniapp-studio system user (see the
+# provisioning runbook §A). Owns the secret directory, the inference
+# proxy, and the control socket. Builder agents NEVER run as this
+# identity — dispatch shells out to studio-agent via the pinned
+# sudoers rule only.
+[Unit]
+Description=Miniapp Studio trusted control plane
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=miniapp-studio
+# Group miniapp-users (NOT the service group): the owner reaches the
+# control socket through this group — doctor's local.group row checks
+# exactly this membership. Runtime dir (0750) and socket (0770) inherit
+# the group, so the owner can traverse and dial. Secrets stay 0700
+# (group-independent); peer credentials + delegation token remain the
+# real authorization. With Group=miniapp-studio the socket was
+# dialable only by the service itself (EACCES for the owner).
+Group=miniapp-users
+# No new privileges, ever: the service cannot regain root or widen
+# its own capabilities, even if a bug lets input reach exec.
+NoNewPrivileges=yes
+# Private /tmp and locked-down filesystem; only the state, socket,
+# and agent spool paths are writable (see below).
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/miniapp-studio /run/miniapp-studio
+# Sockets and state are created here at each start.
+RuntimeDirectory=miniapp-studio
+RuntimeDirectoryMode=0750
+# Loopback + outbound HTTPS only: inference upstream and Connectors
+# API. No inbound TCP (sockets only), no other egress.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryMax=1G
+CPUQuota=100%
+# ADJUST: installed studio binary location and owner username.
+# The service reads ZERO owner-tree paths (the 0700 owner directory
+# blocks traversal); secrets/operators/token all live under the
+# service-owned state dir, and the proxy token path derives from the
+# secrets dir. Owners keep only a reference .env template.
+ExecStart=/usr/local/bin/studio serve-control --socket /run/miniapp-studio/control.sock --secrets /var/lib/miniapp-studio/secrets/secrets.env --operators /var/lib/miniapp-studio/operators.json --owner-user OWNER_USERNAME --proxy-port 8471
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

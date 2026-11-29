@@ -40,6 +40,7 @@ type Variable struct {
 	Consumers    []string
 	Environments []string
 	Default      string // non-secrets only; enforced at registration
+	Note         string // one-line human description for reference output
 }
 
 // Registry is the closed set of variables the platform reads.
@@ -76,6 +77,20 @@ func NewRegistry(vars []Variable) (*Registry, error) {
 		}
 		if v.Sensitivity == SensitivitySecret && v.Default != "" {
 			return nil, fmt.Errorf("secrets: %s: secrets must never carry defaults", v.Name)
+		}
+		// Amendment B boundary, enforced structurally: agent-invoked CLI
+		// processes share the owner's UID, so no raw secret may name the
+		// CLI as a consumer. CLI flows reach privileged operations only
+		// through scoped delegation; the key material stays server-side.
+		if v.Sensitivity == SensitivitySecret {
+			for _, c := range v.Consumers {
+				if c == "cli" {
+					return nil, fmt.Errorf("secrets: %s: secrets must never name cli as a consumer (delegate, don't materialize)", v.Name)
+				}
+			}
+		}
+		if len(v.Environments) == 0 {
+			return nil, fmt.Errorf("secrets: %s: must declare at least one environment", v.Name)
 		}
 		r.vars[v.Name] = v
 	}
@@ -118,19 +133,20 @@ func (r *Registry) FlySecrets() []string {
 // the scope exists now so nothing ambient slips in later.
 func StudioRegistry() *Registry {
 	r, err := NewRegistry([]Variable{
-		{Name: "STUDIO_DATABASE_URL", Scope: ScopeDeployment, Sensitivity: SensitivitySecret, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}},
-		{Name: "STUDIO_OWNER_DATABASE_URL", Scope: ScopeDeployment, Sensitivity: SensitivitySecret, Rotation: "static", Consumers: []string{"server", "migrate"}, Environments: []string{"dev", "preview", "staging", "production"}},
-		{Name: "STUDIO_GATEWAY_ORG_SECRET", Scope: ScopeDeployment, Sensitivity: SensitivitySecret, Rotation: "rotating", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}},
-		{Name: "STUDIO_OPERATORS_FILE", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}},
-		{Name: "MINIAPP_KEYS_FILE", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}},
-		{Name: "MINIAPP_GRANTS_FILE", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}},
-		{Name: "STUDIO_SPRITES_TOKEN_FILE", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "rotating", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}},
-		{Name: "STUDIO_FLY_ORG", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}},
-		{Name: "STUDIO_LISTEN", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}, Default: "127.0.0.1:8080"},
-		{Name: "STUDIO_SENDER", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}},
-		{Name: "STUDIO_WORKSPACE_ROOT", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}},
-		{Name: "STUDIO_DEFAULT_MODEL", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server", "cli"}, Environments: []string{"dev", "preview", "staging", "production"}, Default: "openrouter/free"},
-		{Name: "OPENROUTER_API_KEY", Scope: ScopeDeployment, Sensitivity: SensitivitySecret, Rotation: "rotating", Consumers: []string{"server", "cli"}, Environments: []string{"dev", "preview", "staging", "production"}},
+		{Name: "STUDIO_DATABASE_URL", Scope: ScopeDeployment, Sensitivity: SensitivitySecret, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}, Note: "App-role DSN"},
+		{Name: "STUDIO_OWNER_DATABASE_URL", Scope: ScopeDeployment, Sensitivity: SensitivitySecret, Rotation: "static", Consumers: []string{"server", "migrate"}, Environments: []string{"dev", "preview", "staging", "production"}, Note: "Migration-role DSN"},
+		{Name: "STUDIO_GATEWAY_ORG_SECRET", Scope: ScopeDeployment, Sensitivity: SensitivitySecret, Rotation: "rotating", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}, Note: "Per-build HMAC root"},
+		{Name: "STUDIO_OPERATORS_FILE", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}, Note: "Path; audited JSON"},
+		{Name: "MINIAPP_KEYS_FILE", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}, Note: "Path; audited JSON"},
+		{Name: "MINIAPP_GRANTS_FILE", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}, Note: "Path; audited JSON"},
+		{Name: "STUDIO_SPRITES_TOKEN_FILE", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "rotating", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}, Note: "Path; audited token file"},
+		{Name: "STUDIO_FLY_ORG", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}, Note: "Fly org slug"},
+		{Name: "STUDIO_LISTEN", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}, Default: "127.0.0.1:8080", Note: "Bind address"},
+		{Name: "STUDIO_SENDER", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}, Note: "Notification sender id"},
+		{Name: "STUDIO_WORKSPACE_ROOT", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}, Note: "Workspace parent dir"},
+		{Name: "STUDIO_DEFAULT_MODEL", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server", "cli"}, Environments: []string{"dev", "preview", "staging", "production"}, Default: "openrouter/free", Note: "Default model id"},
+		{Name: "OPENROUTER_API_KEY", Scope: ScopeDeployment, Sensitivity: SensitivitySecret, Rotation: "rotating", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}, Note: "Model API key (server-side only)"},
+		{Name: "STUDIO_OPERATOR_TOKEN_FILE", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "rotating", Consumers: []string{"cli"}, Environments: []string{"dev", "preview", "staging", "production"}, Note: "CLI delegation token path"},
 	})
 	if err != nil {
 		panic("secrets: studio registry invalid: " + err.Error())

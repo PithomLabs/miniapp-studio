@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/PithomLabs/miniapp-studio/agentenv"
 	"github.com/PithomLabs/miniapp-studio/gateway"
 )
 
@@ -107,6 +108,20 @@ func resolveAgent(agentUser, ioGroup string) (gateway.AgentCredential, error) {
 	}, nil
 }
 
+// resolveAgentHome returns the agent user's home directory for child
+// HOME. Refusing on lookup failure keeps cross-UID spawns from
+// inheriting the service's HOME.
+func resolveAgentHome(agentUser string) (string, error) {
+	u, err := user.Lookup(agentUser)
+	if err != nil {
+		return "", fmt.Errorf("gateway: agent user %q: %w", agentUser, err)
+	}
+	if u.HomeDir == "" {
+		return "", fmt.Errorf("gateway: agent user %q has no home directory", agentUser)
+	}
+	return u.HomeDir, nil
+}
+
 // checkAgentDistinct refuses boot when the configured agent identity
 // equals the service's own. Production has no same-user fallback:
 // the supervisor independently refuses such spawns (serve never sets
@@ -162,8 +177,15 @@ func serve(ctx context.Context, cfg config) error {
 	if err != nil {
 		return err
 	}
+	agentHome, err := resolveAgentHome(cfg.agentUser)
+	if err != nil {
+		return err
+	}
 	runner := gateway.NewSupervisor()
 	runner.Agent = cred
+	// Cross-UID children get the agent identity's own HOME, resolved
+	// explicitly — never the service's inherited environment.
+	runner.BaseEnv = agentenv.Base(os.Getenv("PATH"), agentHome, os.TempDir())
 	// Boot-time privilege self-test (N1): prove the service can
 	// actually drop to the agent identity before doing any recovery
 	// work or reporting ready. No readiness path bypasses this —

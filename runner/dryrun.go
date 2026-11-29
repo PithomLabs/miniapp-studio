@@ -56,7 +56,10 @@ func DryRun(vspec ValidatedSpec, fixture, workflowID string) (DryResult, error) 
 		return DryResult{}, fmt.Errorf("dry-run: unknown fixture %q", fixture)
 	}
 	r := &run{spec: parsed, outputs: map[string]any{}, entities: map[string][]any{},
-		fixture: fix, fixName: fixture}
+		fixture: fix, fixName: fixture, wfInputs: flow.Inputs, inputs: fix.Inputs}
+	if _, err := ResolveRunInputs(flow.Inputs, fix.Inputs); err != nil {
+		return DryResult{}, err
+	}
 	res := DryResult{DryRun: true, Fixture: fixture, SpecHash: vspec.Hash(),
 		WorkflowID: workflowID, Outputs: map[string]any{}, Completed: true}
 	inner := Result{Outputs: map[string]any{}}

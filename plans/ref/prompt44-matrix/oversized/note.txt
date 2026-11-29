@@ -1,0 +1,6 @@
+Oversized provider responses: covered by transport unit tests, not
+stored bytes — no multi-megabyte fixtures in the repo.
+Proven by: TestExtractStepLogs (archive/file/count caps),
+TestClientResponseTooLarge (per-call byte bound), and
+TestFakeRespectsLimit. This case carries small valid payloads so the
+matrix loader exercises every case uniformly.

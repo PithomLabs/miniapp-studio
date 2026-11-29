@@ -1,0 +1,7 @@
+# Miniapp Studio agent-launcher sudoers rule. Installed ONCE by the
+# owner; verified by the bootstrap audit (exact match). Permits ONLY
+# the service identity to run ONLY the studio binary's agent-launch
+# subcommand as the agent identity, with NO argument passthrough: the
+# job crosses on stdin. No shell, no env preservation beyond sudo
+# defaults (env_reset), every invocation logged by sudo.
+miniapp-studio ALL=(studio-agent) NOPASSWD: /usr/local/bin/studio agent-launch

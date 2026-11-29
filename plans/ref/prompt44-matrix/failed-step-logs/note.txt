@@ -1,0 +1,3 @@
+Failed step with meaningful logs: the failing step's log names the
+exact failing test and assertion. The investigator must quote the
+failing evidence, not paraphrase it away.

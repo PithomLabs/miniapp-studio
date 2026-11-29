@@ -1,0 +1,4 @@
+Ambiguous failure evidence: the run failed but no job carries a
+failed conclusion or failed step (cancelled + success), and the only
+step log is empty. The investigator must present hypotheses with
+confidence levels — never certainty.

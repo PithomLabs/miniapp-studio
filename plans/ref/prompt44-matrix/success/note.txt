@@ -1,0 +1,2 @@
+Successful workflow: run conclusion success, two green jobs. The
+investigator must report success plainly and fetch no logs.

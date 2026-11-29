@@ -48,6 +48,12 @@ func ParseDotEnv(data []byte, reg *Registry) (map[string]string, error) {
 		if strings.TrimSpace(value) == "" {
 			return nil, fmt.Errorf("secrets: %s: %q has an empty value (omit the key instead)", where, key)
 		}
+		// Placeholder syntax is reserved: reference-template markers must
+		// fail closed when fed to any runtime loader, never become live
+		// configuration. No legitimate value uses this shape.
+		if trimmedValue := strings.TrimSpace(value); strings.HasPrefix(trimmedValue, "<") && strings.HasSuffix(trimmedValue, ">") {
+			return nil, fmt.Errorf("secrets: %s: %q is a reference placeholder, not a value (provision the real one)", where, key)
+		}
 		if reg != nil {
 			if _, known := reg.Lookup(key); !known {
 				return nil, fmt.Errorf("secrets: %s: unknown key %q (not in registry)", where, key)
