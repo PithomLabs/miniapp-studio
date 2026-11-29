@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -17,6 +18,11 @@ import (
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
+		var se *silentExit
+		if errors.As(err, &se) {
+			// Already rendered (app group); exit with its code.
+			os.Exit(se.Code)
+		}
 		fmt.Fprintf(os.Stderr, "studio: %v\n", err)
 		os.Exit(1)
 	}
@@ -24,7 +30,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: studio <serve|migrate|provision|gateway|dev> [flags]")
+		return fmt.Errorf("usage: studio <serve|migrate|provision|gateway|dev|app> [flags]")
 	}
 	switch args[0] {
 	case "serve":
@@ -37,8 +43,10 @@ func run(args []string) error {
 		return runGateway(args[1:])
 	case "dev":
 		return runDev(args[1:])
+	case "app":
+		return runApp(args[1:])
 	default:
-		return fmt.Errorf("unknown command %q (want serve|migrate|provision|gateway|dev)", args[0])
+		return fmt.Errorf("unknown command %q (want serve|migrate|provision|gateway|dev|app)", args[0])
 	}
 }
 

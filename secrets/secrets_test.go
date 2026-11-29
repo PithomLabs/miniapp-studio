@@ -1,6 +1,7 @@
 package secrets
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -142,7 +143,103 @@ func TestStudioRegistryLoads(t *testing.T) {
 	if _, ok := reg.Lookup("STUDIO_DATABASE_URL"); !ok {
 		t.Fatal("STUDIO_DATABASE_URL missing")
 	}
-	if n := len(reg.Names()); n != 11 {
-		t.Fatalf("registry size = %d, want 11", n)
+	if n := len(reg.Names()); n != 13 {
+		t.Fatalf("registry size = %d, want 13", n)
+	}
+	// Completeness: every secret has a Fly destination, no config does.
+	got := map[string]bool{}
+	for _, name := range reg.FlySecrets() {
+		got[name] = true
+	}
+	for _, name := range reg.Names() {
+		v, _ := reg.Lookup(name)
+		want := v.Sensitivity == SensitivitySecret
+		if got[name] != want {
+			t.Fatalf("FlySecrets[%s] = %v, want %v", name, got[name], want)
+		}
+	}
+	want := []string{"OPENROUTER_API_KEY", "STUDIO_DATABASE_URL", "STUDIO_GATEWAY_ORG_SECRET", "STUDIO_OWNER_DATABASE_URL"}
+	if fmt.Sprint(reg.FlySecrets()) != fmt.Sprint(want) {
+		t.Fatalf("FlySecrets = %v, want %v", reg.FlySecrets(), want)
+	}
+}
+
+// TestProvenanceMatchesLoad proves diagnostics cannot diverge from
+// behavior: every source Load honors, Provenance names identically.
+func TestProvenanceMatchesLoad(t *testing.T) {
+	reg := StudioRegistry()
+	file := filepath.Join(t.TempDir(), "k")
+	if err := os.WriteFile(file, []byte("file-key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name       string
+		env, ef    string
+		dotenv     map[string]string
+		wantSource string
+		wantErr    bool
+	}{
+		{"env", "v", "", nil, "environment", false},
+		{"file", "", file, nil, "OPENROUTER_API_KEY_FILE", false},
+		{"dotenv", "", "", map[string]string{"OPENROUTER_API_KEY": "v"}, "dotenv", false},
+		{"none", "", "", nil, "", false},
+		{"conflict", "v", file, nil, "", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("OPENROUTER_API_KEY", c.env)
+			t.Setenv("OPENROUTER_API_KEY_FILE", c.ef)
+			src, err := reg.Provenance("OPENROUTER_API_KEY", LoadOpts{DotEnv: c.dotenv})
+			if c.wantErr != (err != nil) || (!c.wantErr && src != c.wantSource) {
+				t.Fatalf("provenance = %q, %v", src, err)
+			}
+			_, lerr := reg.Load("OPENROUTER_API_KEY", LoadOpts{DotEnv: c.dotenv})
+			if (lerr != nil) != (err != nil) {
+				t.Fatalf("Load/Provenance diverge: %v vs %v", lerr, err)
+			}
+		})
+	}
+	if _, err := reg.Provenance("NOPE", LoadOpts{}); err == nil {
+		t.Fatal("unknown variable accepted")
+	}
+}
+
+func TestLoadDotEnvFile(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "e")
+	if err := os.WriteFile(p, []byte("OPENROUTER_API_KEY=k\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := LoadDotEnvFile(p, StudioRegistry())
+	if err != nil || m["OPENROUTER_API_KEY"] != "k" {
+		t.Fatalf("map = %v, %v", m, err)
+	}
+	loose := filepath.Join(t.TempDir(), "l")
+	if err := os.WriteFile(loose, []byte("OPENROUTER_API_KEY=k\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadDotEnvFile(loose, StudioRegistry()); err == nil {
+		t.Fatal("world-readable dotenv accepted")
+	}
+	if _, err := LoadDotEnvFile(filepath.Join(t.TempDir(), "missing"), StudioRegistry()); err == nil {
+		t.Fatal("missing dotenv accepted")
+	}
+}
+
+func TestMaterializeForChildren(t *testing.T) {
+	t.Setenv("OPENROUTER_API_KEY", "")
+	t.Setenv("OPENROUTER_API_KEY_FILE", "")
+	if err := MaterializeForChildren(StudioRegistry(), nil, "OPENROUTER_API_KEY"); err == nil {
+		t.Fatal("unconfigured key materialized")
+	}
+	file := filepath.Join(t.TempDir(), "k")
+	if err := os.WriteFile(file, []byte("file-key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPENROUTER_API_KEY_FILE", file)
+	if err := MaterializeForChildren(StudioRegistry(), nil, "OPENROUTER_API_KEY"); err != nil {
+		t.Fatalf("materialize: %v", err)
+	}
+	if got := os.Getenv("OPENROUTER_API_KEY"); got != "file-key" {
+		t.Fatalf("child env = %q", got)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PithomLabs/miniapp-studio/fly"
+	"github.com/PithomLabs/miniapp-studio/spec"
 	"github.com/PithomLabs/miniapp-studio/testdb"
 )
 
@@ -105,6 +106,36 @@ func TestCreateValidatePreview(t *testing.T) {
 	}, cookie)
 	if preview.Code != 200 || !strings.Contains(preview.Body.String(), "comparison") {
 		t.Errorf("preview: %d %.300q", preview.Code, preview.Body.String())
+	}
+}
+
+func TestSpecFormBounds(t *testing.T) {
+	srv, _ := testServer(t)
+	cookie := login(t, srv, testToken)
+	// Oversize document inside a legal body: validate reports it
+	// inline (its 200-with-errors contract), preview refuses 413.
+	big := strings.Repeat("x", spec.MaxSpecBytes+1)
+	resp := postForm(t, srv, "/apps/new/validate", url.Values{
+		"opkey": {opkeyForTest(t)}, "spec": {big},
+	}, cookie)
+	if resp.Code != 200 || !strings.Contains(resp.Body.String(), "exceeds") {
+		t.Fatalf("validate oversize: %d", resp.Code)
+	}
+	resp = postForm(t, srv, "/apps/new/preview", url.Values{
+		"opkey": {opkeyForTest(t)}, "spec": {big},
+		"workflow": {"w"}, "fixture": {"f"},
+	}, cookie)
+	if resp.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("preview oversize: %d, want 413", resp.Code)
+	}
+	// Oversize body: parse itself refuses.
+	huge := strings.Repeat("y", maxFormBytes)
+	resp = postForm(t, srv, "/apps/new/preview", url.Values{
+		"opkey": {opkeyForTest(t)}, "spec": {huge},
+		"workflow": {"w"}, "fixture": {"f"},
+	}, cookie)
+	if resp.Code != http.StatusBadRequest {
+		t.Fatalf("oversize body: %d, want 400", resp.Code)
 	}
 }
 

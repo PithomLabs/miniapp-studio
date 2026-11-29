@@ -98,6 +98,21 @@ func (r *Registry) Names() []string {
 	return out
 }
 
+// FlySecrets returns the registry names that must travel as Fly
+// secrets (`fly secrets set`, injected as env at Machine boot).
+// The rule is structural: every SensitivitySecret entry, nothing
+// else. Non-secret config belongs in [env] or plain env.
+func (r *Registry) FlySecrets() []string {
+	var out []string
+	for name, v := range r.vars {
+		if v.Sensitivity == SensitivitySecret {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // StudioRegistry is the canonical inventory for the Studio server
 // surface. Tenant-scoped entries arrive with the credential broker;
 // the scope exists now so nothing ambient slips in later.
@@ -114,6 +129,8 @@ func StudioRegistry() *Registry {
 		{Name: "STUDIO_LISTEN", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}, Default: "127.0.0.1:8080"},
 		{Name: "STUDIO_SENDER", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}},
 		{Name: "STUDIO_WORKSPACE_ROOT", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server"}, Environments: []string{"dev", "preview", "staging", "production"}},
+		{Name: "STUDIO_DEFAULT_MODEL", Scope: ScopeDeployment, Sensitivity: SensitivityConfig, Rotation: "static", Consumers: []string{"server", "cli"}, Environments: []string{"dev", "preview", "staging", "production"}, Default: "openrouter/free"},
+		{Name: "OPENROUTER_API_KEY", Scope: ScopeDeployment, Sensitivity: SensitivitySecret, Rotation: "rotating", Consumers: []string{"server", "cli"}, Environments: []string{"dev", "preview", "staging", "production"}},
 	})
 	if err != nil {
 		panic("secrets: studio registry invalid: " + err.Error())

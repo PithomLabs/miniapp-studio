@@ -40,6 +40,49 @@ func asNotFound(resource string, err error) error {
 // SpriteAdapter implements SpriteManager over the official sprites-go SDK.
 // It performs no credential handling beyond passing the constructor token to
 // the SDK client, and it never logs request or response bodies.
+//
+// MaxRemoteOutputBytes bounds every Exec stream capture (P2-4): remote
+// output is untrusted, and a compromised Sprite must not OOM the broker
+// with one oversized response. 1 MiB covers the largest legitimate
+// payload (a full spec read at MaxSpecBytes) with headroom.
+const MaxRemoteOutputBytes = 1048576
+
+// OutputTooLargeError reports a remote stream that exceeded the capture
+// bound. It names the stream, never its content.
+type OutputTooLargeError struct {
+	Stream string
+}
+
+func (e *OutputTooLargeError) Error() string {
+	return fmt.Sprintf("fly: %s output exceeds %d bytes", e.Stream, MaxRemoteOutputBytes)
+}
+
+// cappedWriter fails writes past the bound instead of buffering
+// unboundedly. failed sticks: callers check it after the run because
+// a stream consumer may swallow write errors and report success,
+// which would otherwise truncate output silently.
+type cappedWriter struct {
+	buf    bytes.Buffer
+	limit  int
+	name   string
+	failed bool
+}
+
+func (w *cappedWriter) Write(p []byte) (int, error) {
+	if w.failed {
+		return 0, &OutputTooLargeError{Stream: w.name}
+	}
+	room := w.limit - w.buf.Len()
+	if len(p) > room {
+		w.buf.Write(p[:room])
+		w.failed = true
+		return room, &OutputTooLargeError{Stream: w.name}
+	}
+	return w.buf.Write(p)
+}
+
+func (w *cappedWriter) exceeded() bool { return w.failed }
+
 type SpriteAdapter struct {
 	client *sprites.Client
 }
@@ -150,17 +193,28 @@ func (a *SpriteAdapter) Exec(ctx context.Context, sprite string, cmd []string) (
 	}
 	s := a.client.Sprite(sprite)
 	c := s.CommandContext(ctx, cmd[0], cmd[1:]...)
-	var stdout, stderr bytes.Buffer
-	c.Stdout = &stdout
-	c.Stderr = &stderr
-	if err := c.Run(); err != nil {
-		var exitErr *sprites.ExitError
-		if errors.As(err, &exitErr) {
-			return ExecResult{Stdout: stdout.String(), Stderr: stderr.String(), ExitCode: exitErr.ExitCode()}, nil
-		}
-		return ExecResult{}, err
+	stdout := &cappedWriter{limit: MaxRemoteOutputBytes, name: "stdout"}
+	stderr := &cappedWriter{limit: MaxRemoteOutputBytes, name: "stderr"}
+	c.Stdout = stdout
+	c.Stderr = stderr
+	runErr := c.Run()
+	// Size violations surface regardless of how the run ended: a
+	// consumer that swallows write errors must not yield silently
+	// truncated output.
+	if stdout.exceeded() {
+		return ExecResult{}, &OutputTooLargeError{Stream: "stdout"}
 	}
-	return ExecResult{Stdout: stdout.String(), Stderr: stderr.String()}, nil
+	if stderr.exceeded() {
+		return ExecResult{}, &OutputTooLargeError{Stream: "stderr"}
+	}
+	if runErr != nil {
+		var exitErr *sprites.ExitError
+		if errors.As(runErr, &exitErr) {
+			return ExecResult{Stdout: stdout.buf.String(), Stderr: stderr.buf.String(), ExitCode: exitErr.ExitCode()}, nil
+		}
+		return ExecResult{}, runErr
+	}
+	return ExecResult{Stdout: stdout.buf.String(), Stderr: stderr.buf.String()}, nil
 }
 
 // WriteFile writes data to one absolute path, creating parent directories.

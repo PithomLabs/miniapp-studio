@@ -4,7 +4,32 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+
+	"github.com/PithomLabs/miniapp-studio/spec"
 )
+
+// maxFormBytes caps spec-bearing form bodies while reading:
+// MaxSpecBytes for the document plus headroom for keys, opkey, and
+// encoding overhead. Bodies beyond this fail during parse, before
+// any buffering or decoding of the document itself.
+const maxFormBytes = spec.MaxSpecBytes + 65536
+
+// parseFormBounded parses form values with a streaming body cap.
+func parseFormBounded(w http.ResponseWriter, r *http.Request) error {
+	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+	return r.ParseForm()
+}
+
+// specParam extracts the spec document, enforcing the shared size cap
+// after parse (the body cap above bounds total intake; this bounds the
+// document itself against field-stuffing within a legal body).
+func specParam(r *http.Request) (string, error) {
+	text := r.Form.Get("spec")
+	if len(text) > spec.MaxSpecBytes {
+		return "", fmt.Errorf("spec exceeds %d bytes", spec.MaxSpecBytes)
+	}
+	return text, nil
+}
 
 // appSlug reads the slug out of an app.get result for display metadata.
 func appSlug(app map[string]any) string {
@@ -61,7 +86,7 @@ func (s *Server) handleAppsNew(w http.ResponseWriter, r *http.Request) {
 
 // handleAppsValidate runs spec.validate and renders actionable results.
 func (s *Server) handleAppsValidate(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
+	if err := parseFormBounded(w, r); err != nil {
 		renderError(w, r, http.StatusBadRequest, "Bad request.", s.logger, err.Error())
 		return
 	}
@@ -70,7 +95,15 @@ func (s *Server) handleAppsValidate(w http.ResponseWriter, r *http.Request) {
 		renderError(w, r, http.StatusBadRequest, "Missing operation key.", s.logger, "")
 		return
 	}
-	text := r.Form.Get("spec")
+	text, err := specParam(r)
+	if err != nil {
+		s.renderFocusPage(w, r, "scene_spec_result.html", "apps", appsSpine("new"),
+			"Validation failed", map[string]any{
+				"Spec": "", "valid": false,
+				"errors": []map[string]any{{"code": "E_SCHEMA", "path": "$", "message": err.Error()}},
+			})
+		return
+	}
 	var doc any
 	if err := json.Unmarshal([]byte(text), &doc); err != nil {
 		s.renderFocusPage(w, r, "scene_spec_result.html", "apps", appsSpine("new"),
@@ -96,7 +129,7 @@ func (s *Server) handleAppsValidate(w http.ResponseWriter, r *http.Request) {
 // handleAppsPreview validates and dry-runs a spec draft against one of its
 // own fixtures. Nothing persists and no provider is contacted.
 func (s *Server) handleAppsPreview(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
+	if err := parseFormBounded(w, r); err != nil {
 		renderError(w, r, http.StatusBadRequest, "Bad request.", s.logger, err.Error())
 		return
 	}
@@ -105,7 +138,11 @@ func (s *Server) handleAppsPreview(w http.ResponseWriter, r *http.Request) {
 		renderError(w, r, http.StatusBadRequest, "Missing operation key.", s.logger, "")
 		return
 	}
-	text := r.Form.Get("spec")
+	text, err := specParam(r)
+	if err != nil {
+		renderError(w, r, http.StatusRequestEntityTooLarge, "Spec too large.", s.logger, "")
+		return
+	}
 	workflow, fixture := r.Form.Get("workflow"), r.Form.Get("fixture")
 	if workflow == "" || fixture == "" {
 		renderError(w, r, http.StatusBadRequest, "Workflow and fixture are required.", s.logger, "")
@@ -154,7 +191,7 @@ func (s *Server) handleAppsPreview(w http.ResponseWriter, r *http.Request) {
 
 // handleAppsCreate registers one application, then redirects to its page.
 func (s *Server) handleAppsCreate(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
+	if err := parseFormBounded(w, r); err != nil {
 		renderError(w, r, http.StatusBadRequest, "Bad request.", s.logger, err.Error())
 		return
 	}
@@ -266,7 +303,7 @@ func (s *Server) handleAppDetail(w http.ResponseWriter, r *http.Request) {
 // handleAppSaveSpec stores one immutable spec version from pasted JSON.
 func (s *Server) handleAppSaveSpec(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if err := r.ParseForm(); err != nil {
+	if err := parseFormBounded(w, r); err != nil {
 		renderError(w, r, http.StatusBadRequest, "Bad request.", s.logger, err.Error())
 		return
 	}
@@ -275,8 +312,13 @@ func (s *Server) handleAppSaveSpec(w http.ResponseWriter, r *http.Request) {
 		renderError(w, r, http.StatusBadRequest, "Missing operation key.", s.logger, "")
 		return
 	}
+	stext, err := specParam(r)
+	if err != nil {
+		renderError(w, r, http.StatusRequestEntityTooLarge, "Spec too large.", s.logger, "")
+		return
+	}
 	var doc any
-	if err := json.Unmarshal([]byte(r.Form.Get("spec")), &doc); err != nil {
+	if err := json.Unmarshal([]byte(stext), &doc); err != nil {
 		renderError(w, r, http.StatusBadRequest, "Spec is not valid JSON.", s.logger, "")
 		return
 	}

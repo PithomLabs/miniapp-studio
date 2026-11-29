@@ -45,6 +45,26 @@ func TestLoadValid(t *testing.T) {
 	}
 }
 
+// TestLoadEnvOnlyBoot locks the Fly shape: every secret value arrives
+// via process env (what `fly secrets set` injects at boot) with no
+// *_FILE sibling set anywhere. Path-valued config still points at
+// files (mounted secrets on Fly), but no secret VALUE needs a file.
+func TestLoadEnvOnlyBoot(t *testing.T) {
+	validEnv(t)
+	for _, f := range []string{"STUDIO_DATABASE_URL_FILE", "STUDIO_OWNER_DATABASE_URL_FILE",
+		"STUDIO_GATEWAY_ORG_SECRET_FILE", "OPENROUTER_API_KEY_FILE"} {
+		t.Setenv(f, "")
+	}
+	t.Setenv("OPENROUTER_API_KEY", "")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("env-only Load: %v", err)
+	}
+	if cfg.DatabaseURL != "postgres://u:p@localhost:5432/db" || cfg.OwnerDatabaseURL == "" {
+		t.Fatalf("DSNs not from env: %+v", cfg)
+	}
+}
+
 func TestLoadCollectsProblems(t *testing.T) {
 	t.Setenv("STUDIO_LISTEN", "not-a-listen-addr")
 	t.Setenv("STUDIO_DATABASE_URL", "")

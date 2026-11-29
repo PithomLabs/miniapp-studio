@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/PithomLabs/miniapp/registry"
 
+	"github.com/PithomLabs/miniapp-studio/models"
 	"github.com/PithomLabs/miniapp-studio/store"
 )
 
@@ -251,7 +251,7 @@ func (d Deps) buildCreate(ctx context.Context, call registry.ToolCall) (json.Raw
 	if in.ConversationID == "" {
 		return nil, errInvalidArguments()
 	}
-	if in.Model != "" && !validModelID(in.Model) {
+	if in.Model != "" && !models.Valid(in.Model) {
 		return nil, fmt.Errorf("studio: model must look like provider/model")
 	}
 	if _, err := requireConversation(ctx, call.Tx, tenant, in.ConversationID, false); err != nil {
@@ -274,8 +274,13 @@ func (d Deps) buildCreate(ctx context.Context, call registry.ToolCall) (json.Raw
 // createBuildTx opens the build row, turn 1, and the system stream note.
 // Shared by build.create and the message.send ensure step so both produce
 // identical builds. model pins the agent model (provider/model id), or
-// empty for the gateway default.
+// empty for the configured default (models.Resolve choke point — the
+// stored value is always explicit, never empty).
 func (d Deps) createBuildTx(ctx context.Context, tx pgx.Tx, tenantID, convID, appID, model string) (string, string, error) {
+	model, err := models.Resolve(model, nil)
+	if err != nil {
+		return "", "", errInvalidArguments()
+	}
 	buildID, err := randomID()
 	if err != nil {
 		return "", "", err
@@ -299,23 +304,6 @@ func (d Deps) createBuildTx(ctx context.Context, tx pgx.Tx, tenantID, convID, ap
 		return "", "", err
 	}
 	return buildID, turnID, nil
-}
-
-// validModelID accepts provider/model identifiers — provider plus at
-// least one non-empty path segment, since real identifiers nest
-// (openrouter/deepseek/deepseek-v4.1-flash). A typo fails at
-// build.create instead of becoming a cloud-side failure.
-func validModelID(model string) bool {
-	parts := strings.Split(model, "/")
-	if len(parts) < 2 {
-		return false
-	}
-	for _, p := range parts {
-		if p == "" {
-			return false
-		}
-	}
-	return true
 }
 
 // logCommand records one outbound gateway command for the sender loop to

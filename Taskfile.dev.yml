@@ -277,6 +277,11 @@ tasks:
     cmds:
       - "{{.STUDIO}} dev doctor --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}}"
 
+  sprite-smoke:
+    desc: Live Sprite hello-world smoke test (owner terminal only; provisions and destroys one uniquely-named Sprite)
+    cmds:
+      - "{{.STUDIO}} dev sprite-smoke {{.CLI_ARGS}}"
+
   fingerprint:
     desc: Print the machine-readable environment record (JSON, no credentials)
     preconditions:

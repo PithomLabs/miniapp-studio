@@ -81,6 +81,47 @@ const (
 	ExternalWritesOff = "disabled"
 )
 
+// Independent classification axes (prompt41 §5, D5). Execution class keeps
+// its established execution-semantics meaning (A sync, B one-shot
+// background, C bounded batch, D durable workflow); it is deliberately NOT
+// a risk scale. Risk, trust, and placement are enforced independently:
+// a Class-A write still needs authorization, and a Class-D read-only flow
+// needs no effect approval.
+const (
+	ClassA = "A"
+	ClassB = "B"
+	ClassC = "C"
+	ClassD = "D"
+
+	RiskNone         = "none"
+	RiskRead         = "read"
+	RiskDraft        = "draft"
+	RiskReversible   = "reversible"
+	RiskIrreversible = "irreversible"
+
+	TrustDryRun     = "dry-run"
+	TrustConfirm    = "confirm"
+	TrustAutonomous = "autonomous"
+
+	PlaceLocal   = "local"
+	PlaceSprite  = "sprite"
+	PlaceMachine = "machine"
+	PlaceHybrid  = "hybrid"
+)
+
+// Validator bounds for the business section.
+const (
+	MaxBusinessCaps = 32
+	MaxUsesPerCap   = 64
+)
+
+// MaxSpecBytes is the one authoritative cap on specification input
+// size (P2-2). Every spec entry point — CLI reads, bundle builds,
+// HTTP forms, agent artifacts — enforces it while reading, never
+// after buffering. 1 MiB admits the largest realistic specs with
+// headroom; inputs beyond it are rejected, never truncated.
+const MaxSpecBytes = 1048576
+
 // MiniappSpec is one versioned application definition. A workflow definition
 // is a section of the spec, not a separate language.
 type MiniappSpec struct {
@@ -89,6 +130,7 @@ type MiniappSpec struct {
 	UI           UISection           `json:"ui"`
 	Workflows    []Workflow          `json:"workflows,omitempty"`
 	Capabilities CapabilitiesSection `json:"capabilities"`
+	Business     BusinessSection     `json:"business,omitempty"`
 	Policies     PoliciesSection     `json:"policies"`
 	Fixtures     []Fixture           `json:"fixtures"`
 	Presentation PresentationSection `json:"presentation,omitempty"`
@@ -255,6 +297,111 @@ type CapabilityOp struct {
 	Effect           string   `json:"effect"`
 	TimeoutSecs      int      `json:"timeoutSecs,omitempty"`
 	MaxResponseBytes int      `json:"maxResponseBytes,omitempty"`
+	ExecutionClass   string   `json:"executionClass,omitempty"`
+	EffectRisk       string   `json:"effectRisk,omitempty"`
+	TrustMode        string   `json:"trustMode,omitempty"`
+	Placement        string   `json:"placement,omitempty"`
+}
+
+// Axes is the effective four-axis classification of one operation.
+type Axes struct {
+	ExecutionClass string
+	EffectRisk     string
+	TrustMode      string
+	Placement      string
+}
+
+// EffectiveAxes resolves an operation's axes with safe defaults for
+// absent fields: class A (synchronous), risk read, trust confirm,
+// placement local. Defaults are restrictive, never permissive:
+// omitting trustMode requires confirmation; omitting placement keeps
+// execution local. Consumers must use this, never the raw fields.
+func (op CapabilityOp) EffectiveAxes() Axes {
+	ax := Axes{
+		ExecutionClass: op.ExecutionClass,
+		EffectRisk:     op.EffectRisk,
+		TrustMode:      op.TrustMode,
+		Placement:      op.Placement,
+	}
+	if ax.ExecutionClass == "" {
+		ax.ExecutionClass = ClassA
+	}
+	if ax.EffectRisk == "" {
+		ax.EffectRisk = RiskRead
+	}
+	if ax.TrustMode == "" {
+		ax.TrustMode = TrustConfirm
+	}
+	if ax.Placement == "" {
+		ax.Placement = PlaceLocal
+	}
+	return ax
+}
+
+// AutonomousAllowed reports whether the trust mode autonomous is
+// compatible with the effect risk: only side-effect-free operations
+// (none, read) may run without confirmation. This is the D5 teeth —
+// a pure function so the rule stays unit-testable independent of
+// which risks v1 admits.
+func AutonomousAllowed(ax Axes) bool {
+	return ax.EffectRisk == RiskNone || ax.EffectRisk == RiskRead
+}
+
+// BusinessSection declares outcome-oriented business capabilities —
+// what users request and generated miniapps provide. This is the
+// user-visible half of the D9 split; the internal half is the
+// primitive mapping each capability resolves through. The section is
+// optional in v1 (existing specs keep validating); the app lifecycle
+// always emits it, and OPS rendering consumes BusinessView only.
+type BusinessSection struct {
+	Capabilities []BusinessCapability `json:"capabilities,omitempty"`
+}
+
+// BusinessCapability is one meaningful task ("review invoices") plus
+// its internal primitive references ("connector-operation:...").
+// Users see ID/title/description; Uses is DEV/agent-only.
+type BusinessCapability struct {
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	Description string   `json:"description,omitempty"`
+	Uses        []string `json:"uses"`
+}
+
+// BusinessCapabilityView is the OPS-safe projection of one business
+// capability: it cannot name a primitive because the mapping is not
+// present. OPS renderers take BusinessView, never MiniappSpec.
+type BusinessCapabilityView struct {
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Description string `json:"description,omitempty"`
+}
+
+// BusinessView is the capability-only projection of a spec for OPS
+// rendering. Construct it with BusinessViewOf; the zero value is an
+// empty app, never a leaky one.
+type BusinessView struct {
+	AppName        string                   `json:"appName"`
+	AppDescription string                   `json:"appDescription,omitempty"`
+	Capabilities   []BusinessCapabilityView `json:"capabilities"`
+}
+
+// BusinessViewOf projects the user-visible business content. Primitive
+// identifiers (operation IDs, connections, paths, step IDs, kinds)
+// cannot appear: they are never copied into the view.
+func BusinessViewOf(s *MiniappSpec) BusinessView {
+	v := BusinessView{
+		AppName:        s.App.Name,
+		AppDescription: s.App.Description,
+		Capabilities:   []BusinessCapabilityView{},
+	}
+	for _, c := range s.Business.Capabilities {
+		v.Capabilities = append(v.Capabilities, BusinessCapabilityView{
+			ID:          c.ID,
+			Title:       c.Title,
+			Description: c.Description,
+		})
+	}
+	return v
 }
 
 // PoliciesSection declares governance. v1 requires external writes disabled.
@@ -281,11 +428,16 @@ type Limits struct {
 	MaxActionsPerRun int `json:"maxActionsPerRun,omitempty"`
 }
 
-// Fixture is one deterministic dry-run case.
+// Fixture is one deterministic dry-run case. Workflows scopes which
+// workflows the expectations apply to: empty with non-empty Expect
+// applies to every pairing (legacy); listing workflows restricts
+// value comparison to those pairs (other pairs still run for
+// structural success, without value assertions).
 type Fixture struct {
-	Name   string         `json:"name"`
-	Input  map[string]any `json:"input,omitempty"`
-	Expect map[string]any `json:"expect,omitempty"`
+	Name      string         `json:"name"`
+	Input     map[string]any `json:"input,omitempty"`
+	Expect    map[string]any `json:"expect,omitempty"`
+	Workflows []string       `json:"workflows,omitempty"`
 }
 
 // PresentationSection carries layout tokens. Theming beyond light/dark is roadmap.

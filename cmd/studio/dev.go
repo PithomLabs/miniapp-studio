@@ -34,13 +34,14 @@ import (
 	"time"
 
 	"github.com/PithomLabs/miniapp-studio/dbenv"
+	"github.com/PithomLabs/miniapp-studio/models"
 	"github.com/PithomLabs/miniapp-studio/secrets"
 	"github.com/PithomLabs/miniapp-studio/store"
 )
 
 func runDev(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: studio dev <bind|setup|doctor|init|reset|test|fingerprint|diag-roles|serve-init|serve|secrets-validate|secrets-plan|broker-init-kek|broker-enroll|broker-revoke|broker-leases|invite-create|invite-accept|invite-revoke|invite-resend|invite-list|operator-offboard|capability-refresh|attest-record|attest-revoke|attest-list> [flags]")
+		return fmt.Errorf("usage: studio dev <bind|setup|doctor|init|reset|test|fingerprint|diag-roles|serve-init|serve|secrets-validate|secrets-plan|broker-init-kek|broker-enroll|broker-revoke|broker-leases|invite-create|invite-accept|invite-revoke|invite-resend|invite-list|operator-offboard|capability-refresh|attest-record|attest-revoke|attest-list|sprite-smoke> [flags]")
 	}
 	switch args[0] {
 	case "bind":
@@ -95,8 +96,10 @@ func runDev(args []string) error {
 		return runDevAttestRevoke(args[1:], os.Stdout)
 	case "attest-list":
 		return runDevAttestList(args[1:], os.Stdout)
+	case "sprite-smoke":
+		return runDevSpriteSmoke(args[1:], os.Stdout)
 	default:
-		return fmt.Errorf("unknown dev command %q (want bind|setup|doctor|init|reset|test|fingerprint|diag-roles|serve-init|serve|secrets-validate|secrets-plan|broker-init-kek|broker-enroll|broker-revoke|broker-leases|invite-create|invite-accept|invite-revoke|invite-resend|invite-list|operator-offboard|capability-refresh|attest-record|attest-revoke|attest-list)", args[0])
+		return fmt.Errorf("unknown dev command %q (want bind|setup|doctor|init|reset|test|fingerprint|diag-roles|serve-init|serve|secrets-validate|secrets-plan|broker-init-kek|broker-enroll|broker-revoke|broker-leases|invite-create|invite-accept|invite-revoke|invite-resend|invite-list|operator-offboard|capability-refresh|attest-record|attest-revoke|attest-list|sprite-smoke)", args[0])
 	}
 }
 
@@ -415,11 +418,44 @@ func runDevDoctor(args []string) error {
 	fs := flag.NewFlagSet("dev doctor", flag.ContinueOnError)
 	dsnFile := fs.String("dsn-file", "", "file holding TEST_DATABASE_URL (or set the env var)")
 	metadataFile := fs.String("metadata-file", "", "branch binding JSON from dev bind (or NEON_* env)")
+	surface := fs.String("surface", "db", "surface to check: db, llm, sprite, all")
+	dotenvPath := fs.String("dotenv", "", "dotenv file consulted as a config source")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	fp, err := collectFingerprint(*dsnFile, *metadataFile)
-	failed := err != nil
+	switch *surface {
+	case "db", "llm", "sprite", "all":
+	default:
+		return fmt.Errorf("dev doctor: unknown surface %q (db|llm|sprite|all)", *surface)
+	}
+	var fp Fingerprint
+	fp.At = time.Now().UTC().Format(time.RFC3339)
+	var dotenv map[string]string
+	if *dotenvPath != "" {
+		var err error
+		dotenv, err = secrets.LoadDotEnvFile(*dotenvPath, secrets.StudioRegistry())
+		if err != nil {
+			return fmt.Errorf("dev doctor: %v", err)
+		}
+	}
+	want := func(name string) bool { return *surface == "all" || *surface == name }
+	failed := false
+	if want("db") {
+		dbfp, err := collectFingerprint(*dsnFile, *metadataFile)
+		fp.Checks = append(fp.Checks, dbfp.Checks...)
+		if err != nil {
+			failed = true
+		}
+		// Preserve fingerprint identity fields when db ran.
+		fp.GitCommit, fp.GoVersion, fp.GoModFloor = dbfp.GitCommit, dbfp.GoVersion, dbfp.GoModFloor
+		fp.Endpoint, fp.Server, fp.Studio, fp.Framework, fp.Env = dbfp.Endpoint, dbfp.Server, dbfp.Studio, dbfp.Framework, dbfp.Env
+	}
+	if want("llm") {
+		collectLLMChecks(&fp, dotenv)
+	}
+	if want("sprite") {
+		collectSpriteChecks(&fp, dotenv)
+	}
 	for _, c := range fp.Checks {
 		fmt.Printf("%-12s %s\n", c.Status, c.Name)
 		if c.Detail != "" {
@@ -430,13 +466,73 @@ func runDevDoctor(args []string) error {
 		}
 	}
 	if failed {
-		if err != nil {
-			return fmt.Errorf("dev doctor: %v", err)
-		}
-		return fmt.Errorf("dev doctor: environment does not satisfy the contract (see FAIL lines above)")
+		return fmt.Errorf("dev doctor: environment does not satisfy the %s contract (see FAIL lines above)", *surface)
 	}
 	fmt.Println("dev doctor: all checks pass")
 	return nil
+}
+
+// collectLLMChecks verifies model resolution and credential presence
+// through the canonical loader, so doctor cannot diverge from what
+// consumers actually resolve. Missing credentials fail the llm
+// surface only — never db or sprite.
+func collectLLMChecks(fp *Fingerprint, dotenv map[string]string) {
+	check := func(name, status, detail string) {
+		fp.Checks = append(fp.Checks, FingerprintCheck{Name: name, Status: status, Detail: detail})
+	}
+	reg := secrets.StudioRegistry()
+	model, err := models.Resolve("", dotenv)
+	if err != nil {
+		check("llm-model", "fail", fmt.Sprintf("%v (fix %s)", err, models.EnvVar))
+	} else {
+		src, _ := reg.Provenance(models.EnvVar, secrets.LoadOpts{DotEnv: dotenv})
+		check("llm-model", "pass", "default resolves to "+model+" (via "+src+")")
+	}
+	key, err := reg.Load("OPENROUTER_API_KEY", secrets.LoadOpts{DotEnv: dotenv})
+	if err != nil {
+		check("llm-credentials", "fail", doctorKeyRemediation(err))
+		return
+	}
+	if key == "" {
+		check("llm-credentials", "fail", doctorKeyRemediation(nil))
+		return
+	}
+	src, _ := reg.Provenance("OPENROUTER_API_KEY", secrets.LoadOpts{DotEnv: dotenv})
+	check("llm-credentials", "pass", "configured via "+src+" (value never shown)")
+}
+
+// doctorKeyRemediation turns a Load failure into an actionable,
+// value-free remediation line.
+func doctorKeyRemediation(err error) string {
+	if err != nil && strings.Contains(err.Error(), "multiple sources") {
+		return err.Error()
+	}
+	return "set OPENROUTER_API_KEY, OPENROUTER_API_KEY_FILE (0600), or --dotenv for LLM operations"
+}
+
+// collectSpriteChecks verifies Fly org + token-file presence through
+// the canonical loader. It performs no live calls.
+func collectSpriteChecks(fp *Fingerprint, dotenv map[string]string) {
+	check := func(name, status, detail string) {
+		fp.Checks = append(fp.Checks, FingerprintCheck{Name: name, Status: status, Detail: detail})
+	}
+	reg := secrets.StudioRegistry()
+	org, err := reg.Load("STUDIO_FLY_ORG", secrets.LoadOpts{DotEnv: dotenv})
+	if err != nil || org == "" {
+		check("sprite-org", "fail", "set STUDIO_FLY_ORG to the Fly organization slug")
+	} else {
+		check("sprite-org", "pass", "org "+org)
+	}
+	path, err := reg.Load("STUDIO_SPRITES_TOKEN_FILE", secrets.LoadOpts{DotEnv: dotenv})
+	if err != nil || path == "" {
+		check("sprite-token", "fail", "set STUDIO_SPRITES_TOKEN_FILE to a 0600 token file (run sprite login in an owner terminal)")
+		return
+	}
+	if err := secrets.CheckFileMode(path); err != nil {
+		check("sprite-token", "fail", fmt.Sprintf("STUDIO_SPRITES_TOKEN_FILE failed audit: %v", err))
+		return
+	}
+	check("sprite-token", "pass", "token file audited (value never shown)")
 }
 
 func runDevFingerprint(args []string) error {

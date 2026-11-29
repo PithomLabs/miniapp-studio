@@ -27,6 +27,8 @@ can't slip in later.
 | `STUDIO_LISTEN` | config | static | Default `127.0.0.1:8080` |
 | `STUDIO_SENDER` | config | static | |
 | `STUDIO_WORKSPACE_ROOT` | config | static | |
+| `STUDIO_DEFAULT_MODEL` | config | static | Default `openrouter/free` |
+| `OPENROUTER_API_KEY` | secret | rotating | Model API key |
 
 Registration rejects duplicate names, malformed names, unknown
 enums, and — structurally — any secret carrying a default.
@@ -83,6 +85,46 @@ secret, Sprites token); `session` is reserved for broker-issued
 tenant credentials. Rotation procedures live with their owners
 (`docs/dev-serve.md` for the app role); this registry only declares
 which keys rotate.
+
+## Fly destinations
+
+Structural rule (`Registry.FlySecrets`, locked by test): every
+`secret` entry travels as a Fly secret; every `config` entry
+travels as plain env (`[env]` or process env). Fly injects
+secrets as env vars at Machine boot; values are never readable
+back (`fly secrets list` shows digests only).
+
+| Variable | Fly mechanism |
+|---|---|
+| `STUDIO_DATABASE_URL` | `fly secrets set` |
+| `STUDIO_OWNER_DATABASE_URL` | `fly secrets set` |
+| `STUDIO_GATEWAY_ORG_SECRET` | `fly secrets set` |
+| `OPENROUTER_API_KEY` | `fly secrets set` |
+| `*_FILE` paths (operators, keys, grants, token) | Mounted secret files; audit unchanged |
+| `STUDIO_FLY_ORG`, `STUDIO_LISTEN`, `STUDIO_SENDER` | `[env]` plain config |
+| `STUDIO_DEFAULT_MODEL` | `[env]` or compiled default |
+| `STUDIO_WORKSPACE_ROOT` | Absolute path; needs a Fly volume on Fly |
+
+Boot proof: `TestLoadEnvOnlyBoot` boots `server.Load` with every
+secret value from pure env and no `*_FILE` sibling set — no
+secret requires a local-only file path on Fly.
+
+## Setup runbook
+
+Local: put values in a dotenv file (`dev:secrets-validate` to
+check names), keep secrets in 0600 files referenced by `*_FILE`
+or direct env, then `task dev:doctor -- --surface all`. A fail
+line names the missing key and the fix; `llm`/`sprite` failures
+never block `db` flows. Fly: `fly secrets set` the four secret
+names, set `[env]` for the rest, mount file-backed config, then
+verify with `doctor` semantics in the deploy smoke. Live Sprite
+proof: `task dev:sprite-smoke -- --token-file <0600 path>`
+(owner terminal, prior `sprite login`); it provisions one
+uniquely-named Sprite, asserts echo output, destroys it even on
+failure, and prints a secret-free receipt.
+**BLOCKED (P1-4, prompt43):** live provisioning refuses until
+independent owner authorization exists; see the remediation
+evidence. Fake-backed sequence tests still run.
 
 ## Tenant broker (decided: option A, server-side mint)
 

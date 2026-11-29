@@ -23,6 +23,7 @@ const (
 	EComponent     Code = "E_COMPONENT"
 	EWorkflow      Code = "E_WORKFLOW"
 	ECapability    Code = "E_CAPABILITY"
+	EBusiness      Code = "E_BUSINESS"
 	EPolicy        Code = "E_POLICY"
 	EFixture       Code = "E_FIXTURE"
 	EPresentation  Code = "E_PRESENTATION"
@@ -98,10 +99,25 @@ type validator struct {
 	queryIx map[string]*Query
 	wfIx    map[string]*Workflow
 	pending []pendingRef
+	doc     *MiniappSpec
 }
 
 func (v *validator) add(code Code, path, format string, args ...any) {
 	v.errs = append(v.errs, Error{Code: code, Path: path, Message: fmt.Sprintf(format, args...)})
+}
+
+// checkDisplay rejects terminal-control and bidi characters in
+// human-displayed strings. Single-line fields (multiline=false)
+// reject all controls; text fields allow newline/tab only.
+func (v *validator) checkDisplay(code Code, path, value string, multiline bool) {
+	if DisplayOK(value, multiline) {
+		return
+	}
+	if multiline {
+		v.add(code, path, "must not contain control characters (newline and tab allowed)")
+	} else {
+		v.add(code, path, "must be a single line without control characters")
+	}
 }
 
 // Validate decodes raw strictly (unknown fields rejected) and checks every
@@ -141,11 +157,13 @@ func Validate(raw []byte) (*MiniappSpec, []Error) {
 		v.add(ESchemaVersion, "metadata.schemaVersion",
 			"unsupported schema version %q, want %q", spec.Metadata.SchemaVersion, SchemaVersion)
 	}
+	v.doc = &spec
 	v.checkApp(&spec.App)
 	v.checkCapabilities(&spec.Capabilities)
 	v.checkData(&spec.Data)
 	v.checkUI(&spec.UI)
 	v.checkWorkflows(spec.Workflows)
+	v.checkBusiness(&spec.Business)
 	v.checkPolicies(&spec.Policies)
 	v.checkFixtures(spec.Fixtures)
 	v.checkPresentation(&spec.Presentation)
@@ -218,12 +236,19 @@ func (v *validator) checkApp(a *AppSection) {
 	}
 	if strings.TrimSpace(a.Name) == "" || len(a.Name) > 256 {
 		v.add(EApp, "app.name", "must be non-empty, at most 256 chars")
+	} else {
+		v.checkDisplay(EApp, "app.name", a.Name, false)
+	}
+	if a.Description != "" {
+		v.checkDisplay(EApp, "app.description", a.Description, true)
 	}
 	if !rxSemver.MatchString(a.AppVersion) {
 		v.add(EApp, "app.appVersion", "must be MAJOR.MINOR.PATCH, got %q", a.AppVersion)
 	}
 	if strings.TrimSpace(a.Owner) == "" || len(a.Owner) > 256 {
 		v.add(EApp, "app.owner", "must name the owning workspace (tenant anchor)")
+	} else {
+		v.checkDisplay(EApp, "app.owner", a.Owner, false)
 	}
 }
 
@@ -241,6 +266,8 @@ func (v *validator) checkCapabilities(c *CapabilitiesSection) {
 		if strings.TrimSpace(op.Connection) == "" || len(op.Connection) > 128 ||
 			strings.ContainsAny(op.Connection, " \t\n") || strings.Contains(op.Connection, "://") {
 			v.add(ECapability, p+".connection", "must be a connection ID reference, never a secret or URL")
+		} else {
+			v.checkDisplay(ECapability, p+".connection", op.Connection, false)
 		}
 		for _, pre := range credentialPrefixes {
 			if strings.HasPrefix(op.Connection, pre) {
@@ -269,6 +296,86 @@ func (v *validator) checkCapabilities(c *CapabilitiesSection) {
 		}
 		if op.MaxResponseBytes < 0 || op.MaxResponseBytes > MaxResponseBytes {
 			v.add(ECapability, p+".maxResponseBytes", "must be 0 (default) or 1-%d", MaxResponseBytes)
+		}
+		v.checkAxes(op, p)
+	}
+}
+
+// checkAxes enforces the four independent classification axes (D5).
+// Absent fields take safe defaults (see EffectiveAxes); unknown values
+// are rejected, never coerced. Risks above read are reserved until G-01.
+func (v *validator) checkAxes(op *CapabilityOp, p string) {
+	switch op.ExecutionClass {
+	case "", ClassA, ClassB, ClassC, ClassD:
+	default:
+		v.add(ECapability, p+".executionClass", "unknown execution class %q, want A|B|C|D", op.ExecutionClass)
+	}
+	switch op.EffectRisk {
+	case "", RiskNone, RiskRead:
+	case RiskDraft, RiskReversible, RiskIrreversible:
+		v.add(ECapability, p+".effectRisk", "effect risk %q not admitted until G-01", op.EffectRisk)
+	default:
+		v.add(ECapability, p+".effectRisk", "unknown effect risk %q", op.EffectRisk)
+	}
+	switch op.TrustMode {
+	case "", TrustDryRun, TrustConfirm, TrustAutonomous:
+	default:
+		v.add(ECapability, p+".trustMode", "unknown trust mode %q, want dry-run|confirm|autonomous", op.TrustMode)
+	}
+	switch op.Placement {
+	case "", PlaceLocal, PlaceSprite, PlaceMachine, PlaceHybrid:
+	default:
+		v.add(ECapability, p+".placement", "unknown placement %q, want local|sprite|machine|hybrid", op.Placement)
+	}
+	// The autonomous gate is defense in depth: v1 risk admission above
+	// already subsumes it, but the rule must survive G-01 opening new
+	// risks. The pure predicate is unit-tested directly.
+	if op.EffectiveAxes().TrustMode == TrustAutonomous && !AutonomousAllowed(op.EffectiveAxes()) {
+		v.add(ECapability, p+".trustMode", "autonomous requires effect risk none|read")
+	}
+}
+
+func (v *validator) checkBusiness(b *BusinessSection) {
+	if len(b.Capabilities) > MaxBusinessCaps {
+		v.add(EBusiness, "business.capabilities", "at most %d capabilities", MaxBusinessCaps)
+	}
+	seen := map[string]bool{}
+	for i := range b.Capabilities {
+		c := &b.Capabilities[i]
+		p := fmt.Sprintf("business.capabilities[%d]", i)
+		if len(c.ID) == 0 || len(c.ID) > 63 || !rxAppID.MatchString(c.ID) {
+			v.add(EBusiness, p+".id", "must be a DNS label (lowercase alphanumerics and '-', 1-63 chars)")
+		} else if seen[c.ID] {
+			v.add(EBusiness, p+".id", "duplicate business capability %q", c.ID)
+		}
+		seen[c.ID] = true
+		if strings.TrimSpace(c.Title) == "" || len(c.Title) > 256 {
+			v.add(EBusiness, p+".title", "must be non-empty plain-English outcome, at most 256 chars")
+		} else {
+			v.checkDisplay(EBusiness, p+".title", c.Title, false)
+		}
+		if len(c.Description) > 1024 {
+			v.add(EBusiness, p+".description", "at most 1024 chars")
+		} else if c.Description != "" {
+			v.checkDisplay(EBusiness, p+".description", c.Description, true)
+		}
+		if len(c.Uses) == 0 {
+			v.add(EBusiness, p+".uses", "must map to at least one registered primitive")
+		}
+		if len(c.Uses) > MaxUsesPerCap {
+			v.add(EBusiness, p+".uses", "at most %d primitive refs", MaxUsesPerCap)
+		}
+		used := map[string]bool{}
+		for j, ref := range c.Uses {
+			rp := fmt.Sprintf("%s.uses[%d]", p, j)
+			if used[ref] {
+				v.add(EBusiness, rp, "duplicate primitive ref %q", ref)
+				continue
+			}
+			used[ref] = true
+			if err := ResolvePrimitive(ref, v.doc); err != nil {
+				v.add(EBusiness, rp, "%v", err)
+			}
 		}
 	}
 }
@@ -315,6 +422,8 @@ func (v *validator) checkData(d *DataSection) {
 		}
 		if strings.TrimSpace(e.Source.Entity) == "" {
 			v.add(EData, p+".source.entity", "must name the remote entity")
+		} else {
+			v.checkDisplay(EData, p+".source.entity", e.Source.Entity, false)
 		}
 	}
 	for i := range d.Queries {
@@ -394,6 +503,8 @@ func (v *validator) checkUI(u *UISection) {
 		pageIDs[pg.ID] = true
 		if strings.TrimSpace(pg.Title) == "" {
 			v.add(EComponent, p+".title", "must be non-empty")
+		} else {
+			v.checkDisplay(EComponent, p+".title", pg.Title, false)
 		}
 		if _, err := NormalizePath(pg.Path); err != nil {
 			v.add(EComponent, p+".path", "invalid page path: %v", err)
@@ -411,6 +522,9 @@ func (v *validator) checkComponent(p string, c *Component) {
 	if !componentTypes[c.Type] {
 		v.add(EComponent, p+".type", "unknown component type %q", c.Type)
 		return
+	}
+	if c.Title != "" {
+		v.checkDisplay(EComponent, p+".title", c.Title, false)
 	}
 	switch c.Type {
 	case ComponentTable:
@@ -665,6 +779,8 @@ func (v *validator) checkStep(p string, s *Step, outputs map[string]bool) {
 	case StepNotify, StepFinish, StepConfirm:
 		if strings.TrimSpace(s.Message) == "" {
 			v.add(EWorkflow, p+".message", "%s requires a message", s.Type)
+		} else {
+			v.checkDisplay(EWorkflow, p+".message", s.Message, true)
 		}
 		for _, ref := range extractRefs(s.Message) {
 			v.checkRef(p+".message", ref, outputs)
@@ -778,10 +894,23 @@ func (v *validator) checkFixtures(fx []Fixture) {
 		p := fmt.Sprintf("fixtures[%d]", i)
 		if strings.TrimSpace(f.Name) == "" {
 			v.add(EFixture, p+".name", "must be non-empty")
-		} else if seen[f.Name] {
-			v.add(EFixture, p+".name", "duplicate fixture %q", f.Name)
+		} else {
+			v.checkDisplay(EFixture, p+".name", f.Name, false)
+			if seen[f.Name] {
+				v.add(EFixture, p+".name", "duplicate fixture %q", f.Name)
+			}
 		}
 		seen[f.Name] = true
+		wseen := map[string]bool{}
+		for j, w := range f.Workflows {
+			wp := fmt.Sprintf("%s.workflows[%d]", p, j)
+			if _, ok := v.wfIx[w]; !ok {
+				v.add(EFixture, wp, "unknown workflow %q", w)
+			} else if wseen[w] {
+				v.add(EFixture, wp, "duplicate workflow %q", w)
+			}
+			wseen[w] = true
+		}
 	}
 }
 
