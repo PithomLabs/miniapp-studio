@@ -1,0 +1,29 @@
+// Miniapp Studio agent-dispatch authorization (polkit rule).
+// Installed ONCE by the owner (root-owned 0644 in
+// /etc/polkit-1/rules.d/); verified by exact byte match.
+//
+// Authorizes the miniapp-studio service identity for start/stop of
+// EXACTLY the agent job template instances. Everything else from
+// that identity on manage-units is explicitly denied (fail closed).
+// No broad systemd management, no other units, no other verbs,
+// no property overrides (those arrive as separate actions and hit
+// the deny rule).
+polkit.addRule(function(action, subject) {
+    if (action.id != "org.freedesktop.systemd1.manage-units") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    if (subject.user != "miniapp-studio") {
+        return polkit.Result.NOT_HANDLED;
+    }
+    var unit = action.lookup("unit");
+    var verb = action.lookup("verb");
+    // Instance names carry validated job ids only: job-<16 hex>.
+    // No other unit shape, no other verb, ever.
+    var okUnit = (typeof unit === "string") &&
+        /^studio-agent-job@job-[0-9a-f]{16}\.service$/.test(unit);
+    var okVerb = (verb === "start" || verb === "stop");
+    if (okUnit && okVerb) {
+        return polkit.Result.YES;
+    }
+    return polkit.Result.NO;
+});

@@ -18,3 +18,10 @@ tasks:
     cmds:
       - bash -n scripts/bootstrap.sh
       - go test ./scripts/ -count=1
+  cycle:
+    desc: Refresh cycle (bootstrap + dispatch-readiness gates; owner terminal, needs sudo + TTY)
+    cmds:
+      - ./scripts/bootstrap.sh
+      - systemctl show miniapp-studio.service -p UMask --value | grep -qx 0007
+      - stat -c '%U %G %a' /var/lib/miniapp-studio/spool | grep -qx 'miniapp-studio studio-agent 2730'
+      - sudo studio config doctor

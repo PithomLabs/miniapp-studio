@@ -99,15 +99,31 @@ audited, secret-free operations only (never human-only acts); see the 46.3
 review §4 for why it cannot be an identity boundary. Recorded use is
 audited server-side; rotate with `studio config token-rotate`.
 
-## E. Agent launcher sudoers rule (exact line, verified)
+## E. Agent launcher sudoers rule (RETIRED in Prompt48 Phase 4)
 
-```sh
-echo 'miniapp-studio ALL=(studio-agent) NOPASSWD: /usr/local/bin/studio agent-launch' | sudo tee /etc/sudoers.d/miniapp-studio
-sudo chmod 0440 /etc/sudoers.d/miniapp-studio && sudo visudo -c
-```
+DELETED — do not install. Dispatch goes through the systemd template
+unit + polkit rule below; the control plane runs with
+`NoNewPrivileges=yes`, under which sudo cannot transition UIDs at
+all. Bootstrap removes `/etc/sudoers.d/miniapp-studio` if present
+and validates with `visudo -c`; the privileged doctor fails while
+the retired drop-in exists (`sudo.no-sudoers` row).
 
-The launcher takes its job via stdin/file, never argv passthrough; `sudo`
-logs every invocation. The bootstrap audit re-verifies this line.
+## E2. Agent dispatch: template unit + polkit rule (verified)
+
+The control plane dispatches agents by starting instances of a fixed
+template unit; a narrow polkit rule authorizes only start/stop of
+that exact template for the service identity. Bootstrap installs
+both, hash-verified, byte-identical to the repo assets:
+
+- `deploy/systemd/studio-agent-job@.service` →
+  `/etc/systemd/system/studio-agent-job@.service` (0644)
+- `deploy/polkit/10-miniapp-studio-agent.rules` →
+  `/etc/polkit-1/rules.d/10-miniapp-studio-agent.rules` (0644)
+
+The privileged doctor pass (`sudo.agent-unit`, `sudo.polkit-rule`
+rows) re-verifies both byte for byte. The job id travels as the
+instance id only; the job file lives in the 2730 spool; the agent
+unit runs as `studio-agent` with its own `NoNewPrivileges=yes`.
 
 ## F. Systemd unit + sockets
 
@@ -116,6 +132,8 @@ Replace `OWNER_USERNAME` with your login name in `ExecStart` first:
 
 ```sh
 sudo cp deploy/systemd/miniapp-studio.service /etc/systemd/system/
+sudo cp deploy/systemd/studio-agent-job@.service /etc/systemd/system/
+sudo cp deploy/polkit/10-miniapp-studio-agent.rules /etc/polkit-1/rules.d/
 sudo systemctl daemon-reload
 sudo systemctl enable --now miniapp-studio
 ```

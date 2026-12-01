@@ -6,3 +6,5 @@ version: "3"
 includes:
   dev: ./Taskfile.dev.yml
   ops: ./Taskfile.ops.yml
+  w0: ./Taskfile.w0.yml
+  cred: ./Taskfile.cred.yml

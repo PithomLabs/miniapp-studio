@@ -166,6 +166,28 @@ func TestWriteSecretFile(t *testing.T) {
 	}
 }
 
+func TestWriteSecretFileSymlink(t *testing.T) {
+	dir := t.TempDir()
+	victim := filepath.Join(dir, "victim")
+	if err := os.WriteFile(victim, []byte("untouched"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(victim, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeSecretFile(link, []byte("s3kret")); err == nil {
+		t.Error("symlink target accepted, want refusal")
+	}
+	raw, err := os.ReadFile(victim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != "untouched" {
+		t.Errorf("victim content = %q, want untouched", raw)
+	}
+}
+
 func TestGenHex(t *testing.T) {
 	a, err := genHex(32)
 	if err != nil {

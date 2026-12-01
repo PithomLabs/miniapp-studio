@@ -91,14 +91,24 @@ func readSecret(path string) (string, error) {
 }
 
 // writeSecretFile writes Folder 0700 / file 0600, refusing to overwrite.
+// Creation is atomic (O_EXCL descriptor open): pre-existing paths and
+// symlinks refuse without side effects — no stat-then-write race.
 func writeSecretFile(path string, data []byte) error {
-	if _, err := os.Stat(path); err == nil {
-		return fmt.Errorf("dev serve: refusing to overwrite %s", path)
-	}
 	if err := os.MkdirAll(dirOf(path), 0o700); err != nil {
 		return fmt.Errorf("dev serve: mkdir for %s: %w", path, err)
 	}
-	return os.WriteFile(path, data, 0o600)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		if os.IsExist(err) {
+			return fmt.Errorf("dev serve: refusing to overwrite %s", path)
+		}
+		return fmt.Errorf("dev serve: create %s: %w", path, err)
+	}
+	defer f.Close()
+	if _, err := f.Write(data); err != nil {
+		return fmt.Errorf("dev serve: write %s: %w", path, err)
+	}
+	return nil
 }
 
 func dirOf(path string) string {

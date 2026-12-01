@@ -42,6 +42,13 @@ const (
 	AppErrUnauthorized  = "unauthorized"
 	AppErrConflict      = "conflict"
 	AppErrInternal      = "internal"
+	// Dispatch failure stages (Prompt49 additive set): each names the
+	// responsible subsystem so a failed stage never marks the others.
+	AppErrAgentLaunch  = "agent_launch"
+	AppErrAgentRuntime = "agent_runtime"
+	AppErrAgentExecute = "agent_execution"
+	AppErrArtifactColl = "artifact_collect"
+	AppErrBudget       = "budget_exhausted"
 )
 
 // Next-action hints (frozen once published; additive only).
@@ -53,6 +60,10 @@ const (
 	NextRequestReview       = "request_review"
 	NextRequestApproval     = "request_approval"
 	NextInspectStatus       = "inspect_status"
+	NextInspectLaunch       = "inspect_launch"
+	NextInspectRuntime      = "inspect_runtime"
+	NextInspectExecution    = "inspect_execution"
+	NextInspectArtifact     = "inspect_artifact"
 )
 
 // AppErrorInfo is the machine-readable error payload.
@@ -73,6 +84,8 @@ type AppEnvelope struct {
 	RequiresHuman bool          `json:"requires_human"`
 	NextAction    string        `json:"next_action"`
 	RunID         string        `json:"run_id,omitempty"`
+	Attempts      int           `json:"attempts,omitempty"`
+	Repaired      bool          `json:"repaired,omitempty"`
 	Error         *AppErrorInfo `json:"error,omitempty"`
 }
 

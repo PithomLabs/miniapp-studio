@@ -78,7 +78,7 @@ func TestUnitAssetHasNoOwnerTreeDependency(t *testing.T) {
 			t.Fatalf("unit asset references %q:\n%s", banned, body)
 		}
 	}
-	for _, want := range []string{"User=miniapp-studio", "Group=miniapp-users", "serve-control", "--socket", "--secrets", "--operators", "--proxy-port"} {
+	for _, want := range []string{"User=miniapp-studio", "Group=miniapp-users", "UMask=0007", "serve-control", "--socket", "--secrets", "--operators", "--proxy-port"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("unit asset missing %q:\n%s", want, body)
 		}
@@ -141,6 +141,167 @@ func TestLoadOperatorHashes(t *testing.T) {
 	if _, err := loadOperatorHashes(empty); err == nil {
 		t.Error("empty operators accepted, want refusal")
 	}
+}
+
+// TestPinnedAssetsMatchFiles fails on drift between the doctor's pinned
+// dispatch constants and the shipped deploy files (regenerate
+// pinneddispatch.go from the assets when they change deliberately).
+func TestPinnedAssetsMatchFiles(t *testing.T) {
+	unit, err := os.ReadFile(filepath.Join("..", "..", "deploy", "systemd", "studio-agent-job@.service"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(unit) != pinnedAgentUnit {
+		t.Fatal("pinnedAgentUnit drifted from deploy/systemd/studio-agent-job@.service")
+	}
+	rule, err := os.ReadFile(filepath.Join("..", "..", "deploy", "polkit", "10-miniapp-studio-agent.rules"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(rule) != pinnedPolkitRule {
+		t.Fatal("pinnedPolkitRule drifted from deploy/polkit/10-miniapp-studio-agent.rules")
+	}
+}
+
+// TestAgentUnitAssetPins pins the fixed-template contract: agent UID,
+// NoNewPrivileges, fixed argv with a controlled %i argument, spool-only
+// writes (no secret paths), and no shell/passthrough.
+func TestAgentUnitAssetPins(t *testing.T) {
+	for _, want := range []string{
+		"User=studio-agent",
+		"NoNewPrivileges=yes",
+		"ExecStart=/usr/local/bin/studio agent-launch --job-id %i",
+		"Environment=PATH=/usr/local/bin:/usr/bin:/bin",
+		"ReadWritePaths=/var/lib/miniapp-studio/spool",
+		"ReadWritePaths=/var/lib/studio-agent",
+		"ProtectSystem=strict",
+		"KillMode=",
+	} {
+		if !strings.Contains(pinnedAgentUnit, want) {
+			t.Fatalf("agent unit missing %q", want)
+		}
+	}
+	var directives []string
+	for _, line := range strings.Split(pinnedAgentUnit, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		directives = append(directives, line)
+	}
+	body := strings.Join(directives, "\n")
+	for _, banned := range []string{
+		"secrets", "sudo", "systemd-run", "/bin/sh", "PROXY",
+		"User=root", "User=miniapp-studio",
+	} {
+		if strings.Contains(body, banned) {
+			t.Fatalf("agent unit directive contains %q", banned)
+		}
+	}
+}
+
+// TestPolkitRuleAssetPins pins the narrow authorization: the service
+// identity, the exact template instance pattern, start/stop only,
+// and an explicit deny for everything else.
+func TestPolkitRuleAssetPins(t *testing.T) {
+	for _, want := range []string{
+		`action.id != "org.freedesktop.systemd1.manage-units"`,
+		`subject.user != "miniapp-studio"`,
+		`action.lookup("unit")`,
+		`action.lookup("verb")`,
+		`studio-agent-job@job-`,
+		`(verb === "start" || verb === "stop")`,
+		`return polkit.Result.NO`,
+	} {
+		if !strings.Contains(pinnedPolkitRule, want) {
+			t.Fatalf("polkit rule missing %q", want)
+		}
+	}
+}
+
+// TestExactAssetRow pins byte-exact matching: appended content fails
+// (the P3-9 substring trap), missing files fail, exact copies pass.
+func TestExactAssetRow(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "asset")
+	if r := exactAssetRow("t", p, "want"); r.OK {
+		t.Fatalf("missing file passed: %+v", r)
+	}
+	if err := os.WriteFile(p, []byte("want\nROGUE=1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := exactAssetRow("t", p, "want\nROGUE=1\nX"); r.OK {
+		t.Fatalf("drifted file passed: %+v", r)
+	}
+	if err := os.WriteFile(p, []byte("want"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r := exactAssetRow("t", p, "want"); !r.OK {
+		t.Fatalf("exact file failed: %+v", r)
+	}
+}
+
+// TestNoSystemdRun pins the dispatch shape: the control plane starts
+// only pinned template instances via fixed-argv systemctl — never
+// transient units, never property overrides.
+func TestNoSystemdRun(t *testing.T) {
+	root := filepath.Join("..", "..")
+	for _, rel := range []string{"control/systemdlaunch.go", "cmd/studio/servecontrol.go", "scripts/bootstrap.sh"} {
+		raw, err := os.ReadFile(filepath.Join(root, rel))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(raw), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "//") {
+				continue
+			}
+			if strings.Contains(line, "systemd-run") || strings.Contains(line, "set-property") {
+				t.Fatalf("%s line %d: forbidden manager escape: %q", rel, i+1, line)
+			}
+		}
+	}
+}
+
+// TestServiceAuditorSpoolDir pins the dispatch-handoff gate: the spool
+// must be mode 2730 (group traverse-only + setgid) owned by the agent
+// group. Anything else breaks dispatch or leaks job visibility.
+func TestServiceAuditorSpoolDir(t *testing.T) {
+	audit := func(stateDir, agentUser string) map[string]bool {
+		rows := serviceAuditor(
+			filepath.Join(stateDir, "secrets", "secrets.env"),
+			filepath.Join(stateDir, "operators.json"),
+			agentUser, "/nonexistent-home",
+			filepath.Join(stateDir, "control.sock"),
+		)(context.Background())
+		got := map[string]bool{}
+		for _, r := range rows {
+			got[r.Name] = r.OK
+		}
+		return got
+	}
+	// Missing spool: refused.
+	if audit(t.TempDir(), "studio-agent")["service.spool-dir"] {
+		t.Fatal("missing spool accepted")
+	}
+	// Wrong mode (2730 required): refused.
+	state := t.TempDir()
+	spool := filepath.Join(state, "spool")
+	if err := os.Mkdir(spool, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if audit(state, "studio-agent")["service.spool-dir"] {
+		t.Fatal("0750 spool accepted, want 2730 refusal")
+	}
+	// Right mode, unknown agent group: refused (fail closed).
+	if err := os.Chmod(spool, 0o2730); err != nil {
+		t.Fatal(err)
+	}
+	if audit(state, "definitely-not-a-user-xyz")["service.spool-dir"] {
+		t.Fatal("unknown agent group accepted")
+	}
+	// The positive path (2730 + agent group) is proven live by the
+	// privileged doctor pass; unprivileged tests cannot chgrp.
 }
 
 // TestProxyTokenRotatesPerBoot pins the rotation story: every token is

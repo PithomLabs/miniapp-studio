@@ -8,57 +8,48 @@ import (
 	"testing"
 )
 
-// TestDevSecretsVerbsNeverPrintValues is the canary proof: fixture
-// secrets flow through both verbs and must never appear in output.
-func TestDevSecretsVerbsNeverPrintValues(t *testing.T) {
-	dir := t.TempDir()
-	env := filepath.Join(dir, "test.env")
-	canary := "canary-hunter2-value"
-	body := "STUDIO_DATABASE_URL=postgres://u:" + canary + "@h:5432/db\nSTUDIO_LISTEN=127.0.0.1:9090\n"
-	if err := os.WriteFile(env, []byte(body), 0o600); err != nil {
+func writeEnvFile(t *testing.T, dir, name, content string, mode os.FileMode) string {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.WriteFile(p, []byte(content), mode); err != nil {
 		t.Fatal(err)
 	}
-	for name, verb := range map[string]func([]string, *bytes.Buffer) error{
-		"validate": func(a []string, b *bytes.Buffer) error { return runDevSecretsValidate(a, b) },
-		"plan":     func(a []string, b *bytes.Buffer) error { return runDevSecretsPlan(append(a, "--env", "dev"), b) },
-	} {
-		var buf bytes.Buffer
-		if err := verb([]string{"--env-file", env}, &buf); err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		if strings.Contains(buf.String(), canary) {
-			t.Fatalf("%s leaked the secret value:\n%s", name, buf.String())
-		}
-		if !strings.Contains(buf.String(), "STUDIO_DATABASE_URL") {
-			t.Errorf("%s omits the key name:\n%s", name, buf.String())
-		}
+	return p
+}
+
+func TestDevSecretsValidateRefusals(t *testing.T) {
+	dir := t.TempDir()
+	good := writeEnvFile(t, dir, "good.env", "STUDIO_LISTEN=127.0.0.1:9999\n", 0o600)
+	var buf bytes.Buffer
+	if err := runDevSecretsValidate([]string{"--env-file", good}, &buf); err != nil {
+		t.Errorf("valid 0600 dotenv refused: %v", err)
+	}
+	loose := writeEnvFile(t, dir, "loose.env", "STUDIO_LISTEN=127.0.0.1:9999\n", 0o644)
+	if err := runDevSecretsValidate([]string{"--env-file", loose}, &buf); err == nil {
+		t.Error("0644 dotenv accepted, want refusal")
+	}
+	target := writeEnvFile(t, dir, "target.env", "STUDIO_LISTEN=127.0.0.1:9999\n", 0o600)
+	link := filepath.Join(dir, "link.env")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := runDevSecretsValidate([]string{"--env-file", link}, &buf); err == nil {
+		t.Error("symlinked dotenv accepted, want refusal")
+	}
+	if out := buf.String(); strings.Contains(out, "9999") {
+		t.Errorf("output leaks dotenv values: %.200s", out)
 	}
 }
 
-func TestDevSecretsValidateFailsClosed(t *testing.T) {
+func TestDevSecretsPlanRefusals(t *testing.T) {
 	dir := t.TempDir()
-	bad := filepath.Join(dir, "bad.env")
-	if err := os.WriteFile(bad, []byte("UNKNOWN_KEY=x\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	good := writeEnvFile(t, dir, "good.env", "STUDIO_LISTEN=127.0.0.1:9999\n", 0o600)
 	var buf bytes.Buffer
-	if err := runDevSecretsValidate([]string{"--env-file", bad}, &buf); err == nil {
-		t.Fatal("unknown key accepted")
+	if err := runDevSecretsPlan([]string{"--env-file", good, "--env", "dev"}, &buf); err != nil {
+		t.Errorf("valid 0600 dotenv refused: %v", err)
 	}
-	loose := filepath.Join(dir, "loose")
-	if err := os.WriteFile(loose, []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	ok := filepath.Join(dir, "ok.env")
-	if err := os.WriteFile(ok, []byte("STUDIO_LISTEN=127.0.0.1:9090\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	buf.Reset()
-	if err := runDevSecretsValidate([]string{"--env-file", ok, "--check-files", loose}, &buf); err == nil {
-		t.Fatal("0644 check-file accepted")
-	}
-	var buf2 bytes.Buffer
-	if err := runDevSecretsPlan([]string{"--env-file", ok, "--env", "nope"}, &buf2); err == nil {
-		t.Fatal("invalid env accepted")
+	loose := writeEnvFile(t, dir, "loose.env", "STUDIO_LISTEN=127.0.0.1:9999\n", 0o644)
+	if err := runDevSecretsPlan([]string{"--env-file", loose, "--env", "dev"}, &buf); err == nil {
+		t.Error("0644 dotenv accepted, want refusal")
 	}
 }

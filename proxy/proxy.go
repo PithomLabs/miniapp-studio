@@ -18,6 +18,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -67,6 +68,19 @@ type Proxy struct {
 	last    time.Time
 	http    *http.Client
 	servers []*http.Server
+	// Cumulative upstream byte counters (atomics): the generation
+	// orchestrator snapshots these around each turn to enforce
+	// per-generation byte budgets. Attribution is by sampling
+	// delta, so budgets are approximate under parallel dispatch
+	// (turn count, artifact bounds, and deadlines stay exact).
+	reqBytes  atomic.Int64
+	respBytes atomic.Int64
+}
+
+// ByteTotals returns cumulative proxied request/response bytes since
+// boot. Snapshot before/after a turn; the delta bounds that turn.
+func (p *Proxy) ByteTotals() (req, resp int64) {
+	return p.reqBytes.Load(), p.respBytes.Load()
 }
 
 // New validates configuration and returns the proxy. Empty token, key,
@@ -164,6 +178,10 @@ func (p *Proxy) Close() {
 }
 
 func (p *Proxy) audit(e Entry) {
+	// Totals accumulate regardless of the audit sink: budgets must
+	// hold even when nobody watches the log.
+	p.reqBytes.Add(int64(e.ReqBytes))
+	p.respBytes.Add(int64(e.RespBytes))
 	if p.cfg.Audit == nil {
 		return
 	}

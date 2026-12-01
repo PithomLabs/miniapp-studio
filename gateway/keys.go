@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/PithomLabs/miniapp-studio/secrets"
 )
 
 // FileKeys resolves per-build HMAC keys from a JSON object mapping build
@@ -16,16 +18,10 @@ type FileKeys struct {
 	keys map[string][]byte
 }
 
-// LoadKeys reads and validates a keys file.
+// LoadKeys reads and validates a keys file through the audited opener
+// (symlink-safe, owner-only, bounded).
 func LoadKeys(path string) (*FileKeys, error) {
-	fi, err := os.Stat(path)
-	if err != nil {
-		return nil, fmt.Errorf("gateway: keys file: %w", err)
-	}
-	if fi.Mode().Perm()&0o077 != 0 {
-		return nil, fmt.Errorf("gateway: keys file %s is group/world-readable (mode %o)", path, fi.Mode().Perm())
-	}
-	raw, err := os.ReadFile(path)
+	raw, _, err := secrets.ReadSecureFile(path, secrets.MaxValueBytes)
 	if err != nil {
 		return nil, fmt.Errorf("gateway: keys file: %w", err)
 	}

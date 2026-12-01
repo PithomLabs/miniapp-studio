@@ -11,7 +11,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/PithomLabs/miniapp-studio/control"
@@ -37,7 +36,7 @@ var newConnectorLister = func() preflight.ConnectorLister {
 	if err != nil || path == "" {
 		return nil
 	}
-	raw, err := os.ReadFile(path)
+	raw, _, err := secrets.ReadSecureFile(path, secrets.MaxValueBytes)
 	if err != nil {
 		return nil
 	}

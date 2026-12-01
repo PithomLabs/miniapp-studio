@@ -24,6 +24,11 @@ func (r *Registry) Load(name string, opts LoadOpts) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("secrets: unknown variable %q", name)
 	}
+	// Tenant-scoped values must arrive with the credential broker
+	// (registry rule); the environment loader never resolves them.
+	if v.Scope == ScopeTenant {
+		return "", fmt.Errorf("secrets: %s: tenant-scoped: must arrive with the credential broker, not the environment", name)
+	}
 	if v.Sensitivity == SensitivitySecret && opts.FlagSet {
 		return "", fmt.Errorf("secrets: %s must never arrive via a CLI flag (visible in process listings)", name)
 	}

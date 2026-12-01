@@ -262,3 +262,36 @@ func TestDeployGuards(t *testing.T) {
 		}
 	})
 }
+
+func TestLoadStrictTokenTable(t *testing.T) {
+	dir := t.TempDir()
+	mk := func(name, content string, mode os.FileMode) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(content), mode); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	good := mk("token", "tok-abc-123\n", 0o600)
+	if got, err := loadStrictToken(good); err != nil || got != "tok-abc-123" {
+		t.Errorf("valid 0600: got %q, %v", got, err)
+	}
+	target := mk("target", "tok-abc-123\n", 0o600)
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	for name, path := range map[string]string{
+		"symlink":  link,
+		"0644":     mk("loose", "tok-abc-123\n", 0o644),
+		"missing":  filepath.Join(dir, "missing"),
+		"empty":    mk("empty", "", 0o600),
+		"oversize": mk("big", strings.Repeat("x", 17*1024), 0o600),
+	} {
+		if got, err := loadStrictToken(path); err == nil {
+			t.Errorf("%s accepted with %q, want refusal", name, got)
+		} else if strings.Contains(err.Error(), "tok-abc-123") {
+			t.Errorf("%s error leaks bytes: %v", name, err)
+		}
+	}
+}

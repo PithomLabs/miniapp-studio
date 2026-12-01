@@ -31,7 +31,7 @@ import (
 var expectedServiceUser = "miniapp-studio"
 
 func runServeControl(args []string) error {
-	var socketPath, secretsPath, operatorsPath, agentUser, agentHome, ownerUser string
+	var socketPath, secretsPath, operatorsPath, agentUser, agentHome, ownerUser, spoolDir string
 	var proxyPort int
 	var modelMap string
 	fs := flag.NewFlagSet("serve-control", flag.ContinueOnError)
@@ -41,6 +41,7 @@ func runServeControl(args []string) error {
 	fs.StringVar(&ownerUser, "owner-user", "", "human owner username admitted to the control socket (required)")
 	fs.StringVar(&agentUser, "agent-user", "studio-agent", "unprivileged agent identity")
 	fs.StringVar(&agentHome, "agent-home", "/var/lib/studio-agent", "agent identity home")
+	fs.StringVar(&spoolDir, "spool-dir", "/var/lib/miniapp-studio/spool", "agent job spool root")
 	fs.IntVar(&proxyPort, "proxy-port", 0, "inference proxy loopback port (0: ephemeral)")
 	fs.StringVar(&modelMap, "model-map", "openrouter-free=openrouter/free", "wire-model=upstream-model,...")
 	if err := fs.Parse(args); err != nil {
@@ -99,7 +100,7 @@ func runServeControl(args []string) error {
 	}
 	// Inference proxy first: the launcher needs its bound address.
 	pxy, err := proxy.New(proxy.Config{
-		Upstream:   "https://openrouter.ai/api/v1",
+		Upstream:   "https://openrouter.ai/api",
 		Models:     wireMap,
 		ProxyToken: proxyToken,
 		Key:        secretsMap["OPENROUTER_API_KEY"],
@@ -121,6 +122,13 @@ func runServeControl(args []string) error {
 	for wire, upstream := range wireMap {
 		facing[upstream] = "studio/" + wire
 	}
+	// Generation provenance store: service-owned, created at boot,
+	// refused at dispatch when unwritable (audit loss fails closed).
+	provDir := filepath.Join(filepath.Dir(filepath.Dir(secretsPath)), "generations")
+	if err := os.MkdirAll(provDir, 0o700); err != nil {
+		return fmt.Errorf("serve-control: provenance dir: %w", err)
+	}
+	sampler := func() (int64, int64) { return pxy.ByteTotals() }
 	srv, err := control.Listen(socketPath, control.Policy{
 		// Owner + root only. The agent identity is never admitted to
 		// the control socket (it reaches the inference proxy alone).
@@ -133,14 +141,16 @@ func runServeControl(args []string) error {
 		Auditor:    serviceAuditor(secretsPath, operatorsPath, agentUser, agentHome, socketPath),
 		Connectors: connectorClientFromDir(filepath.Dir(secretsPath)),
 		Secrets:    &mapSecrets{values: secretsMap},
-		Launcher: control.SudoLauncher{
-			LauncherPath: selfBinary(),
-			AgentUser:    agentUser,
-			AgentHome:    agentHome,
-			ProxyURL:     proxyURL,
-			ProxyToken:   proxyToken,
-			ModelMap:     facing,
+		Launcher: control.SystemdLauncher{
+			SpoolDir:   spoolDir,
+			AgentHome:  agentHome,
+			ProxyURL:   proxyURL,
+			ProxyToken: proxyToken,
+			ModelMap:   facing,
 		},
+		ProvenanceDir: provDir,
+		ByteSampler:   sampler,
+		MaxGenBytes:   control.DefaultMaxGenBytes,
 	})
 	if err != nil {
 		return fmt.Errorf("serve-control: %w", err)
@@ -170,6 +180,14 @@ func loadServiceSecrets(path string) (map[string]string, error) {
 		}
 	}
 	return parsed, nil
+}
+
+// setgidMark renders the setgid state for spool diagnostics.
+func setgidMark(m os.FileMode) string {
+	if m&os.ModeSetgid != 0 {
+		return "+setgid"
+	}
+	return " (no setgid)"
 }
 
 // operatorFileEntry mirrors the service-owned operators file: hashes,
@@ -275,6 +293,23 @@ func serviceAuditor(secretsPath, operatorsPath, agentUser, agentHome, socketPath
 		} else {
 			row("service.socket", true, socketPath)
 		}
+		// The job spool is the dispatch path's handoff: the agent group
+		// needs traverse (no list) and setgid keeps runtime-created
+		// job dirs group-stable without chown. Anything else breaks
+		// dispatch or leaks job visibility.
+		spool := filepath.Join(filepath.Dir(dir), "spool")
+		if fi, err := os.Stat(spool); err != nil || !fi.IsDir() {
+			row("service.spool-dir", false, "missing: "+spool)
+		} else if fi.Mode().Perm() != 0o730 || fi.Mode()&os.ModeSetgid == 0 {
+			// Perm() covers 0777 only; setgid is a separate mode bit.
+			row("service.spool-dir", false, fmt.Sprintf("%s mode %04o%s, want 2730", spool, fi.Mode().Perm(), setgidMark(fi.Mode())))
+		} else if st, ok := fi.Sys().(*syscall.Stat_t); !ok {
+			row("service.spool-dir", false, "cannot stat spool ownership")
+		} else if g, err := user.LookupGroup(agentUser); err != nil || strconv.FormatUint(uint64(st.Gid), 10) != g.Gid {
+			row("service.spool-dir", false, spool+" group is not "+agentUser)
+		} else {
+			row("service.spool-dir", true, spool+" mode 2730 group "+agentUser)
+		}
 		// The socket dir is the dial path's first gate: it must admit
 		// the operator group (miniapp-users, pinned in the unit asset)
 		// while denying everyone else. A 0700/0750 dir owned by the
@@ -337,17 +372,6 @@ func connectorClientFromDir(secretsDir string) control.ConnectorLister {
 		return nil
 	}
 	return fly.NewConnectorClient(token, "")
-}
-
-// selfBinary resolves the running binary for the sudoers-pinned
-// launcher path. Production installs it at /usr/local/bin/studio,
-// matching the sudoers line; anything else fails closed at sudo.
-func selfBinary() string {
-	p, err := os.Executable()
-	if err != nil {
-		return "/usr/local/bin/studio"
-	}
-	return p
 }
 
 func newProxyToken() (string, error) {

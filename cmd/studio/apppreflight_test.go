@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -105,4 +107,34 @@ func TestPreflightBlockedSprite(t *testing.T) {
 		}
 	}
 	t.Fatal("no runtime.target row")
+}
+
+func TestNewConnectorListerRefusals(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "token")
+	if err := os.WriteFile(good, []byte("tok-abc-123\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("STUDIO_SPRITES_TOKEN_FILE", good)
+	if newConnectorLister() == nil {
+		t.Fatal("valid 0600 token file yielded no lister")
+	}
+	target := filepath.Join(dir, "target")
+	if err := os.WriteFile(target, []byte("tok-abc-123\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	loose := filepath.Join(dir, "loose")
+	if err := os.WriteFile(loose, []byte("tok-abc-123\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, path := range map[string]string{"symlink": link, "0644": loose} {
+		t.Setenv("STUDIO_SPRITES_TOKEN_FILE", path)
+		if newConnectorLister() != nil {
+			t.Errorf("%s token file yielded a lister, want nil", name)
+		}
+	}
 }

@@ -3,6 +3,7 @@ package control
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/PithomLabs/miniapp-studio/preflight"
 	"github.com/PithomLabs/miniapp-studio/secrets"
@@ -28,10 +29,18 @@ type Launcher interface {
 }
 
 // LaunchJob is the inert job description crossing into the launcher.
+// Intent here is the FULL builder prompt (built by generate.BuildPrompt
+// in opDispatch), never raw user text — the agent must be instructed
+// to emit exactly miniappspec.json with the pinned schema/vocabulary.
+// JobID, when set by the orchestrator, names the spool dir, the
+// systemd instance, and the provenance record identically;
+// launchers mint one when empty (direct/test use).
 type LaunchJob struct {
+	JobID  string
 	AppID  string
 	Intent string
 	Model  string
+	Owner  string
 }
 
 // dispatch routes one authorized request. Every arm is bounded and
@@ -117,9 +126,24 @@ func (s *Server) opDispatch(ctx context.Context, payload json.RawMessage) Respon
 	if len(p.Intent) == 0 || len(p.Intent) > MaxRequestBytes/2 {
 		return failf("control: intent must be 1-%d bytes", MaxRequestBytes/2)
 	}
-	res, err := s.deps.Launcher.Run(ctx, LaunchJob{AppID: p.AppID, Intent: p.Intent, Model: p.Model})
+	if p.Owner == "" {
+		return failf("control: dispatch requires an owner anchor")
+	}
+	res, err := runGeneration(ctx, s.deps, p.AppID, p.Owner, p.Model, p.Intent)
 	if err != nil {
-		return failf("control: dispatch failed: %v", err)
+		var ve *ValidationError
+		if errors.As(err, &ve) {
+			return failCode(CodeValidation, "control: dispatch failed: %v", err)
+		}
+		var be *BudgetError
+		if errors.As(err, &be) {
+			return failCode(CodeBudgetExhausted, "control: dispatch failed: %v", err)
+		}
+		stage := stageOf(err)
+		if stage == "" {
+			stage = StageInternal
+		}
+		return failCode(stage, "control: dispatch failed: %v", err)
 	}
 	raw, err := json.Marshal(res)
 	if err != nil {

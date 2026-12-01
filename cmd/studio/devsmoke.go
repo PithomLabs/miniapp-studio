@@ -32,9 +32,10 @@ func runDevSpriteSmoke(args []string, out io.Writer) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	path := *tokenFile
-	if path == "" {
-		path = os.Getenv("STUDIO_SPRITES_TOKEN_FILE")
+	path, err := secrets.StudioRegistry().Load("STUDIO_SPRITES_TOKEN_FILE",
+		secrets.LoadOpts{FlagSet: *tokenFile != "", FlagValue: *tokenFile})
+	if err != nil {
+		return fmt.Errorf("dev sprite-smoke: %w", err)
 	}
 	if path == "" {
 		return fmt.Errorf("dev sprite-smoke: set --token-file or STUDIO_SPRITES_TOKEN_FILE (0600, from sprite login in an owner terminal)")

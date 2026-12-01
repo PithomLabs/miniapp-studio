@@ -57,6 +57,52 @@ func dialControl(socketPath string) control.Client {
 	return control.Client{SocketPath: socketPath}
 }
 
+// dialDispatchControl builds the socket client for generation
+// dispatch: same socket, but the long shared DispatchTimeout —
+// dispatches run for minutes while every other op keeps ioTimeout.
+func dialDispatchControl(socketPath string) control.Client {
+	c := dialControl(socketPath)
+	c.Timeout = control.DispatchTimeout
+	return c
+}
+
+// dispatchAppErr maps a dispatch failure's subsystem stage to the
+// envelope code. Unknown and codeless failures keep internal.
+func dispatchAppErr(err error) string {
+	switch control.CallCode(err) {
+	case control.StageLaunch:
+		return AppErrAgentLaunch
+	case control.StageRuntime:
+		return AppErrAgentRuntime
+	case control.StageExecute:
+		return AppErrAgentExecute
+	case control.StageCollect:
+		return AppErrArtifactColl
+	case control.CodeBudgetExhausted:
+		return AppErrBudget
+	case control.CodeValidation:
+		return AppErrValidation
+	default:
+		return AppErrInternal
+	}
+}
+
+// dispatchNext maps a dispatch failure's stage to its next action.
+func dispatchNext(err error) string {
+	switch control.CallCode(err) {
+	case control.StageLaunch:
+		return NextInspectLaunch
+	case control.StageRuntime:
+		return NextInspectRuntime
+	case control.StageExecute:
+		return NextInspectExecution
+	case control.StageCollect:
+		return NextInspectArtifact
+	default:
+		return NextInspectStatus
+	}
+}
+
 // appGenerateDelegated runs generation on the control plane and writes
 // the validated spec locally. No local agent, no local credentials.
 func appGenerateDelegated(out io.Writer, format, appID, owner, model, text, specPath, socketPath, tokenFile string) error {
@@ -68,10 +114,12 @@ func appGenerateDelegated(out io.Writer, format, appID, owner, model, text, spec
 		return failApp(out, format, appID, AppErrUnauthorized, fmt.Sprintf("verb generate: %v", err), NextFixUsage, AppExitError)
 	}
 	var res control.DispatchResult
-	if err := dialControl(socketPath).Call(control.OpGenerateDispatch, token, control.GenerateDispatchPayload{
-		AppID: appID, Intent: text, Model: model,
+	client := dialDispatchControl(socketPath)
+	if err := client.Call(control.OpGenerateDispatch, token, control.GenerateDispatchPayload{
+		AppID: appID, Intent: text, Model: model, Owner: owner,
 	}, &res); err != nil {
-		return failApp(out, format, appID, AppErrInternal, fmt.Sprintf("verb generate: dispatch failed: %v", err), NextInspectStatus, AppExitError)
+		return failApp(out, format, appID, dispatchAppErr(err),
+			fmt.Sprintf("verb generate: dispatch failed: %v", err), dispatchNext(err), AppExitError)
 	}
 	parsed, errs := spec.Validate(res.Spec)
 	if len(errs) != 0 {
@@ -89,6 +137,7 @@ func appGenerateDelegated(out io.Writer, format, appID, owner, model, text, spec
 		State: "generated", Miniapp: appID,
 		SpecVersion: specMajor(parsed.App.AppVersion), SpecDigest: res.Digest,
 		Validation: "passed", Test: "not_run", Deployment: "not_started",
+		Attempts: res.Attempts, Repaired: res.Repaired,
 		NextAction: NextRunValidate,
 	}
 	if format == "json" {

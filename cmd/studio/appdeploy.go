@@ -10,12 +10,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/PithomLabs/miniapp-studio/approve"
 	"github.com/PithomLabs/miniapp-studio/deploy"
+	"github.com/PithomLabs/miniapp-studio/secrets"
 	"github.com/PithomLabs/miniapp-studio/wizard"
 )
 
@@ -114,17 +114,11 @@ func resolveApproval(o deployOpts, operation string) (string, error) {
 	return deploy.FindApproval(workspace, operation)
 }
 
-// loadStrictToken reads a secret file, refusing group/other-readable
-// permissions. Secrets arrive via files, never flags or logs.
+// loadStrictToken reads a secret file through the audited opener
+// (symlink-safe, owner-only, bounded). Secrets arrive via files,
+// never flags or logs.
 func loadStrictToken(path string) (string, error) {
-	fi, err := os.Stat(path)
-	if err != nil {
-		return "", err
-	}
-	if fi.Mode().Perm()&0o077 != 0 {
-		return "", fmt.Errorf("token file %s must be owner-only (0600)", path)
-	}
-	raw, err := os.ReadFile(path)
+	raw, _, err := secrets.ReadSecureFile(path, secrets.MaxValueBytes)
 	if err != nil {
 		return "", err
 	}

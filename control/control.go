@@ -12,6 +12,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -47,10 +48,58 @@ type Request struct {
 
 // Response is one socket answer. Data shapes are op-specific and
 // secret-free by construction (audited in tests with sentinels).
+// Code is the machine-readable failure stage for dispatch errors
+// (empty for success and for legacy failures): it attributes the
+// failure to exactly one subsystem so callers never have to parse
+// message strings. Additive: old readers ignore it.
 type Response struct {
 	OK    bool            `json:"ok"`
 	Error string          `json:"error,omitempty"`
+	Code  string          `json:"code,omitempty"`
 	Data  json.RawMessage `json:"data,omitempty"`
+}
+
+// Dispatch failure stages. Each names the responsible subsystem:
+// launch (dispatch never established), runtime (job staging),
+// execution (an established run failed or was cut short), collect
+// (result missing, malformed, or digest-mismatched). Validation and
+// governance failures arise downstream of dispatch and keep their
+// own codes — a failed stage never marks the others.
+const (
+	StageLaunch   = "agent_launch"
+	StageRuntime  = "agent_runtime"
+	StageExecute  = "agent_execution"
+	StageCollect  = "artifact_collect"
+	StageInternal = "internal"
+)
+
+// Outcome codes that are not subsystem stages (still machine-readable
+// on Response.Code for envelope mapping).
+const (
+	// CodeValidation marks validation exhaustion after all turns:
+	// execution succeeded, the artifact never became valid.
+	CodeValidation = "validation"
+	// CodeBudgetExhausted marks byte-budget exhaustion mid-loop.
+	CodeBudgetExhausted = "budget_exhausted"
+)
+
+// StageError attributes a launcher failure to its stage. The message
+// carries the precise cause; Stage carries the subsystem.
+type StageError struct {
+	Stage string
+	Err   error
+}
+
+func (e *StageError) Error() string { return e.Err.Error() }
+func (e *StageError) Unwrap() error { return e.Err }
+
+// stageOf extracts the innermost StageError stage, or "".
+func stageOf(err error) string {
+	var se *StageError
+	if errors.As(err, &se) {
+		return se.Stage
+	}
+	return ""
 }
 
 // Policy gates every connection before any op runs.
@@ -77,6 +126,22 @@ type GenerateDispatchPayload struct {
 	AppID  string `json:"app_id"`
 	Intent string `json:"intent"`
 	Model  string `json:"model,omitempty"`
+	Owner  string `json:"owner"`
+}
+
+// DispatchTimeout bounds one generation dispatch end to end. It covers
+// the launcher bound (DefaultLaunchTimeout) plus margin, on BOTH the
+// client and server socket deadlines — a dispatch outlives ioTimeout
+// by design, and every other op keeps the short bound.
+const DispatchTimeout = 15 * time.Minute
+
+// deadlineFor returns the socket deadline for an op: dispatches run
+// long, everything else stays tightly bounded.
+func deadlineFor(op string) time.Duration {
+	if op == OpGenerateDispatch {
+		return DispatchTimeout
+	}
+	return ioTimeout
 }
 
 // DispatchResult is the dispatch outcome: the verified artifact plus
@@ -84,6 +149,11 @@ type GenerateDispatchPayload struct {
 type DispatchResult struct {
 	Spec   []byte `json:"spec"`
 	Digest string `json:"digest"`
+	// Attempts counts launcher turns used (1 = first-pass valid);
+	// Repaired reports whether a correction turn produced the win.
+	// The explicit generation-vs-validation distinction.
+	Attempts int  `json:"attempts,omitempty"`
+	Repaired bool `json:"repaired,omitempty"`
 }
 
 // ReadinessEntry reports one secret's provisioning state. Configured
@@ -117,6 +187,33 @@ func writeResponse(w io.Writer, resp Response) error {
 
 func failf(format string, args ...any) Response {
 	return Response{OK: false, Error: fmt.Sprintf(format, args...)}
+}
+
+// failCode attributes a dispatch failure to its subsystem stage.
+func failCode(stage, format string, args ...any) Response {
+	return Response{OK: false, Code: stage, Error: fmt.Sprintf(format, args...)}
+}
+
+// frameLenBytes is the length-prefix width for requests.
+const frameLenBytes = 4
+
+// readFramed reads one length-prefixed request (big-endian uint32 +
+// payload), bounded by MaxRequestBytes. Oversized or truncated
+// frames fail closed.
+func readFramed(conn net.Conn) ([]byte, error) {
+	var hdr [frameLenBytes]byte
+	if _, err := io.ReadFull(conn, hdr[:]); err != nil {
+		return nil, fmt.Errorf("frame header: %w", err)
+	}
+	n := uint32(hdr[0])<<24 | uint32(hdr[1])<<16 | uint32(hdr[2])<<8 | uint32(hdr[3])
+	if n == 0 || n > MaxRequestBytes {
+		return nil, fmt.Errorf("frame length %d out of bound", n)
+	}
+	raw := make([]byte, n)
+	if _, err := io.ReadFull(conn, raw); err != nil {
+		return nil, fmt.Errorf("frame payload: %w", err)
+	}
+	return raw, nil
 }
 
 // verifyToken compares the presented token against every configured
@@ -167,6 +264,12 @@ type Deps struct {
 	Launcher   Launcher
 	Auditor    func(ctx context.Context) []AuditEntry
 	Version    string
+	// Generation orchestration (all three required for dispatch;
+	// opDispatch refuses without them — provenance and budgets
+	// are mandatory, never silently unenforced).
+	ProvenanceDir string
+	ByteSampler   ByteSampler
+	MaxGenBytes   int64
 }
 
 func Listen(socketPath string, pol Policy, d Deps) (*Server, error) {
@@ -219,16 +322,15 @@ func (s *Server) Serve(ctx context.Context) error {
 func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(ioTimeout))
-	// The bounded read comes first so denials always arrive cleanly
+	// Length-prefixed framing (NOT half-close): the client keeps its
+	// write side open, so a later monitor read blocks until genuine
+	// client death (full close) instead of seeing instant EOF. The
+	// bounded read comes first so denials always arrive cleanly
 	// (no RST race with the client's write); every check below still
 	// runs before any dispatch.
-	raw, err := io.ReadAll(io.LimitReader(conn, MaxRequestBytes+1))
+	raw, err := readFramed(conn)
 	if err != nil {
 		_ = writeResponse(conn, failf("control: read: %v", err))
-		return
-	}
-	if len(raw) > MaxRequestBytes {
-		_ = writeResponse(conn, failf("control: request exceeds size bound"))
 		return
 	}
 	uid, err := peerUID(conn)
@@ -259,5 +361,20 @@ func (s *Server) handle(conn net.Conn) {
 		_ = writeResponse(conn, failf("control: op %q not permitted", req.Op))
 		return
 	}
-	_ = writeResponse(conn, s.dispatch(context.Background(), req))
+	// Per-op deadline: the initial 30s covered auth + parsing; a
+	// dispatch legitimately runs for minutes.
+	_ = conn.SetDeadline(time.Now().Add(deadlineFor(req.Op)))
+	// Client-death propagation: the dispatch context dies with the
+	// connection, so a SIGINTed/killed CLI stops its run instead of
+	// orphaning it. The monitor read ends at EOF (client close),
+	// error, or the conn deadline — always bounded, never leaked:
+	// cancel fires on completion via defer.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		var probe [1]byte
+		_, _ = conn.Read(probe[:])
+		cancel()
+	}()
+	_ = writeResponse(conn, s.dispatch(ctx, req))
 }

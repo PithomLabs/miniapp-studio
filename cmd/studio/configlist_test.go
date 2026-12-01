@@ -73,3 +73,40 @@ func TestConfigValidateSecrets(t *testing.T) {
 		t.Fatal("placeholder file accepted, want refusal")
 	}
 }
+
+func TestConfigValidateSecretsRefusals(t *testing.T) {
+	dir := t.TempDir()
+	body := "STUDIO_DATABASE_URL=a\nSTUDIO_OWNER_DATABASE_URL=b\n" +
+		"STUDIO_GATEWAY_ORG_SECRET=c\nOPENROUTER_API_KEY=d\n"
+	loose := filepath.Join(dir, "loose.env")
+	if err := os.WriteFile(loose, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := runConfigValidateSecrets([]string{"--file", loose}, &buf); err == nil {
+		t.Error("0644 file accepted, want refusal")
+	}
+	target := filepath.Join(dir, "target.env")
+	if err := os.WriteFile(target, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.env")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	buf.Reset()
+	if err := runConfigValidateSecrets([]string{"--file", link}, &buf); err == nil {
+		t.Error("symlinked file accepted, want refusal")
+	}
+	after, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Error("symlink refusal touched the link target")
+	}
+}

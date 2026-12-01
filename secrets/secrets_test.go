@@ -257,3 +257,20 @@ func TestMaterializeForChildren(t *testing.T) {
 		t.Fatalf("child env = %q", got)
 	}
 }
+
+func TestLoadRefusesTenantScope(t *testing.T) {
+	r, err := NewRegistry([]Variable{
+		{Name: "T_TENANT", Scope: ScopeTenant, Sensitivity: SensitivitySecret, Rotation: "rotating", Consumers: []string{"server"}, Environments: []string{"dev"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("T_TENANT", "s3krit")
+	if _, err := r.Load("T_TENANT", LoadOpts{}); err == nil || !strings.Contains(err.Error(), "credential broker") {
+		t.Errorf("tenant Load err = %v, want broker refusal", err)
+	}
+	// Provenance stays available: it reports sources, never values.
+	if p, err := r.Provenance("T_TENANT", LoadOpts{}); err != nil || p != "environment" {
+		t.Errorf("tenant Provenance = %q, %v; want environment source label", p, err)
+	}
+}

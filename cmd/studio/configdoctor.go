@@ -18,12 +18,17 @@ import (
 	"github.com/PithomLabs/miniapp-studio/control"
 )
 
-// PinnedSudoersLine is the exact sudoers content the audit requires.
-// It must match deploy/sudoers/miniapp-studio byte for byte.
-const PinnedSudoersLine = "miniapp-studio ALL=(studio-agent) NOPASSWD: /usr/local/bin/studio agent-launch"
+// Pinned dispatch assets (pinneddispatch.go, generated from the deploy
+// files; a test fails on drift): the privileged doctor rows compare
+// the installed files against these byte for byte (P3-9 lesson: exact
+// match, never substring — appended rogue rules must fail).
 
-// SudoersPath is the installed drop-in location.
-const SudoersPath = "/etc/sudoers.d/miniapp-studio"
+// Installed dispatch-asset locations (vars: tests redirect them).
+var (
+	agentUnitPath      = "/etc/systemd/system/studio-agent-job@.service"
+	polkitRulePath     = "/etc/polkit-1/rules.d/10-miniapp-studio-agent.rules"
+	retiredSudoersPath = "/etc/sudoers.d/miniapp-studio"
+)
 
 // doctorRow is one audit row. OK=false fails the gate (including
 // needsSudo rows when unprivileged — bootstrap isn't proven yet).
@@ -128,20 +133,23 @@ func collectDoctorRows(socketPath, tokenFile, agentHome string, euid uint32, ski
 func sudoGatedRows(euid uint32, agentHome string) []doctorRow {
 	if euid != 0 {
 		return []doctorRow{
-			{Name: "sudo.sudoers", Detail: "unverifiable unprivileged", Remedy: "re-run: sudo studio config doctor", NeedsSU: true},
 			{Name: "sudo.agent-home", Detail: "unverifiable unprivileged", Remedy: "re-run: sudo studio config doctor", NeedsSU: true},
+			{Name: "sudo.agent-unit", Detail: "unverifiable unprivileged", Remedy: "re-run: sudo studio config doctor", NeedsSU: true},
+			{Name: "sudo.polkit-rule", Detail: "unverifiable unprivileged", Remedy: "re-run: sudo studio config doctor", NeedsSU: true},
+			{Name: "sudo.no-sudoers", Detail: "unverifiable unprivileged", Remedy: "re-run: sudo studio config doctor", NeedsSU: true},
 		}
 	}
 	var rows []doctorRow
-	raw, err := os.ReadFile(SudoersPath)
-	if err != nil {
-		rows = append(rows, doctorRow{Name: "sudo.sudoers", Detail: "missing " + SudoersPath,
-			Remedy: "install the drop-in per runbook §E"})
-	} else if !strings.Contains(string(raw), PinnedSudoersLine) {
-		rows = append(rows, doctorRow{Name: "sudo.sudoers", Detail: "pinned launcher line absent",
-			Remedy: "install the exact shipped sudoers line, then: sudo visudo -c"})
+	// Phase 4: the retired sudoers drop-in must be GONE (dispatch is
+	// systemd-only now). Presence fails the gate; absence passes.
+	if _, err := os.Lstat(retiredSudoersPath); err == nil {
+		rows = append(rows, doctorRow{Name: "sudo.no-sudoers", Detail: "retired drop-in still installed: " + retiredSudoersPath,
+			Remedy: "re-run the owner bootstrap to remove it"})
+	} else if !os.IsNotExist(err) {
+		rows = append(rows, doctorRow{Name: "sudo.no-sudoers", Detail: "cannot inspect " + retiredSudoersPath,
+			Remedy: "re-run the owner bootstrap to remove it"})
 	} else {
-		rows = append(rows, doctorRow{Name: "sudo.sudoers", OK: true, Detail: "pinned line present"})
+		rows = append(rows, doctorRow{Name: "sudo.no-sudoers", OK: true, Detail: "retired drop-in absent"})
 	}
 	fi, err := os.Stat(agentHome)
 	if err != nil || !fi.IsDir() {
@@ -150,7 +158,25 @@ func sudoGatedRows(euid uint32, agentHome string) []doctorRow {
 	} else {
 		rows = append(rows, doctorRow{Name: "sudo.agent-home", OK: true, Detail: agentHome})
 	}
+	rows = append(rows, exactAssetRow("sudo.agent-unit", agentUnitPath, pinnedAgentUnit))
+	rows = append(rows, exactAssetRow("sudo.polkit-rule", polkitRulePath, pinnedPolkitRule))
 	return rows
+}
+
+// exactAssetRow compares an installed dispatch asset byte for byte
+// against the shipped content. Any drift — appended rules, edited
+// units, missing files — fails the gate.
+func exactAssetRow(name, path, want string) doctorRow {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return doctorRow{Name: name, Detail: "missing " + path,
+			Remedy: "re-run the owner bootstrap to install it"}
+	}
+	if string(raw) != want {
+		return doctorRow{Name: name, Detail: path + " differs from the shipped asset",
+			Remedy: "re-run the owner bootstrap to reinstall it"}
+	}
+	return doctorRow{Name: name, OK: true, Detail: "matches shipped asset"}
 }
 
 // doctorOwnerFor resolves whose identity the local.* rows evaluate.

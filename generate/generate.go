@@ -102,7 +102,7 @@ func Generate(ctx context.Context, ag Agent, req Request) (*Result, error) {
 	if err := checkRequest(req); err != nil {
 		return nil, err
 	}
-	prompt := buildPrompt(req)
+	prompt := BuildPrompt(req)
 	sum := sha256.Sum256([]byte(prompt))
 	promptHash := hex.EncodeToString(sum[:])
 
@@ -240,15 +240,77 @@ func collectOne(ctx context.Context, ag Agent, ref string) ([]byte, error) {
 	return bytes.Clone(a.Data), nil
 }
 
-// buildPrompt assembles the deterministic generation prompt. The intent
+// MaxCorrectionDiagnostics caps how many validator diagnostics one
+// correction prompt carries (bounded prompt growth; the full trace
+// stays in provenance).
+const MaxCorrectionDiagnostics = 12
+
+// BuildCorrectionPrompt assembles the correction turn: the prior
+// artifact in full, the exact validator diagnostics (code + path +
+// message), and the order to produce a COMPLETE replacement file
+// addressing every diagnostic. The model must not patch, diff, or
+// describe changes — only the new file counts, and it is validated
+// from scratch like any first attempt. schemaJSON carries the
+// machine-readable contract (generated from Go); empty disables that
+// section (initial turns use the skeleton instead).
+func BuildCorrectionPrompt(req Request, priorArtifact []byte, errs []spec.Error, attempt int, schemaJSON []byte) string {
+	var b strings.Builder
+	b.WriteString("Your previous miniappspec.json FAILED strict validation. Write a COMPLETE corrected miniappspec.json into the current working directory, fixing EVERY diagnostic below. Do not explain, diff, or patch — the new file is the deliverable and is validated from scratch.\n")
+	fmt.Fprintf(&b, "Correction turn %d. Same app id (%s), owner (%s), schema, vocabularies, and field rules as before.\n", attempt, req.AppID, req.Owner)
+	if len(schemaJSON) > 0 {
+		b.WriteString("Machine-readable contract (JSON Schema, generated from the authoritative Go types — shapes here are exact):\n" + string(schemaJSON) + "\n")
+	}
+	b.WriteString("Diagnostics (all must be resolved):\n")
+	for i, e := range errs {
+		if i >= MaxCorrectionDiagnostics {
+			fmt.Fprintf(&b, "...and %d more (see prior attempt for the full list).\n", len(errs)-MaxCorrectionDiagnostics)
+			break
+		}
+		b.WriteString("- " + e.Error() + "\n")
+	}
+	b.WriteString("Your previous artifact (invalid — replace it entirely):\n")
+	shown := priorArtifact
+	if len(shown) > spec.MaxSpecBytes {
+		shown = shown[:spec.MaxSpecBytes]
+	}
+	b.WriteString(string(shown) + "\n")
+	return b.String()
+}
+
+// BuildPrompt assembles the deterministic generation prompt. Exported so the
+// delegated dispatch path wraps intents identically (single prompt builder). The intent
 // is credential-redacted before embedding (secret hygiene: prompts and
 // transcripts must never carry live secrets), and the agent is confined
 // to one declaration file with closed vocabularies.
-func buildPrompt(req Request) string {
+// PromptSkeleton is the minimal valid spec shape embedded in the
+// builder prompt (few-shot shape compliance). TestSkeletonValidates
+// proves it passes spec.Validate — the example can never drift from
+// the validator. App id/owner are placeholders: the prompt binds the
+// real values, and the instruction below orders adaptation.
+const PromptSkeleton = `{"app":{"id":"example","slug":"example","name":"Example","appVersion":"1.0.0","owner":"example"},` +
+	`"data":{"entities":[]},` +
+	`"ui":{"pages":[{"id":"home","title":"Home","path":"/","components":[]}]},` +
+	`"workflows":[{"id":"main","trigger":{"type":"manual"},"steps":[{"id":"done","type":"finish","message":"done"}]}],` +
+	`"capabilities":{"operations":[]},` +
+	`"business":{"capabilities":[]},` +
+	`"policies":{"confirmation":{"externalWrites":"disabled"}},` +
+	`"fixtures":[{"name":"smoke"}],` +
+	`"presentation":{"theme":"light"},` +
+	`"metadata":{"schemaVersion":"miniappspec/v1"}}`
+
+func BuildPrompt(req Request) string {
 	var b strings.Builder
-	b.WriteString("You are a MiniappSpec generator. Output exactly one file: " + SpecArtifactPath + ".\n")
+	b.WriteString("You are a MiniappSpec generator. Write exactly one file, " + SpecArtifactPath + ", into the current working directory using your file-writing tools. Do not print the spec in your response text; the file is the deliverable.\n")
+	b.WriteString("Follow this exact shape (adapt ids, names, workflows, and content to the intent; keep every key name and nesting level identical):\n" + PromptSkeleton + "\n")
 	b.WriteString("Do not write code, run shell commands, or use the network.\n")
-	b.WriteString("Schema: miniappspec/v1. App id must be " + req.AppID + ", owner must be " + req.Owner + ".\n")
+	b.WriteString("Set metadata.schemaVersion to exactly \"" + spec.SchemaVersion + "\". There is no top-level \"schema\" field.\n")
+	b.WriteString("Top-level keys, exactly: app, ui, policies, fixtures, metadata (required); data, capabilities, workflows, business, presentation (optional — omit when empty). No other top-level keys exist — no \"id\", no \"name\", no \"version\", no \"inputs\", no \"transform\", no \"schema\". Copy the skeleton's keys exactly and add nothing. If a concept has no key, express it with existing keys (workflow steps, data entities) instead of inventing one. Unknown fields are rejected EVERYWHERE, at every nesting level.\n")
+	b.WriteString("app must be an object with exactly: id (must be " + req.AppID + "), slug, name, appVersion, owner (must be " + req.Owner + ").\n")
+	b.WriteString("Run-supplied values (e.g. a repository or run id from the intent) are declared per-workflow in workflows[].inputs as [{name, kind}], with kind exactly one of: segment, scoped-name, integer-id. Reference them in step paths as ${input.<name>}. There is no top-level \"inputs\" key.\n")
+	b.WriteString("Connector reads live in capabilities.operations[] with exactly: id, connection, method (exactly \"GET\"), paths (array of path prefixes), effect (exactly \"read\"). Method/effect live ONLY there — never top-level, never on steps.\n")
+	b.WriteString("Step field matrix (id+type on every step; input/output maps allowed on any step; anything else must belong to the type): connector-read: operation, path; transform: input (required), output (required string); branch: condition; bounded-loop: input (required), maxIterations (1+), output (required); notify/finish/confirm: message. Steps never carry method, effect, or connection.\n")
+	b.WriteString("Shapes that commonly break validation: input is ALWAYS a JSON object mapping names to references (never a bare string); output is ALWAYS a plain identifier string (never an object); paths is ALWAYS an array; trigger is ALWAYS manual type.\n")
+	b.WriteString("Bindings must resolve: connector-read operation names a capabilities.operations[] id; its path must start with one of that operation's paths and may use declared ${input.*}; branch conditions and message ${...} refs must name a prior step's output; all ids/outputs unique identifiers.\n")
 	b.WriteString("Start from business capabilities (plain-English outcomes), then map each to registered primitives.\n")
 	b.WriteString("Closed vocabularies — anything outside them is rejected:\n")
 	b.WriteString("  triggers: manual\n")

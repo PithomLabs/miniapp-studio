@@ -148,7 +148,6 @@ OPERATORS_FILE="$STATE_DIR/operators.json"
 AGENT_HOME="$(pjoin "$PREFIX" /var/lib/studio-agent)" || fail "path join failed (AGENT_HOME)"
 SUDOERS_DST="$(pjoin "$PREFIX" /etc/sudoers.d/miniapp-studio)" || fail "path join failed (SUDOERS_DST)"
 UNIT_DST="$(pjoin "$PREFIX" /etc/systemd/system/miniapp-studio.service)" || fail "path join failed (UNIT_DST)"
-SUDOERS_SRC="$REPO_ROOT/deploy/sudoers/miniapp-studio"
 UNIT_SRC="$REPO_ROOT/deploy/systemd/miniapp-studio.service"
 if [ -z "$STUDIO_BIN" ]; then
   STUDIO_BIN="$(pjoin "$PREFIX" /usr/local/bin/studio)" || fail "path join failed (STUDIO_BIN)"
@@ -177,7 +176,7 @@ if [ "$DRY_RUN" = "1" ]; then
   log "DRY-RUN: would prompt for registry secrets + secret-file contents (stdin, no echo)"
   log "DRY-RUN: would write $SECRETS_FILE (0600, atomic) + reference-only $OWNER_CONFIG (inert; nothing loads it)"
   log "DRY-RUN: would issue operator token + register its hash"
-  log "DRY-RUN: would install unit + sudoers (hash-verified), start service, run doctor"
+  log "DRY-RUN: would install unit + agent template + polkit rule (hash-verified), remove retired sudoers drop-in, start service, run doctor"
   log "DRY-RUN: no changes made"
   exit 0
 fi
@@ -267,17 +266,30 @@ STUDIO="$STUDIO_BIN"
 case "$PREBUILT" in
   /tmp/studio-prebuilt.*|/var/tmp/studio-prebuilt.*) rm -rf "$(dirname "$PREBUILT")" || true;;
 esac
-# Agent PATH is fixed (/usr/bin:/bin): pin opencode where the launcher
-# finds it. Never replace a real file with a link.
-OC_LINK="$(pjoin "$PREFIX" /usr/bin/opencode)" || fail "path join failed (OC_LINK)"
-if [ -e "$OC_LINK" ] && [ ! -L "$OC_LINK" ]; then
-  fail "$OC_LINK exists and is not a symlink (refusing to replace; move it aside explicitly)"
-elif [ -L "$OC_LINK" ] && [ "$(readlink "$OC_LINK")" = "$OPENCODE_BIN" ]; then
-  log "  present: $OC_LINK -> $OPENCODE_BIN"
+# Agent runtime needs a self-contained opencode binary: a symlink into
+# the owner's toolchain dangles inside the agent unit (ProtectHome +
+# 0700 owner tree block it), so LookPath fails. Install a root-owned
+# COPY at the system path (refreshed on every bootstrap re-run, like
+# the studio binary); remove the legacy owner-tree symlink if present.
+OC_BIN="$(pjoin "$PREFIX" /usr/local/bin/opencode)" || fail "path join failed (OC_BIN)"
+OC_LEGACY="$(pjoin "$PREFIX" /usr/bin/opencode)" || fail "path join failed (OC_LEGACY)"
+if [ -L "$OC_LEGACY" ]; then
+  rm -f "$OC_LEGACY" || fail "legacy opencode symlink removal failed"
+  log "  removed legacy symlink: $OC_LEGACY"
+elif [ -e "$OC_LEGACY" ]; then
+  log "  present: $OC_LEGACY is a real file (left untouched; $OC_BIN takes precedence on agent PATH)"
+fi
+if [ -x "$OC_BIN" ] && cmp -s "$OPENCODE_BIN" "$OC_BIN"; then
+  log "  present: $OC_BIN matches $OPENCODE_BIN"
 else
-  mkdir -p "$(dirname "$OC_LINK")"
-  ln -sfn "$OPENCODE_BIN" "$OC_LINK" || fail "opencode symlink failed"
-  log "  linked: $OC_LINK -> $OPENCODE_BIN"
+  mkdir -p "$(dirname "$OC_BIN")" || fail "mkdir opencode dir failed"
+  OC_TMP="$(mktemp "$(dirname "$OC_BIN")/.opencode.XXXXXX")" || fail "opencode stage failed"
+  cp "$OPENCODE_BIN" "$OC_TMP" || { rm -f "$OC_TMP"; fail "opencode copy failed"; }
+  chown root:root "$OC_TMP" 2>/dev/null || true
+  chmod 0755 "$OC_TMP" || { rm -f "$OC_TMP"; fail "opencode chmod failed"; }
+  mv -f "$OC_TMP" "$OC_BIN" || { rm -f "$OC_TMP"; fail "opencode install failed"; }
+  OC_VER="$("$OC_BIN" --version 2>/dev/null | head -1 || true)"
+  log "  installed: $OC_BIN${OC_VER:+ ($OC_VER)}"
 fi
 
 # --- step 2: identities + dirs ---------------------------------------------
@@ -326,7 +338,10 @@ ensure_dir() { # path owner group mode
   own "$1" "$2" "$3" "$4"
 }
 ensure_dir "$SECRETS_DIR" "$SERVICE_USER" "$SERVICE_USER" "0700"
-ensure_dir "$STATE_DIR/spool" "$SERVICE_USER" "$SERVICE_USER" "0750"
+# Spool: service-owned, agent-group traverse-only + setgid. The agent
+# reaches exactly its own job dir (named by its instance id); group
+# inheritance keeps runtime-created job dirs accessible without chown.
+ensure_dir "$STATE_DIR/spool" "$SERVICE_USER" "$AGENT_USER" "2730"
 ensure_dir "$AGENT_HOME" "$AGENT_USER" "$AGENT_USER" "0700"
 ensure_dir "$AGENT_HOME/work" "$AGENT_USER" "$AGENT_USER" "0700"
 ensure_dir "$AGENT_HOME/.config" "$AGENT_USER" "$AGENT_USER" "0700"
@@ -489,40 +504,65 @@ fi
 # --- step 5: assets ------------------------------------------------------------
 log "== assets =="
 UNIT_SRC="$REPO_ROOT/deploy/systemd/miniapp-studio.service"
-SUDOERS_SRC="$REPO_ROOT/deploy/sudoers/miniapp-studio"
+AGENT_UNIT_SRC="$REPO_ROOT/deploy/systemd/studio-agent-job@.service"
+POLKIT_SRC="$REPO_ROOT/deploy/polkit/10-miniapp-studio-agent.rules"
 [ -f "$UNIT_SRC" ] || fail "missing asset $UNIT_SRC"
-[ -f "$SUDOERS_SRC" ] || fail "missing asset $SUDOERS_SRC"
+[ -f "$AGENT_UNIT_SRC" ] || fail "missing asset $AGENT_UNIT_SRC"
+[ -f "$POLKIT_SRC" ] || fail "missing asset $POLKIT_SRC"
 log "--- systemd unit (review) ---"
 cat "$UNIT_SRC"
-log "--- sudoers (review) ---"
-cat "$SUDOERS_SRC"
+log "--- agent template unit (review) ---"
+cat "$AGENT_UNIT_SRC"
+log "--- polkit rule (review) ---"
+cat "$POLKIT_SRC"
+log "--- sudoers (retired Phase 4: drop-in will be REMOVED, not installed) ---"
 printf 'Type install to write these assets: '
 read -r INSTALL_CONFIRM
 if [ "$INSTALL_CONFIRM" != "install" ]; then
   fail "asset install not confirmed"
 fi
-# UNIT_DST/SUDOERS_DST were built once via pjoin in the paths block above.
-mkdir -p "$(dirname "$UNIT_DST")" "$(dirname "$SUDOERS_DST")"
-sed "s/OWNER_USERNAME/${SUDO_USER:-root}/g" "$UNIT_SRC" > "$UNIT_DST" || fail "unit install failed"
-grep -q "OWNER_USERNAME" "$UNIT_DST" && fail "unit still contains unsubstituted OWNER_USERNAME"
+# UNIT_DST was built once via pjoin in the paths block above.
+mkdir -p "$(dirname "$UNIT_DST")"
+MAIN_TMP="$(mktemp "$(dirname "$UNIT_DST")/.unit.XXXXXX")" || fail "unit temp failed"
+sed "s/OWNER_USERNAME/${SUDO_USER:-root}/g" "$UNIT_SRC" > "$MAIN_TMP" || { rm -f "$MAIN_TMP"; fail "unit render failed"; }
+grep -q "OWNER_USERNAME" "$MAIN_TMP" && { rm -f "$MAIN_TMP"; fail "unit still contains unsubstituted OWNER_USERNAME"; }
 # Structural pin for the bootstrap-socket fix: the rendered unit must
 # reference zero owner-tree paths (the 0700 owner directory blocks the
 # service identity's traversal). --config is gone from serve-control.
-grep -qE '/home/|/root/|\$HOME|--config' "$UNIT_DST" && fail "unit references an owner-tree path (socket-fix invariant violated)"
-chmod 0644 "$UNIT_DST"
-SUDOERS_TMP="$(mktemp "$(dirname "$SUDOERS_DST")/.sudoers.XXXXXX")" || fail "sudoers temp failed"
-cp "$SUDOERS_SRC" "$SUDOERS_TMP" || fail "sudoers stage failed"
-chmod 0440 "$SUDOERS_TMP" || fail "sudoers chmod failed"
-# Atomic rename (never cp-overwrite): re-runs must not fail on the
-# read-only mode of the previously installed file.
-mv -f "$SUDOERS_TMP" "$SUDOERS_DST" || fail "sudoers install failed"
-if [ "$TEST_MODE" = "1" ]; then
-  visudo -c -f "$SUDOERS_DST" >/dev/null || fail "visudo check failed"
+grep -qE '/home/|/root/|\$HOME|--config' "$MAIN_TMP" && { rm -f "$MAIN_TMP"; fail "unit references an owner-tree path (socket-fix invariant violated)"; }
+chmod 0644 "$MAIN_TMP" || { rm -f "$MAIN_TMP"; fail "unit chmod failed"; }
+mv -f "$MAIN_TMP" "$UNIT_DST" || { rm -f "$MAIN_TMP"; fail "unit install failed"; }
+# Phase 4 retirement: the sudo dispatch path is deleted, so its
+# drop-in must not exist. Remove exactly this file (never a
+# directory), then prove sudoers as a whole still parses.
+if [ -e "$SUDOERS_DST" ] || [ -L "$SUDOERS_DST" ]; then
+  [ -f "$SUDOERS_DST" ] || fail "refusing to remove non-file $SUDOERS_DST"
+  rm -f "$SUDOERS_DST" || fail "sudoers drop-in removal failed"
+  log "  removed retired sudoers drop-in: $SUDOERS_DST"
 else
-  visudo -c >/dev/null || fail "visudo -c failed"
+  log "  absent (already retired): $SUDOERS_DST"
 fi
-cmp -s "$SUDOERS_SRC" "$SUDOERS_DST" || fail "installed sudoers differs from reviewed asset"
-log "  installed + verified unit and sudoers"
+if [ "$TEST_MODE" != "1" ]; then
+  visudo -c >/dev/null || fail "visudo -c failed after sudoers removal"
+fi
+# Agent template unit + polkit rule: atomic stage-and-rename (P2-3
+# lesson: never redirect-install over a live unit file). The template
+# has no substitutions — byte-identical install, verified; the polkit
+# rule likewise.
+AGENT_UNIT_DST="$(pjoin "$PREFIX" /etc/systemd/system/studio-agent-job@.service)" || fail "path join failed (AGENT_UNIT_DST)"
+POLKIT_DST="$(pjoin "$PREFIX" /etc/polkit-1/rules.d/10-miniapp-studio-agent.rules)" || fail "path join failed (POLKIT_DST)"
+mkdir -p "$(dirname "$AGENT_UNIT_DST")" "$(dirname "$POLKIT_DST")"
+UNIT_TMP="$(mktemp "$(dirname "$AGENT_UNIT_DST")/.unit.XXXXXX")" || fail "unit temp failed"
+cp "$AGENT_UNIT_SRC" "$UNIT_TMP" || fail "unit stage failed"
+chmod 0644 "$UNIT_TMP" || fail "unit chmod failed"
+mv -f "$UNIT_TMP" "$AGENT_UNIT_DST" || fail "agent unit install failed"
+cmp -s "$AGENT_UNIT_SRC" "$AGENT_UNIT_DST" || fail "installed agent unit differs from reviewed asset"
+RULE_TMP="$(mktemp "$(dirname "$POLKIT_DST")/.rule.XXXXXX")" || fail "rule temp failed"
+cp "$POLKIT_SRC" "$RULE_TMP" || fail "rule stage failed"
+chmod 0644 "$RULE_TMP" || fail "rule chmod failed"
+mv -f "$RULE_TMP" "$POLKIT_DST" || fail "polkit rule install failed"
+cmp -s "$POLKIT_SRC" "$POLKIT_DST" || fail "installed polkit rule differs from reviewed asset"
+log "  installed + verified unit, agent template, and polkit rule (sudoers retired)"
 if [ "$PREFIX" = "/" ]; then
   systemctl daemon-reload || fail "daemon-reload failed"
   # restart (not enable --now): re-runs must pick up a fresh binary

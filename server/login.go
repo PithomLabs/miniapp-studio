@@ -41,12 +41,19 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 // login verifies the operator token against every provisioned operator hash
 // (always comparing all entries, so timing reveals nothing about which
 // tenant exists), then mints a session bound to the matched tenant.
+// maxLoginBytes caps the login form body while reading (F-04). The form
+// carries only a token and a next path; 1 MiB is a DoS bar, not input
+// validation.
+const maxLoginBytes = 1 << 20
+
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxLoginBytes)
 	if err := r.ParseForm(); err != nil {
 		renderError(w, r, http.StatusBadRequest, "Bad login request.", s.logger, err.Error())
 		return
 	}
-	submitted := r.Form.Get("token")
+	// PostForm only: credentials are never accepted from the URL query.
+	submitted := r.PostForm.Get("token")
 	sum := sha256.Sum256([]byte(submitted))
 	presented := hex.EncodeToString(sum[:])
 	var matched *Operator

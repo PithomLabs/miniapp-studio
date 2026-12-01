@@ -329,6 +329,110 @@ func TestTrailingSlashPrefix(t *testing.T) {
 	}
 }
 
+// TestDispatchAssetsInstalled proves the systemd-dispatch assets land
+// byte-identical under the prefix (template unit + polkit rule), with
+// canonical paths and the spool dir created.
+func TestDispatchAssetsInstalled(t *testing.T) {
+	prefix, home, _ := simEnv(t)
+	out, code := runPTY(t, prefix, home)
+	if code != 0 {
+		t.Fatalf("exit = %d\n%.3000s", code, out)
+	}
+	for _, rel := range []string{
+		"etc/systemd/system/studio-agent-job@.service",
+		"etc/polkit-1/rules.d/10-miniapp-studio-agent.rules",
+	} {
+		raw, err := os.ReadFile(filepath.Join(prefix, rel))
+		if err != nil {
+			t.Fatalf("%s missing: %v", rel, err)
+		}
+		for _, line := range strings.Split(string(raw), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if trimmed == "" || strings.HasPrefix(trimmed, "#") ||
+				strings.HasPrefix(trimmed, "//") {
+				continue
+			}
+			if strings.Contains(line, "//") && !strings.Contains(line, "://") {
+				t.Fatalf("%s carries noncanonical path: %q", rel, line)
+			}
+		}
+	}
+	unit, _ := os.ReadFile(filepath.Join(prefix, "etc/systemd/system/studio-agent-job@.service"))
+	want, err := os.ReadFile(filepath.Join(repoRoot(t), "deploy", "systemd", "studio-agent-job@.service"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(unit) != string(want) {
+		t.Fatal("installed agent unit differs from the repo asset")
+	}
+	rule, _ := os.ReadFile(filepath.Join(prefix, "etc/polkit-1/rules.d/10-miniapp-studio-agent.rules"))
+	wantRule, err := os.ReadFile(filepath.Join(repoRoot(t), "deploy", "polkit", "10-miniapp-studio-agent.rules"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(rule) != string(wantRule) {
+		t.Fatal("installed polkit rule differs from the repo asset")
+	}
+	if fi, err := os.Stat(filepath.Join(prefix, "var/lib/miniapp-studio/spool")); err != nil || !fi.IsDir() {
+		t.Fatalf("spool dir missing: %v", err)
+	}
+	// Agent runtime is a self-contained COPY (a symlink into the owner
+	// toolchain dangles under ProtectHome + the 0700 owner tree).
+	ocBin := filepath.Join(prefix, "usr/local/bin/opencode")
+	fi, err := os.Lstat(ocBin)
+	if err != nil {
+		t.Fatalf("opencode copy missing: %v", err)
+	}
+	if fi.Mode().Type() != 0 {
+		t.Fatalf("opencode at %s is not a regular file (mode %s)", ocBin, fi.Mode().Type())
+	}
+	if fi.Mode().Perm()&0o111 == 0 {
+		t.Fatalf("opencode copy not executable (mode %04o)", fi.Mode().Perm())
+	}
+	src, err := exec.LookPath("opencode")
+	if err != nil {
+		t.Fatalf("no opencode on PATH to compare: %v", err)
+	}
+	wantOC, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotOC, err := os.ReadFile(ocBin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(gotOC, wantOC) {
+		t.Fatal("installed opencode differs from the toolchain binary")
+	}
+	if _, err := os.Lstat(filepath.Join(prefix, "usr/bin/opencode")); !os.IsNotExist(err) {
+		t.Fatal("legacy opencode symlink path still present")
+	}
+}
+
+// TestRetiredSudoersRemoved proves Phase 4 retirement: a pre-existing
+// sudoers drop-in under the prefix is deleted by the run (never
+// reinstalled), while the run otherwise completes.
+func TestRetiredSudoersRemoved(t *testing.T) {
+	prefix, home, _ := simEnv(t)
+	dropin := filepath.Join(prefix, "etc/sudoers.d/miniapp-studio")
+	if err := os.MkdirAll(filepath.Dir(dropin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dropin, []byte("miniapp-studio ALL=(x) NOPASSWD: /bin/false\n"), 0o440); err != nil {
+		t.Fatal(err)
+	}
+	out, code := runPTY(t, prefix, home)
+	if code != 0 {
+		t.Fatalf("exit = %d\n%.3000s", code, out)
+	}
+	if _, err := os.Lstat(dropin); !os.IsNotExist(err) {
+		t.Fatal("retired sudoers drop-in still present after bootstrap")
+	}
+	if !strings.Contains(out, "removed retired sudoers drop-in") {
+		t.Fatalf("removal not logged:\n%.2000s", out)
+	}
+}
+
 func TestTTYRefusal(t *testing.T) {
 	prefix := filepath.Join(t.TempDir(), "root")
 	out, code := runScript(t, false, "yes\n", nil,

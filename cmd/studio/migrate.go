@@ -5,8 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
-	"strings"
 
 	"github.com/PithomLabs/miniapp-studio/dbenv"
 	"github.com/PithomLabs/miniapp-studio/secrets"
@@ -22,16 +20,9 @@ func runMigrate(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	dsn := strings.TrimSpace(os.Getenv("STUDIO_OWNER_DATABASE_URL"))
-	if *dsnFile != "" {
-		raw, _, err := secrets.ReadSecureFile(*dsnFile, secrets.MaxValueBytes)
-		if err != nil {
-			return fmt.Errorf("migrate: read dsn file: %w", err)
-		}
-		dsn = strings.TrimSpace(string(raw))
-	}
-	if dsn == "" {
-		return fmt.Errorf("migrate: set STUDIO_OWNER_DATABASE_URL or --dsn-file")
+	dsn, err := loadCLISecret(secrets.StudioRegistry(), "STUDIO_OWNER_DATABASE_URL", "--dsn-file", *dsnFile)
+	if err != nil {
+		return fmt.Errorf("migrate: %w", err)
 	}
 	pol, err := devPolicy(*metadataFile)
 	if err != nil {

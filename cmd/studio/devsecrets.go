@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/PithomLabs/miniapp-studio/secrets"
@@ -24,24 +23,19 @@ func runDevSecretsValidate(args []string, stdout io.Writer) error {
 		return fmt.Errorf("usage: studio dev secrets-validate --env-file PATH [--check-files a,b]")
 	}
 	reg := secrets.StudioRegistry()
-	raw, err := os.ReadFile(*envFile)
-	if err != nil {
-		return fmt.Errorf("read env file: %w", err)
-	}
-	parsed, err := secrets.ParseDotEnv(raw, reg)
+	parsed, err := secrets.LoadDotEnvFile(*envFile, reg)
 	if err != nil {
 		return err
 	}
 	problems := 0
 	for _, name := range reg.Names() {
 		v, _ := reg.Lookup(name)
-		status := "unset"
-		if _, present := parsed[name]; present {
-			status = "dotenv"
-		} else if strings.TrimSpace(os.Getenv(name)) != "" {
-			status = "environment"
-		} else if strings.TrimSpace(os.Getenv(name+"_FILE")) != "" {
-			status = name + "_FILE"
+		status, err := reg.Provenance(name, secrets.LoadOpts{DotEnv: parsed})
+		if err != nil {
+			status = "conflict"
+			problems++
+		} else if status == "" {
+			status = "unset"
 		}
 		fmt.Fprintf(stdout, "%s scope=%s sensitivity=%s rotation=%s status=%s\n", name, v.Scope, v.Sensitivity, v.Rotation, status)
 	}
@@ -60,7 +54,7 @@ func runDevSecretsValidate(args []string, stdout io.Writer) error {
 		}
 	}
 	if problems > 0 {
-		return fmt.Errorf("secrets-validate: %d file permission problem(s)", problems)
+		return fmt.Errorf("secrets-validate: %d problem(s)", problems)
 	}
 	return nil
 }
@@ -81,11 +75,7 @@ func runDevSecretsPlan(args []string, stdout io.Writer) error {
 		return fmt.Errorf("usage: studio dev secrets-plan --env-file PATH --env dev|preview|staging|production")
 	}
 	reg := secrets.StudioRegistry()
-	raw, err := os.ReadFile(*envFile)
-	if err != nil {
-		return fmt.Errorf("read env file: %w", err)
-	}
-	parsed, err := secrets.ParseDotEnv(raw, reg)
+	parsed, err := secrets.LoadDotEnvFile(*envFile, reg)
 	if err != nil {
 		return err
 	}

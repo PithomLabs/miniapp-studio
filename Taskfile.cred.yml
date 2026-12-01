@@ -1,0 +1,40 @@
+# Credential operations: readiness, issuance, rotation.
+#
+#   task cred:doctor     # unified credential readiness (states + evidence)
+#   task cred:issue      # mint operator token (CRED_OUT required)
+#   task cred:rotate     # replace operator token (CRED_OUT required)
+#
+# Wrappers are thin: the studio CLI verbs hold the logic; scripts add
+# preflight, redacted JSON evidence, and exit codes. Exit codes mirror
+# scripts/w0/lib.sh: 0 ok, 1 failed/absent findings, 2 usage/env,
+# 3 missing dependency, 4 secret-hygiene refusal.
+#
+# Human inputs (environment, overridable per run):
+#   CRED_TENANT, CRED_PROVIDER, CRED_METADATA_FILE, CRED_DSN_FILE
+#     broker row inputs for cred:doctor (all optional)
+#   CRED_OUT              destination token file for issue/rotate
+#   CRED_EVIDENCE_DIR     default plans/w0/evidence (shared store)
+#   STUDIO_BIN            default "go run ./cmd/studio"
+version: "3"
+
+tasks:
+  doctor:
+    desc: Credential readiness across the registry (+ broker row with CRED_TENANT/PROVIDER inputs)
+    cmds:
+      - ./scripts/cred/doctor.sh
+
+  issue:
+    desc: Mint operator delegation token into CRED_OUT (0600, refuses overwrite)
+    cmds:
+      - ./scripts/cred/issue.sh
+
+  rotate:
+    desc: Replace operator token at CRED_OUT (must exist) with fingerprinted evidence
+    cmds:
+      - ./scripts/cred/rotate.sh
+
+  check:
+    desc: Cred gates (script syntax, verb tests, stub E2E)
+    cmds:
+      - go test ./cmd/studio/ -run 'TestConfigCredDoctor' -count=1
+      - go test ./scripts/ -run 'TestCred' -count=1

@@ -73,6 +73,61 @@ func post(t *testing.T, url, token, model, extra string) (int, []byte) {
 	return resp.StatusCode, raw
 }
 
+// TestProxyForwardPathNoDoubling is the Step 1 regression: the upstream
+// origin already carries its API prefix (/api), and the incoming wire
+// path (/v1/chat/completions) is appended once. A doubled prefix
+// (/api/v1/v1/...) 404s at OpenRouter — and the fake upstream accepts
+// any path, so only an explicit assertion catches it.
+func TestProxyForwardPathNoDoubling(t *testing.T) {
+	up, seen := testUpstream(t)
+	// Mirror production shape: origin with API prefix, wire path with /v1.
+	p := testProxy(t, up.URL+"/api", nil)
+	addr, err := p.ListenTCP(0)
+	if err != nil {
+		t.Fatalf("ListenTCP: %v", err)
+	}
+	code, raw := post(t, "http://"+addr.String()+"/v1/chat/completions", testProxyToken, "studio/ci", "")
+	if code != 200 {
+		t.Fatalf("code = %d (%s)", code, raw)
+	}
+	if len(*seen) != 1 {
+		t.Fatalf("upstream calls = %d", len(*seen))
+	}
+	if got := (*seen)[0].URL.Path; got != "/api/v1/chat/completions" {
+		t.Fatalf("upstream path = %q, want /api/v1/chat/completions (no doubling)", got)
+	}
+}
+
+// TestByteTotalsAccumulate pins budget observability: every audited
+// entry adds its byte counts to the cumulative totals, with or
+// without an audit sink attached.
+func TestByteTotalsAccumulate(t *testing.T) {
+	up, _ := testUpstream(t)
+	p := testProxy(t, up.URL, nil)
+	if q, s := p.ByteTotals(); q != 0 || s != 0 {
+		t.Fatalf("initial totals = %d/%d", q, s)
+	}
+	addr, err := p.ListenTCP(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := post(t, "http://"+addr.String()+"/v1/chat/completions", testProxyToken, "studio/ci", ""); code != 200 {
+		t.Fatalf("code = %d", code)
+	}
+	q, s := p.ByteTotals()
+	if q <= 0 || s <= 0 {
+		t.Fatalf("totals after one call = %d/%d, want positive", q, s)
+	}
+	before := q + s
+	if code, _ := post(t, "http://"+addr.String()+"/v1/chat/completions", testProxyToken, "studio/ci", ""); code != 200 {
+		t.Fatalf("code = %d", code)
+	}
+	q2, s2 := p.ByteTotals()
+	if q2+s2 <= before {
+		t.Fatal("totals did not increase on second call")
+	}
+}
+
 func TestProxyInjectsAuthAndRewritesModel(t *testing.T) {
 	up, seen := testUpstream(t)
 	p := testProxy(t, up.URL, nil)

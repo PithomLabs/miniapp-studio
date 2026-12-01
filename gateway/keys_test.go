@@ -3,6 +3,7 @@ package gateway
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -134,5 +135,28 @@ func TestReloadingKeysPicksUpNewFiles(t *testing.T) {
 	}
 	if _, err := keys.KeyFor("b-a"); err == nil {
 		t.Error("lookup over malformed dir accepted, want error")
+	}
+}
+
+func TestLoadKeysRefusals(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target.json")
+	if err := os.WriteFile(target, []byte(`{"b-1":"00112233445566778899aabbccddeeff"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.json")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadKeys(link); err == nil {
+		t.Error("symlinked keys file accepted, want refusal")
+	}
+	big := filepath.Join(dir, "big.json")
+	oversize := `{"b-1":"` + strings.Repeat("ab", 9*1024) + `"}`
+	if err := os.WriteFile(big, []byte(oversize), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadKeys(big); err == nil {
+		t.Error("oversize keys file accepted, want refusal")
 	}
 }

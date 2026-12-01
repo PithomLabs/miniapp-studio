@@ -187,18 +187,26 @@ func TestReadinessNeverCarriesValues(t *testing.T) {
 }
 
 func TestDispatchUsesLauncher(t *testing.T) {
-	fl := &fakeLauncher{result: DispatchResult{Spec: []byte(`{"ok":true}`), Digest: "abc"}}
-	sock, stop := testServer(t, testPolicy(uint32(os.Getuid())), Deps{Launcher: fl})
+	raw, err := os.ReadFile(filepath.Join("..", "spec", "testdata", "valid_minimal.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(raw)
+	fl := &fakeLauncher{result: DispatchResult{Spec: raw, Digest: "sha256:" + hex.EncodeToString(sum[:])}}
+	sock, stop := testServer(t, testPolicy(uint32(os.Getuid())), genDeps(t, fl))
 	defer stop()
 	var res DispatchResult
-	err := (Client{SocketPath: sock}).Call(OpGenerateDispatch, testToken, GenerateDispatchPayload{
-		AppID: "demo", Intent: "do things",
+	err = (Client{SocketPath: sock}).Call(OpGenerateDispatch, testToken, GenerateDispatchPayload{
+		AppID: "demo", Intent: "do things", Owner: "acme",
 	}, &res)
 	if err != nil {
 		t.Fatalf("Call: %v", err)
 	}
-	if fl.calls != 1 || fl.last.AppID != "demo" || string(res.Spec) != `{"ok":true}` {
+	if fl.calls != 1 || fl.last.AppID != "demo" || string(res.Spec) != string(raw) {
 		t.Fatalf("launcher calls=%d job=%+v res=%+v", fl.calls, fl.last, res)
+	}
+	if res.Attempts != 1 || res.Repaired {
+		t.Fatalf("attempts=%d repaired=%v, want 1/false", res.Attempts, res.Repaired)
 	}
 	if err := (Client{SocketPath: sock}).Call(OpGenerateDispatch, testToken,
 		GenerateDispatchPayload{AppID: "demo"}, &res); err == nil {

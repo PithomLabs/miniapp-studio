@@ -2,11 +2,32 @@ package control
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"time"
 )
+
+// CallError is a failed control response with its machine-readable
+// stage code preserved ("" for transport failures and legacy
+// codeless responses). Error() keeps the historical "control: <msg>"
+// shape so existing readers are unaffected.
+type CallError struct {
+	Code string
+	Msg  string
+}
+
+func (e *CallError) Error() string { return "control: " + e.Msg }
+
+// CallCode extracts the stage code from a Call error, or "".
+func CallCode(err error) string {
+	var ce *CallError
+	if errors.As(err, &ce) {
+		return ce.Code
+	}
+	return ""
+}
 
 // Client dials the control socket. One call per connection; the token
 // travels only over the local socket, never in argv or env.
@@ -40,13 +61,15 @@ func (c Client) Call(op, token string, payload any, out any) error {
 	if err != nil {
 		return fmt.Errorf("control: encode request: %w", err)
 	}
-	if _, err := conn.Write(encoded); err != nil {
+	// Length-prefixed frame; the write side stays OPEN (no half-close)
+	// so the server can distinguish a live client from a dead one for
+	// dispatch cancellation. Both ends ship in one binary — no mixed
+	// versions in production (bootstrap restarts both together).
+	var hdr [frameLenBytes]byte
+	n := len(encoded)
+	hdr[0], hdr[1], hdr[2], hdr[3] = byte(n>>24), byte(n>>16), byte(n>>8), byte(n)
+	if _, err := conn.Write(append(hdr[:], encoded...)); err != nil {
 		return fmt.Errorf("control: write: %w", err)
-	}
-	// Half-close the write side so the server sees EOF on its bounded
-	// read; UnixConn supports it.
-	if uc, ok := conn.(*net.UnixConn); ok {
-		_ = uc.CloseWrite()
 	}
 	raw, err := io.ReadAll(io.LimitReader(conn, MaxResponseBytes+1))
 	if err != nil {
@@ -57,7 +80,7 @@ func (c Client) Call(op, token string, payload any, out any) error {
 		return fmt.Errorf("control: decode response: %w", err)
 	}
 	if !resp.OK {
-		return fmt.Errorf("control: %s", resp.Error)
+		return &CallError{Code: resp.Code, Msg: resp.Error}
 	}
 	if out != nil && len(resp.Data) > 0 {
 		if err := json.Unmarshal(resp.Data, out); err != nil {

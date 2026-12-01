@@ -103,22 +103,12 @@ func runDev(args []string) error {
 	}
 }
 
-// devDSN resolves the bootstrap database URL for dev verbs: explicit
-// --dsn-file wins, TEST_DATABASE_URL is the default. Callers must
-// never print the returned value.
+// devDSN resolves the bootstrap database URL for dev verbs through the
+// shared CLI resolver (TEST_DATABASE_URL is intentionally outside the
+// server-surface registry). Both sources set is a refusal, not a
+// silent override. Callers must never print the returned value.
 func devDSN(dsnFile string) (string, error) {
-	dsn := strings.TrimSpace(os.Getenv("TEST_DATABASE_URL"))
-	if dsnFile != "" {
-		raw, _, err := secrets.ReadSecureFile(dsnFile, secrets.MaxValueBytes)
-		if err != nil {
-			return "", fmt.Errorf("read dsn file: %w", err)
-		}
-		dsn = strings.TrimSpace(string(raw))
-	}
-	if dsn == "" {
-		return "", fmt.Errorf("set TEST_DATABASE_URL or --dsn-file")
-	}
-	return dsn, nil
+	return loadCLISecret(secrets.StudioRegistry(), "TEST_DATABASE_URL", "--dsn-file", dsnFile)
 }
 
 // devPolicy loads the endpoint policy: an explicit --metadata-file
@@ -835,7 +825,7 @@ func runDevTest(args []string) error {
 		if err := dbenv.RefuseProductionBranch(pol); err != nil {
 			return fmt.Errorf("dev test: %w", err)
 		}
-		raw, err := os.ReadFile(*dsnFile)
+		raw, _, err := secrets.ReadSecureFile(*dsnFile, secrets.MaxValueBytes)
 		if err != nil {
 			return fmt.Errorf("dev test: read DSN file: %v", err)
 		}

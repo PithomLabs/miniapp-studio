@@ -54,7 +54,8 @@ type customForm struct {
 	RefreshToken string
 }
 
-func parseCustomForm(r *http.Request) (customForm, error) {
+func parseCustomForm(w http.ResponseWriter, r *http.Request) (customForm, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
 	if err := r.ParseForm(); err != nil {
 		return customForm{}, err
 	}
@@ -66,8 +67,8 @@ func parseCustomForm(r *http.Request) (customForm, error) {
 		BaseAPIURL:   r.Form.Get("base_url"),
 		TestURL:      r.Form.Get("test_url"),
 		AuthMethod:   r.Form.Get("auth_method"),
-		AccessToken:  r.Form.Get("credential"),
-		RefreshToken: r.Form.Get("refresh_credential"),
+		AccessToken:  r.PostForm.Get("credential"),
+		RefreshToken: r.PostForm.Get("refresh_credential"),
 	}
 	if f.Name == "" || f.BaseAPIURL == "" || f.AccessToken == "" {
 		return customForm{}, errBadForm("name, base URL, and credential are required")
@@ -94,7 +95,7 @@ func errBadForm(msg string) error { return formError{msg} }
 // the injected manager. The credential never leaves process memory: no
 // persistence, no audit payload, no rendered echo.
 func (s *Server) handleConnectorTest(w http.ResponseWriter, r *http.Request) {
-	form, err := parseCustomForm(r)
+	form, err := parseCustomForm(w, r)
 	if err != nil {
 		renderError(w, r, http.StatusBadRequest, safeFormError(err), s.logger, "")
 		return
@@ -125,7 +126,7 @@ func (s *Server) handleConnectorTest(w http.ResponseWriter, r *http.Request) {
 // sanitized outcome through connectors.custom_attest so the security event
 // leaves an audited, secret-free trail.
 func (s *Server) handleConnectorCreate(w http.ResponseWriter, r *http.Request) {
-	form, err := parseCustomForm(r)
+	form, err := parseCustomForm(w, r)
 	if err != nil {
 		renderError(w, r, http.StatusBadRequest, safeFormError(err), s.logger, "")
 		return

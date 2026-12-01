@@ -1,0 +1,771 @@
+{
+  "$defs": {
+    "Aggregate": {
+      "additionalProperties": false,
+      "properties": {
+        "as": {
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "func": {
+          "enum": [
+            "count",
+            "sum",
+            "avg"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "as",
+        "field",
+        "func"
+      ],
+      "type": "object"
+    },
+    "AppSection": {
+      "additionalProperties": false,
+      "properties": {
+        "appVersion": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "slug": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "appVersion",
+        "id",
+        "name",
+        "owner",
+        "slug"
+      ],
+      "type": "object"
+    },
+    "BusinessCapability": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "uses": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "uses"
+      ],
+      "type": "object"
+    },
+    "BusinessSection": {
+      "additionalProperties": false,
+      "properties": {
+        "capabilities": {
+          "items": {
+            "$ref": "#/$defs/BusinessCapability"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "CapabilitiesSection": {
+      "additionalProperties": false,
+      "properties": {
+        "operations": {
+          "items": {
+            "$ref": "#/$defs/CapabilityOp"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "CapabilityOp": {
+      "additionalProperties": false,
+      "properties": {
+        "connection": {
+          "type": "string"
+        },
+        "effect": {
+          "enum": [
+            "read"
+          ],
+          "type": "string"
+        },
+        "effectRisk": {
+          "enum": [
+            "",
+            "none",
+            "read"
+          ],
+          "type": "string"
+        },
+        "executionClass": {
+          "enum": [
+            "",
+            "A",
+            "B",
+            "C",
+            "D"
+          ],
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "maxResponseBytes": {
+          "type": "integer"
+        },
+        "method": {
+          "enum": [
+            "GET"
+          ],
+          "type": "string"
+        },
+        "paths": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "placement": {
+          "enum": [
+            "",
+            "local",
+            "sprite",
+            "machine",
+            "hybrid"
+          ],
+          "type": "string"
+        },
+        "timeoutSecs": {
+          "type": "integer"
+        },
+        "trustMode": {
+          "enum": [
+            "",
+            "dry-run",
+            "confirm",
+            "autonomous"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "connection",
+        "effect",
+        "id",
+        "method",
+        "paths"
+      ],
+      "type": "object"
+    },
+    "Component": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "binding": {
+          "type": "string"
+        },
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "target": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "dashboard",
+            "metric-card",
+            "table",
+            "record-detail",
+            "form",
+            "action-button",
+            "chart",
+            "permissions-card",
+            "run-result",
+            "status-panel"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "ConfirmPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "externalWrites": {
+          "enum": [
+            "disabled"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "externalWrites"
+      ],
+      "type": "object"
+    },
+    "DataSection": {
+      "additionalProperties": false,
+      "properties": {
+        "entities": {
+          "items": {
+            "$ref": "#/$defs/Entity"
+          },
+          "type": "array"
+        },
+        "queries": {
+          "items": {
+            "$ref": "#/$defs/Query"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "DataSource": {
+      "additionalProperties": false,
+      "properties": {
+        "capability": {
+          "type": "string"
+        },
+        "entity": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "capability",
+        "entity"
+      ],
+      "type": "object"
+    },
+    "Entity": {
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/Field"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/DataSource"
+        }
+      },
+      "required": [
+        "name",
+        "source"
+      ],
+      "type": "object"
+    },
+    "Field": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "string",
+            "integer",
+            "number",
+            "boolean",
+            "date",
+            "object",
+            "array"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ],
+      "type": "object"
+    },
+    "Filter": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "type": "string"
+        },
+        "op": {
+          "enum": [
+            "eq",
+            "neq",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "contains",
+            "in"
+          ],
+          "type": "string"
+        },
+        "value": {}
+      },
+      "required": [
+        "field",
+        "op",
+        "value"
+      ],
+      "type": "object"
+    },
+    "Fixture": {
+      "additionalProperties": false,
+      "properties": {
+        "expect": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "input": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "inputs": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        },
+        "workflows": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "Limits": {
+      "additionalProperties": false,
+      "properties": {
+        "maxActionsPerRun": {
+          "type": "integer"
+        },
+        "maxRunsPerDay": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "MetadataSection": {
+      "additionalProperties": false,
+      "properties": {
+        "contentHash": {
+          "type": "string"
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance"
+        },
+        "schemaVersion": {
+          "enum": [
+            "miniappspec/v1"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "schemaVersion"
+      ],
+      "type": "object"
+    },
+    "MiniappSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "$ref": "#/$defs/AppSection"
+        },
+        "business": {
+          "$ref": "#/$defs/BusinessSection"
+        },
+        "capabilities": {
+          "$ref": "#/$defs/CapabilitiesSection"
+        },
+        "data": {
+          "$ref": "#/$defs/DataSection"
+        },
+        "fixtures": {
+          "items": {
+            "$ref": "#/$defs/Fixture"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "metadata": {
+          "$ref": "#/$defs/MetadataSection"
+        },
+        "policies": {
+          "$ref": "#/$defs/PoliciesSection"
+        },
+        "presentation": {
+          "$ref": "#/$defs/PresentationSection"
+        },
+        "ui": {
+          "$ref": "#/$defs/UISection"
+        },
+        "workflows": {
+          "items": {
+            "$ref": "#/$defs/Workflow"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "app",
+        "fixtures",
+        "metadata",
+        "policies",
+        "ui"
+      ],
+      "type": "object"
+    },
+    "Page": {
+      "additionalProperties": false,
+      "properties": {
+        "components": {
+          "items": {
+            "$ref": "#/$defs/Component"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "title"
+      ],
+      "type": "object"
+    },
+    "PoliciesSection": {
+      "additionalProperties": false,
+      "properties": {
+        "confirmation": {
+          "$ref": "#/$defs/ConfirmPolicy"
+        },
+        "limits": {
+          "$ref": "#/$defs/Limits"
+        },
+        "roles": {
+          "items": {
+            "$ref": "#/$defs/Role"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "confirmation"
+      ],
+      "type": "object"
+    },
+    "PresentationSection": {
+      "additionalProperties": false,
+      "properties": {
+        "theme": {
+          "enum": [
+            "",
+            "light",
+            "dark"
+          ],
+          "type": "string"
+        },
+        "tokens": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "properties": {
+        "createdAt": {
+          "type": "string"
+        },
+        "generator": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Query": {
+      "additionalProperties": false,
+      "properties": {
+        "aggregates": {
+          "items": {
+            "$ref": "#/$defs/Aggregate"
+          },
+          "type": "array"
+        },
+        "entity": {
+          "type": "string"
+        },
+        "filter": {
+          "items": {
+            "$ref": "#/$defs/Filter"
+          },
+          "type": "array"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "sort": {
+          "items": {
+            "$ref": "#/$defs/SortKey"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "entity",
+        "name"
+      ],
+      "type": "object"
+    },
+    "Role": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "SortKey": {
+      "additionalProperties": false,
+      "properties": {
+        "dir": {
+          "enum": [
+            "",
+            "asc",
+            "desc"
+          ],
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "field"
+      ],
+      "type": "object"
+    },
+    "Step": {
+      "additionalProperties": false,
+      "properties": {
+        "condition": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "input": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "maxIterations": {
+          "type": "integer"
+        },
+        "message": {
+          "type": "string"
+        },
+        "operation": {
+          "type": "string"
+        },
+        "output": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "connector-read",
+            "transform",
+            "branch",
+            "bounded-loop",
+            "notify",
+            "finish",
+            "confirm"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type"
+      ],
+      "type": "object"
+    },
+    "Trigger": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "manual"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "UISection": {
+      "additionalProperties": false,
+      "properties": {
+        "pages": {
+          "items": {
+            "$ref": "#/$defs/Page"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "pages"
+      ],
+      "type": "object"
+    },
+    "Workflow": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/WorkflowInput"
+          },
+          "type": "array"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "trigger": {
+          "$ref": "#/$defs/Trigger"
+        }
+      },
+      "required": [
+        "id",
+        "steps",
+        "trigger"
+      ],
+      "type": "object"
+    },
+    "WorkflowInput": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "segment",
+            "scoped-name",
+            "integer-id"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://miniapp-studio.dev/miniappspec/v1.schema.json",
+  "$ref": "#/$defs/MiniappSpec",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MiniappSpec"
+}

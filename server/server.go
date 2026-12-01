@@ -27,6 +27,7 @@ import (
 	"github.com/PithomLabs/miniapp-studio/fly"
 	"github.com/PithomLabs/miniapp-studio/gateway"
 	"github.com/PithomLabs/miniapp-studio/runner"
+	"github.com/PithomLabs/miniapp-studio/secrets"
 	"github.com/PithomLabs/miniapp-studio/store"
 	"github.com/PithomLabs/miniapp-studio/tools"
 )
@@ -197,10 +198,12 @@ func New(ctx context.Context, cfg Config, opts Options) (*Server, error) {
 	return s, nil
 }
 
-// loadTokenFile reads one secret file. F8: token files conventionally end in
-// a newline, which must not become part of the credential.
+// loadTokenFile reads one secret file through the audited opener
+// (symlink-safe, owner-only, bounded). F8: token files
+// conventionally end in a newline, which must not become part of
+// the credential.
 func loadTokenFile(path string) (string, error) {
-	raw, err := os.ReadFile(path)
+	raw, _, err := secrets.ReadSecureFile(path, secrets.MaxValueBytes)
 	if err != nil {
 		return "", err
 	}
@@ -282,11 +285,11 @@ type keyFileEntry struct {
 }
 
 func loadFrameworkPolicy(keysFile, grantsFile string) (*auth.Policy, error) {
-	keysRaw, err := os.ReadFile(keysFile)
+	keysRaw, _, err := secrets.ReadSecureFile(keysFile, maxOperatorsFileBytes)
 	if err != nil {
 		return nil, fmt.Errorf("server: read keys file: %w", err)
 	}
-	grantsRaw, err := os.ReadFile(grantsFile)
+	grantsRaw, _, err := secrets.ReadSecureFile(grantsFile, maxOperatorsFileBytes)
 	if err != nil {
 		return nil, fmt.Errorf("server: read grants file: %w", err)
 	}

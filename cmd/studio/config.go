@@ -17,7 +17,7 @@ import (
 
 func runConfig(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: studio config <token-issue|token-rotate|doctor|status|template|list-secrets|list-secret-files|validate-secrets> [flags]")
+		return fmt.Errorf("usage: studio config <token-issue|token-rotate|doctor|status|template|list-secrets|list-secret-files|validate-secrets|cred-doctor> [flags]")
 	}
 	switch args[0] {
 	case "token-issue":
@@ -36,8 +36,10 @@ func runConfig(args []string) error {
 		return runConfigListSecretFiles(args[1:], os.Stdout)
 	case "validate-secrets":
 		return runConfigValidateSecrets(args[1:], os.Stdout)
+	case "cred-doctor":
+		return runConfigCredDoctor(args[1:], os.Stdout)
 	default:
-		return fmt.Errorf("unknown config verb %q (want token-issue|token-rotate|doctor|status|template|list-secrets|list-secret-files|validate-secrets)", args[0])
+		return fmt.Errorf("unknown config verb %q (want token-issue|token-rotate|doctor|status|template|list-secrets|list-secret-files|validate-secrets|cred-doctor)", args[0])
 	}
 }
 

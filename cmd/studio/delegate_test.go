@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/PithomLabs/miniapp-studio/agentlaunch"
@@ -157,7 +158,10 @@ func TestGenerateDelegated(t *testing.T) {
 		OperatorHashes: []string{delegateTestHash()},
 		Scope:          []string{control.OpGenerateDispatch},
 	}, control.Deps{
-		Launcher: &delegateLauncher{result: control.DispatchResult{Spec: specDoc, Digest: digest}},
+		Launcher:      &delegateLauncher{result: control.DispatchResult{Spec: specDoc, Digest: digest}},
+		ProvenanceDir: t.TempDir(),
+		ByteSampler:   func() (int64, int64) { return 0, 0 },
+		MaxGenBytes:   control.DefaultMaxGenBytes,
 	})
 	if err != nil {
 		t.Fatalf("Listen: %v", err)
@@ -231,19 +235,31 @@ func TestAgentLaunchCommand(t *testing.T) {
 	os.Setenv("PATH", "/usr/bin:/bin")
 	defer os.Setenv("PATH", oldPath)
 	t.Setenv("OPENROUTER_API_KEY", "SECRET-sentinel-key")
+	oldUmask := syscall.Umask(0o007) // production unit value
+	defer syscall.Umask(oldUmask)
+	spool := t.TempDir()
+	if err := os.Chmod(spool, os.ModeSetgid|0o730); err != nil {
+		t.Fatal(err)
+	}
 
 	job, _ := json.Marshal(agentlaunch.Job{
 		JobID: "job-1", AppID: "demo", Intent: "do it", Model: "studio/ci",
 		AgentHome: home, ProxyURL: "http://127.0.0.1:9", ProxyToken: "PROXY-sentinel",
 		TimeoutSecs: 60,
 	})
-	var out bytes.Buffer
-	if err := runAgentLaunchTo(nil, bytes.NewReader(job), &out); err != nil {
+	if err := agentlaunch.WriteJobFile(spool, "job-1", job); err != nil {
+		t.Fatal(err)
+	}
+	if err := runAgentLaunchTo([]string{"--job-id", "job-1", "--spool-dir", spool}); err != nil {
 		t.Fatalf("runAgentLaunchTo: %v", err)
 	}
+	raw, found, err := agentlaunch.ReadResultFile(spool, "job-1")
+	if err != nil || !found {
+		t.Fatalf("result file: found=%v err=%v", found, err)
+	}
 	var res agentlaunch.Result
-	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
-		t.Fatalf("decode: %v\n%s", err, out.String())
+	if err := json.Unmarshal(raw, &res); err != nil {
+		t.Fatalf("decode: %v", err)
 	}
 	if string(res.Spec) != "{\"app\":{\"id\":\"x\"}}\n" {
 		t.Fatalf("spec = %q", res.Spec)
@@ -300,5 +316,109 @@ func TestConfigTokenCommands(t *testing.T) {
 	}
 	if strings.Contains(out3.String(), strings.TrimSpace(string(rotated))) {
 		t.Fatal("rotated token value printed to stdout")
+	}
+}
+
+// TestDialDispatchControlPinsLongTimeout pins Defect B client-side:
+// dispatch calls use the shared DispatchTimeout (minutes), while
+// ordinary delegated verbs keep the short default (zero = ioTimeout).
+func TestDialDispatchControlPinsLongTimeout(t *testing.T) {
+	d := dialDispatchControl("")
+	if d.Timeout != control.DispatchTimeout {
+		t.Fatalf("dispatch timeout = %v, want %v", d.Timeout, control.DispatchTimeout)
+	}
+	if d.SocketPath != DefaultControlSocket {
+		t.Fatalf("socket = %q", d.SocketPath)
+	}
+	if c := dialControl(""); c.Timeout != 0 {
+		t.Fatalf("ordinary client timeout = %v, want 0 (ioTimeout default)", c.Timeout)
+	}
+}
+
+// TestDispatchMappingPinsStages pins the CLI envelope mapping: each
+// subsystem stage yields its own code + next action, while codeless
+// and transport failures keep the historical internal/inspect_status.
+func TestDispatchMappingPinsStages(t *testing.T) {
+	for _, tc := range []struct {
+		code string
+		app  string
+		next string
+	}{
+		{control.StageLaunch, AppErrAgentLaunch, NextInspectLaunch},
+		{control.StageRuntime, AppErrAgentRuntime, NextInspectRuntime},
+		{control.StageExecute, AppErrAgentExecute, NextInspectExecution},
+		{control.StageCollect, AppErrArtifactColl, NextInspectArtifact},
+		{"", AppErrInternal, NextInspectStatus},
+		{"bogus", AppErrInternal, NextInspectStatus},
+	} {
+		err := &control.CallError{Code: tc.code, Msg: "boom"}
+		if got := dispatchAppErr(err); got != tc.app {
+			t.Errorf("code %q: app err = %q, want %q", tc.code, got, tc.app)
+		}
+		if got := dispatchNext(err); got != tc.next {
+			t.Errorf("code %q: next = %q, want %q", tc.code, got, tc.next)
+		}
+	}
+	if got := dispatchAppErr(nil); got != AppErrInternal {
+		t.Fatalf("nil err mapped to %q", got)
+	}
+}
+
+// TestGenerateDelegatedInvalidArtifact pins the Test B split: the
+// launcher runs successfully (execution success — the server returns
+// the bytes), but the dispatched bytes fail spec validation, so the
+// envelope reports validation — never an execution failure. One
+// subsystem's failure must not mark the other.
+func TestGenerateDelegatedInvalidArtifact(t *testing.T) {
+	dir := t.TempDir()
+	sock := filepath.Join(dir, "control.sock")
+	garbage := []byte(`{"top": "not-a-spec"}`)
+	sum := sha256.Sum256(garbage)
+	srv, err := control.Listen(sock, control.Policy{
+		AllowedUIDs:    []uint32{uint32(os.Geteuid())},
+		OperatorHashes: []string{delegateTestHash()},
+		Scope:          []string{control.OpGenerateDispatch},
+	}, control.Deps{
+		Launcher: &delegateLauncher{result: control.DispatchResult{
+			Spec: garbage, Digest: "sha256:" + hex.EncodeToString(sum[:])}},
+		ProvenanceDir: t.TempDir(),
+		ByteSampler:   func() (int64, int64) { return 0, 0 },
+		MaxGenBytes:   control.DefaultMaxGenBytes,
+	})
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	defer srv.Close()
+	go srv.Serve(ctx) //nolint:errcheck
+	tokenFile := filepath.Join(dir, "operator-token.txt")
+	if err := os.WriteFile(tokenFile, []byte(delegateTestToken+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var initBuf bytes.Buffer
+	if err := runAppTo([]string{"init", "--app-id", "del-bad", "--dir", dir}, &initBuf); exitCodeOf(err) != AppExitOK {
+		t.Fatalf("init: %v", err)
+	}
+	os.Unsetenv("OPENROUTER_API_KEY")
+	var buf bytes.Buffer
+	err = runAppTo([]string{"generate", "--app-id", "del-bad", "--dir", dir,
+		"--owner", "acme", "--intent", "do things", "--model", "openrouter/free",
+		"--delegate", "--control-socket", sock, "--operator-token-file", tokenFile,
+		"--format", "json"}, &buf)
+	if exitCodeOf(err) == AppExitOK {
+		t.Fatalf("garbage spec accepted:\n%s", buf.String())
+	}
+	// Execution succeeded (dispatch returned bytes); validation refused them.
+	if !strings.Contains(buf.String(), `"code":"validation"`) {
+		t.Fatalf("envelope is not validation:\n%s", buf.String())
+	}
+	for _, wrong := range []string{`"code":"agent_execution"`, `"code":"agent_launch"`, `"code":"internal"`} {
+		if strings.Contains(buf.String(), wrong) {
+			t.Fatalf("validation failure misreported as %s:\n%s", wrong, buf.String())
+		}
+	}
+	if _, serr := os.Stat(filepath.Join(dir, "del-bad", "miniappspec.json")); !os.IsNotExist(serr) {
+		t.Fatal("invalid spec was written to the workspace")
 	}
 }

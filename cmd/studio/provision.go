@@ -5,9 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
-	"os"
+	"io/fs"
 	"strings"
 
 	"github.com/PithomLabs/miniapp-studio/secrets"
@@ -64,15 +65,9 @@ func provision(ctx context.Context, f provisionFlags) error {
 	if err != nil {
 		return fmt.Errorf("provision: login token: %w", err)
 	}
-	dsn := strings.TrimSpace(os.Getenv("STUDIO_OWNER_DATABASE_URL"))
-	if f.dsnFile != "" {
-		dsn, err = readSecretFile(f.dsnFile)
-		if err != nil {
-			return fmt.Errorf("provision: owner DSN: %w", err)
-		}
-	}
-	if dsn == "" {
-		return fmt.Errorf("provision: set STUDIO_OWNER_DATABASE_URL or --dsn-file")
+	dsn, err := loadCLISecret(secrets.StudioRegistry(), "STUDIO_OWNER_DATABASE_URL", "--dsn-file", f.dsnFile)
+	if err != nil {
+		return fmt.Errorf("provision: %w", err)
 	}
 	pool, err := store.NewPool(ctx, dsn, 0)
 	if err != nil {
@@ -142,18 +137,34 @@ func readSecretFile(path string) (string, error) {
 	return out, nil
 }
 
+// maxOperatorsDocBytes bounds the operators file (hashes + names;
+// far above any plausible fleet).
+const maxOperatorsDocBytes = 1 << 20
+
 // upsertOperatorsFile inserts or replaces one tenant entry, preserving every
-// other entry byte-for-byte in decoded form. A new file is created 0600.
+// other entry. The read-modify-write holds an advisory lock (fails closed
+// where flock is unavailable); reads go through the audited opener and the
+// result publishes via tmp-file + rename, so readers never observe partial
+// content and concurrent provisions lose no entries.
 func upsertOperatorsFile(path string, entry operatorEntry) error {
+	release, err := lockOperatorsFile(path)
+	if err != nil {
+		return err
+	}
+	defer release()
 	var doc struct {
 		Operators []operatorEntry `json:"operators"`
 	}
-	if raw, err := os.ReadFile(path); err == nil {
-		if err := json.Unmarshal(raw, &doc); err != nil {
+	raw, _, err := secrets.ReadSecureFile(path, maxOperatorsDocBytes)
+	if err != nil {
+		// errors.Is, not os.IsNotExist: the audited opener wraps
+		// the syscall error, which the os predicate does not see
+		// through.
+		if !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("parse %s: %w", path, err)
 		}
-	} else if !os.IsNotExist(err) {
-		return err
+	} else if err := json.Unmarshal(raw, &doc); err != nil {
+		return fmt.Errorf("parse %s: %w", path, err)
 	}
 	replaced := false
 	for i, op := range doc.Operators {
@@ -165,15 +176,10 @@ func upsertOperatorsFile(path string, entry operatorEntry) error {
 	if !replaced {
 		doc.Operators = append(doc.Operators, entry)
 	}
-	raw, err := json.MarshalIndent(doc, "", "  ")
+	raw, err = json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return err
 	}
 	raw = append(raw, '\n')
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
-		return err
-	}
-	// WriteFile leaves existing permissions alone; the file holds token
-	// hashes, so force 0600 even when it already existed.
-	return os.Chmod(path, 0o600)
+	return writeFileNoClobber(path, raw, true)
 }

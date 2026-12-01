@@ -835,7 +835,7 @@ func (v *validator) checkStep(p string, s *Step, outputs map[string]bool, inputs
 		} else {
 			v.checkDisplay(EWorkflow, p+".message", s.Message, true)
 		}
-		for _, ref := range extractRefs(s.Message) {
+		for _, ref := range ExtractRefs(s.Message) {
 			v.checkRef(p+".message", ref, outputs)
 		}
 	}
@@ -895,8 +895,10 @@ func (v *validator) checkRef(path, ref string, outputs map[string]bool) {
 	v.add(EBinding, path, "unknown reference source %q", head)
 }
 
-// extractRefs returns the ${...} references embedded in free text.
-func extractRefs(text string) []string {
+// ExtractRefs returns the ${...} references embedded in free text.
+// Exported so the generation-input builder resolves message references
+// with byte-identical syntax (single implementation, no drift).
+func ExtractRefs(text string) []string {
 	var out []string
 	for i := 0; i < len(text); i++ {
 		if text[i] == '$' && i+1 < len(text) && text[i+1] == '{' {

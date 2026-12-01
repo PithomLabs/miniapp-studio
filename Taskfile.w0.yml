@@ -1,0 +1,78 @@
+# W0 read-only integration probes. One command runs everything:
+#
+#   task w0:probe
+#
+# Per-probe targets run individually (the Box probe needs a
+# Box-enabled sprite; the others need owner-side CLIs/auth).
+# Every probe writes redacted JSON evidence to
+# plans/w0/evidence/<probe>-<UTC>.json (+ latest-<probe>.json)
+# and prints the written path. Exit codes: 0 observed (even a
+# negative finding), 1 could not observe, 2 usage/env, 3 missing
+# dependency, 4 secret-hygiene refusal (see scripts/w0/lib.sh).
+#
+# Human inputs (environment, overridable per run; files are 0600,
+# values never appear in task output):
+#   W0_SPRITE            existing Box-enabled sprite (box)
+#   W0_BOX_FOLDER_ID     prompt folder, default 0 (box)
+#   W0_BOX_FILE_ID       small test file for download probe (box, optional)
+#   W0_SLACK_TOKEN_FILE  0600 bot token file (slack)
+#   W0_GITHUB_REPO       OWNER/REPO (github)
+#   W0_GITHUB_BRANCH     default: repo default branch (github)
+#   W0_GITHUB_PR         PR number for merge-payload check (github, optional)
+#   W0_FLY_APP           Fly app for inventory (fly, optional)
+#   W0_EVIDENCE_DIR      default plans/w0/evidence (all)
+version: "3"
+
+tasks:
+  probe:
+    desc: Run all four W0 read-only probes (github, fly, slack, box)
+    cmds:
+      - task: probe:github
+      - task: probe:fly
+      - task: probe:slack
+      - task: probe:box
+
+  probe:box:
+    desc: Box probe inside W0_SPRITE via the sprite CLI (read-only)
+    cmds:
+      - ./scripts/w0/probe-box.sh
+
+  probe:slack:
+    desc: Slack probe, read-only auth + list shapes (never posts)
+    cmds:
+      - ./scripts/w0/probe-slack.sh
+
+  probe:github:
+    desc: GitHub probe, auth/scopes/protection/hooks/PR reads
+    cmds:
+      - ./scripts/w0/probe-github.sh
+
+  probe:fly:
+    desc: Fly probe, app/machine/secrets/release inventory reads
+    cmds:
+      - ./scripts/w0/probe-fly.sh
+
+  env:
+    desc: Show W0 probe inputs and their current state (names only, never secrets)
+    cmds:
+      - |
+        for v in W0_SPRITE W0_BOX_FOLDER_ID W0_BOX_FILE_ID W0_SLACK_TOKEN_FILE W0_GITHUB_REPO W0_GITHUB_BRANCH W0_GITHUB_PR W0_FLY_APP W0_EVIDENCE_DIR; do
+          eval "val=\${$v:-}"
+          if [ -n "$val" ]; then st="set"; else st="UNSET"; fi
+          case "$v" in *FILE)
+            if [ -n "$val" ]; then st="$st (mode $(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$val" 2>/dev/null || echo missing))"; fi
+            ;;
+          esac
+          printf '%-20s %s\n' "$v" "$st"
+        done
+        for c in sprite gh fly curl jq python3; do
+          if command -v "$c" >/dev/null 2>&1; then printf '%-20s %s\n' "cmd:$c" "present";
+          else printf '%-20s %s\n' "cmd:$c" "MISSING"; fi
+        done
+        if command -v timeout >/dev/null 2>&1 || command -v gtimeout >/dev/null 2>&1; then printf '%-20s %s\n' "cmd:timeout" "present";
+        else printf '%-20s %s\n' "cmd:timeout" "MISSING (need timeout or gtimeout)"; fi
+
+  check:
+    desc: W0 script gates (syntax, no-trace, redaction + stub E2E tests)
+    cmds:
+      - go test ./scripts/ -run 'TestW0' -count=1

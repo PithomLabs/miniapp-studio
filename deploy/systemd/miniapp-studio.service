@@ -29,6 +29,16 @@ Group=miniapp-users
 # No new privileges, ever: the service cannot regain root or widen
 # its own capabilities, even if a bug lets input reach exec.
 NoNewPrivileges=yes
+# Creation mask for the spool handoff: job dirs are created
+# (ModeSetgid|0770) and must land exactly 2770 with setgid retained.
+# A post-creation chmod would SILENTLY LOSE setgid (miniapp-studio is
+# not a member of studio-agent; CAP_FSETID rule), so no chmod exists
+# on this path — the umask carries the contract and a stat assert
+# fails closed on any deviation. Audit: the only other service-side
+# creation is the control socket (explicit chmod 0770, no setgid),
+# so 0007 changes nothing else. CLI/agent processes run under
+# different units/processes and are unaffected.
+UMask=0007
 # Private /tmp and locked-down filesystem; only the state, socket,
 # and agent spool paths are writable (see below).
 PrivateTmp=yes

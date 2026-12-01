@@ -1,0 +1,50 @@
+# Miniapp Studio agent job (systemd template unit, instantiated per job).
+# Installed ONCE by the owner (root-owned 0644); the control plane can
+# only start/stop instances via the narrow polkit rule — never edit
+# this file, never pass properties, never run anything else.
+#
+# Instance name carries the validated job id:
+#   systemctl start studio-agent-job@job-<hex>.service
+# %i passes it to the launcher as a controlled argument; agent-launch
+# re-validates the charset before deriving any spool path.
+[Unit]
+Description=Miniapp Studio agent job %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=studio-agent
+Group=studio-agent
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+# Writable set: the job spool (job in, result out) plus the agent's
+# WHOLE dedicated home. Per-path enumeration of Bun/opencode XDG
+# writes was whack-a-mole; the home tree is 0700 agent-owned, so the
+# boundary is the directory, not individual runtime paths. The
+# service-owned secrets dir is NOT listed and stays unreachable; do
+# not broaden to /home, /var/lib, or the owner workspace.
+ReadWritePaths=/var/lib/miniapp-studio/spool
+ReadWritePaths=/var/lib/studio-agent
+WorkingDirectory=/var/lib/miniapp-studio/spool
+# Fixed environment: nothing caller-controlled. The proxy address and
+# scoped token travel inside the validated job file, not the env.
+# /usr/local/bin first: the agent runtime (opencode copy) lives there.
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=HOME=/var/lib/studio-agent
+# Fixed argv: instance id only. No shell, no passthrough.
+ExecStart=/usr/local/bin/studio agent-launch --job-id %i
+# Bounds: a runaway job is killed with its whole tree. Start timeout
+# covers the maximum control-plane job timeout (3600s) plus margin.
+TimeoutStartSec=3660
+TimeoutStopSec=30
+KillMode=mixed
+KillSignal=SIGKILL
+MemoryMax=2G
+CPUQuota=200%
+# Loopback (inference proxy) + outbound HTTPS (model upstream) only.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+RestrictNamespaces=yes
+LockPersonality=yes

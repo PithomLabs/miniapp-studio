@@ -99,7 +99,7 @@ func TestConfigDoctorMergesRows(t *testing.T) {
 			t.Fatalf("row %s = %+v, want ok", want, r)
 		}
 	}
-	if r := byName["sudo.sudoers"]; r.OK || r.Remedy == "" {
+	if r := byName["sudo.no-sudoers"]; r.OK || r.Remedy == "" {
 		t.Fatalf("sudo row = %+v, want failing-with-remedy when unprivileged", r)
 	}
 	// Secret safety across every rendered row.
@@ -159,14 +159,14 @@ func TestSkipSudoGated(t *testing.T) {
 	socket, tokenFile := doctorFixture(t)
 	rows := collectDoctorRows(socket, tokenFile, "/var/lib/studio-agent", uint32(os.Geteuid()), true)
 	for _, r := range rows {
-		if r.Name == "sudo.sudoers" || r.Name == "sudo.agent-home" {
+		if r.Name == "sudo.no-sudoers" || r.Name == "sudo.agent-home" {
 			t.Fatalf("skipped mode still emits %s", r.Name)
 		}
 	}
 	rows = collectDoctorRows(socket, tokenFile, "/var/lib/studio-agent", uint32(os.Geteuid()), false)
 	found := false
 	for _, r := range rows {
-		if r.Name == "sudo.sudoers" && !r.OK {
+		if r.Name == "sudo.no-sudoers" && !r.OK {
 			found = true
 		}
 	}
@@ -217,4 +217,41 @@ func TestConfigStatusSummary(t *testing.T) {
 	if !strings.Contains(buf2.String(), "unreachable") {
 		t.Fatalf("status hides dead service:\n%s", buf2.String())
 	}
+}
+
+// TestNoSudoersRow pins the Phase 4 retirement: the privileged rows
+// assert ABSENCE of the retired drop-in (presence fails), and no
+// sudo.sudoers row exists in either mode.
+func TestNoSudoersRow(t *testing.T) {
+	dir := t.TempDir()
+	old := retiredSudoersPath
+	defer func() { retiredSudoersPath = old }()
+	dropin := filepath.Join(dir, "miniapp-studio")
+	retiredSudoersPath = dropin
+	// Absent: passes.
+	rows := sudoGatedRows(0, t.TempDir())
+	byName := map[string]doctorRow{}
+	for _, r := range rows {
+		byName[r.Name] = r
+		if r.Name == "sudo.sudoers" {
+			t.Fatalf("retired sudo.sudoers row present: %+v", r)
+		}
+	}
+	if r := byName["sudo.no-sudoers"]; !r.OK {
+		t.Fatalf("absent drop-in failed: %+v", r)
+	}
+	// Present: fails with the bootstrap remedy.
+	if err := os.WriteFile(dropin, []byte("miniapp-studio ALL=(x) NOPASSWD: /bin/false\n"), 0o440); err != nil {
+		t.Fatal(err)
+	}
+	rows = sudoGatedRows(0, t.TempDir())
+	for _, r := range rows {
+		if r.Name == "sudo.no-sudoers" {
+			if r.OK || r.Remedy == "" {
+				t.Fatalf("present drop-in passed: %+v", r)
+			}
+			return
+		}
+	}
+	t.Fatal("no sudo.no-sudoers row in privileged mode")
 }

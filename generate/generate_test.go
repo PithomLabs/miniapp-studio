@@ -4,8 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -275,13 +278,119 @@ func TestGenerateRequestValidation(t *testing.T) {
 	}
 }
 
+// TestSkeletonValidates proves the embedded prompt example passes the
+// real validator — the few-shot shape can never drift from it.
+func TestSkeletonValidates(t *testing.T) {
+	if _, errs := spec.Validate([]byte(PromptSkeleton)); len(errs) != 0 {
+		t.Fatalf("skeleton invalid: %v", errs)
+	}
+	if !strings.Contains(BuildPrompt(testRequest()), PromptSkeleton) {
+		t.Fatal("prompt does not embed the skeleton")
+	}
+	// The spec package's minimal fixture is the same document: one
+	// canonical minimal shape, pinned on both sides.
+	raw, err := os.ReadFile(filepath.Join("..", "spec", "testdata", "valid_minimal.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var a, b any
+	if err := json.Unmarshal([]byte(PromptSkeleton), &a); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &b); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(a, b) {
+		t.Fatal("PromptSkeleton drifted from spec/testdata/valid_minimal.json")
+	}
+}
+
+// TestBuildCorrectionPrompt pins the correction contract: every
+// diagnostic verbatim (code+path+message), the full prior artifact,
+// the complete-replacement order, and bounded growth past the cap.
+func TestBuildCorrectionPrompt(t *testing.T) {
+	req := testRequest()
+	prior := []byte(`{"top":"wrong"}`)
+	errs := []spec.Error{
+		{Code: spec.ESchema, Path: "$.top", Message: "unknown field"},
+		{Code: spec.ESchemaVersion, Path: "metadata.schemaVersion", Message: "missing"},
+	}
+	p := BuildCorrectionPrompt(req, prior, errs, 1, []byte(`{"$defs":"schema-stub"}`))
+	for _, want := range []string{
+		"COMPLETE corrected miniappspec.json",
+		"Do not explain, diff, or patch",
+		"Correction turn 1",
+		req.AppID, req.Owner,
+		"E_SCHEMA: $.top: unknown field",
+		`{"top":"wrong"}`,
+		"Machine-readable contract",
+		`"schema-stub"`,
+	} {
+		if !strings.Contains(p, want) {
+			t.Fatalf("correction prompt missing %q:\n%s", want, p)
+		}
+	}
+	// Cap: 20 diagnostics collapse to 12 + overflow line.
+	var many []spec.Error
+	for i := 0; i < 20; i++ {
+		many = append(many, spec.Error{Code: spec.EWorkflow, Path: "w", Message: "m"})
+	}
+	p2 := BuildCorrectionPrompt(req, prior, many, 2, nil)
+	if strings.Count(p2, "E_WORKFLOW") != MaxCorrectionDiagnostics {
+		t.Fatal("diagnostic cap not enforced")
+	}
+	if !strings.Contains(p2, "...and 8 more") {
+		t.Fatal("overflow line missing")
+	}
+	if strings.Contains(p2, "Machine-readable contract") {
+		t.Fatal("nil schema still emitted a contract section")
+	}
+}
+
 func TestPromptDeterministic(t *testing.T) {
-	a, b := buildPrompt(testRequest()), buildPrompt(testRequest())
+	a, b := BuildPrompt(testRequest()), BuildPrompt(testRequest())
 	if a != b {
 		t.Fatal("prompt not deterministic")
 	}
 	sum := sha256.Sum256([]byte(a))
 	if hex.EncodeToString(sum[:]) == "" {
 		t.Fatal("empty prompt hash input")
+	}
+}
+
+// TestPromptSchemaVersionExact is the Step 1 Defect-C regression: the
+// prompt must name the exact metadata.schemaVersion field and value
+// (spec.SchemaVersion constant, no drift). The old "Schema:
+// miniappspec/v1." wording made the model emit a top-level "schema"
+// field that strict decoding rejects.
+func TestPromptSchemaVersionExact(t *testing.T) {
+	p := BuildPrompt(testRequest())
+	want := `Set metadata.schemaVersion to exactly "` + spec.SchemaVersion + `". There is no top-level "schema" field.`
+	if !strings.Contains(p, want) {
+		t.Fatalf("prompt missing exact schema instruction:\n%s", p)
+	}
+	for _, key := range []string{
+		"Write exactly one file, miniappspec.json, into the current working directory using your file-writing tools",
+		"the file is the deliverable",
+		"Top-level keys, exactly: app, ui, policies, fixtures, metadata",
+		"data, capabilities, workflows, business, presentation (optional",
+		"no \"id\", no \"name\", no \"version\", no \"inputs\", no \"transform\", no \"schema\"",
+		"capabilities.operations[] with exactly: id, connection, method",
+		"Method/effect live ONLY there",
+		"connector-read: operation, path",
+		"Steps never carry method, effect, or connection",
+		"operation names a capabilities.operations[] id",
+		"must name a prior step's output",
+		"input is ALWAYS a JSON object mapping names to references (never a bare string)",
+		"output is ALWAYS a plain identifier string (never an object)",
+		"Copy the skeleton's keys exactly and add nothing",
+		"There is no top-level \"inputs\" key",
+		"workflows[].inputs as [{name, kind}]",
+		"segment, scoped-name, integer-id",
+		"Unknown fields are rejected EVERYWHERE",
+	} {
+		if !strings.Contains(p, key) {
+			t.Fatalf("prompt missing top-level shape pin %q:\n%s", key, p)
+		}
 	}
 }

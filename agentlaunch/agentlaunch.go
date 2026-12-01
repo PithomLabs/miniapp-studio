@@ -1,11 +1,13 @@
 // Package agentlaunch runs one builder agent under the unprivileged
 // agent identity with a fully explicit environment and a fixed
 // argument template. It is the only path by which the trusted service
-// starts agent execution: the service invokes it via a sudoers-pinned
-// launcher binary (no argv passthrough, job on stdin), and it execs
-// opencode with agentenv-built surroundings plus a generated proxy
-// configuration. No secret, token, or secret path reaches the child
-// except the scoped proxy token inside its own generated config.
+// starts agent execution: the service invokes it via the fixed
+// systemd template unit (job id as instance id, job on a spool
+// file), and it execs opencode with agentenv-built surroundings plus
+// a generated proxy configuration. No secret, token, or secret path
+// reaches the child except the scoped proxy token inside its own
+// generated config. (The retired sudo/stdin path survives only until
+// Prompt48 Phase 4 removes it.)
 package agentlaunch
 
 import (

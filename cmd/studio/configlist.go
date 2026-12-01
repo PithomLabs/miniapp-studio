@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 
 	"github.com/PithomLabs/miniapp-studio/secrets"
 )
@@ -64,12 +63,8 @@ func runConfigValidateSecrets(args []string, out io.Writer) error {
 	if path == "" {
 		return fmt.Errorf("usage: studio config validate-secrets --file PATH")
 	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return fmt.Errorf("config validate-secrets: %v", err)
-	}
 	reg := secrets.StudioRegistry()
-	parsed, err := secrets.ParseDotEnv(raw, reg)
+	parsed, err := secrets.LoadDotEnvFile(path, reg)
 	if err != nil {
 		return fmt.Errorf("config validate-secrets: invalid: %v", err)
 	}
