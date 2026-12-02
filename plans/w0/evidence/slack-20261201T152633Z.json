@@ -1,0 +1,44 @@
+{
+  "probe": "slack",
+  "at": "2026-12-01T15:26:33Z",
+  "mode": "live",
+  "result": {
+    "auth_test": {
+      "http_status": 200,
+      "ms": 461,
+      "ok": true,
+      "team_handle": "cb3528b23c7d",
+      "user_handle": "501a86fd0f40",
+      "error": null
+    },
+    "conversations_list": {
+      "http_status": 200,
+      "ms": 427,
+      "ok": true,
+      "count": 4,
+      "sample": [
+        {
+          "id_handle": "70b9f5faeb32",
+          "name_hash": "3e860f41a5ea",
+          "private": false
+        },
+        {
+          "id_handle": "c42ecfe2c4d3",
+          "name_hash": "855b35982021",
+          "private": false
+        },
+        {
+          "id_handle": "89d0d4c42841",
+          "name_hash": "06f52b700abb",
+          "private": false
+        },
+        {
+          "id_handle": "9537b00e4346",
+          "name_hash": "4362ed985586",
+          "private": false
+        }
+      ],
+      "error": null
+    }
+  }
+}

@@ -26,6 +26,7 @@ import (
 	"github.com/PithomLabs/miniapp-studio/connector"
 	"github.com/PithomLabs/miniapp-studio/fly"
 	"github.com/PithomLabs/miniapp-studio/gateway"
+	"github.com/PithomLabs/miniapp-studio/orch"
 	"github.com/PithomLabs/miniapp-studio/runner"
 	"github.com/PithomLabs/miniapp-studio/secrets"
 	"github.com/PithomLabs/miniapp-studio/store"
@@ -46,9 +47,14 @@ type Server struct {
 	tenants  map[string]Operator
 	sprites  fly.SpriteManager
 	conns    fly.ConnectorManager
-	logger   *slog.Logger
-	mux      *http.ServeMux
-	gwKeys   gateway.KeyProvider
+	// lifecycle is the one production Sprite lifecycle controller (G13),
+	// constructed at startup when a Sprites token is configured. Nil
+	// without one: sprite operations then refuse instead of running
+	// uncontrolled.
+	lifecycle *fly.Lifecycle
+	logger    *slog.Logger
+	mux       *http.ServeMux
+	gwKeys    gateway.KeyProvider
 	// ssePoll overrides the SSE poll cadence in tests. Zero means default.
 	ssePoll time.Duration
 	// closeMu guards exactly-once shutdown with a retained error.
@@ -84,6 +90,9 @@ type Options struct {
 	// GatewayOrgSecret feeds build.provision with the org HMAC secret.
 	// Serve takes it from configuration; tests inject fixtures.
 	GatewayOrgSecret []byte
+	// Lifecycle injects a controller for tests. Production leaves this
+	// nil and gets exactly one production controller (see New).
+	Lifecycle *fly.Lifecycle
 }
 
 // New wires the server: pools, policy, registry with miniapps, executors,
@@ -174,7 +183,7 @@ func New(ctx context.Context, cfg Config, opts Options) (*Server, error) {
 		cfg: cfg, pool: pool, svc: svc, sessions: store.New(pool),
 		tenants: map[string]Operator{}, logger: logger,
 		sprites: opts.Sprites, conns: opts.Connectors, executor: ex,
-		gwKeys: gwKeys,
+		gwKeys: gwKeys, lifecycle: opts.Lifecycle,
 	}
 	for _, op := range cfg.Operators {
 		s.tenants[op.Tenant] = op
@@ -187,11 +196,16 @@ func New(ctx context.Context, cfg Config, opts Options) (*Server, error) {
 			}
 			return nil, fmt.Errorf("server: read sprites token: %w", err)
 		}
+		adapter := fly.NewSpriteAdapter(token, "")
 		if s.sprites == nil {
-			s.sprites = fly.NewSpriteAdapter(token, "")
+			s.sprites = adapter
 		}
 		if s.conns == nil {
 			s.conns = fly.NewConnectorClient(token, "")
+		}
+		// G13: exactly one production lifecycle controller per server.
+		if s.lifecycle == nil {
+			s.lifecycle = orch.ProductionLifecycle(adapter, fly.DecisionAuthorizer{}, pool)
 		}
 	}
 	s.routes()

@@ -23,7 +23,7 @@ func testResolver(t *testing.T) (*Resolver, *broker.Broker, *attest.Service) {
 		t.Fatalf("owner pool: %v", err)
 	}
 	t.Cleanup(owner.Close)
-	if err := store.Migrate(ctx, dsn, testdb.Policy(t)); err != nil {
+	if err := store.MigrateOnce(ctx, dsn, testdb.Policy(t)); err != nil {
 		t.Fatalf("Migrate: %v", err)
 	}
 	if err := dbenv.GrantTestPrivileges(ctx, owner); err != nil {

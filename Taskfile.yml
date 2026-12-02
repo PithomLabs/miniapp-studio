@@ -8,3 +8,4 @@ includes:
   ops: ./Taskfile.ops.yml
   w0: ./Taskfile.w0.yml
   cred: ./Taskfile.cred.yml
+  w1: ./Taskfile.w1.yml

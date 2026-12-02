@@ -174,6 +174,65 @@ func TestMigrateDbenvSymbolRestriction(t *testing.T) {
 	}
 }
 
+// TestV1ImporterAllowlist enforces the V4-F1 consumer record: every
+// production file importing miniapp-studio/spec must already be
+// dispositioned (Implemented/Deferred/Closed) in the acceptance-remediation
+// plan §2. A new importer fails closed here until it is dispositioned there.
+func TestV1ImporterAllowlist(t *testing.T) {
+	needle := "miniapp-studio/spec\""
+	allowed := map[string]bool{}
+	for _, p := range []string{
+		"agentlaunch/agentlaunch.go",
+		"approve/approve.go",
+		"approve/review.go",
+		"artifact/identity.go",
+		"cmd/studio/appops.go",
+		"cmd/studio/appreview.go",
+		"cmd/studio/delegate.go",
+		"control/orchestrate.go",
+		"deploy/broker.go",
+		"deploy/bundle.go",
+		"deploy/double.go",
+		"deploy/releaser.go",
+		"deploy/run.go",
+		"genbuild/genbuild.go",
+		"generate/generate.go",
+		"geninput/jsonschema.go",
+		"runner/admission.go",
+		"runner/dryrun.go",
+		"runner/inputs.go",
+		"runner/interpreter.go",
+		"server/artifact_decide.go",
+		"server/artifact_testrun.go",
+		"server/handlers_apps.go",
+		"testrun/render.go",
+		"testrun/testrun.go",
+		"tools/appspecs.go",
+		"tools/artifact_verify.go",
+		"tools/v4snapshot.go",
+		"wizard/wizard.go",
+	} {
+		allowed[filepath.FromSlash(p)] = true
+	}
+	root := repoRoot(t)
+	var offenders []string
+	walkGo(t, root, func(path string, isTest bool, body string) {
+		if isTest || !strings.Contains(body, needle) {
+			return
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !allowed[rel] {
+			offenders = append(offenders, rel)
+		}
+	})
+	if len(offenders) > 0 {
+		t.Errorf("undispositioned spec importers (disposition in acceptance-remediation plan §2 first):\n  - %s", strings.Join(offenders, "\n  - "))
+	}
+}
+
 func repoRoot(t *testing.T) string {
 	t.Helper()
 	// Tests execute with CWD = the package directory (<root>/store).
@@ -196,7 +255,7 @@ func walkGo(t *testing.T, root string, visit func(path string, isTest bool, body
 		}
 		if info.IsDir() {
 			switch info.Name() {
-			case ".git", ".hg", "node_modules", "testdata":
+			case ".git", ".hg", "node_modules", "testdata", "vendor":
 				return filepath.SkipDir
 			}
 			return nil
@@ -213,5 +272,67 @@ func walkGo(t *testing.T, root string, visit func(path string, isTest bool, body
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestLifecycleWiredOnce proves G13 structurally: exactly one production
+// construction site for the lifecycle controller exists in non-test code.
+// (The definition itself carries no package qualifier, so only call sites
+// match the needle.)
+func TestLifecycleWiredOnce(t *testing.T) {
+	needle := "orch.ProductionLifecycle("
+	root := repoRoot(t)
+	var sites []string
+	walkGo(t, root, func(path string, isTest bool, body string) {
+		if isTest || !strings.Contains(body, needle) {
+			return
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sites = append(sites, rel)
+	})
+	if len(sites) != 1 {
+		t.Fatalf("production lifecycle constructions = %d (%v), want exactly 1", len(sites), sites)
+	}
+}
+
+// TestNoGeneratorDBImport proves the G16 gateway invariant at direct-import
+// scope: no pgx, store, testdb, or dbenv imports in generate/, genbuild/,
+// or geninput/ production code. Transitive calls (a generator reaching the
+// database through another package's API) are out of scope for this textual
+// guard; graduating to a symbol-level check is recorded future work.
+func TestNoGeneratorDBImport(t *testing.T) {
+	needles := []string{"github.com/jackc/pgx", "miniapp-studio/store\"", "miniapp-studio/testdb\"", "miniapp-studio/dbenv\""}
+	roots := []string{"generate", "genbuild", "geninput"}
+	root := repoRoot(t)
+	var offenders []string
+	walkGo(t, root, func(path string, isTest bool, body string) {
+		if isTest {
+			return
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inScope := false
+		for _, r := range roots {
+			if rel == r || strings.HasPrefix(rel, r+string(filepath.Separator)) {
+				inScope = true
+				break
+			}
+		}
+		if !inScope {
+			return
+		}
+		for _, n := range needles {
+			if strings.Contains(body, n) {
+				offenders = append(offenders, rel+" ("+n+")")
+			}
+		}
+	})
+	if len(offenders) > 0 {
+		t.Errorf("generator packages import database surfaces:\n  - %s", strings.Join(offenders, "\n  - "))
 	}
 }

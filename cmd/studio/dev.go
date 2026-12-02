@@ -143,6 +143,20 @@ func resolveInitDB(explicit string) (name string, stable bool, err error) {
 	return explicit, false, nil
 }
 
+// resolveTargetDSN rewrites base's database path to dbName. Secrets stay
+// in-process; callers must never print the result, only the dbName.
+func resolveTargetDSN(baseDSN, dbName string) (string, error) {
+	parsed, err := url.Parse(baseDSN)
+	if err != nil {
+		return "", fmt.Errorf("resolve database %q: %w", dbName, err)
+	}
+	if dbName == "" {
+		return "", fmt.Errorf("resolve database: empty name refused")
+	}
+	parsed.Path = "/" + dbName
+	return parsed.String(), nil
+}
+
 // ensureDevDatabase provisions a dev database, then baselines, migrates,
 // and version-verifies it. Stable mode (the shared dev database) reuses
 // an existing database and skips test grants; scratch mode (explicit
@@ -744,6 +758,20 @@ func runDevReset(args []string) error {
 // first-class (so `task dev:test -- -v` works without remembering an
 // escape hatch); anything after a `--` separator passes through
 // verbatim for the long tail of go test flags.
+// effectiveTimeout resolves the go test timeout: DB suites default to 30m
+// (Neon-backed setup costs minutes per test; Go's 10m default kills
+// slow-but-healthy suites), everything else keeps Go's default unless
+// the flag overrides.
+func effectiveTimeout(dbOnly bool, flag string) string {
+	if flag != "" {
+		return flag
+	}
+	if dbOnly {
+		return "30m"
+	}
+	return ""
+}
+
 func devTestArgv(runPattern, count string, verbose bool, timeout string, pkgs, extra []string) []string {
 	argv := []string{"test", "-p", "1", "-count", count}
 	if runPattern != "" {
@@ -783,6 +811,7 @@ var dbTestPackages = []string{
 	"./automation/...",
 	"./availability/...",
 	"./w1pilot/...",
+	"./orch/...",
 }
 
 func runDevTest(args []string) error {
@@ -801,7 +830,7 @@ func runDevTest(args []string) error {
 	if *dbOnly {
 		pkgs = dbTestPackages
 	}
-	argv := devTestArgv(*runPattern, *count, *verbose, *timeout, pkgs, fs.Args())
+	argv := devTestArgv(*runPattern, *count, *verbose, effectiveTimeout(*dbOnly, *timeout), pkgs, fs.Args())
 	root, err := repoRoot()
 	if err != nil {
 		return err

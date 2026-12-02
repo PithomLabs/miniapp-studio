@@ -1,9 +1,12 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"testing"
+
+	"github.com/PithomLabs/miniapp/registry"
 )
 
 // specDocForTenant loads the valid P1 fixture and rebinds its owner.
@@ -166,6 +169,46 @@ func TestSpecSaveGet(t *testing.T) {
 	invokeErr(t, h, ToolSpecGet, mustJSON(t, map[string]any{"app_id": id}), "g-x", toolCredB)
 	if n := auditCount(t, h, toolTenantA, ToolSpecSave); n == 0 {
 		t.Error("no audit evidence for spec.save")
+	}
+}
+
+func TestSpecSaveRefusesV4(t *testing.T) {
+	h := setupFakes(t)
+	id := createApp(t, h, toolCredA, toolTenantA, "docs", "s-1")
+	v4 := map[string]any{
+		"schemaVersion": "miniappspec/v4",
+		"messages": []any{map[string]any{
+			"messageId":      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"conversationId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+			"speaker":        "human",
+			"actorId":        "user_7",
+			"createdAt":      "2026-12-01T09:00:00Z",
+			"content":        "x",
+		}},
+	}
+	invokeErr(t, h, ToolSpecSave, mustJSON(t, map[string]any{"app_id": id, "spec": v4}), "s-2", toolCredA)
+}
+
+// TestSpecValidateRefusesV4 proves the same boundary without a database:
+// specValidate is pure (tenant check + spec.Validate + hash), so v4 bytes
+// are refused as invalid wherever the tool runs.
+func TestSpecValidateRefusesV4(t *testing.T) {
+	v4 := json.RawMessage(`{"schemaVersion":"miniappspec/v4","messages":[]}`)
+	in, err := json.Marshal(validateIn{Spec: v4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := registry.ToolCall{Context: context.Background(), TenantID: "t-1", Input: in}
+	raw, err := Deps{}.specValidate(context.Background(), call)
+	if err != nil {
+		t.Fatalf("specValidate: %v", err)
+	}
+	var out validateOut
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Valid || len(out.Errors) == 0 {
+		t.Fatalf("valid = %v, errors = %v", out.Valid, out.Errors)
 	}
 }
 

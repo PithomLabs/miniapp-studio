@@ -63,7 +63,7 @@ func bootServerOn(t *testing.T, dsn string, sprites fly.SpriteManager, conns fly
 		t.Fatal(err)
 	}
 	t.Cleanup(owner.Close)
-	if err := store.Migrate(ctx, dsn, testdb.Policy(t)); err != nil {
+	if err := store.MigrateOnce(ctx, dsn, testdb.Policy(t)); err != nil {
 		t.Fatalf("Migrate: %v", err)
 	}
 	// Idempotent: the run database already carries the mirror, and

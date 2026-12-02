@@ -71,18 +71,24 @@ These invariants apply to all implementation work unless a later, explicit archi
 
 ### 2.3 Exclusive Miniapp application contract
 
-**Miniapp is the exclusive application framework. Go is the exclusive implementation language for Miniapp applications. MiniappSpec is the canonical application specification. Miniapp framework/runtime is the exclusive execution model.**
+**Miniapp is the exclusive application framework. Go is the exclusive implementation language. MiniappSpec v4 is the canonical user-intent record. Miniapp framework/runtime is the exclusive application execution model.**
 
 Every AI-generated Miniapp must:
 
 - be implemented in Go;
 - use the Miniapp framework;
-- conform to MiniappSpec; and
+- follow the applicable framework contracts and application requirements;
 - execute through the Miniapp runtime.
 
-Python, JavaScript/TypeScript/Node, or another framework/runtime must not become an alternative implementation or execution path for a Miniapp. Other languages may be used for infrastructure, Gateway, coding-agent software, and development tooling where appropriate; that does not relax the Miniapp application contract.
+**MiniappSpec is exclusively a record of user intent.** It preserves what humans discussed with the coding agent, including original requests, clarifications, requirements, constraints, preferences, and decisions. Human and agent messages must remain distinguishable and traceable to their source.
 
-Agent instructions alone are not enforcement. Where the phase scope includes the relevant layer, reinforce the contract in assignment construction, MiniappSpec validation/admission, build/test tooling, Runtime provisioning, deployment, and negative regression tests. Do not claim the full artifact-admission gate exists before its authorized phase.
+MiniappSpec does not define application architecture, APIs, data models, UI, business rules, workflows, capabilities, execution classes, permissions, deployment configuration, or runtime behavior.
+
+Human messages are evidence of intent, not automatic authorization. Agent messages provide conversational context and cannot independently establish or change human requirements. An agent interpretation becomes accepted intent only when the human explicitly confirms it.
+
+Tenant identity, authorization, task scope, approvals, execution state, and deployment authority remain owned by the Studio control plane and its authoritative records.
+
+Agent instructions alone are not enforcement. Enforce the exclusive Go/Miniapp application contract through the appropriate framework, build, test, admission, and deployment mechanisms.
 
 ### 2.4 Current restrictions to preserve
 

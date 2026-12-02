@@ -1,0 +1,49 @@
+{
+  "probe": "fly",
+  "at": "2026-12-01T15:42:59Z",
+  "mode": "live",
+  "result": {
+    "apps": {
+      "exit": 0,
+      "head": [
+        " NAME         │ OWNER    │ STATUS  │ LATEST DEPLOY ",
+        " miniapp-demo │ personal │ pending │               ",
+        " miniapp-prod │ personal │ pending │               ",
+        " miniapps     │ personal │ pending │               ",
+        ""
+      ]
+    },
+    "status": {
+      "exit": 0,
+      "head": [
+        "\u001b[1mApp\u001b[0m",
+        " Name     │ miniapps         ",
+        " Owner    │ personal         ",
+        " Hostname │ miniapps.fly.dev ",
+        " Image    │ -                ",
+        ""
+      ]
+    },
+    "machines": {
+      "exit": 0,
+      "head": [
+        "No machines are available on this app miniapps"
+      ]
+    },
+    "secrets": {
+      "exit": 0,
+      "head": [
+        " NAME │ DIGEST │ STATUS ",
+        ""
+      ]
+    },
+    "releases": {
+      "exit": 0,
+      "head": [
+        " VERSION │ STATUS │ DESCRIPTION │ USER │ DATE ",
+        ""
+      ]
+    },
+    "app": "miniapps"
+  }
+}

@@ -1,6 +1,11 @@
 # MiniappSpec v3 — Flat Metadata and Provenance Contract
 
-**Status:** Architecture guideline for a future implementation  
+> **Superseded by [MiniappSpec v4](miniappspec_v4.md)** (2026-12-01, decision D4 in
+> [prompt8_plan.md](prompt8_plan.md)). v3 remains design-only and was never
+> implemented; v4 is the conversation-intent record. This file is kept for
+> history — do not implement from it.
+
+**Status:** Superseded by v4; retained for history  
 **Implementation status:** Design only; no implementation is authorized by this document  
 **Canonical file:** `miniappspec.json`  
 **Schema identifier:** `miniappspec/v3`

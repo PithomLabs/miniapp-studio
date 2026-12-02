@@ -25,3 +25,15 @@ func TestMigrateEnforcesPolicyFirst(t *testing.T) {
 		t.Errorf("error = %q, want policy refusal before any migrate work", err.Error())
 	}
 }
+
+// TestFrameworkVersionErrorNamesRemedy pins the v0 failure mode: the error
+// must name versions AND the recovery step, so a skipped dev:init reads as
+// a procedure, never a mystery.
+func TestFrameworkVersionErrorNamesRemedy(t *testing.T) {
+	err := frameworkVersionError(0).Error()
+	for _, want := range []string{"v0", "v6", "task dev:init", "--db-name"} {
+		if !strings.Contains(err, want) {
+			t.Errorf("error = %q, want substring %q", err, want)
+		}
+	}
+}

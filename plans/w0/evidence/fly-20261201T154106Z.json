@@ -1,0 +1,41 @@
+{
+  "probe": "fly",
+  "at": "2026-12-01T15:41:06Z",
+  "mode": "live",
+  "result": {
+    "apps": {
+      "exit": 0,
+      "head": [
+        " NAME         │ OWNER    │ STATUS  │ LATEST DEPLOY ",
+        " miniapp-demo │ personal │ pending │               ",
+        " miniapp-prod │ personal │ pending │               ",
+        ""
+      ]
+    },
+    "status": {
+      "exit": 1,
+      "head": [
+        "Error: failed to get app: failed to run get_app_compact: Could not find App \"miniapps\""
+      ]
+    },
+    "machines": {
+      "exit": 1,
+      "head": [
+        "Error: failed to list VMs: app not found (Request ID: 01M8S487BNJ9GRDQQFE7CTQG9Z-sin)"
+      ]
+    },
+    "secrets": {
+      "exit": 1,
+      "head": [
+        "Error: failed to list app secrets: app not found (Request ID: 01M8S48DBGT0FS34G9Q0DE28PX-sin)"
+      ]
+    },
+    "releases": {
+      "exit": 1,
+      "head": [
+        "Error: failed retrieving app releases miniapps: failed to run get_app_releases_machines: Could not find App \"miniapps\""
+      ]
+    },
+    "app": "miniapps"
+  }
+}

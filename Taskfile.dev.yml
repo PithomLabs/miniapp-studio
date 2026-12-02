@@ -313,7 +313,7 @@ tasks:
       - "{{.STUDIO}} dev init --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} {{.CLI_ARGS}}"
 
   migrate:
-    desc: Run pending Studio migrations on the bound branch (binding required so the production guard engages)
+    desc: Run pending Studio migrations on the bound branch (binding required so the production guard engages; run dev:init first on a fresh database)
     preconditions:
       - sh: test -f "{{.METADATA_FILE}}"
         msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"

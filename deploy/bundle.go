@@ -22,7 +22,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/PithomLabs/miniapp-studio/artifact"
+	"github.com/PithomLabs/miniapp-studio/secretspan"
 	"github.com/PithomLabs/miniapp-studio/spec"
 )
 
@@ -74,7 +74,7 @@ func Build(workspace string) (*Bundle, error) {
 		// P2-6: nothing credential-shaped ships, ever. Spec field
 		// names are validated elsewhere; this scans raw values of
 		// every shipped file (intent text has no other scanner).
-		if artifact.MatchSecretSpan(string(raw)) {
+		if secretspan.MatchSecretSpan(string(raw)) {
 			return nil, fmt.Errorf("deploy: %s contains credential-shaped content; remove it before shipping (values never print)", name)
 		}
 		files[name] = raw

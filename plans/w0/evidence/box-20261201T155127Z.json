@@ -1,0 +1,60 @@
+{
+  "probe": "box",
+  "at": "2026-12-01T15:51:27Z",
+  "mode": "live",
+  "result": {
+    "sprite": "miniapps",
+    "discovery": {
+      "status": 200,
+      "ms": 438,
+      "box_found": true,
+      "box_base_prefix": "https://api.sprites.dev/v1/gateway/box/",
+      "box_base_handle": "569a8383e929"
+    },
+    "webhook": "manual-dashboard-check",
+    "root": {
+      "status": 200,
+      "ms": 817,
+      "total_count": 1,
+      "type_counts": {
+        "folder": 1
+      }
+    },
+    "folder": {
+      "timing": [
+        {
+          "try": 1,
+          "status": 200,
+          "ms": 641
+        },
+        {
+          "try": 2,
+          "status": 200,
+          "ms": 402
+        },
+        {
+          "try": 3,
+          "status": 200,
+          "ms": 484
+        }
+      ],
+      "total_count": 1,
+      "entries": [
+        {
+          "type": "folder",
+          "name": "miniapp-studio"
+        }
+      ]
+    },
+    "pagination_keys": [
+      "entries",
+      "limit",
+      "offset",
+      "order",
+      "total_count"
+    ],
+    "file": {
+      "skipped": "no W0_BOX_FILE_ID"
+    }
+  }
+}

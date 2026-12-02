@@ -1,0 +1,12 @@
+{
+  "probe": "hold-attach",
+  "at": "2026-12-01T21:11:22Z",
+  "mode": "live",
+  "result": {
+    "post_status": "409",
+    "post_body_excerpt": "task \"studio-mgmt\" already exists\n\n",
+    "get_status": "200",
+    "get_body_excerpt": "{\"expires_at\":\"2026-12-01T21:25:24Z\",\"name\":\"studio-mgmt\",\"started_at\":\"2026-12-01T20:55:24Z\"}\n\n",
+    "verified_present": true
+  }
+}

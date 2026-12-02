@@ -1,0 +1,34 @@
+{
+  "probe": "github",
+  "at": "2026-12-01T15:35:17Z",
+  "mode": "live",
+  "result": {
+    "repo": "PithomLabs/miniapps",
+    "branch": "main",
+    "private": null,
+    "repo_meta": {
+      "http_status": 200,
+      "transport_ok": true
+    },
+    "auth": {
+      "method_hint": "unknown",
+      "scopes": "'gist', 'read:org', 'repo', 'workflow'"
+    },
+    "protection": {
+      "present": true,
+      "http_status": 200,
+      "required_status_checks": true,
+      "enforce_admins": false,
+      "dismiss_stale_reviews": true,
+      "required_approving_review_count": 1
+    },
+    "hooks": {
+      "available": true,
+      "hooks": []
+    },
+    "merge_payload": {
+      "skipped": "no W0_GITHUB_PR"
+    },
+    "account_handle": "017081661807"
+  }
+}

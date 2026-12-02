@@ -1,0 +1,33 @@
+# W1 hold operations: G15 Attach/Tasks-hold verbs against one Sprite.
+# Status is read-only; attach/renew/detach mutate sprite state and run
+# owner-terminal only. Evidence honors W1_EVIDENCE_DIR (default below).
+version: "3"
+
+vars:
+  W1_EVIDENCE_DIR: ./plans/w1/evidence
+
+tasks:
+  hold:status:
+    desc: Report hold presence/expiry (read-only; W1_SPRITE required)
+    cmds:
+      - W0_EVIDENCE_DIR={{.W1_EVIDENCE_DIR}} ./scripts/w1/hold-status.sh
+
+  hold:attach:
+    desc: "LIVE: create the management hold (owner terminal only)"
+    cmds:
+      - W0_EVIDENCE_DIR={{.W1_EVIDENCE_DIR}} ./scripts/w1/hold-attach.sh
+
+  hold:renew:
+    desc: "LIVE: re-assert the hold and verify expiry advance (owner terminal only)"
+    cmds:
+      - W0_EVIDENCE_DIR={{.W1_EVIDENCE_DIR}} ./scripts/w1/hold-renew.sh
+
+  hold:detach:
+    desc: "LIVE: delete the hold and verify absence (owner terminal only)"
+    cmds:
+      - W0_EVIDENCE_DIR={{.W1_EVIDENCE_DIR}} ./scripts/w1/hold-detach.sh
+
+  check:
+    desc: W1 script gates (syntax, no-trace, executable, stub E2E)
+    cmds:
+      - go test ./scripts/ -run 'TestW1' -count=1

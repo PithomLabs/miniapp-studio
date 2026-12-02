@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	sprites "github.com/superfly/sprites-go"
 )
@@ -85,6 +86,37 @@ func (w *cappedWriter) exceeded() bool { return w.failed }
 
 type SpriteAdapter struct {
 	client *sprites.Client
+	// chkMu serializes checkpoint create+identify flows per sprite so
+	// concurrent creators in this process never misattribute the newest
+	// row. Per-key only (never a global mutex); zero value is usable.
+	// In-process scope only: two instances racing the same sprite still
+	// can collide — fence cross-instance checkpointing (orchestrator
+	// lease) before multi-instance use.
+	chkMu keyedMutex
+}
+
+// keyedMutex holds one mutex per key with lazy init. It mirrors the
+// orch.MutexRegistry pattern without importing orch (fly cannot depend
+// on it; that edge would cycle).
+type keyedMutex struct {
+	mu   sync.Mutex
+	held map[string]*sync.Mutex
+}
+
+// Lock takes the mutex for key and returns its unlocker.
+func (m *keyedMutex) Lock(key string) func() {
+	m.mu.Lock()
+	if m.held == nil {
+		m.held = map[string]*sync.Mutex{}
+	}
+	k, ok := m.held[key]
+	if !ok {
+		k = &sync.Mutex{}
+		m.held[key] = k
+	}
+	m.mu.Unlock()
+	k.Lock()
+	return k.Unlock
 }
 
 // NewSpriteAdapter returns an adapter over a client authenticated with token.
@@ -222,7 +254,11 @@ func (a *SpriteAdapter) WriteFile(ctx context.Context, sprite, path string, data
 	if len(path) == 0 || path[0] != '/' {
 		return fmt.Errorf("fly: path must be absolute")
 	}
-	_ = ctx
+	// Honor cancellation before touching the network. MkdirAll has no
+	// context variant upstream; the bounded call below carries ctx.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	s := a.client.Sprite(sprite)
 	fs := s.Filesystem()
 	if dir := parentDir(path); dir != "" {
@@ -230,7 +266,7 @@ func (a *SpriteAdapter) WriteFile(ctx context.Context, sprite, path string, data
 			return err
 		}
 	}
-	return fs.WriteFile(path, data, 0o644)
+	return fs.WriteFileContext(ctx, path, data, 0o644)
 }
 
 func parentDir(path string) string {
@@ -247,9 +283,13 @@ func parentDir(path string) string {
 
 // CreateCheckpoint checkpoints one sprite and returns the new checkpoint ID,
 // identified as the newest checkpoint after the creation stream completes.
-// Callers serialize checkpoint flows per sprite; concurrent creators could
-// otherwise misattribute the newest row.
+// The create+identify flow holds the per-sprite checkpoint mutex, so
+// concurrent creators in this process cannot misattribute the newest row;
+// callers no longer need to serialize. Cross-instance races need an
+// orchestrator lease around the call (required before multi-instance use).
 func (a *SpriteAdapter) CreateCheckpoint(ctx context.Context, sprite, comment string) (string, error) {
+	unlock := a.chkMu.Lock(sprite)
+	defer unlock()
 	s := a.client.Sprite(sprite)
 	var create func(context.Context) (*sprites.CheckpointStream, error)
 	if comment == "" {

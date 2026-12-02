@@ -23,7 +23,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/PithomLabs/miniapp-studio/artifact"
+	"github.com/PithomLabs/miniapp-studio/secretspan"
 )
 
 // Stable exit codes for the app group.
@@ -164,8 +164,8 @@ func renderText(out io.Writer, env AppEnvelope) {
 func failApp(out io.Writer, format, miniapp, code, msg, next string, exit int) error {
 	// P2-6: every error message passes credential-span redaction at
 	// this single choke point (token/key/DSN/bearer/JWT/PEM shapes
-	// per artifact/secrets.go — deliberately not universal).
-	msg = artifact.RedactSpans(msg)
+	// per secretspan/secrets.go — deliberately not universal).
+	msg = secretspan.RedactSpans(msg)
 	env := AppEnvelope{
 		State:         "error",
 		Miniapp:       miniapp,

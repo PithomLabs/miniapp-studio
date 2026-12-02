@@ -1,0 +1,11 @@
+{
+  "probe": "hold-status",
+  "at": "2026-12-01T22:30:23Z",
+  "mode": "live",
+  "result": {
+    "http_status": 200,
+    "observed": true,
+    "present": true,
+    "expires_at": "2026-12-01T23:00:20Z"
+  }
+}

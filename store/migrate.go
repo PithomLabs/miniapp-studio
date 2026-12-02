@@ -5,6 +5,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
@@ -27,6 +28,14 @@ const MigrationsTable = "studio_schema_migrations"
 // accept. Studio tables reference framework concepts by tenant convention,
 // so the framework baseline must be present first.
 const MinFrameworkVersion = 6
+
+// frameworkVersionError reports a below-minimum framework schema with the
+// recovery step: the baseline is applied by dev:init, so a v0 database
+// means init never ran (or targeted another database), never a bug to
+// work around inside migrate.
+func frameworkVersionError(version uint) error {
+	return fmt.Errorf("store: migrate: framework schema at v%d, need >= v%d (run task dev:init first to provision and baseline this database; pass the same --db-name to both for scratch)", version, MinFrameworkVersion)
+}
 
 // AppRoleName is the provisioned application role. It is created out of band
 // (see EnsureAppRole) before the migrations that grant to it.
@@ -53,7 +62,7 @@ func Migrate(ctx context.Context, ownerDSN string, pol dbenv.EndpointPolicy) err
 		return fmt.Errorf("store: migrate: framework schema is dirty")
 	}
 	if version < MinFrameworkVersion {
-		return fmt.Errorf("store: migrate: framework schema at v%d, need >= v%d", version, MinFrameworkVersion)
+		return frameworkVersionError(version)
 	}
 	var hasAppRole bool
 	if err := pool.QueryRow(ctx,
@@ -65,6 +74,33 @@ func Migrate(ctx context.Context, ownerDSN string, pol dbenv.EndpointPolicy) err
 		return fmt.Errorf("store: migrate: role %q missing (run provision first)", AppRoleName)
 	}
 	return migrateTo(ctx, ownerDSN, pol, nil)
+}
+
+var (
+	migrateOnceMu   sync.Mutex
+	migrateOnceDone = map[string]bool{}
+)
+
+// MigrateOnce converges a database to the latest Studio version at most
+// once per DSN per process. Rationale: migration state cannot regress
+// within a process (same run database, forward-only Migrate), while a
+// fresh version check costs ~10s over Neon latency on every test setup.
+// Callers staging explicit versions must keep using migrateTo directly;
+// this helper is only for converge-to-latest call sites.
+func MigrateOnce(ctx context.Context, ownerDSN string, pol dbenv.EndpointPolicy) error {
+	migrateOnceMu.Lock()
+	if migrateOnceDone[ownerDSN] {
+		migrateOnceMu.Unlock()
+		return nil
+	}
+	migrateOnceMu.Unlock()
+	if err := Migrate(ctx, ownerDSN, pol); err != nil {
+		return err
+	}
+	migrateOnceMu.Lock()
+	migrateOnceDone[ownerDSN] = true
+	migrateOnceMu.Unlock()
+	return nil
 }
 
 // migrateTo migrates to a target version (nil means latest). Tests use it to

@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/PithomLabs/miniapp-studio/artifact"
+	"github.com/PithomLabs/miniapp-studio/secretspan"
 	"github.com/PithomLabs/miniapp-studio/store"
 )
 
@@ -82,7 +82,7 @@ func (s *Service) Record(ctx context.Context, tenant, subject, provider, ref, by
 	// credential-shaped content at the owning boundary (the span
 	// table is documented non-exhaustive — this is hygiene depth,
 	// not total detection).
-	if artifact.MatchSecretSpan(evidence) || strings.Contains(evidence, "postgres://") {
+	if secretspan.MatchSecretSpan(evidence) || strings.Contains(evidence, "postgres://") {
 		return "", fmt.Errorf("attest: evidence must not contain secret material")
 	}
 	id, err := store.RandomHex(16)

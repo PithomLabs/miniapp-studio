@@ -1,0 +1,12 @@
+{
+  "probe": "hold-attach",
+  "at": "2026-12-01T21:17:32Z",
+  "mode": "live",
+  "result": {
+    "post_status": "201",
+    "post_body_excerpt": "{\"expires_at\":\"2026-12-01T21:18:31Z\",\"name\":\"studio-mgmt\",\"started_at\":\"2026-12-01T21:17:31Z\"}\n\n",
+    "get_status": "200",
+    "get_body_excerpt": "{\"expires_at\":\"2026-12-01T21:18:31Z\",\"name\":\"studio-mgmt\",\"started_at\":\"2026-12-01T21:17:31Z\"}\n\n",
+    "verified_present": true
+  }
+}

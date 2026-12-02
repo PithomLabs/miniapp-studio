@@ -54,7 +54,7 @@ func TestProvisionRun(t *testing.T) {
 	if err := store.RotateAppRole(ctx, owner, strings.TrimSpace(string(pwRaw))); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Migrate(ctx, dsn, testdb.Policy(t)); err != nil {
+	if err := store.MigrateOnce(ctx, dsn, testdb.Policy(t)); err != nil {
 		t.Fatalf("Migrate: %v", err)
 	}
 	if err := store.UpsertOperator(ctx, owner, "t-demo", "demo-op", true); err != nil {

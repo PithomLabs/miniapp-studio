@@ -1,0 +1,19 @@
+{
+  "probe": "fly",
+  "at": "2026-12-01T15:39:03Z",
+  "mode": "live",
+  "result": {
+    "apps": {
+      "exit": 0,
+      "head": [
+        " NAME         │ OWNER    │ STATUS  │ LATEST DEPLOY ",
+        " miniapp-demo │ personal │ pending │               ",
+        " miniapp-prod │ personal │ pending │               ",
+        ""
+      ]
+    },
+    "app": {
+      "skipped": "no W0_FLY_APP"
+    }
+  }
+}

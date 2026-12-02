@@ -81,6 +81,20 @@ func TestRunReleaseRefusesTamper(t *testing.T) {
 	}
 }
 
+func TestRunReleaseRefusesV4(t *testing.T) {
+	ctx := context.Background()
+	_, dep, dbl := deployFixture(t)
+	v4 := `{"schemaVersion":"miniappspec/v4","messages":[{"messageId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","conversationId":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","speaker":"human","actorId":"user_7","createdAt":"2026-12-01T09:00:00Z","content":"x"}]}`
+	p := dbl.Base() + "/releases/" + dep.RelID + "/miniappspec.json"
+	if err := dbl.WriteFile(ctx, p, []byte(v4)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RunRelease(ctx, dbl, "invoice-review", "acme-workspace", dep.RelID, "one-pending-invoice", "prepare_review"); err == nil ||
+		!strings.Contains(err.Error(), "not a v1 application spec") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestBackendReadFileBounded(t *testing.T) {
 	ctx := context.Background()
 	big := make([]byte, spec.MaxSpecBytes+1)

@@ -130,6 +130,10 @@ func (v *validator) checkDisplay(code Code, path, value string, multiline bool) 
 // per encoding/json; duplicate keys resolve last-wins and the surviving value
 // is always itself validated; exactly one JSON document is accepted and any
 // trailing data is rejected.
+//
+// Legacy status: retained for v1 application specs until cutover is
+// approved (MiniappSpec v4 plan §11); v4 conversation records are
+// validated by ParseV4, never by this function.
 func Validate(raw []byte) (*MiniappSpec, []Error) {
 	v := &validator{
 		capIdx:  map[string]*CapabilityOp{},
@@ -179,6 +183,9 @@ func Validate(raw []byte) (*MiniappSpec, []Error) {
 // rules as Validate: the struct is marshalled and run through the document
 // pipeline, so no second rule implementation can drift. It reports only
 // errors; use ContentHash for identity after success.
+//
+// Legacy status: retained for v1 application specs until cutover is
+// approved (MiniappSpec v4 plan §11); never applied to v4 records.
 func ValidateSpec(spec *MiniappSpec) []Error {
 	if spec == nil {
 		return []Error{{Code: ESchema, Path: "$", Message: "nil spec"}}

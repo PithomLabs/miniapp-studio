@@ -1,0 +1,9 @@
+{
+  "probe": "hold-attach",
+  "at": "2026-12-01T21:03:47Z",
+  "mode": "live",
+  "result": {
+    "post_status": "409",
+    "verified_present": false
+  }
+}

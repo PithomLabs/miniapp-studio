@@ -147,6 +147,37 @@ func TestDevTestArgv(t *testing.T) {
 	}
 }
 
+func TestResolveTargetDSN(t *testing.T) {
+	got, err := resolveTargetDSN("postgres://u:pw@host:5432/neondb?sslmode=require", "studio_dev_ui")
+	if err != nil || got != "postgres://u:pw@host:5432/studio_dev_ui?sslmode=require" {
+		t.Fatalf("got %q %v", got, err)
+	}
+	if _, err := resolveTargetDSN("postgres://u:pw@host:5432/neondb", ""); err == nil {
+		t.Error("empty db name accepted")
+	}
+	if _, err := resolveTargetDSN("://bad", "x"); err == nil {
+		t.Error("malformed DSN accepted")
+	}
+}
+
+func TestEffectiveTimeout(t *testing.T) {
+	cases := []struct {
+		dbOnly bool
+		flag   string
+		want   string
+	}{
+		{true, "", "30m"},
+		{true, "5m", "5m"},
+		{false, "", ""},
+		{false, "1m", "1m"},
+	}
+	for _, tc := range cases {
+		if got := effectiveTimeout(tc.dbOnly, tc.flag); got != tc.want {
+			t.Errorf("effectiveTimeout(%v, %q) = %q, want %q", tc.dbOnly, tc.flag, got, tc.want)
+		}
+	}
+}
+
 func TestDevDSNMissing(t *testing.T) {
 	t.Setenv("TEST_DATABASE_URL", "")
 	if _, err := devDSN(""); err == nil {

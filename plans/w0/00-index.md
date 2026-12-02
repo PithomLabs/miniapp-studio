@@ -37,12 +37,16 @@ commit, or push on review authority alone.
 
 ## W0 exit checklist (gate)
 
-- [ ] Owner runs `task w0:probe` (after `task w0:env` shows inputs
-  ready); evidence auto-saved under `plans/w0/evidence/`.
-- [ ] Owner pastes back the two manual dashboard checks only
-  (Box webhooks, Slack app inventory).
-- [ ] Measurements fill cost-latency values; poll default set or held.
-- [ ] Five design records + J scenario reviewed and frozen (this pkg).
-- [ ] Class-review table signed off; any D-upgrade applied.
-- [ ] Threat-model delta reviewed; no open must-fix before W1.
+- [x] Owner runs `task w0:probe` (after `task w0:env` shows inputs
+  ready); evidence auto-saved under `plans/w0/evidence/`. DONE 2026-12-01.
+- [x] Owner pastes back the two manual dashboard checks only
+  (Box webhooks, Slack app inventory). DONE 2026-12-01.
+- [x] Measurements fill cost-latency values; poll default set or held.
+  DONE 2026-12-01 (provisional 30 s held; limits unmeasured).
+- [x] Five design records + J scenario reviewed and frozen (this pkg).
+  DONE 2026-12-01 (approved at exit).
+- [x] Class-review table signed off; any D-upgrade applied.
+  DONE 2026-12-01 (approved, no D-upgrades).
+- [x] Threat-model delta reviewed; no open must-fix before W1.
+  DONE 2026-12-01.
 - [ ] W1 entry granted by explicit owner authorization (separate act).

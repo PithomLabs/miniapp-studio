@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/PithomLabs/miniapp-studio/artifact"
+	"github.com/PithomLabs/miniapp-studio/secretspan"
 )
 
 // ToolchainImage is the Phase D test image, built from
@@ -329,8 +330,8 @@ func (r *Runner) Run(ctx context.Context, req Request) (Result, error) {
 	// Single redaction choke point: container output is untrusted
 	// bytes, and nothing raw ever leaves the runner — timeout,
 	// breach, and success paths alike.
-	got.stdout = []byte(artifact.RedactSpans(string(got.stdout)))
-	got.stderr = []byte(artifact.RedactSpans(string(got.stderr)))
+	got.stdout = []byte(secretspan.RedactSpans(string(got.stdout)))
+	got.stderr = []byte(secretspan.RedactSpans(string(got.stderr)))
 	// Deadline expiry surfaces as a killed docker CLI (signal exit),
 	// not a Go error — so check the context first, before err.
 	if runCtx.Err() != nil {

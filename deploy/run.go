@@ -65,6 +65,12 @@ func VerifyRelease(ctx context.Context, backend Releaser, appID, owner, relID st
 	if err := json.Unmarshal(specRaw, &decoded); err != nil {
 		return runner.ValidatedSpec{}, "", fmt.Errorf("deploy: release spec corrupt: %w", err)
 	}
+	// Version gate: only v1 application specs execute. v4 conversation
+	// records (or anything else) must never reach execution, even if a
+	// future digest ever matched — fail closed at dispatch, not at hash.
+	if decoded.Metadata.SchemaVersion != spec.SchemaVersion {
+		return runner.ValidatedSpec{}, "", fmt.Errorf("deploy: release spec is not a v1 application spec")
+	}
 	digest, err := spec.ContentHash(&decoded)
 	if err != nil || digest != id.Spec {
 		return runner.ValidatedSpec{}, "", fmt.Errorf("deploy: release spec does not match released identity")

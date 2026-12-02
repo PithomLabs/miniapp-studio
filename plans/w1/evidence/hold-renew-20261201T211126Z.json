@@ -1,0 +1,14 @@
+{
+  "probe": "hold-renew",
+  "at": "2026-12-01T21:11:26Z",
+  "mode": "live",
+  "result": {
+    "post_status": "409",
+    "before_http": "200",
+    "after_http": "200",
+    "before_expiry": "2026-12-01T21:25:24Z",
+    "after_expiry": "2026-12-01T21:25:24Z",
+    "present": true,
+    "advanced": false
+  }
+}

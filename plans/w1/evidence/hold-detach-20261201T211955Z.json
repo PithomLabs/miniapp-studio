@@ -1,0 +1,11 @@
+{
+  "probe": "hold-detach",
+  "at": "2026-12-01T21:19:55Z",
+  "mode": "live",
+  "result": {
+    "delete_status": "404",
+    "get_status": "404",
+    "verified_absent": true,
+    "already_absent": true
+  }
+}

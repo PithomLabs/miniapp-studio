@@ -83,6 +83,10 @@ Runs pending Studio migrations on the **bound branch** through the
 bounded adapter (per-operation deadlines, lock + version protocol). The
 binding is required precisely so the production guard engages; raw
 migrate-against-anything lives outside this task on purpose.
+Targets the shared dev database by default — never the maintenance
+database the DSN names. `--db-name <run-pattern-name>` converges one
+scratch database instead (same rule as `dev init`, which must prepare
+any target first).
 
 ### `task dev:reset`
 Drops stale run-pattern databases on the bound branch — and only those

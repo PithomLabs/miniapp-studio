@@ -13,10 +13,15 @@ import (
 
 // runMigrate applies pending Studio migrations. The owner DSN arrives via
 // file or environment so the password never appears in process listings.
+// The DSN names the maintenance database by design, so migrate resolves
+// its target exactly like dev:init does (shared dev database by default,
+// run-pattern scratch on --db-name): every migratable database is
+// init-preparable, and the maintenance database can never be migrated.
 func runMigrate(args []string) error {
 	fs := flag.NewFlagSet("migrate", flag.ContinueOnError)
 	dsnFile := fs.String("dsn-file", "", "path to a file holding the owner database URL")
 	metadataFile := fs.String("metadata-file", "", "branch binding JSON from dev bind (or NEON_* env)")
+	dbName := fs.String("db-name", "", "target database (default: shared dev database; explicit names must match the run pattern, same rule as dev init)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -34,8 +39,17 @@ func runMigrate(args []string) error {
 	if err := dbenv.RefuseProductionBranch(pol); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
-	if err := store.Migrate(context.Background(), dsn, pol); err != nil {
-		return redactDSN(err, dsn)
+	name, _, err := resolveInitDB(*dbName)
+	if err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+	target, err := resolveTargetDSN(dsn, name)
+	if err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+	fmt.Printf("studio: migrating database %s\n", name)
+	if err := store.Migrate(context.Background(), target, pol); err != nil {
+		return redactDSN(err, target)
 	}
 	version, err := store.LatestVersion()
 	if err != nil {
