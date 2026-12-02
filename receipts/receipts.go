@@ -32,9 +32,16 @@ const (
 	ToolCapability  = "capability"
 	ToolOperator    = "operator"
 	ToolWorkload    = "workload"
+	ToolGrants      = "grants"
 	MiniappStudio   = "studio"
 	AuthorityOwner  = "owner-terminal"
 	AuthoritySystem = "system"
+	// AuthorityAsserted marks caller-supplied actor identity that
+	// has NOT been authenticated (K2-M2). No production caller
+	// exists yet; a future production adapter must provide
+	// authenticated identity (binding K3 gate) before these
+	// receipts may claim a stronger kind.
+	AuthorityAsserted = "asserted"
 )
 
 // detailKeys allowlists detail fields per action. Anything else is
@@ -53,6 +60,11 @@ var detailKeys = map[string][]string{
 	"operator.offboarded":     {"binding"},
 	"workload.issued":         {"binding", "identity"},
 	"workload.revoked":        {"identity"},
+	"grant.requested":         {"grant"},
+	"grant.activated":         {"grant"},
+	"grant.revoked":           {"grant"},
+	"grant.settled":           {"grant"},
+	"grant.evaluated":         {"grant", "outcome"},
 }
 
 // Receipt is one attributable F0 lifecycle fact.

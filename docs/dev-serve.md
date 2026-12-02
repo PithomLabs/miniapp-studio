@@ -1,14 +1,19 @@
-# Local UI serving
+# Local API serving
 
-Two commands, first run to reviewing:
+Two commands, first run to a live local server:
 
 ```
 task dev:serve-init   # once: serve DB, app role, operator, keys/grants
 task dev:serve        # every time: serves on http://127.0.0.1:8080 (Ctrl-C stops)
 ```
 
-Sign in with the login token stored in the file path printed by `serve-init`
-(default `$HOME/.config/miniapp-studio/dev-login-token.txt`).
+There is no browser UI: the server exposes health/readiness plus
+machine-authenticated API routes (gateway callbacks, intake fetch,
+Slack events). Exercise it with `curl` (see `/healthz`, `/readyz`)
+or the Taskfile/CLI flows. The login token file printed by
+`serve-init` (default
+`$HOME/.config/miniapp-studio/dev-login-token.txt`) is vestigial for
+interactive login; operator provisioning still records it.
 
 ## What it does
 
@@ -26,8 +31,9 @@ Sign in with the login token stored in the file path printed by `serve-init`
   dashboard; bindings predating branch identity must re-bind once.
 - Applies the framework baseline + Studio migrations, ensures the app role
   and one dev operator, and writes keys/grants in the tested shapes.
-- Serves loopback-only with Fly/gateway/sender unset. Deploy pages report
-  "not configured" honestly; no cloud mutations are possible from this path.
+- Serves loopback-only with Fly/gateway/sender unset. Anything needing
+  those reports "not configured" honestly; no cloud mutations are possible
+  from this path.
 
 ## Safety rules (also enforced in code + unit tests)
 

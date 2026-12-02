@@ -8,17 +8,28 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PithomLabs/miniapp-studio/dbenv"
 	"github.com/PithomLabs/miniapp-studio/fly"
 	"github.com/PithomLabs/miniapp-studio/store"
 	"github.com/PithomLabs/miniapp-studio/testdb"
 )
+
+func ownerPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool, err := store.NewPool(context.Background(), testdb.RunDSN(t), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
 
 const (
 	testTenant   = "t-web"
@@ -179,26 +190,6 @@ func doRequest(t *testing.T, srv *Server, method, target, body string, cookies .
 	srv.Handler().ServeHTTP(rec, req)
 	return rec
 }
-
-func login(t *testing.T, srv *Server, token string) *http.Cookie {
-	t.Helper()
-	rec := doRequest(t, srv, http.MethodPost, "/login",
-		(&url.Values{"token": {token}, "next": {"/"}}).Encode())
-	if rec.Code != http.StatusFound {
-		t.Fatalf("login status = %d, want 302", rec.Code)
-	}
-	for _, c := range rec.Result().Cookies() {
-		if c.Name == SessionCookie {
-			if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode {
-				t.Fatalf("cookie flags = %+v", c)
-			}
-			return c
-		}
-	}
-	t.Fatal("no session cookie set")
-	return nil
-}
-
 func TestHealthzReadyz(t *testing.T) {
 	srv, _ := testServer(t)
 	if rec := doRequest(t, srv, http.MethodGet, "/healthz", ""); rec.Code != 200 {
@@ -206,129 +197,5 @@ func TestHealthzReadyz(t *testing.T) {
 	}
 	if rec := doRequest(t, srv, http.MethodGet, "/readyz", ""); rec.Code != 200 {
 		t.Errorf("readyz = %d", rec.Code)
-	}
-}
-
-func TestUnauthenticatedRedirects(t *testing.T) {
-	srv, _ := testServer(t)
-	rec := doRequest(t, srv, http.MethodGet, "/", "")
-	if rec.Code != http.StatusFound {
-		t.Fatalf("/ status = %d, want 302 to login", rec.Code)
-	}
-	loc, err := url.Parse(rec.Header().Get("Location"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if loc.Path != "/login" || loc.Query().Get("next") != "/" {
-		t.Errorf("redirect = %q", rec.Header().Get("Location"))
-	}
-	rec = doRequest(t, srv, http.MethodGet, "/api/whoami", "")
-	if rec.Code != http.StatusUnauthorized {
-		t.Errorf("api status = %d, want 401", rec.Code)
-	}
-}
-
-func TestLoginRejectsBadToken(t *testing.T) {
-	srv, _ := testServer(t)
-	rec := doRequest(t, srv, http.MethodPost, "/login",
-		(&url.Values{"token": {"wrong"}, "next": {"/"}}).Encode())
-	if rec.Code != http.StatusUnauthorized {
-		t.Errorf("status = %d, want 401", rec.Code)
-	}
-	for _, c := range rec.Result().Cookies() {
-		if c.Name == SessionCookie && c.Value != "" {
-			t.Error("session cookie set on failed login")
-		}
-	}
-}
-
-// F5: the token matches the operators file but the operator row is
-// deactivated — login must render the identical 401 page, not a 500.
-func TestLoginUnprovisionedOperator401(t *testing.T) {
-	srv, _ := testServer(t)
-	ctx := context.Background()
-	owner, err := store.NewPool(ctx, testdb.RunDSN(t), 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer owner.Close()
-	if err := store.UpsertOperator(ctx, owner, testTenant, testBinding, false); err != nil {
-		t.Fatal(err)
-	}
-	rec := doRequest(t, srv, http.MethodPost, "/login",
-		(&url.Values{"token": {testToken}, "next": {"/"}}).Encode())
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401", rec.Code)
-	}
-	body := rec.Body.String()
-	if !strings.Contains(body, "Invalid credentials.") {
-		t.Error("unprovisioned login lacks the identical 401 page")
-	}
-	if strings.Contains(body, "Something went wrong") {
-		t.Error("unprovisioned login rendered the 500 page")
-	}
-}
-
-func TestLoginFlow(t *testing.T) {
-	srv, _ := testServer(t)
-	cookie := login(t, srv, testToken)
-	rec := doRequest(t, srv, http.MethodGet, "/", "", cookie)
-	if rec.Code != 200 {
-		t.Fatalf("/ status = %d", rec.Code)
-	}
-	if body := rec.Body.String(); !strings.Contains(body, testTenant) {
-		t.Errorf("home lacks tenant %q", testTenant)
-	}
-	rec = doRequest(t, srv, http.MethodGet, "/api/whoami", "", cookie)
-	var whoami map[string]string
-	if err := json.NewDecoder(rec.Body).Decode(&whoami); err != nil {
-		t.Fatal(err)
-	}
-	if whoami["tenant"] != testTenant || whoami["binding"] != testBinding {
-		t.Errorf("whoami = %v", whoami)
-	}
-}
-
-func TestLoginNextValidation(t *testing.T) {
-	srv, _ := testServer(t)
-	rec := doRequest(t, srv, http.MethodPost, "/login",
-		(&url.Values{"token": {testToken}, "next": {"https://evil.test/"}}).Encode())
-	if rec.Code != http.StatusFound {
-		t.Fatalf("status = %d", rec.Code)
-	}
-	if loc := rec.Header().Get("Location"); loc != "/" {
-		t.Errorf("redirect = %q, want /", loc)
-	}
-}
-
-func TestLogoutRevokes(t *testing.T) {
-	srv, _ := testServer(t)
-	cookie := login(t, srv, testToken)
-	rec := doRequest(t, srv, http.MethodPost, "/logout", "", cookie)
-	if rec.Code != http.StatusFound {
-		t.Fatalf("logout status = %d", rec.Code)
-	}
-	rec = doRequest(t, srv, http.MethodGet, "/", "", cookie)
-	if rec.Code != http.StatusFound {
-		t.Errorf("revoked session status = %d, want 302", rec.Code)
-	}
-}
-
-func TestRevokedSessionDenied(t *testing.T) {
-	srv, _ := testServer(t)
-	cookie := login(t, srv, testToken)
-	if err := srv.Sessions().Revoke(context.Background(), store.HashToken(cookie.Value)); err != nil {
-		t.Fatal(err)
-	}
-	if rec := doRequest(t, srv, http.MethodGet, "/", "", cookie); rec.Code != http.StatusFound {
-		t.Errorf("revoked session status = %d, want 302", rec.Code)
-	}
-}
-
-func TestForgedSessionDenied(t *testing.T) {
-	srv, _ := testServer(t)
-	forged := &http.Cookie{Name: SessionCookie, Value: "forged-token-value"}
-	if rec := doRequest(t, srv, http.MethodGet, "/", "", forged); rec.Code != http.StatusFound {
-		t.Errorf("forged session status = %d, want 302", rec.Code)
 	}
 }

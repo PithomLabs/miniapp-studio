@@ -7,7 +7,7 @@ never reimplement application logic. Every task runs `go run ./cmd/studio`
 from the repo root, so no build step or install is needed.
 
 Related contracts: [dev-contract](dev-contract.md) (database lifecycle rules),
-[dev-serve](dev-serve.md) (local UI serving in depth).
+[dev-serve](dev-serve.md) (local API serving in depth).
 
 ## Concepts
 
@@ -227,7 +227,7 @@ Lists attestation metadata with live/expired/revoked state. See
 ## Serve tasks (local UI)
 
 ### `task dev:serve-init`
-One-time setup for local UI review. Ensures the shared dev database,
+One-time setup for a local API server. Ensures the shared dev database,
 resolves the app-role password through an explicit matrix (generates
 0600 files when missing; an existing role with a missing file is a hard
 stop unless re-run with `-- --rotate-app-password`, which rotates
@@ -237,21 +237,22 @@ shapes (verifying — never editing — existing files), and records the
 value) and the next command. Idempotent: safe to re-run.
 
 ### `task dev:serve`
-Serves the Studio UI on `SERVE_LISTEN` (default
+Serves the Studio API on `SERVE_LISTEN` (default
 `http://127.0.0.1:8080`; loopback IPs only — anything else is refused).
 Requires the serve-init marker. Assembles all secrets in-process into
 child-only environment and execs `studio serve`; stop with Ctrl-C. Fly,
-gateway, and sender integrations stay unset, so cloud-backed UI honestly
-reports "not configured".
+gateway, and sender integrations stay unset, so cloud-backed calls honestly
+report "not configured". Health/readiness and the machine API routes are
+exercised with `curl`; there is no browser UI.
 
 ## Common workflows
 
 **First day on a machine:** `dev:bind` → `dev:setup` → `dev:init` →
 `dev:test -- -- -run <gate>` for whatever you touch.
 
-**Review the UI:** `dev:serve-init` (once; add `-- --rotate-app-password`
-if it stops on a pre-existing role) → `dev:serve` → open the printed URL
-→ sign in with the token from the printed file path.
+**Run a local server:** `dev:serve-init` (once; add `-- --rotate-app-password`
+if it stops on a pre-existing role) → `dev:serve` → probe
+`http://127.0.0.1:8080/healthz` and `/readyz` with `curl`.
 
 **After pulling upstream:** `dev:setup` (confirms binding + versions) →
 `dev:init` (applies any new migrations to the shared DB, no-op otherwise).

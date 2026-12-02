@@ -1,5 +1,11 @@
 # Boundary B U5 Acceptance Runbook
 
+> **STATUS: RETIRED 2026-12-02.** The browser harness this runbook
+> drives (`e2e/boundary_b/{run.py,phases/,lib/}`) was removed with the
+> first-party UI retirement; the phases below no longer execute. Kept
+> as a historical record — see `plans/ui-retirement-report.md`. The
+> Go provisioner (`e2e/boundary_b/provision_test.go`) remains.
+
 > **CREDENTIAL MODEL (U5.12, permanent).** The interim
 > credential-mutation restriction retired with role separation: the
 > Go suite provisions isolated run databases and exercises

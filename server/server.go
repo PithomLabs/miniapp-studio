@@ -34,8 +34,8 @@ import (
 	"github.com/PithomLabs/miniapp-studio/tools"
 )
 
-// appPoolMaxConns budgets the shared application pool. Sessions, framework
-// operations, and tools share this pool; the total must stay under the
+// appPoolMaxConns budgets the shared application pool. Framework
+// operations and tools share this pool; the total must stay under the
 // platform connection ceiling (MPG Developer: 20 across all processes).
 const appPoolMaxConns = 8
 
@@ -44,7 +44,6 @@ type Server struct {
 	cfg         Config
 	pool        *pgxpool.Pool
 	svc         *runtime.Service
-	sessions    *store.Store
 	tenants     map[string]Operator
 	sprites     fly.SpriteManager
 	conns       fly.ConnectorManager
@@ -58,20 +57,14 @@ type Server struct {
 	logger    *slog.Logger
 	mux       *http.ServeMux
 	gwKeys    gateway.KeyProvider
-	// ssePoll overrides the SSE poll cadence in tests. Zero means default.
-	ssePoll time.Duration
 	// closeMu guards exactly-once shutdown with a retained error.
 	closeMu  sync.Mutex
 	closed   bool
 	closeErr error
 	// sender is the Studio-to-Gateway dispatch loop. Nil unless
 	// StartSender ran; Close stops it before the pool it uses.
-	sender *Sender
-	// deployMu guards in-flight deploy workers keyed by tenant+app, so a
-	// second provision POST while one runs gets an honest conflict.
-	deployMu      sync.Mutex
-	deployRunning map[string]bool
-	executor      interface {
+	sender   *Sender
+	executor interface {
 		Shutdown(time.Duration) error
 	}
 }
@@ -205,7 +198,7 @@ func New(ctx context.Context, cfg Config, opts Options) (*Server, error) {
 		logger.Warn("server: slack events unconfigured (no signing secret)")
 	}
 	s := &Server{
-		cfg: cfg, pool: pool, svc: svc, sessions: store.New(pool),
+		cfg: cfg, pool: pool, svc: svc,
 		tenants: map[string]Operator{}, logger: logger,
 		sprites: opts.Sprites, conns: opts.Connectors, executor: ex,
 		gwKeys: gwKeys, lifecycle: opts.Lifecycle, fetchKey: fetchKey,
@@ -270,9 +263,6 @@ func (unconfiguredBackend) Read(_ context.Context, _ connector.Connection, _, _ 
 
 // Service exposes the canonical invocation service for handlers.
 func (s *Server) Service() *runtime.Service { return s.svc }
-
-// Sessions exposes the session store for handlers.
-func (s *Server) Sessions() *store.Store { return s.sessions }
 
 // FrameworkCredential returns the server-side Miniapp credential for one
 // tenant. Handlers use it for runtime.Service invocations; it never leaves

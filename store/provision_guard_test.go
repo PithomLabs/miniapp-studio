@@ -233,6 +233,39 @@ func TestV1ImporterAllowlist(t *testing.T) {
 	}
 }
 
+// TestGrantEvaluationCanonical enforces the K0 guardrail: grants/ is
+// the single canonical implementation of grant evaluation. No
+// production Go file outside grants/ may touch capability_grants
+// (the dbenv mirror names it to grant, which is allowlisted with
+// justification; tests are excluded by the same precedent as the
+// dbenv guard — they set up rows, they don't ship decisions).
+func TestGrantEvaluationCanonical(t *testing.T) {
+	needle := "capability_grants"
+	root := repoRoot(t)
+	var offenders []string
+	walkGo(t, root, func(path string, isTest bool, body string) {
+		if isTest || !strings.Contains(body, needle) {
+			return
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(rel, "grants"+string(filepath.Separator)) {
+			return
+		}
+		// dbenv/provision.go names mirrored tables to grant the test
+		// role EXACTLY the live privilege set; it evaluates nothing.
+		if rel == filepath.Join("dbenv", "provision.go") {
+			return
+		}
+		offenders = append(offenders, rel)
+	})
+	if len(offenders) > 0 {
+		t.Fatalf("grant evaluation outside grants/: %v", offenders)
+	}
+}
+
 func repoRoot(t *testing.T) string {
 	t.Helper()
 	// Tests execute with CWD = the package directory (<root>/store).

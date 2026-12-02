@@ -339,7 +339,7 @@ func runDevServeInit(args []string) error {
 	}
 	fmt.Printf("dev serve-init: ready (db %s, tenant %q). Next:\n", *dbName, *tenant)
 	fmt.Printf("  1. task dev:serve\n")
-	fmt.Printf("  2. open the printed URL; sign in with the token in %s\n", p.token)
+	fmt.Printf("  2. probe /healthz and /readyz on the printed URL with curl\n")
 	return nil
 }
 

@@ -90,6 +90,11 @@ func TestPrivilegeParity(t *testing.T) {
 			check("table", "studio."+table, priv, false)
 		}
 	}
+	// K2-H2 ceremony ledger: no app-role table access (definer-only),
+	// same posture as workload identity.
+	for _, priv := range []string{"SELECT", "INSERT", "UPDATE", "DELETE"} {
+		check("table", "studio.grant_ceremonies", priv, false)
+	}
 	// W2 mirror: exact live-verb parity for orch + intake tables.
 	for _, table := range []string{"orch_outbox", "orch_leases", "orch_freeze"} {
 		for _, priv := range []string{"SELECT", "INSERT", "UPDATE", "DELETE"} {
@@ -102,6 +107,10 @@ func TestPrivilegeParity(t *testing.T) {
 		}
 		check("table", "studio."+table, "DELETE", false)
 	}
+	for _, priv := range []string{"SELECT", "INSERT", "UPDATE"} {
+		check("table", "studio.capability_grants", priv, true)
+	}
+	check("table", "studio.capability_grants", "DELETE", false)
 	for _, table := range []string{"orch_journal", "prompt_bundle_blobs"} {
 		for _, priv := range []string{"SELECT", "INSERT"} {
 			check("table", "studio."+table, priv, true)
@@ -118,10 +127,18 @@ func TestPrivilegeParity(t *testing.T) {
 	for _, priv := range []string{"INSERT", "UPDATE", "DELETE"} {
 		check("table", "studio.slack_actor_bindings", priv, false)
 	}
-	for _, table := range []string{"invocations", "approvals", "audit_events", "effect_records", "kill_switches"} {
+	for _, table := range []string{"invocations", "approvals", "effect_records", "kill_switches"} {
 		for _, priv := range []string{"SELECT", "INSERT", "UPDATE", "DELETE"} {
 			check("table", "app."+table, priv, true)
 		}
+	}
+	// K2-M3: the audit ledger is append-only for the app role
+	// (000054 revoked UPDATE/DELETE after impact analysis).
+	for _, priv := range []string{"SELECT", "INSERT"} {
+		check("table", "app.audit_events", priv, true)
+	}
+	for _, priv := range []string{"UPDATE", "DELETE"} {
+		check("table", "app.audit_events", priv, false)
 	}
 	check("table", "studio_schema_migrations", "SELECT", true)
 	check("table", "studio_schema_migrations", "INSERT", false)
@@ -136,6 +153,8 @@ func TestPrivilegeParity(t *testing.T) {
 		"studio.workload_identity_lookup(text)",
 		"studio.workload_identity_issue(text,text,text,text,timestamptz)",
 		"studio.workload_identity_revoke(text)",
+		"studio.grant_subject_check(text,text,text)",
+		"studio.ceremony_consume(text,text,text)",
 	} {
 		check("function", fn, "EXECUTE", true)
 	}
@@ -159,6 +178,9 @@ func TestPrivilegeParity(t *testing.T) {
 		"studio.workload_identity_issue(text,text,text,text,timestamptz)",
 		"studio.workload_identity_revoke(text)",
 		"studio.workload_binding_upsert(text,text,boolean)",
+		"studio.grant_subject_check(text,text,text)",
+		"studio.ceremony_register(text,text,text,text,text,text,text)",
+		"studio.ceremony_consume(text,text,text)",
 	} {
 		var got bool
 		if err := env.owner.QueryRow(ctx,
@@ -171,6 +193,7 @@ func TestPrivilegeParity(t *testing.T) {
 	}
 	check("function", "studio.operator_upsert(text,text,boolean)", "EXECUTE", false)
 	check("function", "studio.workload_binding_upsert(text,text,boolean)", "EXECUTE", false)
+	check("function", "studio.ceremony_register(text,text,text,text,text,text,text)", "EXECUTE", false)
 	check("schema", "studio", "USAGE", true)
 	check("schema", "app", "USAGE", true)
 	var liveConn, testConn bool

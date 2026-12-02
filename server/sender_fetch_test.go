@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -429,4 +431,97 @@ func TestSenderFetchCompletionFailureKeepsBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// coherentBundle is a bundle's bytes without any rows: the digest,
+// members, envelope, and member list, coherent by construction
+// through the production identity code. Seeds persist it; the
+// sender link test fetches it through the real pipeline.
+type coherentBundle struct {
+	digest  string
+	members map[string][]byte
+	envRaw  []byte
+	files   []artifact.FileEntry
+	spec    []byte
+}
+
+func digestHex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// buildCoherentBundle assembles bundle bytes bound to one
+// tenant/conversation/build/turn. marker unshares the Go bytes.
+func buildCoherentBundle(t *testing.T, tenant, conv, build, turn, marker string) *coherentBundle {
+	t.Helper()
+	raw, err := os.ReadFile("../spec/testdata/valid_invoice_review.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["app"].(map[string]any)["owner"] = tenant
+	specRaw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mf := map[string]any{
+		"id": "invoice-review", "version": "1.0.0", "description": "d",
+		"tools": []any{
+			map[string]any{"name": "documents.invoice.read", "description": "d",
+				"class": "A", "substrate": "go",
+				"inputSchema": map[string]any{"type": "object"}, "outputSchema": map[string]any{"type": "object"}},
+			map[string]any{"name": "purchasing.order.match", "description": "d",
+				"class": "A", "substrate": "go",
+				"inputSchema": map[string]any{"type": "object"}, "outputSchema": map[string]any{"type": "object"}},
+		},
+		"deployment": map[string]any{"tools": map[string]any{
+			"documents.invoice.read": map[string]any{"placement": "machine",
+				"profile": map[string]any{"name": "default", "digest": "sha256:" + strings.Repeat("0", 64)}},
+			"purchasing.order.match": map[string]any{"placement": "machine",
+				"profile": map[string]any{"name": "default", "digest": "sha256:" + strings.Repeat("0", 64)}},
+		}},
+	}
+	mfRaw, err := json.Marshal(mf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gomod := []byte("module studio-artifact/" + tenant + "/invoice-review\n\ngo " + artifact.PinnedGoVersion +
+		"\n\nrequire " + artifact.MiniappModulePath + " " + artifact.PinnedMiniapp + "\n")
+	gosum := []byte(artifact.MiniappGoSumZip + "\n" + artifact.MiniappGoSumMod + "\n")
+	mainGo := "package main\n\nfunc main() {}\n"
+	if marker != "" {
+		mainGo = "package main\n\n// " + marker + "\n\nfunc main() {}\n"
+	}
+	members := map[string][]byte{
+		artifact.SpecFileName:     specRaw,
+		artifact.ManifestFileName: mfRaw,
+		artifact.GoModFile:        gomod,
+		artifact.GoSumFile:        gosum,
+		"app/main.go":             []byte(mainGo),
+		"app/main_test.go":        []byte("package main\n\nimport \"testing\"\n\nfunc TestOk(t *testing.T) {}\n"),
+	}
+	var files []artifact.FileEntry
+	for path, data := range members {
+		files = append(files, artifact.FileEntry{Path: path, Digest: digestHex(data), Size: int64(len(data))})
+	}
+	envMap := map[string]any{
+		"contract": artifact.ContractVersion, "tenant_id": tenant, "build_id": build,
+		"conversation_id": conv, "turn_id": turn,
+		"app_id": "invoice-review", "app_version": "1.0.0",
+		"toolchain": map[string]any{"Go": artifact.PinnedGoVersion, "Miniapp": artifact.PinnedMiniapp},
+		"spec":      map[string]any{"path": artifact.SpecFileName, "digest": digestHex(specRaw)},
+		"files":     files,
+	}
+	envRaw, err := json.Marshal(envMap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, errs := artifact.ComputeRoot(envRaw, members)
+	if errs != nil {
+		t.Fatalf("fixture root: %v", errs)
+	}
+	return &coherentBundle{digest: root, members: members, envRaw: envRaw, files: files, spec: specRaw}
 }

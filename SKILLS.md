@@ -531,11 +531,14 @@ Use explicit permission profiles and no silent provider fallback. If a provider 
 
 ---
 
-## 11. Miniapp Studio UI and workflow experience
+## 11. Miniapp Studio headless experience
 
-Extend the existing Focus Console. Do not replace it with a conventional IDE/dashboard or a generic workflow canvas.
+There is no first-party browser UI. Studio is operated through Taskfile
+targets, the `studio` CLI, Box/Slack/GitHub integrations, and
+machine-authenticated API routes. Do not build a dashboard, console,
+page, or session-login flow; direct any such request to these surfaces.
 
-### 11.1 Seven-stage spine
+### 11.1 Seven-stage spine (unchanged)
 
 The canonical stages remain:
 
@@ -549,40 +552,31 @@ Stage status must be evidence-based:
 - Green: proven by inspectable, persisted evidence.
 - Red: refused, failed, or blocked.
 
-Navigation never grants authorization. A green state cannot be assigned solely because an agent says a task succeeded.
+Presentation never grants authorization. A green state cannot be assigned solely because an agent says a task succeeded.
 
-### 11.2 Focus Console zones
+### 11.2 API-first operations
 
-Preserve the existing design contract:
-- Minimal left rail for Gallery, Connectors, Evidence, Settings, and Pulse, with the OPS/DEV density switch.
-- Seven-stage spine.
-- One contextual middle scene at a time.
-- Chronological right-side Pulse for events, receipts, approvals, alerts, and clarification cards.
-- Bottom Line as the sole natural-language composer; submissions become durable workflow events rather than an ever-growing chat transcript.
+Every operation is available without a browser: health/readiness probes,
+gateway callbacks, intake fetch, and Slack events over HTTPS with
+machine authentication (HMAC envelopes, single-use refs, signing
+secrets). Errors are typed JSON; unknown routes answer JSON 404.
+Never trust caller-supplied identity; never require a cookie session
+for authoritative behavior.
 
-OPS/DEV changes information density over the same underlying state. DEV may expose identifiers, digests, and evidence, never secrets. Preserve responsive behavior, accessibility, keyboard support, live announcements, reduced-motion behavior, and honest loading/empty/stale/error/offline/reconnect states.
+### 11.3 Approvals and confirmations
 
-### 11.3 Context and Workbench
+Consequential actions require explicit confirmation and server-side
+permission checks, recorded as durable evidence (receipts/journal),
+regardless of which surface requested them. Displayed state (event
+streams, evidence listings, status summaries) never authorizes the
+actions shown beside it.
 
-The UI should expose two independent controls:
-- Workspace execution: Local Desktop or Remote Builder Sprite, including sync/ownership/handoff state.
-- Application environment: Local, Preview, Staging, or Production.
+### 11.4 Telemetry without fabrication
 
-Provide project/repository, branch/PR/commit, CI state, active agent/model, and relevant environment identity without overloading the main Console.
-
-A contextual Developer Workbench may expose source files, Git changes, terminal, agent tasks, test output, and workspace status on demand. It must complement rather than compete with the Focus Console.
-
-### 11.4 Deploy and Run scenes
-
-**Deploy** becomes the environment manager. Show actual environment identity, URL, health, source commit, artifact digest, Fly app/Machine references, Neon project/branch references, migration status, release history, and rollback evidence. Actions require authorization; navigation must not trigger them.
-
-**Run** becomes the operations workspace. Logs are the first fully functional telemetry capability. Metrics and traces may be designed for later, but must visibly remain unavailable until real collection, ingestion, and query paths exist. Never fabricate data.
-
-### 11.5 Pulse and Line
-
-Pulse should record meaningful agent, task, question, handoff, Git/CI, artifact, database branch, infrastructure, deployment, log/alert, approval, and refusal events. Line commands are context-aware requests, not authorization. Consequential actions require explicit confirmation and server-side permission checks.
-
----
+Logs are the first fully functional telemetry capability. Metrics and
+traces may be designed for later, but must visibly remain unavailable
+until real collection, ingestion, and query paths exist. Never fabricate
+data.
 
 ## 12. Observability and operations
 

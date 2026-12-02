@@ -18,7 +18,7 @@ contract; loopback and private hosts are refused outright.
 | `dev:setup` | `studio dev setup` | Neon preflight: metadata, endpoint binding, TLS, live version (provisions nothing) |
 | `dev:doctor` | `studio dev doctor` | Diagnose toolchain, endpoint, database, migrations; fails loudly on any violated invariant |
 | `dev:init` | `studio dev init` | Ensure the shared dev database, idempotent (explicit `--db-name` provisions scratch instead) |
-| `dev:serve-init` / `dev:serve` | `studio dev serve-init` / `serve` | One-time local UI setup, then loopback serving (see `docs/dev-serve.md`) |
+| `dev:serve-init` / `dev:serve` | `studio dev serve-init` / `serve` | One-time local server setup, then loopback API serving (see `docs/dev-serve.md`) |
 | `dev:reset` | `studio dev reset` | Drop stale run databases (`--dry-run` previews, `--yes` executes) |
 | `dev:migrate` | `studio migrate` | Migrations on the bound branch (binding required; refuses production) |
 | `dev:test` | `studio dev test --db-only` | Database-touching test packages, serially |

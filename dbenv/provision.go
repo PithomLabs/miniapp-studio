@@ -227,6 +227,8 @@ var f0NoDeleteTables = []string{
 	// (000041/000042/000043/000045/000046).
 	"orch_budgets", "orch_unknown", "bridge_lifecycle",
 	"poll_cursors", "prompt_bundles",
+	// K2 mirror: capability grants, same shape, no DELETE ever.
+	"capability_grants",
 }
 
 // w2AppendTables mirrors SELECT/INSERT-only live grants (journal and
@@ -247,9 +249,11 @@ var w2ReadTables = []string{
 	"slack_actor_bindings",
 }
 
-// frameworkTables mirrors the 000002 app.* DML grant set.
+// frameworkTables mirrors the 000002 app.* DML grant set, minus
+// audit_events (000054 revokes its UPDATE/DELETE from the app role;
+// the mirror carries the narrowed SELECT/INSERT set instead).
 var frameworkTables = []string{
-	"invocations", "approvals", "audit_events", "effect_records", "kill_switches",
+	"invocations", "approvals", "effect_records", "kill_switches",
 }
 
 // GrantTestPrivileges applies the exact studio_app privilege mirror to
@@ -276,6 +280,7 @@ func GrantTestPrivileges(ctx context.Context, pool *pgxpool.Pool) error {
 		`GRANT SELECT, INSERT, DELETE ON ` + w2List(w2NoUpdateTables) + ` TO ` + role,
 		`GRANT SELECT ON ` + w2List(w2ReadTables) + ` TO ` + role,
 		`GRANT SELECT, INSERT, UPDATE, DELETE ON ` + frameworkObjectList() + ` TO ` + role,
+		`GRANT SELECT, INSERT ON app.audit_events TO ` + role,
 		// 000010 grants the version table unqualified; resolve identically.
 		`GRANT SELECT ON studio_schema_migrations TO ` + role,
 		`GRANT USAGE, SELECT ON SEQUENCE app.audit_events_id_seq TO ` + role,
@@ -318,6 +323,8 @@ func grantTestFunctionExec(ctx context.Context, pool *pgxpool.Pool, role string)
 		`GRANT EXECUTE ON FUNCTION studio.workload_identity_lookup(TEXT) TO ` + role,
 		`GRANT EXECUTE ON FUNCTION studio.workload_identity_issue(TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ) TO ` + role,
 		`GRANT EXECUTE ON FUNCTION studio.workload_identity_revoke(TEXT) TO ` + role,
+		`GRANT EXECUTE ON FUNCTION studio.grant_subject_check(TEXT, TEXT, TEXT) TO ` + role,
+		`GRANT EXECUTE ON FUNCTION studio.ceremony_consume(TEXT, TEXT, TEXT) TO ` + role,
 	} {
 		if _, err := conn.Exec(ctx, s); err != nil {
 			return fmt.Errorf("dbenv: grant: %w", err)

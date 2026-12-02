@@ -56,12 +56,17 @@ The user never connects directly to the Sprite terminal. The agent's native tran
 
 ### Communication paths
 
-- Browser → Studio: authenticated HTTP.
-- Studio → Browser: Server-Sent Events (SSE) with cursor replay.
+- Operator/CLI → Studio: Taskfile targets and the `studio` CLI.
 - Studio → Builder Gateway: authenticated HTTPS commands.
 - Builder Gateway → Studio: authenticated HTTPS callbacks.
+- Integrations → Studio: HMAC-signed callbacks (gateway), single-use
+  refs (intake), signed events (Slack).
 
-No permanent Studio–Sprite socket or browser–Sprite connection is required. Commands may wake a sleeping Builder. The Gateway runs as a Sprite **service** because exec/TTY processes do not survive Sprite sleep; the coding agent is relaunched and its session reconstructed from persistent files.
+No permanent Studio–Sprite socket is required. Commands may wake a
+sleeping Builder. The Gateway runs as a Sprite **service** because
+exec/TTY processes do not survive Sprite sleep; the coding agent is
+relaunched and its session reconstructed from persistent files. There
+is no first-party browser UI; see `plans/ui-retirement-report.md`.
 
 ## 3. Security and governance invariants
 
@@ -267,7 +272,7 @@ Implement and measure per-tenant/operator stream budgets, maximum stream lifetim
 | OpenCode as first adapter | Retain, subject to pin re-verification and live proofs |
 | Native OpenCode Q&A | Test first; documented file-drop is fallback |
 | HMAC v1 + per-build keys | Retain and document threat model/limits |
-| Durable callback outbox | Retain; browser SSE is not a substitute |
+| Durable callback outbox | Retain |
 | Typed v1 event vocabulary | Retain; no redesign without demonstrated need |
 | Tenant/build/turn stale-event protection | Prove through Phase B/C tests; add epoch only if required by evidence |
 | Phase A before B | Retain; Phase A is accepted |
@@ -289,7 +294,7 @@ Implement and measure per-tenant/operator stream budgets, maximum stream lifetim
 - No second coding-agent adapter or generalized multi-agent framework.
 - No workflow canvas, marketplace, generic task manager, billing system, or new workflow engine as part of Phase B.
 - No Miniapp framework changes unless a demonstrated framework-level defect is handled through the established approval process.
-- No direct browser-to-Sprite channel or permanent Studio-to-Sprite socket.
+- No permanent Studio-to-Sprite socket.
 - No automatic deployment before Phase E approval.
 - No commits or pushes without explicit authorization.
 

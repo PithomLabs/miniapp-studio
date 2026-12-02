@@ -361,7 +361,7 @@ tasks:
       - task: test
 
   serve-init:
-    desc: "One-time local UI setup: serve database, app role, operator, keys/grants (generates 0600 secret files on first run; never overwrites; rotates only with -- --rotate-app-password)"
+    desc: "One-time local API server setup: serve database, app role, operator, keys/grants (generates 0600 secret files on first run; never overwrites; rotates only with -- --rotate-app-password)"
     preconditions:
       - sh: test -f "{{.METADATA_FILE}}"
         msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
@@ -371,7 +371,7 @@ tasks:
       - "{{.STUDIO}} dev serve-init --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} --operators-file {{.SERVE_OPERATORS_FILE}} --keys-file {{.SERVE_KEYS_FILE}} --grants-file {{.SERVE_GRANTS_FILE}} --app-password-file {{.SERVE_APP_PASSWORD_FILE}} --token-file {{.SERVE_TOKEN_FILE}} --marker-file {{.SERVE_MARKER_FILE}} {{.CLI_ARGS}}"
 
   serve:
-    desc: "Serve the Studio UI locally (requires serve-init; loopback only; stop with Ctrl-C)"
+    desc: "Serve the Studio API locally (requires serve-init; loopback only; stop with Ctrl-C)"
     preconditions:
       - sh: test -f "{{.SERVE_MARKER_FILE}}"
         msg: "Run task dev:serve-init first (missing {{.SERVE_MARKER_FILE}})"
