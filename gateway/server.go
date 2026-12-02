@@ -16,6 +16,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/PithomLabs/miniapp-studio/intake"
 )
 
 // Command names (Studio → gateway).
@@ -30,6 +32,15 @@ const (
 	// scoped: a build sees and requeues only its own items.
 	CmdOutboxInspect = "outbox_inspect"
 	CmdOutboxRequeue = "outbox_requeue"
+	// W2 intake poll commands (Studio → bridge). Responses: 2xx page/
+	// bytes; 503 transient or rate-limited (body may carry
+	// retry_after_seconds); 403 fatal scope/auth; 400 fatal shape.
+	CmdBoxPollPage = "box_poll_page"
+	CmdBoxDownload = "box_download"
+	// W2 bundle delivery (Studio → generator sprite): the sprite
+	// fetches the bundle from Studio, verifies the digest, and reports.
+	// 2xx verified; 4xx terminal refusal; 502/503 fetch-side retryable.
+	CmdBundleDeliver = "bundle_deliver"
 )
 
 // maxCommandBytes caps inbound command bodies. Assignments carry prompts,
@@ -67,6 +78,16 @@ type Server struct {
 	// /proc at boot; tests inject fixture values; <= 0 skips the time
 	// gate (argv[0]-exact still applies).
 	SelfTicks int64
+	// BoxSurface + BoxAllowList serve the W2 poll commands on bridge
+	// sprites: the surface lists/downloads through the gateway proxy
+	// (auth injected proxy-side), and the allow-list pins this
+	// bridge's folders (provisioned at setup, never from the
+	// request). Nil surface refuses poll commands.
+	BoxSurface   intake.BoxSurface
+	BoxAllowList []string
+	// IntakeFetchURL is the Studio bundle-fetch endpoint for the
+	// bundle_deliver handler on generator sprites. Empty refuses.
+	IntakeFetchURL string
 
 	callsMu sync.Mutex
 	calls   map[string]*callFlight
@@ -419,6 +440,12 @@ func (s *Server) dispatch(ctx context.Context, env Envelope) (int, []byte) {
 		return s.fetchArtifact(env.BuildID, payload)
 	case CmdOutboxInspect:
 		return s.outboxInspect(env.BuildID)
+	case CmdBoxPollPage:
+		return s.boxPollPage(ctx, payload)
+	case CmdBoxDownload:
+		return s.boxDownload(ctx, payload)
+	case CmdBundleDeliver:
+		return s.bundleDeliver(ctx, payload)
 	default:
 		return http.StatusBadRequest, commandBody(map[string]any{"error": "unknown command"})
 	}

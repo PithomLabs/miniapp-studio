@@ -1,0 +1,31 @@
+{
+  "probe": "box",
+  "at": "2026-12-02T04:59:35Z",
+  "mode": "live",
+  "result": {
+    "sprite": "miniapps",
+    "box_base_handle": "569a8383e929",
+    "plain": {
+      "status": 403,
+      "ms": 140,
+      "error": {
+        "error": "request is not supported by this connector",
+        "error_description": ""
+      }
+    },
+    "page": {
+      "status": 403,
+      "ms": 206,
+      "entries": 0,
+      "files": 0,
+      "folders": 0,
+      "all_versioned": false,
+      "has_more": false,
+      "total_count": null,
+      "error": {
+        "error": "request is not supported by this connector",
+        "error_description": ""
+      }
+    }
+  }
+}

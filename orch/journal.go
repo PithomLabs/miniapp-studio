@@ -13,6 +13,9 @@ const (
 	JournalRefusal = "refusal"
 	JournalVoid    = "void"
 	JournalCancel  = "cancel"
+	// JournalObserved records one provider-observed intake file (W2-F2:
+	// W2 normalized intake events; additive — no W1 path changed).
+	JournalObserved = "observed"
 )
 
 // JournalEntry is one committed journal row.
@@ -30,7 +33,7 @@ type JournalEntry struct {
 
 func validJournalKind(k string) bool {
 	switch k {
-	case JournalEffect, JournalRefusal, JournalVoid, JournalCancel:
+	case JournalEffect, JournalRefusal, JournalVoid, JournalCancel, JournalObserved:
 		return true
 	}
 	return false

@@ -170,6 +170,21 @@ func UpsertOperator(ctx context.Context, owner *pgxpool.Pool, tenantID, bindingI
 	return nil
 }
 
+// UpsertWorkloadBinding provisions or updates one (tenant, binding)
+// workload row. Owner connection only; the SECURITY DEFINER function
+// constrains the write. Mirrors UpsertOperator; the tables stay
+// separate (operator and workload lifecycles differ).
+func UpsertWorkloadBinding(ctx context.Context, owner *pgxpool.Pool, tenantID, bindingID string, active bool) error {
+	if tenantID == "" || bindingID == "" {
+		return fmt.Errorf("store: tenant and binding are required")
+	}
+	if _, err := owner.Exec(ctx, `SELECT studio.workload_binding_upsert($1, $2, $3)`,
+		tenantID, bindingID, active); err != nil {
+		return fmt.Errorf("store: upsert workload binding: %w", err)
+	}
+	return nil
+}
+
 // OffboardOperator deactivates one (tenant, binding) operator and revokes
 // its outstanding invitations atomically. Owner connection only; the
 // SECURITY DEFINER function owns the write set. This is the only

@@ -208,6 +208,9 @@ var studioTables = []string{
 	"attestations",
 	"automations",
 	"pilot_waits", "pilot_markers",
+	// W2 mirror: orch full-verb tables (000037/000038+000044/000040
+	// grant SELECT/INSERT/UPDATE/DELETE to studio_app).
+	"orch_outbox", "orch_leases", "orch_freeze",
 }
 
 // f0NoDeleteTables are F0/R1 tables without a DELETE grant (F35-14
@@ -220,6 +223,28 @@ var f0NoDeleteTables = []string{
 	"attestations",
 	"automations",
 	"pilot_waits", "pilot_markers",
+	// W2 mirror: live grants are SELECT/INSERT/UPDATE exactly
+	// (000041/000042/000043/000045/000046).
+	"orch_budgets", "orch_unknown", "bridge_lifecycle",
+	"poll_cursors", "prompt_bundles",
+}
+
+// w2AppendTables mirrors SELECT/INSERT-only live grants (journal and
+// bundle pins are never updated or deleted through the app role).
+var w2AppendTables = []string{
+	"orch_journal", "prompt_bundle_blobs",
+}
+
+// w2NoUpdateTables mirrors SELECT/INSERT/DELETE live grants (dedup
+// rows are swept, never updated).
+var w2NoUpdateTables = []string{
+	"orch_dedup",
+}
+
+// w2ReadTables mirrors SELECT-only live grants (bindings are
+// owner-seeded; runtime reads only).
+var w2ReadTables = []string{
+	"slack_actor_bindings",
 }
 
 // frameworkTables mirrors the 000002 app.* DML grant set.
@@ -247,6 +272,9 @@ func GrantTestPrivileges(ctx context.Context, pool *pgxpool.Pool) error {
 		`GRANT USAGE ON SCHEMA studio, app TO ` + role,
 		`GRANT SELECT, INSERT, UPDATE, DELETE ON ` + studioDeletableList() + ` TO ` + role,
 		`GRANT SELECT, INSERT, UPDATE ON ` + f0NoDeleteList() + ` TO ` + role,
+		`GRANT SELECT, INSERT ON ` + w2List(w2AppendTables) + ` TO ` + role,
+		`GRANT SELECT, INSERT, DELETE ON ` + w2List(w2NoUpdateTables) + ` TO ` + role,
+		`GRANT SELECT ON ` + w2List(w2ReadTables) + ` TO ` + role,
 		`GRANT SELECT, INSERT, UPDATE, DELETE ON ` + frameworkObjectList() + ` TO ` + role,
 		// 000010 grants the version table unqualified; resolve identically.
 		`GRANT SELECT ON studio_schema_migrations TO ` + role,
@@ -286,6 +314,10 @@ func grantTestFunctionExec(ctx context.Context, pool *pgxpool.Pool, role string)
 		`GRANT EXECUTE ON FUNCTION studio.session_create(TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ) TO ` + role,
 		`GRANT EXECUTE ON FUNCTION studio.session_revoke(TEXT) TO ` + role,
 		`GRANT EXECUTE ON FUNCTION studio.invitation_accept(TEXT) TO ` + role,
+		`GRANT EXECUTE ON FUNCTION studio.slack_binding_for_actor(TEXT, TEXT) TO ` + role,
+		`GRANT EXECUTE ON FUNCTION studio.workload_identity_lookup(TEXT) TO ` + role,
+		`GRANT EXECUTE ON FUNCTION studio.workload_identity_issue(TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ) TO ` + role,
+		`GRANT EXECUTE ON FUNCTION studio.workload_identity_revoke(TEXT) TO ` + role,
 	} {
 		if _, err := conn.Exec(ctx, s); err != nil {
 			return fmt.Errorf("dbenv: grant: %w", err)
@@ -317,6 +349,14 @@ func studioDeletableList() string {
 func f0NoDeleteList() string {
 	qualified := make([]string, len(f0NoDeleteTables))
 	for i, t := range f0NoDeleteTables {
+		qualified[i] = "studio." + t
+	}
+	return strings.Join(qualified, ", ")
+}
+
+func w2List(tables []string) string {
+	qualified := make([]string, len(tables))
+	for i, t := range tables {
 		qualified[i] = "studio." + t
 	}
 	return strings.Join(qualified, ", ")

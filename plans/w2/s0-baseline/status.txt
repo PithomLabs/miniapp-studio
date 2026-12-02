@@ -1,0 +1,4 @@
+?? plans/prompt57.md
+?? plans/w2-implementation-plan-v1.md
+?? plans/w2-implementation-plan-v2.md
+?? plans/w2/

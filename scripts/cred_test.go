@@ -38,7 +38,7 @@ func credRun(t *testing.T, script string, env []string, args ...string) (string,
 }
 
 func TestCredBashSyntax(t *testing.T) {
-	for _, s := range []string{"doctor.sh", "issue.sh"} {
+	for _, s := range []string{"doctor.sh", "issue.sh", "workload-bind.sh"} {
 		p := filepath.Join(credDir(t), s)
 		if out, err := exec.Command("bash", "-n", p).CombinedOutput(); err != nil {
 			t.Errorf("bash -n %s: %v\n%s", s, err, out)
@@ -55,7 +55,11 @@ func TestCredNoSetX(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, body := range map[string]string{"issue.sh": string(raw), "doctor.sh": string(raw2)} {
+	raw3, err := os.ReadFile(filepath.Join(credDir(t), "workload-bind.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"issue.sh": string(raw), "doctor.sh": string(raw2), "workload-bind.sh": string(raw3)} {
 		for i, line := range strings.Split(body, "\n") {
 			trimmed := strings.TrimSpace(line)
 			if trimmed == "" || strings.HasPrefix(trimmed, "#") {
@@ -70,7 +74,7 @@ func TestCredNoSetX(t *testing.T) {
 
 func TestCredExecutable(t *testing.T) {
 	// rotate.sh is a symlink to issue.sh; Stat follows it.
-	for _, name := range []string{"doctor.sh", "issue.sh", "rotate.sh"} {
+	for _, name := range []string{"doctor.sh", "issue.sh", "rotate.sh", "workload-bind.sh"} {
 		fi, err := os.Stat(filepath.Join(credDir(t), name))
 		if err != nil {
 			t.Fatal(err)
@@ -151,5 +155,38 @@ func TestCredIssueStubE2E(t *testing.T) {
 		[]string{"PATH=" + os.Getenv("PATH"), "W0_EVIDENCE_DIR=" + ev, "STUDIO_BIN=" + stub})
 	if code != 2 {
 		t.Errorf("missing CRED_OUT exited %d, want 2: %.200s", code, out)
+	}
+}
+
+func TestCredWorkloadBindStubE2E(t *testing.T) {
+	for _, dep := range []string{"jq", "python3"} {
+		if _, err := exec.LookPath(dep); err != nil {
+			t.Skipf("missing %s", dep)
+		}
+	}
+	dir := t.TempDir()
+	ev := filepath.Join(dir, "evidence")
+	stub := writeCredStub(t, dir, "printf 'workload binding %s/%s active=%s\\n' t b true\n")
+	base := []string{"PATH=" + os.Getenv("PATH"), "W0_EVIDENCE_DIR=" + ev,
+		"STUDIO_BIN=" + stub, "WL_TENANT=t", "WL_BINDING=b"}
+	out, code := credRun(t, filepath.Join(credDir(t), "workload-bind.sh"), base)
+	if code != 0 {
+		t.Fatalf("bind stub run exited %d: %.300s", code, out)
+	}
+	raw, err := os.ReadFile(filepath.Join(ev, "latest-workload-bind.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v map[string]any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatalf("evidence is not JSON: %v", err)
+	}
+	if v["probe"] != "workload-bind" {
+		t.Errorf("envelope probe = %v", v["probe"])
+	}
+	out, code = credRun(t, filepath.Join(credDir(t), "workload-bind.sh"),
+		[]string{"PATH=" + os.Getenv("PATH"), "W0_EVIDENCE_DIR=" + ev, "STUDIO_BIN=" + stub})
+	if code != 2 {
+		t.Errorf("missing WL_TENANT exited %d, want 2: %.200s", code, out)
 	}
 }

@@ -1,0 +1,25 @@
+{
+  "probe": "box",
+  "at": "2026-12-02T04:58:02Z",
+  "mode": "live",
+  "result": {
+    "sprite": "miniapps",
+    "box_base_handle": "569a8383e929",
+    "plain": {
+      "status": 403,
+      "ms": 580,
+      "error": null
+    },
+    "page": {
+      "status": 403,
+      "ms": 1130,
+      "entries": 0,
+      "files": 0,
+      "folders": 0,
+      "all_versioned": false,
+      "has_more": false,
+      "total_count": null,
+      "error": null
+    }
+  }
+}

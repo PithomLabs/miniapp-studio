@@ -21,6 +21,11 @@ func (s *Server) routes() {
 	// Gateway callbacks authenticate by HMAC envelope, not operator
 	// session: no requireSession and no Origin check on this route.
 	mux.HandleFunc("POST /gw/v1/callback", s.handleGatewayCallback)
+	// Bundle fetch authenticates by single-use ref, not operator
+	// session: no requireSession and no Origin check on this route.
+	mux.HandleFunc("POST /v1/intake/fetch", s.handleIntakeFetch)
+	// Slack events authenticate by HMAC, not operator session.
+	mux.HandleFunc("POST /v1/slack/events", s.handleSlackEvents)
 	mux.HandleFunc("GET /conversations/{id}/events", s.requireSession(s.handleConversationEvents))
 	mux.HandleFunc("GET /conversations", s.requireSession(s.handleConversationsList))
 	mux.HandleFunc("POST /conversations", s.requireSession(requireOrigin(s.handleConversationsCreate)))

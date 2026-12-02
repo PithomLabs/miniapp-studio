@@ -1,0 +1,11 @@
+-- Down of 000051 is intentionally non-operative.
+--
+-- Rationale (authorization guardrail): reversing this migration
+-- would restore PUBLIC EXECUTE on seven functions (five runtime
+-- security-definers plus two trigger functions) and drop the table
+-- verbs their bodies require — i.e. it would recreate the exact
+-- vulnerable/broken state 000051 repairs.
+-- There is no safe down transition, so there is none: the file
+-- exists only to keep the migration pair well-formed for tooling
+-- that enumerates down files. Do NOT "complete" it.
+SELECT 1;

@@ -31,6 +31,7 @@ const (
 	ToolInvite      = "invite"
 	ToolCapability  = "capability"
 	ToolOperator    = "operator"
+	ToolWorkload    = "workload"
 	MiniappStudio   = "studio"
 	AuthorityOwner  = "owner-terminal"
 	AuthoritySystem = "system"
@@ -50,6 +51,8 @@ var detailKeys = map[string][]string{
 	"invitation.resent":       {"binding", "invite", "replaces"},
 	"snapshot.published":      {"tools", "connections"},
 	"operator.offboarded":     {"binding"},
+	"workload.issued":         {"binding", "identity"},
+	"workload.revoked":        {"identity"},
 }
 
 // Receipt is one attributable F0 lifecycle fact.

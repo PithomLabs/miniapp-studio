@@ -94,6 +94,47 @@ RETURNING id, tenant_id, dedup_key, kind, payload, state`,
 	return out, rows.Err()
 }
 
+// ClaimKind is Claim restricted to one job kind (W2-F1: without it,
+// multi-kind workers steal each other's jobs — the intake poll worker
+// must never claim agent jobs and vice versa). Claim itself is
+// unchanged; existing callers keep cross-kind behavior.
+func ClaimKind(ctx context.Context, db DBTX, tenant, claimer, kind string, batch int, claimTTLSeconds int64) ([]OutboxItem, error) {
+	if err := checkTenantID(tenant); err != nil {
+		return nil, err
+	}
+	if kind == "" {
+		return nil, fmt.Errorf("orch: claim kind required")
+	}
+	if claimTTLSeconds <= 0 {
+		return nil, fmt.Errorf("orch: claim TTL must be positive")
+	}
+	rows, err := db.Query(ctx, `
+UPDATE studio.orch_outbox SET state = 'claimed', claimed_by = $1,
+  claimed_at = now(), attempts = attempts + 1
+WHERE id IN (
+  SELECT id FROM studio.orch_outbox
+  WHERE tenant_id = $2 AND kind = $5
+    AND (state = 'queued' OR (state = 'claimed' AND claimed_at < now() - make_interval(secs => $3)))
+  ORDER BY id ASC LIMIT $4
+  FOR UPDATE SKIP LOCKED
+)
+RETURNING id, tenant_id, dedup_key, kind, payload, state`,
+		claimer, tenant, float64(claimTTLSeconds), batch, kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []OutboxItem
+	for rows.Next() {
+		var it OutboxItem
+		if err := rows.Scan(&it.ID, &it.Tenant, &it.Key, &it.Kind, &it.Payload, &it.State); err != nil {
+			return nil, err
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
 // Done marks a claimed row terminal-success.
 func Done(ctx context.Context, db DBTX, id int64) error {
 	_, err := db.Exec(ctx, `UPDATE studio.orch_outbox SET state = 'done' WHERE id = $1`, id)

@@ -52,7 +52,8 @@ func setupTestEnv(t *testing.T) testEnv {
 	}
 	t.Cleanup(app.Close)
 	if _, err := owner.Exec(ctx, `TRUNCATE studio.sessions, studio.operators, studio.apps,
-		studio.app_specs, studio.deployments, studio.runs`); err != nil {
+		studio.app_specs, studio.deployments, studio.runs,
+		studio.workload_identities, studio.workload_bindings`); err != nil {
 		t.Fatalf("truncate: %v", err)
 	}
 	return testEnv{owner: owner, app: app, appDSN: appDSN, dsn: dsn, store: New(app)}

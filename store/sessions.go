@@ -13,6 +13,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/PithomLabs/miniapp-studio/receipts"
 )
 
 // Session is one authenticated workspace session, resolved from an opaque
@@ -60,6 +62,7 @@ func RandomHex(n int) (string, error) {
 // Store issues narrow session calls against an application-role pool.
 type Store struct {
 	pool *pgxpool.Pool
+	emit *receipts.Emitter
 }
 
 // New returns a Store over an application-role pool.

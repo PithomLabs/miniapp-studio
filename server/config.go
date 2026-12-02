@@ -46,6 +46,14 @@ type Config struct {
 	// Optional: empty means Git-backed features report unavailable
 	// instead of guessing a directory.
 	WorkspaceRoot string
+	// IntakeFetchSecret is the HMAC key for W2 bundle fetch refs
+	// (hex, ≥32 bytes when decoded). Optional: empty means the fetch
+	// endpoint refuses everything (warned at boot, like gateway keys).
+	IntakeFetchSecret string
+	// SlackSigningSecret verifies W2 Slack Events HMACs (raw string as
+	// issued by Slack). Optional: empty means the events route answers
+	// 503 (warned at boot).
+	SlackSigningSecret string
 }
 
 var rxHex64 = regexp.MustCompile(`^[0-9a-f]{64}$`)

@@ -9,3 +9,4 @@ includes:
   w0: ./Taskfile.w0.yml
   cred: ./Taskfile.cred.yml
   w1: ./Taskfile.w1.yml
+  w2: ./Taskfile.w2.yml

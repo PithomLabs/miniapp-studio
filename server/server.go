@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -40,13 +41,15 @@ const appPoolMaxConns = 8
 
 // Server is the wired Studio control plane.
 type Server struct {
-	cfg      Config
-	pool     *pgxpool.Pool
-	svc      *runtime.Service
-	sessions *store.Store
-	tenants  map[string]Operator
-	sprites  fly.SpriteManager
-	conns    fly.ConnectorManager
+	cfg         Config
+	pool        *pgxpool.Pool
+	svc         *runtime.Service
+	sessions    *store.Store
+	tenants     map[string]Operator
+	sprites     fly.SpriteManager
+	conns       fly.ConnectorManager
+	fetchKey    []byte
+	slackSecret []byte
 	// lifecycle is the one production Sprite lifecycle controller (G13),
 	// constructed at startup when a Sprites token is configured. Nil
 	// without one: sprite operations then refuse instead of running
@@ -93,6 +96,10 @@ type Options struct {
 	// Lifecycle injects a controller for tests. Production leaves this
 	// nil and gets exactly one production controller (see New).
 	Lifecycle *fly.Lifecycle
+	// IntakeFetchKey signs/verifies W2 bundle fetch refs. Nil means
+	// unconfigured: the fetch route answers 503. Tests inject the
+	// fixture key; production takes it from IntakeFetchSecret.
+	IntakeFetchKey []byte
 }
 
 // New wires the server: pools, policy, registry with miniapps, executors,
@@ -179,11 +186,30 @@ func New(ctx context.Context, cfg Config, opts Options) (*Server, error) {
 	if gwKeys == nil {
 		logger.Warn("server: gateway callbacks unconfigured (no org secret)")
 	}
+	fetchKey := opts.IntakeFetchKey
+	if fetchKey == nil && cfg.IntakeFetchSecret != "" {
+		if raw, err := hex.DecodeString(cfg.IntakeFetchSecret); err == nil {
+			fetchKey = raw
+		} else {
+			logger.Warn("server: intake fetch secret malformed; fetch refused")
+		}
+	}
+	if fetchKey == nil {
+		logger.Warn("server: intake fetch unconfigured (no fetch key)")
+	}
+	var slackSecret []byte
+	if cfg.SlackSigningSecret != "" {
+		slackSecret = []byte(cfg.SlackSigningSecret)
+	}
+	if slackSecret == nil {
+		logger.Warn("server: slack events unconfigured (no signing secret)")
+	}
 	s := &Server{
 		cfg: cfg, pool: pool, svc: svc, sessions: store.New(pool),
 		tenants: map[string]Operator{}, logger: logger,
 		sprites: opts.Sprites, conns: opts.Connectors, executor: ex,
-		gwKeys: gwKeys, lifecycle: opts.Lifecycle,
+		gwKeys: gwKeys, lifecycle: opts.Lifecycle, fetchKey: fetchKey,
+		slackSecret: slackSecret,
 	}
 	for _, op := range cfg.Operators {
 		s.tenants[op.Tenant] = op

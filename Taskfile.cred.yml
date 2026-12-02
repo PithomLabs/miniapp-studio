@@ -38,3 +38,8 @@ tasks:
     cmds:
       - go test ./cmd/studio/ -run 'TestConfigCredDoctor' -count=1
       - go test ./scripts/ -run 'TestCred' -count=1
+
+  workload-bind:
+    desc: Provision a workload binding (owner terminal; WL_TENANT + WL_BINDING required)
+    cmds:
+      - ./scripts/cred/workload-bind.sh

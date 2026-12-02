@@ -83,6 +83,41 @@ func TestPrivilegeParity(t *testing.T) {
 			check("table", "studio."+table, priv, false)
 		}
 	}
+	// K1 workload identity: no app-role table access (definer-only),
+	// mirroring the sessions/operator posture.
+	for _, table := range []string{"workload_bindings", "workload_identities"} {
+		for _, priv := range []string{"SELECT", "INSERT", "UPDATE", "DELETE"} {
+			check("table", "studio."+table, priv, false)
+		}
+	}
+	// W2 mirror: exact live-verb parity for orch + intake tables.
+	for _, table := range []string{"orch_outbox", "orch_leases", "orch_freeze"} {
+		for _, priv := range []string{"SELECT", "INSERT", "UPDATE", "DELETE"} {
+			check("table", "studio."+table, priv, true)
+		}
+	}
+	for _, table := range []string{"orch_budgets", "orch_unknown", "bridge_lifecycle", "poll_cursors", "prompt_bundles"} {
+		for _, priv := range []string{"SELECT", "INSERT", "UPDATE"} {
+			check("table", "studio."+table, priv, true)
+		}
+		check("table", "studio."+table, "DELETE", false)
+	}
+	for _, table := range []string{"orch_journal", "prompt_bundle_blobs"} {
+		for _, priv := range []string{"SELECT", "INSERT"} {
+			check("table", "studio."+table, priv, true)
+		}
+		for _, priv := range []string{"UPDATE", "DELETE"} {
+			check("table", "studio."+table, priv, false)
+		}
+	}
+	for _, priv := range []string{"SELECT", "INSERT", "DELETE"} {
+		check("table", "studio.orch_dedup", priv, true)
+	}
+	check("table", "studio.orch_dedup", "UPDATE", false)
+	check("table", "studio.slack_actor_bindings", "SELECT", true)
+	for _, priv := range []string{"INSERT", "UPDATE", "DELETE"} {
+		check("table", "studio.slack_actor_bindings", priv, false)
+	}
 	for _, table := range []string{"invocations", "approvals", "audit_events", "effect_records", "kill_switches"} {
 		for _, priv := range []string{"SELECT", "INSERT", "UPDATE", "DELETE"} {
 			check("table", "app."+table, priv, true)
@@ -97,10 +132,45 @@ func TestPrivilegeParity(t *testing.T) {
 		"studio.session_create(text,text,text,text,timestamptz)",
 		"studio.session_revoke(text)",
 		"studio.invitation_accept(text)",
+		"studio.slack_binding_for_actor(text,text)",
+		"studio.workload_identity_lookup(text)",
+		"studio.workload_identity_issue(text,text,text,text,timestamptz)",
+		"studio.workload_identity_revoke(text)",
 	} {
 		check("function", fn, "EXECUTE", true)
 	}
+	// K1 remediation: no studio function may be PUBLIC executable.
+	// has_function_privilege answers true via PUBLIC inheritance, so
+	// the rows above pass vacuously on a PUBLIC hole (exactly the
+	// k1-neon1 failure mode). This loop pins PUBLIC=false directly,
+	// including the two trigger functions (uncallable arities, but
+	// least privilege all the same).
+	for _, fn := range []string{
+		"studio.session_lookup(text)",
+		"studio.session_create(text,text,text,text,timestamptz)",
+		"studio.session_revoke(text)",
+		"studio.operator_upsert(text,text,boolean)",
+		"studio.operator_offboard(text,text)",
+		"studio.invitation_accept(text)",
+		"studio.invitation_reactivation_revoke()",
+		"studio.automations_freeze()",
+		"studio.slack_binding_for_actor(text,text)",
+		"studio.workload_identity_lookup(text)",
+		"studio.workload_identity_issue(text,text,text,text,timestamptz)",
+		"studio.workload_identity_revoke(text)",
+		"studio.workload_binding_upsert(text,text,boolean)",
+	} {
+		var got bool
+		if err := env.owner.QueryRow(ctx,
+			`SELECT has_function_privilege('public', $1, 'EXECUTE')`, fn).Scan(&got); err != nil {
+			t.Fatalf("function %s PUBLIC check: %v", fn, err)
+		}
+		if got {
+			t.Errorf("function %s EXECUTE: PUBLIC holds it (want revoked)", fn)
+		}
+	}
 	check("function", "studio.operator_upsert(text,text,boolean)", "EXECUTE", false)
+	check("function", "studio.workload_binding_upsert(text,text,boolean)", "EXECUTE", false)
 	check("schema", "studio", "USAGE", true)
 	check("schema", "app", "USAGE", true)
 	var liveConn, testConn bool

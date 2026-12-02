@@ -1,0 +1,70 @@
+{
+  "probe": "box",
+  "at": "2026-12-02T05:40:27Z",
+  "mode": "live",
+  "result": {
+    "sprite": "miniapps",
+    "box_base_handle": "569a8383e929",
+    "surface": [
+      {
+        "keys": [
+          "access_policy",
+          "categories",
+          "connection_type",
+          "description",
+          "display_name",
+          "gateway_base_url",
+          "id",
+          "inserted_at",
+          "keywords",
+          "manage_url",
+          "notes",
+          "provider",
+          "provider_account_id",
+          "provider_account_name",
+          "provider_info",
+          "request_scopes_url",
+          "scopes",
+          "token_expires_at",
+          "updated_at",
+          "upstream_host",
+          "usage_snippet",
+          "user_id",
+          "username",
+          "workspace_url"
+        ],
+        "scopes": "root_readwrite",
+        "operations": null,
+        "access_policy": "{'allow_all': True}",
+        "notes": "[]",
+        "token_expires_at": "2026-12-02T06:18:38.193925Z",
+        "updated_at": "2026-12-02T05:07:25.193989Z",
+        "provider_info": "{}",
+        "upstream_host": "api.box.com",
+        "usage": "export BOX_GATEWAY=\"<gateway-base>\"\ncurl \"$BOX_GATEWAY/2.0/folders/0/items\"\ncurl --fail \"$BOX_GATEWAY/2.0/files/FILE_ID/content\" -o document.pdf\n# Attributes must precede file; total request limit is 50 MiB.\ncurl --fail \"$BOX_GATEWAY/upload/files/content\" \\\n  -F 'attributes={\"name\":\"document.pdf\",\"parent\":{\"id\":\"0\"}}' \\\n  -F 'file=@document.pdf'\n# Replace content: POST the multipart file to /upload/files/FILE_ID/content."
+      }
+    ],
+    "plain": {
+      "status": 403,
+      "ms": 874,
+      "error": {
+        "error": "request is not supported by this connector",
+        "error_description": ""
+      }
+    },
+    "page": {
+      "status": 403,
+      "ms": 869,
+      "entries": 0,
+      "files": 0,
+      "folders": 0,
+      "all_versioned": false,
+      "has_more": false,
+      "total_count": null,
+      "error": {
+        "error": "request is not supported by this connector",
+        "error_description": ""
+      }
+    }
+  }
+}

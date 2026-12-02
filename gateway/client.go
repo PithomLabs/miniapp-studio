@@ -106,9 +106,10 @@ func (c *Client) SendWithID(ctx context.Context, gatewayURL string, key []byte, 
 		retries = 0
 	}
 	maxResp := int64(maxCommandBytes)
-	if name == CmdFetchArtifact {
-		// Fetch responses carry file bytes (base64); every other
-		// command carries control-plane JSON under the 1 MB cap.
+	if name == CmdFetchArtifact || name == CmdBoxDownload {
+		// Fetch/download responses carry file bytes (base64); every
+		// other command carries control-plane JSON under the 1 MB
+		// cap. (W2: box_download matches the fetch derivation.)
 		maxResp = maxFetchResponseBytes
 	}
 	var last error
