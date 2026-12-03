@@ -1,0 +1,20 @@
+--- run 1 no-race ---
+ok  	github.com/PithomLabs/miniapp-kernel/kerneltest	0.159s
+--- run 2 no-race ---
+ok  	github.com/PithomLabs/miniapp-kernel/kerneltest	0.160s
+--- run 3 no-race ---
+ok  	github.com/PithomLabs/miniapp-kernel/kerneltest	0.160s
+--- run 4 no-race ---
+ok  	github.com/PithomLabs/miniapp-kernel/kerneltest	0.160s
+--- run 5 no-race ---
+ok  	github.com/PithomLabs/miniapp-kernel/kerneltest	0.158s
+--- run 6 no-race ---
+FAIL
+FAIL	github.com/PithomLabs/miniapp-kernel/kerneltest	0.159s
+FAIL
+--- run 7 no-race ---
+ok  	github.com/PithomLabs/miniapp-kernel/kerneltest	0.160s
+--- run 8 no-race ---
+FAIL
+FAIL	github.com/PithomLabs/miniapp-kernel/kerneltest	0.159s
+FAIL

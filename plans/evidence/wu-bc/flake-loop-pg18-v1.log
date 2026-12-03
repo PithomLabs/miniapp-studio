@@ -1,0 +1,42 @@
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.24s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.23s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.23s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.23s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.23s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.22s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.23s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.22s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.23s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.22s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.23s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.23s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.22s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.23s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.22s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.23s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.23s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.23s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.22s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.23s)
+PASS
+ok  	github.com/PithomLabs/miniapp-kernel/pgstore	5.540s

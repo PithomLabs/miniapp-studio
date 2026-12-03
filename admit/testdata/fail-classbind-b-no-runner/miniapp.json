@@ -1,0 +1,1 @@
+{"id":"fail-classbind-b-no-runner","owner":"t","workflows":[{"id":"purchasing.order.match","class":"B","files":["*.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-kernel","github.com/jackc","golang.org/x"]}

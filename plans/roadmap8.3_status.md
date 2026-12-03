@@ -788,3 +788,635 @@ left untouched as historical record:
   separate authorization).
 - All other status claims in this file were NOT re-verified in WU-0 and must
   not be treated as current truth without target-commit source evidence.
+
+
+## 2026-12-03 17:00
+
+Congratulations on getting the WU-FS1A work pushed to GitHub. That closes an important piece of the engineering foundation.
+
+I've reviewed the actual **Prompt68.2 — Consolidated Implementation Plan**, including its work units, dependency graph, B/C coverage matrix, milestone gates, and authorization rules.
+
+The big picture: **we are building an autonomous, governed software factory that takes a business owner's intent, generates a real Go Miniapp through coding agents, validates it, and delivers it to Fly.**
+
+Here is where the roadmap stands.
+
+# **1. The destination: what we are building**
+
+Prompt68.2 preserves the architecture from Roadmap 8.3.
+
+Control plane
+
+**Miniapp Studio**
+
+Go backend · Neon PostgreSQL · Durable lifecycle · Authorization · Approvals · Audit
+
+Canonical services and authenticated MCP
+
+Generation plane
+
+**Local coding-agent harness**
+
+OpenCode / Claude / other compatible clients · Pull-based assignments · Isolated worktrees · Skills
+
+Approved, validated, digest-bound artifacts
+
+Miniapp / data plane
+
+**Generated Go Miniapps**
+
+Independent programs · Individual PostgreSQL databases · K1–K8 · Fly deployment
+
+Studio's responsibility ends at the approved deployment/handoff boundary.
+
+There are three architectural planes and only two loops:
+
+- Studio's durable outer lifecycle loop.
+- The coding agent's task-scoped reasoning loop.
+
+Studio owns authorization, durable state, task assignment, leases, fencing, approval, and delivery. Coding agents perform bounded implementation tasks but never acquire Studio lifecycle authority.
+
+Generated Miniapps own their own business logic, business data, credentials, and execution state.
+
+**Important architectural boundaries remain frozen:**
+
+- Kernel v0 remains K1–K8. No ninth primitive.
+- One canonical PostgreSQL adapter: `kernel/pgstore`.
+- No DBOS, additional workflow engine, scheduler, or second persistence adapter.
+- No unapproved agent access to secrets.
+- No Studio-owned business-workflow monitoring after handoff.
+- Human approval, merge, and deployment authority stay with humans.
+
+# **2. The nine milestones**
+
+This is the main implementation roadmap from Prompt68.2.
+
+**M0 — Baseline truth**
+
+WU-0
+
+Establish repository truth and reconcile the existing architecture.
+
+- Put the N3 Go-plane prerequisite record in the repository.
+- Verify the `HasGoFiles` error-propagation and symlink-loop requirement.
+- Investigate and disposition the unused `geninput`/`genbuild` production lane.
+- Reconcile stale `roadmap8.3_status.md` claims against actual source.
+
+**M1 — MCP boundary**
+
+WU-MCP0
+
+Establish the real integration between Studio and local coding-agent clients.
+
+- MCP boundary ADR.
+- Disposable Go SDK transport spike.
+- Test against an actual installed coding-agent client.
+- Document transport, authentication, configuration, and removal.
+- No assumptions that every client supports the same transport.
+
+**M2 — Read-only MCP**
+
+WU-MCP1
+
+Give coding agents safe access to Studio context.
+
+- Build and conversation status.
+- Specifications and artifact status.
+- Activity and operational context.
+- `skills.list` and `skills.get`.
+- Tenant isolation, bounded pagination, redaction, and authenticated reads.
+
+**M3 — Local-agent execution loop**
+
+WU-MCP2
+
+This is a major architectural milestone.
+
+Studio creates durable work. The coding agent pulls and claims assignments through MCP.
+
+Six logical operations:
+
+| Operation                 | Purpose                              |
+| ------------------------- | ------------------------------------ |
+| `agent.claim_next`        | Claim work                           |
+| `agent.heartbeat`         | Renew lease and observe cancellation |
+| `agent.report_progress`   | Submit progress                      |
+| `agent.submit_result`     | Submit results and artifacts         |
+| `agent.ack_cancel`        | Acknowledge cooperative stop         |
+| `agent.assignment_status` | Read assignment status               |
+
+Includes fencing generations, isolated attempt worktrees, idempotent result delivery, stale-result rejection, and Owner-issued cancellation.
+
+**M4 — Real Go Miniapp generation**
+
+WU-GEN
+
+Turn approved specifications into actual runnable Go software.
+
+The pipeline becomes:
+
+`Intent → MiniappSpec → Approval → Go source generation → Artifact collection → Admission → Verification → Human approval`
+
+The real local coding agent generates source in an isolated worktree. Studio validates and admits the result.
+
+**M5 — Class B/C runtime complete**
+
+Critical safety gate · WU-BC
+
+Close the actual runtime gaps in B/C before Class D implementation.
+
+This involves:
+
+- K3 authorization at tick and batch entry.
+- Per-item and per-effect authorization rechecks.
+- Durable tick and batch cancellation.
+- Bounded execution deadlines.
+- Batch input/count/payload limits.
+- Class and behavior binding throughout specification, admission, approval, and execution.
+- Recovery, retry, fencing, replay, and tenant-isolation tests.
+- Memory, PostgreSQL 16, PostgreSQL 18, and race-enabled verification.
+
+**M6 — Secrets and operations**
+
+WU-SEC + WU-INT
+
+Give generated Miniapps first-class operational foundations.
+
+**WU-SEC:** Per-Miniapp secrets manifest, interactive setup, doctor, validate, plan, Fly App sync, issue, and rotate.
+
+**WU-INT:** Bounded, read-only operational introspection for Studio Neon and individual Miniapp PostgreSQL databases.
+
+**M7 — Skills and reference application**
+
+WU-SKL + WU-MNP
+
+Build the trusted skill ecosystem and demonstrate it through one generated reference Miniapp: Mom-n-Pop.
+
+Demonstrate:
+
+- A: synchronous estimate calculation.
+- B: one-shot background tick.
+- C: bounded, resumable CSV batch.
+
+Use fake providers and fixtures, not real business transactions.
+
+Skills are versioned, digest-pinned, permission-bounded, and composable through Studio's existing task DAG. No marketplace.
+
+**M8 — Class D**
+
+WU-RTD
+
+Durable multi-step business workflows.
+
+- Wait for owner approval.
+- Resume execution.
+- Perform simulated payment.
+- Handle UNKNOWN outcomes.
+- Reconcile and preserve immutable receipts.
+
+Design/planning can proceed now. Implementation requires M5 and separate Owner authorization.
+
+**M9 — Optional Fly Sandbox**
+
+WU-SBX
+
+Disposable execution of admitted generated Miniapps in Fly Sandbox.
+
+This is explicitly different from running OpenCode or another coding agent inside Fly Sandbox.
+
+Requires actual provider capability verification, security isolation, resource limits, evidence capture, and separate authorization.
+
+# **3. The most important dependency distinction**
+
+Prompt68.2 deliberately resolves an ambiguity from earlier reviews.
+
+**M5 and M7 are two different gates.**
+
+Gate 1
+
+**B/C RUNTIME COMPLETE — M5**
+
+WU-BC must establish that the actual runtime, persistence, authorization, admission, and evidence contracts are complete.
+
+Required: Memory + PG16 + PG18 + `-race`.
+
+This is the prerequisite for implementing Class D.
+
+Gate 2
+
+**A/B/C GENERATED-APP DEMO COMPLETE — M7**
+
+WU-MNP demonstrates the actual generated Go Miniapp operating across A, B, and C.
+
+Requires WU-GEN, WU-BC, WU-SEC, WU-INT, and WU-SKL.
+
+This is a product integration milestone, not a prerequisite for Class D implementation.
+
+This means we do not need to finish the entire Miniapp Studio generation experience before completing B/C runtime engineering.
+
+Likewise, we do not need the Mom-n-Pop demo before beginning Class D implementation once its actual runtime prerequisites are satisfied.
+
+# **4. How the work is sequenced**
+
+The plan does not demand one enormous sequential project.
+
+It allows parallelism where dependencies are independent.
+
+**Initial foundation**
+
+**WU-0**
+
+M0 · Baseline truth
+
+**WU-MCP0**
+
+M1 · MCP boundary
+
+**MCP critical path**
+
+**WU-MCP0**
+
+**WU-MCP1 — Read**
+
+**WU-MCP2 — Pull / Claim / Submit**
+
+**WU-GEN — Go Miniapp generation**
+
+**Independent runtime work**
+
+**WU-BC — M5**
+
+Can proceed alongside independent MCP, secrets, introspection, and skills work.
+
+**B/C RUNTIME COMPLETE**
+
+**WU-RTD implementation**, subject to separate authorization.
+
+**Integration**
+
+**WU-SEC + WU-INT + WU-SKL**
+
+Progress as their dependencies become available.
+
+**WU-MNP — A/B/C reference demonstration**
+
+**Class D demonstration after WU-RTD**
+
+# **5. The security model for autonomous agents**
+
+This is worth emphasizing because it is central to the product.
+
+Prompt68.2 defines three MCP credential classes:
+
+| Credential      | Authority                                   |
+| --------------- | ------------------------------------------- |
+| `tenant-read`   | Read-only tenant-scoped access              |
+| `owner-control` | Owner lifecycle operations                  |
+| `agent-worker`  | Assignment-scoped `agent.*` operations only |
+
+The agent cannot create or cancel Studio builds, answer Owner questions, approve artifacts, merge, or deploy.
+
+It also cannot impersonate the Owner.
+
+Studio cancellation and Miniapp B/C cancellation are separate systems, with different actors, databases, APIs, and audit trails.
+
+The intended autonomy is substantial, but bounded by explicit authority. This is consistent with the governance principle we've preserved throughout Miniapp Studio.
+
+# **6. Where we are now**
+
+There is an important distinction between the plan's research baseline and actual post-push implementation state.
+
+Prompt68.2 was written on December 3, 2026, with `main` at `b06bf98` as its research baseline. Its inventory reports that:
+
+- The Kernel K1–K8 foundation exists.
+- Class B/C runners exist but have important safety/completeness gaps.
+- The MCP adapter does not yet exist.
+- The existing 29 canonical Miniapp Class A tools provide a foundation for MCP.
+- MiniappSpec generation exists, but actual Go source generation through local coding agents remains to be built.
+- The per-Miniapp secrets experience needs generation integration.
+- Bounded operational introspection needs work.
+
+Those are historical research findings, not verified post-push GitHub status. The plan explicitly requires source verification at the actual HEAD before implementation.
+
+Your WU-FS1A completion is a separate engineering accomplishment. Its successful push does not automatically complete any Prompt68.2 milestone.
+
+## **7. What I recommend doing next**
+
+I would start with the foundation work units, rather than jump straight into generating Miniapps.
+
+**First: WU-0 and WU-MCP0.**
+
+WU-0 establishes the repository's actual state and resolves the N3 and generation-lane questions.
+
+WU-MCP0 establishes the actual transport and compatibility boundary with a real local coding-agent client.
+
+In parallel, we should prepare WU-BC because it is the critical safety gate and does not depend on the MCP generation pipeline.
+
+These are the three pieces that establish a trustworthy execution foundation.
+
+One important process rule: Prompt68.2 is a planning baseline, not blanket implementation authorization. Each work unit still requires your explicit authorization.
+
+**My understanding of the ultimate target:** A business owner describes an application; Studio turns that intent into a validated MiniappSpec; an authenticated local coding agent claims a bounded assignment, generates real Go software, submits artifacts; Studio validates, admits, and gets human approval; the resulting Miniapp runs independently on Fly with its own database, secrets, and A/B/C/D execution capabilities.
+
+That is the complete direction of Prompt68.2—not simply an MCP server, code-generation tool, or operations dashboard.&#x20;
+
+prompt68.2_plan.md
+
+
+
+I reviewed the actual plans/roadmap8.3_status.md on GitHub, compared it with Prompt68.2 and Execution Plan v2, and checked the implementation evidence now committed to main.
+
+There is meaningful progress that my previous roadmap summary did not account for. In particular, WU-0, WU-MCP0, and WU-MCP1 are already complete. We should not spend time implementing them again.
+
+I also found an important discrepancy: roadmap8.3_status.md is a historical, incrementally updated document, not yet a reliable consolidated status dashboard. Its December 2 table, December 3 narrative, and WU-0 reconciliation note describe different snapshots. The final note explicitly says that most earlier status claims have not been re-verified.
+1. The current GitHub baseline
+Repository
+GitHub main
+
+PithomLabs/miniapp-studio
+Current HEAD
+
+0a2edca
+
+Commit
+
+prompt73
+
+Parent
+
+b06bf98
+
+
+The pushed commit includes the WU-FS1A closure evidence, WU-0 reconciliation, MCP boundary and read-only implementation, MCP0/MCP1 evidence, and WU-BC verification.
+
+Inspect current GitHub commit
+
+The controlling documents are:
+- Roadmap8.3 status
+- Prompt68.2 consolidated implementation plan
+- Prompt68.2 Execution Plan v2
+The authority relationship matters: Roadmap8.3 defines the frozen architecture; Prompt68.2 defines the current implementation decomposition; Execution Plan v2 defines the sequencing and parallelism.
+2. Consolidated Prompt68.2 work-unit status
+This is the more useful status view for deciding what to authorize next.
+Work unit	Current status	Significance
+WU-0 — Baseline truth	Complete	N3 recorded; D4 disposition established
+WU-MCP0 — MCP boundary	Complete	Real-client transport tested
+WU-MCP1 — Read-only MCP	Complete	Read tools and skill discovery operational
+WU-BC verification step 1	Complete	All 28 B/C rows re-reviewed
+WU-FS1A	Closed	Implementation/remediation closed; separate T3 remains
+WU-MCP2 — Agent pull/claim	Pending	Next MCP critical-path implementation
+WU-GEN — Go generation	Pending	Actual Go Miniapp generation remains unproven
+WU-BC implementation	Pending	Blocks M5 and Class D implementation
+WU-SEC	Pending	Per-Miniapp secrets setup
+WU-INT	Pending	Operational introspection
+WU-SKL	Pending	Skill format and composition
+WU-MNP	Pending	Generated Mom-n-Pop application
+WU-RTD	Design only	Class D implementation not authorized
+WU-SBX	Optional	Disposable generated-Miniapp execution
+
+These statuses are based on the committed evidence rather than merely on the presence of plan files.
+What has actually been accomplished
+WU-0: The N3 prerequisite note is now in the repository, and the dead geninput/genbuild production lane has an ADR documenting its disposition. Removal itself was not performed.
+
+WU-MCP0: The official Go MCP SDK transport spike connected to OpenCode 1.19.6 and Claude 2.1.233. Stdio was selected as the default transport; Streamable HTTP remains available when required.
+
+WU-MCP1: The read-only MCP adapter is implemented. It exposes eight canonical Studio read operations and the two skill-discovery operations. The actual OpenCode T3 interaction and live PostgreSQL integration tests have been completed.
+
+See the corresponding committed implementation evidence.
+
+That corrects the old status document's claim that MCP is deferred. MCP read integration is already working; agent write/dispatch integration is what remains.
+3. The actual Class B/C situation: important correction
+This is the largest technical distinction in the consolidated status.
+
+The December 3 narrative in roadmap8.3_status.md describes Kernel Stage 1–3 as complete. That is accurate as a description of substantial infrastructure already implemented, but it is too optimistic as a statement of runtime completeness.
+
+Prompt68.2 required a fresh, exhaustive re-review.
+
+The result is:
+WU-BC verification — 28 requirements
+4
+Complete
+
+15
+Partial
+
+7
+Missing
+
+2
+Not applicable
+
+
+
+
+
+
+
+B/C RUNTIME COMPLETE — BLOCKED
+Source: WU-BC verification report and rows.md, including the PG16/PG18 test addendum.
+
+The seven missing capabilities are:
+Row	Missing capability
+2	Class B bounded handler execution / MaxDuration
+6	Class B durable tick cancellation
+7	Class B K3 authorization at tick entry
+19	Class C durable CancelBatch
+20	Class C K3 authorization at batch entry and item boundaries
+25	B/C admission and runtime-class consistency
+26	B/C class and placement binding into approval/review
+
+The remaining 15 partial rows need specific additional guarantees or regression tests. These include batch byte/time limits, crash recovery, item-effect ordering, retry evidence, tenant isolation and persistence coverage.
+
+The Memory race suite passes, and PG16/PG18 execution has passed. The PG database test harness still needs a race-enabled leg or an explicit reason for not providing one before M5 acceptance.
+
+My interpretation: Kernel primitives and B/C execution machinery exist. The safety and completeness contract has not yet been fully demonstrated.
+
+This is why M5 is a critical engineering milestone, not just another feature.
+
+Evidence: Read all 28 B/C verification rows.
+4. Reconcile this against the official Roadmap8.3 phases
+There are two different roadmaps in play: Roadmap8.3's broad product-delivery phases and Prompt68.2's more granular implementation work units.
+
+They should not be treated as interchangeable.
+Roadmap8.3 phase	Status to carry forward
+Phase 0 — Architecture and integration proof	Architecture frozen. A1 Box Publisher and broader integration evidence remain open. MCP0/MCP1 now add meaningful integration evidence.
+Phase 1 — Durable orchestrator	W0/W1 reported complete; remaining acceptance evidence needs reconciliation.
+Phase 2 — Box and Slack intake	W2 and Box live integration remain outstanding in the historical status snapshot; current implementation status needs source re-verification.
+Phase 3 — Kernel, planning and approval	Kernel v0 substantially implemented; B/C runtime acceptance blocked. Studio K2 Owner acceptance and Studio K3 authorization remain separate issues.
+Phase 4 — Coding, testing and GitHub PR	Full workflow not demonstrated. MCP read-only is done; agent execution and Go generation remain.
+Phase 5 — Fly deployment and handoff	End-to-end delivery not demonstrated.
+Phase 6 — Production hardening	Not complete.
+
+There are several important qualifications.
+
+First: WU-0 is not Roadmap8.3 W0. They are differently named tasks in different work plans. Do not use completion of Prompt68.2 WU-0 as proof that Roadmap8.3 Phase 1 is fully accepted.
+
+Second: there are two K-series.
+Studio platform implementation	Miniapp-facing Kernel v0
+K0–K6	K1–K8
+K2 = capability-grant model	K2 = tenant context
+K3 = Studio authorization/admission	K3 = Miniapp authorization
+K5 = authoritative Studio audit	K5 = Miniapp effect journal
+
+The status document says the Studio K2 independent re-review passed, including 23/23 Neon tests, but formal Owner acceptance remains separate. Studio K3 has not been authorized.
+
+WU-BC's missing K3 entry gates refer to the Miniapp-facing Kernel, not the Studio K3 workstream.
+
+Third: WU-FS1A closure does not complete Roadmap8.3 Phase 5. Its implementation/remediation workstream is closed, but the Owner-terminal T3 operational acceptance remains separate, and full PR-to-deployment-to-handoff delivery has not been demonstrated.
+
+Finally, the old Roadmap A B0–B5 and Operations Studio R0–R8 are not current implementation targets. Roadmap A was superseded as a separate product/UI completion program; Roadmap B remains design-only. We should not resume UI work as part of this prioritization.
+
+5. What is actually important to prioritize now?
+I would organize the next work into two critical tracks and one prerequisite.
+Track A — Prove that Studio can generate software
+Primary product objective
+1. WU-MCP2 — Real local-agent execution
+
+Implement authenticated assignment claim, lease renewal, heartbeat, progress, cancellation acknowledgement, result submission, and lifecycle ingestion.
+
+2. WU-GEN — Actual Go Miniapp generation
+
+Have local OpenCode turn an approved MiniappSpec into real Go source, tests, Taskfiles and an admitted artifact.
+
+3. First genuine product proof
+
+Local Studio → OpenCode → generated Go Miniapp → build → test → admission → independent fixture execution.
+
+
+The initial application slice should be deliberately small:
+
+Lead intake → CRM record → deterministic estimate → owner review proposal.
+
+That proves Class A generation without pretending we already have durable multi-day approval waits or complete B/C support.
+
+The coding agent should work locally first. No Box dependency, remote Sprite dependency, UI, or production Fly deployment is needed for this proof.
+
+There is also a prerequisite that deserves its own small work unit: N3 must be fixed before enabling the Go execution plane.
+
+The repository now contains go-plane-prereqs.md, but the actual admit.HasGoFiles fix and symlink-loop regression test have not landed. The note explicitly requires walk errors to propagate rather than being interpreted as the absence of Go files.
+
+I would close that before WU-GEN's Go admission/execution acceptance, even though the planning document currently records only the note as WU-0's deliverable.
+
+See N3 prerequisite.
+Track B — Make B/C safe and complete
+Critical runtime safety track
+Implement WU-BC step 2, addressing all seven missing capabilities and the 15 partial verification gaps.
+
+This can proceed in parallel with WU-MCP2, using separate worktrees and the execution plan's explicit file-ownership rules.
+
+In particular, shared changes to spec/, admission, approval, manifest and runtime dispatch must be serialized. Do not let MCP2 and WU-BC independently modify the same authorization contract.
+
+The exit condition is exact:
+
+B/C RUNTIME COMPLETE requires every applicable runtime, persistence, admission, authorization and class-binding row to pass on Memory, PG16, PG18 and -race.
+
+Only then may Class D implementation begin, subject to separate Owner authorization.
+Track C — Supporting capabilities
+These are important for the complete M7 reference application, but they need not delay the first Class A generation proof.
+Work unit	Recommended timing
+WU-SEC	Start Stage 1 fixture-based secrets scaffolding. Generated-app integration waits for WU-GEN.
+WU-INT	Can start now; WU-MCP1 dependency is satisfied.
+WU-SKL	Can start the skill format, provenance and digest work. Worker-loop example waits for WU-MCP2.
+WU-MNP	Wait until WU-GEN, WU-BC, WU-SEC, WU-INT and WU-SKL are ready.
+WU-RTD	Design can continue now; implementation waits for M5 and separate authorization.
+WU-SBX	Defer. Optional and dependent on actual Fly Sandbox capability proof.
+
+One distribution issue should also be settled before declaring M4 independently reproducible: kernel/go.mod is still a nested module in the Studio repository, not a separately published Kernel repository. The plan requires generated Miniapps to use a pinned, reproducible Go dependency. Verify the module-version and distribution strategy as part of WU-GEN.
+6. What should not consume priority right now?
+Initiative	Treatment
+Box/Slack live integration	Defer for first local generation proof; required when promoting Box-driven operation
+Remote Sprite execution	Defer until local generation is proven; A3 remains a release condition
+Studio UI / dashboard	Not a current target
+DBOS / another workflow engine	Explicitly excluded
+Ninth Kernel primitive	Not permitted without formal ADR
+Full 16-skill Mom-n-Pop port	Do not do it
+Multiple independent Mom-n-Pop Miniapps	Do not do it
+Class D implementation	Wait for M5 and Owner authorization
+Fly Sandbox	Optional, separate work unit
+
+Prompt68.2 explicitly defines one modular Mom-n-Pop Go Miniapp, not 16 separate applications. Its A/B/C operations are sufficient for the first reference demonstration; D stays planned until authorized and implemented.
+
+The GitHub PR Operator and Deployment Operator proposals appearing in the historical status narrative are not currently part of WU-MNP. Moving GitHub PR and deployment responsibility into generated Miniapps would require a separate Owner-ratified Roadmap8.3 amendment. For now, preserve Studio's existing human-controlled PR and deployment responsibilities.
+7. My recommended authorization sequence
+This is the order I would use to avoid unnecessary work and maximize meaningful progress.
+Next execution sequence
+1. Authorize WU-MCP2
+   
+   This is the next missing dependency on the local-generation critical path. Before enabling mutation-capable credentials, reconcile the Studio K2 formal Owner acceptance and Studio K3 authorization boundary. Prove the canonical authorization path rather than assuming WU-MCP1's read-only proof covers it.
+2. Authorize WU-BC step 2 in parallel
+   
+   Start with its seven missing capabilities and 15 partial requirements. Enforce separate worktrees and shared-file ownership.
+3. Close N3
+   
+   Fix HasGoFiles error propagation and add the symlink-loop regression test before enabling the Go generation/admission plane.
+4. Authorize WU-GEN after M3
+   
+   Generate the first real Go Miniapp with OpenCode. Prove build, test, admission, artifact integrity and independent local execution. Verify the pinned Kernel dependency is consumable.
+5. Complete WU-SEC, WU-INT and WU-SKL
+   
+   Progress these supporting capabilities without turning them into prerequisites for the first Class A product proof.
+6. Deliver WU-MNP / M7
+   
+   Demonstrate A/B/C in the single generated Mom-n-Pop Miniapp after all dependencies are complete.
+7. Proceed to WU-RTD / M8
+   
+   Only after B/C RUNTIME COMPLETE, verified WU-KEFFECT/WU-RTB/C dependencies, frozen-boundary compliance, and separate Owner authorization.
+
+8. The consolidated strategic picture
+I would measure progress using these three outcomes, rather than the number of modules, integrations or UI features completed.
+Outcome 1 — Can Studio generate useful software?
+Not yet demonstrated
+Real OpenCode-driven Go Miniapp generation, admission, build, testing and independent execution.
+
+
+Outcome 2 — Are the reusable execution guarantees trustworthy?
+Partially proven
+K1–K8 foundations and B/C runners exist, but WU-BC must close its missing and partial acceptance requirements.
+
+
+Outcome 3 — Can Studio deliver and hand off software reliably?
+Not yet demonstrated end to end
+Box/Slack intake, complete autonomous implementation lifecycle, human-approved GitHub PR, Fly deployment, verification and handoff.
+
+
+My bottom-line recommendation: make WU-MCP2 and WU-BC the two immediate engineering priorities, with N3 as a mandatory pre-generation prerequisite. Then make WU-GEN the first major product-proof milestone.
+
+One last distinction: we should not wait for all of Roadmap8.3 to be complete before building useful Miniapps. The local-first path is specifically intended to prove the product while Box, remote Sprites, release automation and production hardening continue on their own release-gated tracks.
+
+The next status update should also append a dated, source-verified reconciliation to roadmap8.3_status.md, recording the new WU-0/MCP0/MCP1/FS1A progress and the actual B/C verdict. That will prevent the December 2 table from continuing to mislead future prioritization.
+
+The target is still the same: Miniapp Studio should prove its value by generating useful, durable, independently executable Go Miniapps—not by accumulating infrastructure that has never produced one.
+
+## prompt
+
+can we combine outcomes 1 and 2 into one consolidated prompt and make the coding agent implementation autonomous or is this not wise due to need for testing the Class B/C runtime? the goal is to speed up the process without tedious project management task tracking
+
+
+## answer
+
+## 2026-12-03 WU-INT reconciliation (unified WU-MCP2 + WU-BC merge; source-verified)
+
+Source: `plans/evidence/wu-mcp2-wu-bc/report.md` + 14 `int-*.log` rerun logs
+(same dir), workstream evidence in `plans/evidence/wu-mcp2/` and
+`plans/evidence/wu-bc/`. HEAD `0a2edcaa` before and after (nothing committed).
+This section appends only; no earlier statement above is rewritten or
+re-characterized, and no unverified old statement is treated as a current fact.
+
+- Merge: both isolated worktrees retained at `0a2edca`; all 27 MCP2 + 43 BC
+  reported paths reconciled against worktree diffs and copied ownership-disjoint
+  (zero same-file overlap, zero hand-merging, every copy byte-verified).
+- M3 (WU-MCP2): PARTIAL. T1 re-greened in main with exact counts (MCP 51/4/0,
+  tools 49/93/0, all `-race`); T2/T3 written-and-ready but NOT RUN (owner Neon
+  binding + owner-terminal model runs outstanding). M3 loop has no DB or
+  real-client evidence yet.
+- M5 (WU-BC): BLOCKED. Rows 6/19 missing + 11/23 partial on the K3-tx Owner
+  decision (`plans/evidence/wu-bc/k3-tx-gap.md`); T2 re-greened in main
+  (PG16 44/0 + PG18 ok, both `-race`); T1 DOWNGRADED to FLAKY by new
+  integrator finding — `TestItemSingleChargeMemory` fails ~12% (`-race`) /
+  ~47% (no-race) in isolation on a tree byte-identical to the BC worktree
+  (failing log `int-kernel-t1-v1.log`; pre-existing workstream flake, not merge
+  damage; returned to owning unit, no fix attempted here).
+- Owner decisions outstanding (6, see report §8): MCP2 T2 owner-DB run; MCP2 T3
+  real-client run; K3-tx SS3.7.6 ADR; flake determinism fix + row-16 re-proof;
+  admit SpecRaw CLI wiring (owning unit); dryrun cross-boundary review flag.
+- No overall success: neither M3 nor M5 is complete; no gap moves to WU-RTD.
+

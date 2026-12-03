@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/PithomLabs/miniapp-kernel/authz"
 	"github.com/PithomLabs/miniapp-kernel/idempotency"
 	"github.com/PithomLabs/miniapp-kernel/journal"
 	"github.com/PithomLabs/miniapp-kernel/minirun"
@@ -158,7 +159,9 @@ func TestPauseBetweenVerifyAndDecide(t *testing.T) {
 	s := pgRunnerStores(st)
 	ran := false
 	err = minirun.AdoptAndDecide(ctx, s,
-		minirun.EffectSpec{Op: op2, Actor: "op", Lease: time.Minute}, 1,
+		minirun.EffectSpec{Op: op2, Actor: "op", Lease: time.Minute,
+			Perm: authz.Permission{Subject: "owner", Object: "campaign:7", Operation: "send"}},
+		s.Authz, 1,
 		func(minirun.AttemptCtx) (string, string, error) {
 			ran = true
 			return journal.StateFailed, "adopter", nil

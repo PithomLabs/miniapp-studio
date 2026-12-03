@@ -1,0 +1,307 @@
+task: [kernel:test:db] KERNEL_TEST_DATABASE_URL="postgres://postgres:kernel@localhost:5546/kernel?sslmode=disable" go test ./pgstore/ -race -count=1 -v
+=== RUN   TestPauseBetweenVerifyAndDecide
+--- PASS: TestPauseBetweenVerifyAndDecide (0.46s)
+=== RUN   TestBundleHookErrorRollsBack
+--- PASS: TestBundleHookErrorRollsBack (0.06s)
+=== RUN   TestDownThenMigrateConverges
+--- PASS: TestDownThenMigrateConverges (0.18s)
+=== RUN   TestK4AuditPostgres
+--- PASS: TestK4AuditPostgres (0.03s)
+=== RUN   TestK6IdempotencyPostgres
+--- PASS: TestK6IdempotencyPostgres (0.08s)
+=== RUN   TestMigrateIdempotent
+--- PASS: TestMigrateIdempotent (0.02s)
+=== RUN   TestK6FencesPostgres
+--- PASS: TestK6FencesPostgres (0.31s)
+=== RUN   TestAdoptSQLUsesDBTime
+--- PASS: TestAdoptSQLUsesDBTime (0.00s)
+=== RUN   TestMigrateConcurrentFirstBoot
+--- PASS: TestMigrateConcurrentFirstBoot (0.14s)
+=== RUN   TestK5JournalPostgres
+--- PASS: TestK5JournalPostgres (0.13s)
+=== RUN   TestK8ReceiptsPostgres
+--- PASS: TestK8ReceiptsPostgres (0.03s)
+=== RUN   TestTickPostgres
+=== RUN   TestTickPostgres/fenced-handler-stands-down
+--- PASS: TestTickPostgres (0.82s)
+    --- PASS: TestTickPostgres/fenced-handler-stands-down (0.33s)
+=== RUN   TestBatchPostgres
+=== RUN   TestBatchPostgres/fenced-handler-conflicts
+=== RUN   TestBatchPostgres/in-progress-handler-conflicts
+=== RUN   TestBatchPostgres/outer-cancel-records-plain-outcome
+=== RUN   TestBatchPostgres/outer-cancel-fenced-handler-conflicts
+=== RUN   TestBatchPostgres/outer-cancel-stops-before-next-item
+--- PASS: TestBatchPostgres (0.65s)
+    --- PASS: TestBatchPostgres/fenced-handler-conflicts (0.33s)
+    --- PASS: TestBatchPostgres/in-progress-handler-conflicts (0.00s)
+    --- PASS: TestBatchPostgres/outer-cancel-records-plain-outcome (0.01s)
+    --- PASS: TestBatchPostgres/outer-cancel-fenced-handler-conflicts (0.00s)
+    --- PASS: TestBatchPostgres/outer-cancel-stops-before-next-item (0.01s)
+=== RUN   TestDoEffectPostgres
+--- PASS: TestDoEffectPostgres (0.11s)
+=== RUN   TestTickRedrivePostgres
+=== RUN   TestTickRedrivePostgres/crash-adopt
+=== RUN   TestTickRedrivePostgres/decided-replay
+=== RUN   TestTickRedrivePostgres/renewal-keeps-alive
+=== RUN   TestTickRedrivePostgres/renewal-stand-down
+=== RUN   TestTickRedrivePostgres/audit-failure
+=== RUN   TestTickRedrivePostgres/empty-actor
+=== RUN   TestTickRedrivePostgres/pause-before-check
+--- PASS: TestTickRedrivePostgres (1.05s)
+    --- PASS: TestTickRedrivePostgres/crash-adopt (0.12s)
+    --- PASS: TestTickRedrivePostgres/decided-replay (0.01s)
+    --- PASS: TestTickRedrivePostgres/renewal-keeps-alive (0.41s)
+    --- PASS: TestTickRedrivePostgres/renewal-stand-down (0.32s)
+    --- PASS: TestTickRedrivePostgres/audit-failure (0.11s)
+    --- PASS: TestTickRedrivePostgres/empty-actor (0.00s)
+    --- PASS: TestTickRedrivePostgres/pause-before-check (0.03s)
+=== RUN   TestDoEffectFencesPostgres
+=== RUN   TestDoEffectFencesPostgres/joined-keys
+=== RUN   TestDoEffectFencesPostgres/key-honoring-single-charge
+=== RUN   TestDoEffectFencesPostgres/keyless-unknown-zero-refire
+=== RUN   TestDoEffectFencesPostgres/pre-claim-validation
+=== RUN   TestDoEffectFencesPostgres/ancestor-cancel-stands-down
+--- PASS: TestDoEffectFencesPostgres (1.05s)
+    --- PASS: TestDoEffectFencesPostgres/joined-keys (0.02s)
+    --- PASS: TestDoEffectFencesPostgres/key-honoring-single-charge (0.32s)
+    --- PASS: TestDoEffectFencesPostgres/keyless-unknown-zero-refire (0.33s)
+    --- PASS: TestDoEffectFencesPostgres/pre-claim-validation (0.00s)
+    --- PASS: TestDoEffectFencesPostgres/ancestor-cancel-stands-down (0.33s)
+=== RUN   TestCursorPostgres
+--- PASS: TestCursorPostgres (0.03s)
+=== RUN   TestBatchRedrivePostgres
+=== RUN   TestBatchRedrivePostgres/concurrent-drivers
+=== RUN   TestBatchRedrivePostgres/crash-adopt
+=== RUN   TestBatchRedrivePostgres/keyless-redrive
+=== RUN   TestBatchRedrivePostgres/shape-refusals
+=== RUN   TestBatchRedrivePostgres/digest-tamper
+=== RUN   TestBatchRedrivePostgres/coherence
+=== RUN   TestBatchRedrivePostgres/interleaved
+--- PASS: TestBatchRedrivePostgres (0.85s)
+    --- PASS: TestBatchRedrivePostgres/concurrent-drivers (0.13s)
+    --- PASS: TestBatchRedrivePostgres/crash-adopt (0.12s)
+    --- PASS: TestBatchRedrivePostgres/keyless-redrive (0.13s)
+    --- PASS: TestBatchRedrivePostgres/shape-refusals (0.02s)
+    --- PASS: TestBatchRedrivePostgres/digest-tamper (0.01s)
+    --- PASS: TestBatchRedrivePostgres/coherence (0.17s)
+    --- PASS: TestBatchRedrivePostgres/interleaved (0.20s)
+=== RUN   TestEvidenceFailurePostgres
+=== RUN   TestEvidenceFailurePostgres/tick-started
+=== RUN   TestEvidenceFailurePostgres/tick-fn-failure
+    evidence.go:74: pg bundle writes audit in-tx, bypassing the deadened sink (see TestEvidenceFailureTickFailedPostgres)
+=== RUN   TestEvidenceFailurePostgres/tick-fenced
+=== RUN   TestEvidenceFailurePostgres/effect-denied
+=== RUN   TestEvidenceFailurePostgres/batch-item
+=== RUN   TestEvidenceFailurePostgres/quarantine
+    evidence.go:167: pg bundle writes audit in-tx, bypassing the deadened sink (see quarantine-receipt-dup)
+=== RUN   TestEvidenceFailurePostgres/quarantine-receipt-dup
+=== RUN   TestEvidenceFailurePostgres/effect-adopted
+=== RUN   TestEvidenceFailurePostgres/tick-adopted
+=== RUN   TestEvidenceFailurePostgres/retry-denied
+=== RUN   TestEvidenceFailurePostgres/reconcile-denied
+--- PASS: TestEvidenceFailurePostgres (0.45s)
+    --- PASS: TestEvidenceFailurePostgres/tick-started (0.00s)
+    --- SKIP: TestEvidenceFailurePostgres/tick-fn-failure (0.00s)
+    --- PASS: TestEvidenceFailurePostgres/tick-fenced (0.11s)
+    --- PASS: TestEvidenceFailurePostgres/effect-denied (0.00s)
+    --- PASS: TestEvidenceFailurePostgres/batch-item (0.02s)
+    --- SKIP: TestEvidenceFailurePostgres/quarantine (0.00s)
+    --- PASS: TestEvidenceFailurePostgres/quarantine-receipt-dup (0.01s)
+    --- PASS: TestEvidenceFailurePostgres/effect-adopted (0.11s)
+    --- PASS: TestEvidenceFailurePostgres/tick-adopted (0.11s)
+    --- PASS: TestEvidenceFailurePostgres/retry-denied (0.01s)
+    --- PASS: TestEvidenceFailurePostgres/reconcile-denied (0.01s)
+=== RUN   TestBatchKeyIsolationPostgres
+--- PASS: TestBatchKeyIsolationPostgres (0.14s)
+=== RUN   TestTickClosedPool
+--- PASS: TestTickClosedPool (0.02s)
+=== RUN   TestAuthorizedLifecyclePostgres
+=== RUN   TestAuthorizedLifecyclePostgres/retry-success
+=== RUN   TestAuthorizedLifecyclePostgres/retry-revoked
+=== RUN   TestAuthorizedLifecyclePostgres/resolve-success
+=== RUN   TestAuthorizedLifecyclePostgres/resolve-revoked
+=== RUN   TestAuthorizedLifecyclePostgres/resume-stale-adopts
+=== RUN   TestAuthorizedLifecyclePostgres/resume-live-refuses
+=== RUN   TestAuthorizedLifecyclePostgres/resume-confirmed-names-right-call
+=== RUN   TestAuthorizedLifecyclePostgres/resumeEffect-dispatch
+=== RUN   TestAuthorizedLifecyclePostgres/doeffect-in-progress-typed
+=== RUN   TestAuthorizedLifecyclePostgres/reconcile-bare-notfound
+=== RUN   TestAuthorizedLifecyclePostgres/reconcile-approval-alone
+=== RUN   TestAuthorizedLifecyclePostgres/reconcile-finality-moves
+=== RUN   TestAuthorizedLifecyclePostgres/reconcile-duplicate-risk
+=== RUN   TestAuthorizedLifecyclePostgres/reconcile-attestation-drift
+=== RUN   TestAuthorizedLifecyclePostgres/reconcile-window-future
+=== RUN   TestAuthorizedLifecyclePostgres/reconcile-revoked
+--- PASS: TestAuthorizedLifecyclePostgres (0.31s)
+    --- PASS: TestAuthorizedLifecyclePostgres/retry-success (0.02s)
+    --- PASS: TestAuthorizedLifecyclePostgres/retry-revoked (0.01s)
+    --- PASS: TestAuthorizedLifecyclePostgres/resolve-success (0.01s)
+    --- PASS: TestAuthorizedLifecyclePostgres/resolve-revoked (0.01s)
+    --- PASS: TestAuthorizedLifecyclePostgres/resume-stale-adopts (0.02s)
+    --- PASS: TestAuthorizedLifecyclePostgres/resume-live-refuses (0.01s)
+    --- PASS: TestAuthorizedLifecyclePostgres/resume-confirmed-names-right-call (0.01s)
+    --- PASS: TestAuthorizedLifecyclePostgres/resumeEffect-dispatch (0.04s)
+    --- PASS: TestAuthorizedLifecyclePostgres/doeffect-in-progress-typed (0.00s)
+    --- PASS: TestAuthorizedLifecyclePostgres/reconcile-bare-notfound (0.02s)
+    --- PASS: TestAuthorizedLifecyclePostgres/reconcile-approval-alone (0.02s)
+    --- PASS: TestAuthorizedLifecyclePostgres/reconcile-finality-moves (0.03s)
+    --- PASS: TestAuthorizedLifecyclePostgres/reconcile-duplicate-risk (0.02s)
+    --- PASS: TestAuthorizedLifecyclePostgres/reconcile-attestation-drift (0.02s)
+    --- PASS: TestAuthorizedLifecyclePostgres/reconcile-window-future (0.02s)
+    --- PASS: TestAuthorizedLifecyclePostgres/reconcile-revoked (0.02s)
+=== RUN   TestAtomicRacePostgres
+=== RUN   TestAtomicRacePostgres/stale-gen-refused
+=== RUN   TestAtomicRacePostgres/same-gen-double-decide
+=== RUN   TestAtomicRacePostgres/concurrent-double-decide
+--- PASS: TestAtomicRacePostgres (0.10s)
+    --- PASS: TestAtomicRacePostgres/stale-gen-refused (0.02s)
+    --- PASS: TestAtomicRacePostgres/same-gen-double-decide (0.01s)
+    --- PASS: TestAtomicRacePostgres/concurrent-double-decide (0.02s)
+=== RUN   TestAtomicCrashPostgres
+=== RUN   TestAtomicCrashPostgres/receipt-conflict
+=== RUN   TestAtomicCrashPostgres/audit-poison
+--- PASS: TestAtomicCrashPostgres (0.07s)
+    --- PASS: TestAtomicCrashPostgres/receipt-conflict (0.01s)
+    --- PASS: TestAtomicCrashPostgres/audit-poison (0.01s)
+=== RUN   TestSuccessReadbacksPostgres
+=== RUN   TestSuccessReadbacksPostgres/effect
+=== RUN   TestSuccessReadbacksPostgres/tick
+=== RUN   TestSuccessReadbacksPostgres/batch
+--- PASS: TestSuccessReadbacksPostgres (0.09s)
+    --- PASS: TestSuccessReadbacksPostgres/effect (0.01s)
+    --- PASS: TestSuccessReadbacksPostgres/tick (0.01s)
+    --- PASS: TestSuccessReadbacksPostgres/batch (0.02s)
+=== RUN   TestTickAuthzPostgres
+=== RUN   TestTickAuthzPostgres/entry-denied
+=== RUN   TestTickAuthzPostgres/entry-policies-deny
+=== RUN   TestTickAuthzPostgres/entry-grant-binds-subject-object-operation
+=== RUN   TestTickAuthzPostgres/adopt-recheck-denied
+--- PASS: TestTickAuthzPostgres (0.19s)
+    --- PASS: TestTickAuthzPostgres/entry-denied (0.00s)
+    --- PASS: TestTickAuthzPostgres/entry-policies-deny (0.00s)
+    --- PASS: TestTickAuthzPostgres/entry-grant-binds-subject-object-operation (0.01s)
+    --- PASS: TestTickAuthzPostgres/adopt-recheck-denied (0.12s)
+=== RUN   TestBatchAuthzPostgres
+=== RUN   TestBatchAuthzPostgres/entry-denied
+=== RUN   TestBatchAuthzPostgres/entry-grant-binds-subject-object-operation
+=== RUN   TestBatchAuthzPostgres/revoke-between-items
+--- PASS: TestBatchAuthzPostgres (0.09s)
+    --- PASS: TestBatchAuthzPostgres/entry-denied (0.00s)
+    --- PASS: TestBatchAuthzPostgres/entry-grant-binds-subject-object-operation (0.01s)
+    --- PASS: TestBatchAuthzPostgres/revoke-between-items (0.02s)
+=== RUN   TestDecideRecheckPostgres
+=== RUN   TestDecideRecheckPostgres/doeffect-midflight-revoke
+=== RUN   TestDecideRecheckPostgres/resume-midflight-revoke
+=== RUN   TestDecideRecheckPostgres/quarantine-denied-joins
+--- PASS: TestDecideRecheckPostgres (0.26s)
+    --- PASS: TestDecideRecheckPostgres/doeffect-midflight-revoke (0.01s)
+    --- PASS: TestDecideRecheckPostgres/resume-midflight-revoke (0.19s)
+    --- PASS: TestDecideRecheckPostgres/quarantine-denied-joins (0.01s)
+=== RUN   TestTickTimeoutPostgres
+=== RUN   TestTickTimeoutPostgres/maxduration-required
+=== RUN   TestTickTimeoutPostgres/cooperative-timeout
+=== RUN   TestTickTimeoutPostgres/noncooperative-timeout
+=== RUN   TestTickTimeoutPostgres/effects-keep-outcomes
+=== RUN   TestTickTimeoutPostgres/caller-deadline-wins
+--- PASS: TestTickTimeoutPostgres (1.42s)
+    --- PASS: TestTickTimeoutPostgres/maxduration-required (0.00s)
+    --- PASS: TestTickTimeoutPostgres/cooperative-timeout (0.17s)
+    --- PASS: TestTickTimeoutPostgres/noncooperative-timeout (0.51s)
+    --- PASS: TestTickTimeoutPostgres/effects-keep-outcomes (0.53s)
+    --- PASS: TestTickTimeoutPostgres/caller-deadline-wins (0.16s)
+=== RUN   TestBatchBoundsPostgres
+=== RUN   TestBatchBoundsPostgres/bounds-required
+=== RUN   TestBatchBoundsPostgres/payload-bound
+=== RUN   TestBatchBoundsPostgres/sequential-order
+=== RUN   TestBatchBoundsPostgres/overall-timeout
+=== RUN   TestBatchBoundsPostgres/item-timeout-continue
+=== RUN   TestBatchBoundsPostgres/item-timeout-abort-noncooperative
+--- PASS: TestBatchBoundsPostgres (1.61s)
+    --- PASS: TestBatchBoundsPostgres/bounds-required (0.00s)
+    --- PASS: TestBatchBoundsPostgres/payload-bound (0.02s)
+    --- PASS: TestBatchBoundsPostgres/sequential-order (0.02s)
+    --- PASS: TestBatchBoundsPostgres/overall-timeout (0.83s)
+    --- PASS: TestBatchBoundsPostgres/item-timeout-continue (0.12s)
+    --- PASS: TestBatchBoundsPostgres/item-timeout-abort-noncooperative (0.57s)
+=== RUN   TestTickEffectCompositionPostgres
+=== RUN   TestTickEffectCompositionPostgres/replay-never-refires
+=== RUN   TestTickEffectCompositionPostgres/crash-adopt-single-charge
+--- PASS: TestTickEffectCompositionPostgres (0.21s)
+    --- PASS: TestTickEffectCompositionPostgres/replay-never-refires (0.02s)
+    --- PASS: TestTickEffectCompositionPostgres/crash-adopt-single-charge (0.13s)
+=== RUN   TestTickTenantPostgres
+=== RUN   TestTickTenantPostgres/independent-ticks
+=== RUN   TestTickTenantPostgres/k3-binds-tenant
+--- PASS: TestTickTenantPostgres (0.07s)
+    --- PASS: TestTickTenantPostgres/independent-ticks (0.02s)
+    --- PASS: TestTickTenantPostgres/k3-binds-tenant (0.00s)
+=== RUN   TestBatchTenantPostgres
+=== RUN   TestBatchTenantPostgres/independent-batches
+=== RUN   TestBatchTenantPostgres/no-cross-resume
+--- PASS: TestBatchTenantPostgres (0.10s)
+    --- PASS: TestBatchTenantPostgres/independent-batches (0.03s)
+    --- PASS: TestBatchTenantPostgres/no-cross-resume (0.03s)
+=== RUN   TestItemSingleChargePostgres
+--- PASS: TestItemSingleChargePostgres (0.25s)
+=== RUN   TestDuplicateItemDeliveryPostgres
+--- PASS: TestDuplicateItemDeliveryPostgres (0.07s)
+=== RUN   TestItemRenewalStanddownPostgres
+--- PASS: TestItemRenewalStanddownPostgres (0.23s)
+=== RUN   TestConflictRedriveConvergePostgres
+--- PASS: TestConflictRedriveConvergePostgres (0.18s)
+=== RUN   TestConflictingListsPostgres
+--- PASS: TestConflictingListsPostgres (0.10s)
+=== RUN   TestOrderingEnforcedPostgres
+=== RUN   TestOrderingEnforcedPostgres/tick-swallow-fails
+=== RUN   TestOrderingEnforcedPostgres/batch-swallow-aborts
+=== RUN   TestOrderingEnforcedPostgres/batch-swallow-continue-records
+=== RUN   TestOrderingEnforcedPostgres/confirmed-advances
+--- PASS: TestOrderingEnforcedPostgres (0.12s)
+    --- PASS: TestOrderingEnforcedPostgres/tick-swallow-fails (0.02s)
+    --- PASS: TestOrderingEnforcedPostgres/batch-swallow-aborts (0.01s)
+    --- PASS: TestOrderingEnforcedPostgres/batch-swallow-continue-records (0.02s)
+    --- PASS: TestOrderingEnforcedPostgres/confirmed-advances (0.02s)
+=== RUN   TestRetryExhaustionReportPostgres
+--- PASS: TestRetryExhaustionReportPostgres (0.07s)
+=== RUN   TestCheckConstraintsEnforced
+--- PASS: TestCheckConstraintsEnforced (0.09s)
+=== RUN   TestPurePathsLeaveNoRows
+--- PASS: TestPurePathsLeaveNoRows (0.11s)
+=== RUN   TestCancelLifecyclePostgres
+=== RUN   TestCancelLifecyclePostgres/tick-preemptive
+=== RUN   TestCancelLifecyclePostgres/tick-request-refuses-record
+=== RUN   TestCancelLifecyclePostgres/tick-settle-quiesces-holder
+=== RUN   TestCancelLifecyclePostgres/tick-terminal-replay
+=== RUN   TestCancelLifecyclePostgres/tick-failed-then-cancel-replays-generic
+=== RUN   TestCancelLifecyclePostgres/tick-deny-and-tenant
+=== RUN   TestCancelLifecyclePostgres/batch-preemptive
+=== RUN   TestCancelLifecyclePostgres/batch-cancel-mid-run
+=== RUN   TestCancelLifecyclePostgres/batch-aborted-direct-close
+=== RUN   TestCancelLifecyclePostgres/batch-completed-replay
+=== RUN   TestCancelLifecyclePostgres/gated-claim-adopt-determinism
+=== RUN   TestCancelLifecyclePostgres/cancel-vs-complete-race
+=== RUN   TestCancelLifecyclePostgres/revoke-vs-cancel-serialized
+--- PASS: TestCancelLifecyclePostgres (0.71s)
+    --- PASS: TestCancelLifecyclePostgres/tick-preemptive (0.01s)
+    --- PASS: TestCancelLifecyclePostgres/tick-request-refuses-record (0.01s)
+    --- PASS: TestCancelLifecyclePostgres/tick-settle-quiesces-holder (0.11s)
+    --- PASS: TestCancelLifecyclePostgres/tick-terminal-replay (0.01s)
+    --- PASS: TestCancelLifecyclePostgres/tick-failed-then-cancel-replays-generic (0.01s)
+    --- PASS: TestCancelLifecyclePostgres/tick-deny-and-tenant (0.00s)
+    --- PASS: TestCancelLifecyclePostgres/batch-preemptive (0.00s)
+    --- PASS: TestCancelLifecyclePostgres/batch-cancel-mid-run (0.01s)
+    --- PASS: TestCancelLifecyclePostgres/batch-aborted-direct-close (0.01s)
+    --- PASS: TestCancelLifecyclePostgres/batch-completed-replay (0.01s)
+    --- PASS: TestCancelLifecyclePostgres/gated-claim-adopt-determinism (0.01s)
+    --- PASS: TestCancelLifecyclePostgres/cancel-vs-complete-race (0.21s)
+    --- PASS: TestCancelLifecyclePostgres/revoke-vs-cancel-serialized (0.21s)
+=== RUN   TestLifecycleDeniedRollbackPostgres
+--- PASS: TestLifecycleDeniedRollbackPostgres (0.09s)
+=== RUN   TestLifecycleCommitFailureRollbackPostgres
+--- PASS: TestLifecycleCommitFailureRollbackPostgres (0.10s)
+=== RUN   TestEvidenceFailureTickFailedPostgres
+--- PASS: TestEvidenceFailureTickFailedPostgres (0.07s)
+PASS
+ok  	github.com/PithomLabs/miniapp-kernel/pgstore	14.345s
+task: [kernel:test:db] KERNEL_TEST_DATABASE_URL="postgres://postgres:kernel@localhost:5547/kernel?sslmode=disable" go test ./pgstore/ -race -count=1
+ok  	github.com/PithomLabs/miniapp-kernel/pgstore	13.667s

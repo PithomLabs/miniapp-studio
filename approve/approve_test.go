@@ -305,3 +305,52 @@ func TestOwner(t *testing.T) {
 		}
 	})
 }
+
+// TestPermissionsBindsClassPlacement pins §8.1/Row 26: the approval
+// permission string binds each operation's effective execution class
+// and placement. Changing either invalidates prior approvals
+// (Verify refuses); an omitted field and its explicit default bind
+// identically (no phantom invalidation).
+func TestPermissionsBindsClassPlacement(t *testing.T) {
+	mk := func(class, placement string) *spec.MiniappSpec {
+		return &spec.MiniappSpec{Capabilities: spec.CapabilitiesSection{Operations: []spec.CapabilityOp{
+			{ID: "a", Connection: "c1", Paths: []string{"/x"}, ExecutionClass: class, Placement: placement},
+		}}}
+	}
+	base := PermissionsOf(mk(spec.ClassA, spec.PlaceLocal))
+	if PermissionsOf(mk(spec.ClassB, spec.PlaceLocal)) == base {
+		t.Fatal("class change did not alter the permission string")
+	}
+	if PermissionsOf(mk(spec.ClassA, spec.PlaceSprite)) == base {
+		t.Fatal("placement change did not alter the permission string")
+	}
+	// Omitted fields default to A/local: identical binding.
+	if PermissionsOf(mk("", "")) != base {
+		t.Fatal("explicit defaults bind differently from omitted fields")
+	}
+}
+
+// TestVerifyRefusesClassChange pins invalidation end to end: a record
+// bound to class A refuses a live binding whose operation moved to
+// class B (same spec bytes otherwise — the permission string
+// carries the difference).
+func TestVerifyRefusesClassChange(t *testing.T) {
+	s := loadValidSpec(t)
+	rec := &Record{Binding: testBinding(t, s), Tool: ToolVersion}
+	rec.Fingerprint = rec.Binding.Fingerprint()
+	for i := range s.Capabilities.Operations {
+		if s.Capabilities.Operations[i].ID == "documents.invoice.read" {
+			s.Capabilities.Operations[i].ExecutionClass = spec.ClassB
+		}
+	}
+	live, err := LiveBindingGo(s, "sprite", "deploy", "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Hold the spec digest fixed so the refusal names permissions,
+	// not spec drift (both would refuse; this pins the cause).
+	live.SpecDigest = rec.Binding.SpecDigest
+	if err := Verify(rec, live); err == nil || !strings.Contains(err.Error(), "permissions changed") {
+		t.Fatalf("Verify err=%v, want permissions-changed refusal", err)
+	}
+}

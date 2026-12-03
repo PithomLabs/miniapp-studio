@@ -3,11 +3,16 @@ package pgstore
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PithomLabs/miniapp-kernel/audit"
 	"github.com/PithomLabs/miniapp-kernel/authz"
@@ -220,22 +225,24 @@ func TestK8ReceiptsPostgres(t *testing.T) {
 // with the suite's authz grant allowed.
 func pgRunnerStores(st *Store) *minirun.Stores {
 	return &minirun.Stores{
-		Idempotency: st.Idempotency(),
-		Journal:     st.Journal(),
-		Receipts:    st.Receipts(),
-		Audit:       st.Sink(),
-		Cursors:     st.Cursors(),
+		Idempotency:  st.Idempotency(),
+		Journal:      st.Journal(),
+		Receipts:     st.Receipts(),
+		Audit:        st.Sink(),
+		Cursors:      st.Cursors(),
+		TickControls: st.TickControls(),
 		Authz: authz.NewStaticPolicy([]authz.Grant{
 			{Subject: "owner", Object: "campaign:7", Operation: "send"},
 		}),
-		Atomic: st,
+		Atomic:    st,
+		Lifecycle: st,
 	}
 }
 
 func truncateRunner(t *testing.T, st *Store) {
 	t.Helper()
 	ctx := context.Background()
-	for _, table := range []string{"kernel_cursors", "kernel_receipts", "kernel_attempts", "kernel_effects", "kernel_idempotency", "kernel_audit_events"} {
+	for _, table := range []string{"kernel_cursors", "kernel_receipts", "kernel_attempts", "kernel_effects", "kernel_idempotency", "kernel_audit_events", "kernel_tick_controls"} {
 		if _, err := st.pool.Exec(ctx, `TRUNCATE `+table); err != nil {
 			t.Fatal(err)
 		}
@@ -247,7 +254,7 @@ func TestTickPostgres(t *testing.T) {
 	st, _ := testStore(t)
 	truncateRunner(t, st)
 	kerneltest.CheckTick(t, "pg", func() *minirun.Stores {
-		return pgRunnerStores(st)
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
 	})
 }
 
@@ -256,7 +263,7 @@ func TestBatchPostgres(t *testing.T) {
 	st, _ := testStore(t)
 	truncateRunner(t, st)
 	kerneltest.CheckBatch(t, "pg", func() *minirun.Stores {
-		return pgRunnerStores(st)
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
 	})
 }
 
@@ -274,7 +281,7 @@ func TestTickRedrivePostgres(t *testing.T) {
 	st, _ := testStore(t)
 	truncateRunner(t, st)
 	kerneltest.CheckTickRedrive(t, "pg", func() *minirun.Stores {
-		return pgRunnerStores(st)
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
 	})
 }
 
@@ -303,7 +310,7 @@ func TestBatchRedrivePostgres(t *testing.T) {
 	st, _ := testStore(t)
 	truncateRunner(t, st)
 	kerneltest.CheckBatchRedrive(t, "pg", func() *minirun.Stores {
-		return pgRunnerStores(st)
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
 	})
 }
 
@@ -312,7 +319,7 @@ func TestEvidenceFailurePostgres(t *testing.T) {
 	st, _ := testStore(t)
 	truncateRunner(t, st)
 	kerneltest.CheckEvidenceFailure(t, "pg", func() *minirun.Stores {
-		return pgRunnerStores(st)
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
 	})
 }
 
@@ -321,7 +328,7 @@ func TestBatchKeyIsolationPostgres(t *testing.T) {
 	st, _ := testStore(t)
 	truncateRunner(t, st)
 	kerneltest.CheckBatchKeyIsolation(t, "pg", func() *minirun.Stores {
-		return pgRunnerStores(st)
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
 	})
 }
 
@@ -332,10 +339,10 @@ func TestBatchKeyIsolationPostgres(t *testing.T) {
 func TestTickClosedPool(t *testing.T) {
 	st, ctx := testStore(t)
 	st.Close()
-	s := pgRunnerStores(st)
+	s := kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
 	ran := false
 	_, _, err := minirun.Tick(ctx, s, "t", "ns", "dead-1", "op",
-		minirun.TickPolicy{Await: time.Second, Lease: time.Minute},
+		minirun.TickPolicy{Await: time.Second, Lease: time.Minute, MaxDuration: time.Minute},
 		func(minirun.HandlerCtx) ([]byte, error) {
 			ran = true
 			return []byte("v"), nil
@@ -412,6 +419,534 @@ func TestSuccessReadbacksPostgres(t *testing.T) {
 	st, _ := testStore(t)
 	truncateRunner(t, st)
 	kerneltest.CheckSuccessReadbacks(t, "pg", func() *minirun.Stores {
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
+	}, readRunnerAudit(t, st))
+}
+
+// TestTickAuthzPostgres runs the Class B entry/adopt authz suite.
+func TestTickAuthzPostgres(t *testing.T) {
+	st, _ := testStore(t)
+	truncateRunner(t, st)
+	kerneltest.CheckTickAuthz(t, "pg", func() *minirun.Stores {
 		return pgRunnerStores(st)
 	}, readRunnerAudit(t, st))
+}
+
+// TestBatchAuthzPostgres runs the Class C entry/item authz suite.
+func TestBatchAuthzPostgres(t *testing.T) {
+	st, _ := testStore(t)
+	truncateRunner(t, st)
+	kerneltest.CheckBatchAuthz(t, "pg", func() *minirun.Stores {
+		return pgRunnerStores(st)
+	}, readRunnerAudit(t, st))
+}
+
+// TestDecideRecheckPostgres runs the decide-boundary recheck suite.
+func TestDecideRecheckPostgres(t *testing.T) {
+	st, _ := testStore(t)
+	truncateRunner(t, st)
+	kerneltest.CheckDecideRecheck(t, "pg", func() *minirun.Stores {
+		return pgRunnerStores(st)
+	}, readRunnerAudit(t, st))
+}
+
+// TestTickTimeoutPostgres runs the Class B execution-bound suite.
+func TestTickTimeoutPostgres(t *testing.T) {
+	st, _ := testStore(t)
+	truncateRunner(t, st)
+	kerneltest.CheckTickTimeout(t, "pg", func() *minirun.Stores {
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
+	}, readRunnerAudit(t, st))
+}
+
+// TestBatchBoundsPostgres runs the Class C bounds suite.
+func TestBatchBoundsPostgres(t *testing.T) {
+	st, _ := testStore(t)
+	truncateRunner(t, st)
+	kerneltest.CheckBatchBounds(t, "pg", func() *minirun.Stores {
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
+	}, readRunnerAudit(t, st))
+}
+
+func TestTickEffectCompositionPostgres(t *testing.T) {
+	st, _ := testStore(t)
+	truncateRunner(t, st)
+	kerneltest.CheckTickEffectComposition(t, "pg", func() *minirun.Stores {
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
+	})
+}
+
+func TestTickTenantPostgres(t *testing.T) {
+	st, _ := testStore(t)
+	truncateRunner(t, st)
+	kerneltest.CheckTickTenant(t, "pg", func() *minirun.Stores {
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
+	})
+}
+
+func TestBatchTenantPostgres(t *testing.T) {
+	st, _ := testStore(t)
+	truncateRunner(t, st)
+	kerneltest.CheckBatchTenant(t, "pg", func() *minirun.Stores {
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
+	})
+}
+
+// NOTE (retired PG legs): CheckCrashMidChunk and CheckSelectiveRetry
+// inject faults through a delegating s.Cursors wrapper (decided-ahead
+// via crash-between-Complete-and-Save). ADR-Kernel-0001 makes that
+// interleaving unproducible on PG: K6 decision + cursor advance move
+// in one transaction, so a mid-bundle crash rolls BOTH back (never
+// decided-ahead). The Memory legs keep pinning decided-ahead
+// tolerance for legacy rows; PG crash-atomicity is pinned natively
+// by TestLifecycleDeniedRollbackPostgres and
+// TestLifecycleCommitFailureRollbackPostgres (seam-injected
+// rollback with zero-row assertions + red-then-green). There is no
+// TestCrashMidChunkPostgres / TestSelectiveRetryPostgres anymore —
+// the wrapper mechanism cannot reach inside a bundle tx, and the
+// semantic it pinned no longer exists on this backend.
+
+func TestItemSingleChargePostgres(t *testing.T) {
+	st, _ := testStore(t)
+	truncateRunner(t, st)
+	kerneltest.CheckItemSingleCharge(t, "pg", func() *minirun.Stores {
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
+	})
+}
+
+func TestDuplicateItemDeliveryPostgres(t *testing.T) {
+	st, _ := testStore(t)
+	truncateRunner(t, st)
+	kerneltest.CheckDuplicateItemDelivery(t, "pg", func() *minirun.Stores {
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
+	})
+}
+
+func TestItemRenewalStanddownPostgres(t *testing.T) {
+	st, _ := testStore(t)
+	truncateRunner(t, st)
+	kerneltest.CheckItemRenewalStanddown(t, "pg", func() *minirun.Stores {
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
+	})
+}
+
+func TestConflictRedriveConvergePostgres(t *testing.T) {
+	st, _ := testStore(t)
+	truncateRunner(t, st)
+	kerneltest.CheckConflictRedriveConverge(t, "pg", func() *minirun.Stores {
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
+	})
+}
+
+func TestConflictingListsPostgres(t *testing.T) {
+	st, _ := testStore(t)
+	truncateRunner(t, st)
+	kerneltest.CheckConflictingLists(t, "pg", func() *minirun.Stores {
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
+	})
+}
+
+func TestOrderingEnforcedPostgres(t *testing.T) {
+	st, _ := testStore(t)
+	truncateRunner(t, st)
+	kerneltest.CheckOrderingEnforced(t, "pg", func() *minirun.Stores {
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
+	})
+}
+
+func TestRetryExhaustionReportPostgres(t *testing.T) {
+	st, _ := testStore(t)
+	truncateRunner(t, st)
+	kerneltest.CheckRetryExhaustionReport(t, "pg", func() *minirun.Stores {
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
+	})
+}
+
+// TestCheckConstraintsEnforced proves Row 24 at the database level:
+// every CHECK constraint fires on raw SQL independent of Go
+// validation (the schema — not the caller — is the last word).
+func TestCheckConstraintsEnforced(t *testing.T) {
+	st, ctx := testStore(t)
+	truncateRunner(t, st)
+	for _, tc := range []struct {
+		name string
+		sql  string
+	}{
+		{"audit-empty-tenant",
+			`INSERT INTO kernel_audit_events (tenant, actor, action, outcome, details, at) VALUES ('', 'a', 'x', 'ok', '{}', now())`},
+		{"idempotency-both",
+			`INSERT INTO kernel_idempotency (tenant, namespace, key, completed, failed) VALUES ('t', 'n', 'k-both', true, true)`},
+		{"effects-bad-state",
+			`INSERT INTO kernel_effects (tenant, namespace, op, state) VALUES ('t', 'n', 'k-fx', 'BOGUS')`},
+		{"attempts-bad-state",
+			`INSERT INTO kernel_attempts (tenant, namespace, op, attempt, state) VALUES ('t', 'n', 'k-at', 1, 'BOGUS')`},
+		{"attempts-zero-number",
+			`INSERT INTO kernel_attempts (tenant, namespace, op, attempt, state) VALUES ('t', 'n', 'k-at0', 0, 'ATTEMPTING')`},
+		{"receipts-zero-attempt",
+			`INSERT INTO kernel_receipts (tenant, namespace, op, attempt, outcome) VALUES ('t', 'n', 'k-rc', 0, 'CONFIRMED')`},
+		{"cursors-bad-status",
+			`INSERT INTO kernel_cursors (tenant, namespace, batch, "offset", status, report) VALUES ('t', 'n', 'k-cu', 0, 'bogus', '{}')`},
+		{"cursors-negative-offset",
+			`INSERT INTO kernel_cursors (tenant, namespace, batch, "offset", status, report) VALUES ('t', 'n', 'k-cu2', -1, 'running', '{}')`},
+		{"cursors-negative-version",
+			`INSERT INTO kernel_cursors (tenant, namespace, batch, "offset", status, report, version) VALUES ('t', 'n', 'k-cu3', 0, 'running', '{}', -1)`},
+		{"idempotency-zero-generation",
+			`INSERT INTO kernel_idempotency (tenant, namespace, key, generation) VALUES ('t', 'n', 'k-gen', 0)`},
+		{"effects-zero-version",
+			`INSERT INTO kernel_effects (tenant, namespace, op, state, version) VALUES ('t', 'n', 'k-ver', 'PENDING', 0)`},
+	} {
+		if _, err := st.pool.Exec(ctx, tc.sql); err == nil {
+			t.Fatalf("%s: CHECK did not fire", tc.name)
+		} else if !strings.Contains(err.Error(), "violates check constraint") {
+			t.Fatalf("%s: err=%v (want CHECK violation)", tc.name, err)
+		}
+	}
+	// Tenant leads the composite primary keys (key scoping is
+	// structural, not conventional). kernel_audit_events is the
+	// deliberate exception (BIGSERIAL id PK + tenant index).
+	for _, table := range []string{"kernel_idempotency", "kernel_effects", "kernel_attempts", "kernel_receipts", "kernel_cursors"} {
+		var first string
+		if err := st.pool.QueryRow(ctx, `
+SELECT a.attname FROM pg_index i
+JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
+JOIN pg_class c ON c.oid = i.indrelid
+WHERE c.relname = $1 AND i.indisprimary`, table).Scan(&first); err != nil {
+			t.Fatalf("%s: pk lookup: %v", table, err)
+		}
+		if first != "tenant" {
+			t.Fatalf("%s: pk leads with %q, want tenant", table, first)
+		}
+	}
+	var hasTenantIdx bool
+	if err := st.pool.QueryRow(ctx,
+		`SELECT true FROM pg_indexes WHERE tablename = 'kernel_audit_events' AND indexname = 'kernel_audit_tenant_idx'`).Scan(&hasTenantIdx); err != nil || !hasTenantIdx {
+		t.Fatalf("audit tenant index missing: %v", err)
+	}
+	truncateRunner(t, st)
+}
+
+// TestPurePathsLeaveNoRows proves Row 28 at runtime: pure tick and
+// batch handlers (no DoEffect) leave the journal, attempts, and
+// receipts tables empty — K5/K6/K8 journaling happens only for
+// external effects, never for pure control flow.
+func TestPurePathsLeaveNoRows(t *testing.T) {
+	st, ctx := testStore(t)
+	truncateRunner(t, st)
+	s := kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
+	if _, _, err := minirun.Tick(ctx, s, "t", "pure", "fire-1", "op",
+		minirun.TickPolicy{Await: time.Second, Lease: time.Minute, MaxDuration: time.Minute},
+		func(minirun.HandlerCtx) ([]byte, error) { return []byte("v"), nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := minirun.RunBatch(ctx, s, "t", "pure", "batch-1",
+		[]minirun.Item{{ID: "i-0"}, {ID: "i-1"}},
+		minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, MaxDuration: time.Minute,
+			ItemTimeout: time.Minute, MaxPayloadBytes: 1 << 20, MaxConcurrency: 1}, "op",
+		func(minirun.HandlerCtx, minirun.Item) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"kernel_effects", "kernel_attempts", "kernel_receipts"} {
+		var n int
+		if err := st.pool.QueryRow(ctx, `SELECT count(*) FROM `+table).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 {
+			t.Fatalf("%s holds %d rows after pure runs (want 0)", table, n)
+		}
+	}
+	truncateRunner(t, st)
+}
+
+// pgCancelAdvisoryKey serializes the PG conformance policy's checks
+// against its revokes (single-flight conformance — subtests run
+// sequentially, so one constant key suffices; no schema, production
+// migrations stay test-free).
+const pgCancelAdvisoryKey int64 = 0xCA9CE1
+
+// pgCancelPolicy is the PG kerneltest.CancelTestPolicy: exact-match
+// grants in a Go map. The Kernel owns the bundle tx; userland owns
+// production grant rows — the fake proves the BUNDLE side: tx
+// polarity (nil tx refused), in-tx evaluation, rollback on denial,
+// and revoke serialization against the check window. Serialization
+// uses a Postgres advisory lock: AllowsTx takes the
+// transaction-scoped lock inside the bundle tx (held to
+// commit/rollback); Revoke takes the session lock on a separate
+// connection (blocks until the bundle tx ends). ParkCheck parks the
+// check AFTER taking the xact lock (a parked check holds
+// serialization, like Memory's mutex-held park).
+type pgCancelPolicy struct {
+	pool        *pgxpool.Pool
+	grants      sync.Map // authz.Grant -> bool (presence = granted)
+	mu          sync.Mutex
+	checkHook   chan authz.Permission
+	releaseHook chan struct{}
+}
+
+func newPGCancelPolicy(st *Store) *pgCancelPolicy {
+	return &pgCancelPolicy{pool: st.pool}
+}
+
+func (p *pgCancelPolicy) Allows(_ context.Context, perm authz.Permission) (bool, error) {
+	// Runner entry always allows (cancellation mechanics, not entry
+	// authorization — same rationale as the Memory fake).
+	if perm.Operation == minirun.OpTickExecute || perm.Operation == minirun.OpBatchExecute {
+		return true, nil
+	}
+	_, ok := p.grants.Load(authz.Grant{Subject: perm.Subject, Object: perm.Object, Operation: perm.Operation})
+	return ok, nil
+}
+
+func (p *pgCancelPolicy) AllowsTx(ctx context.Context, tx pgx.Tx, perm authz.Permission) (bool, error) {
+	if tx == nil {
+		return false, fmt.Errorf("pgCancelPolicy: pg polarity requires a live tx")
+	}
+	if perm.Operation == minirun.OpTickExecute || perm.Operation == minirun.OpBatchExecute {
+		return true, nil
+	}
+	// Transaction-scoped serialization, held to commit/rollback.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, pgCancelAdvisoryKey); err != nil {
+		return false, err
+	}
+	p.mu.Lock()
+	hook, release := p.checkHook, p.releaseHook
+	p.mu.Unlock()
+	if hook != nil {
+		hook <- perm
+		<-release
+	}
+	_, ok := p.grants.Load(authz.Grant{Subject: perm.Subject, Object: perm.Object, Operation: perm.Operation})
+	return ok, nil
+}
+
+func (p *pgCancelPolicy) Grant(subject, object, operation string) {
+	p.grants.Store(authz.Grant{Subject: subject, Object: object, Operation: operation}, true)
+}
+
+func (p *pgCancelPolicy) Revoke(subject, object, operation string) {
+	ctx := context.Background()
+	conn, err := p.pool.Acquire(ctx)
+	if err != nil {
+		// Degraded: pool sick (the suite fails loudly on its next
+		// bundle Begin anyway) — delete without serialization.
+		p.grants.Delete(authz.Grant{Subject: subject, Object: object, Operation: operation})
+		return
+	}
+	defer conn.Release()
+	// Blocks while any bundle tx holds the xact lock (the check
+	// window) — this blocking IS the serialization proof.
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, pgCancelAdvisoryKey); err != nil {
+		p.grants.Delete(authz.Grant{Subject: subject, Object: object, Operation: operation})
+		return
+	}
+	p.grants.Delete(authz.Grant{Subject: subject, Object: object, Operation: operation})
+	_, _ = conn.Exec(ctx, `SELECT pg_advisory_unlock($1)`, pgCancelAdvisoryKey)
+}
+
+// ParkCheck implements kerneltest.CancelHookPolicy.
+func (p *pgCancelPolicy) ParkCheck() (entered <-chan authz.Permission, release chan<- struct{}) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	checkHook := make(chan authz.Permission, 1)
+	releaseHook := make(chan struct{})
+	p.checkHook = checkHook
+	p.releaseHook = releaseHook
+	return checkHook, releaseHook
+}
+
+// TestCancelLifecyclePostgres runs the ADR-Kernel-0001 conformance
+// suite against the adapter (same suite as Memory — grant→
+// lifecycle→K6 order, typed replays, races, and the Decision 7
+// revoke-vs-cancel proof, all against real transactions).
+func TestCancelLifecyclePostgres(t *testing.T) {
+	st, _ := testStore(t)
+	truncateRunner(t, st)
+	kerneltest.CheckCancelLifecycle(t, "pg", func() *minirun.Stores {
+		return kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
+	}, readRunnerAudit(t, st), func(*minirun.Stores) kerneltest.CancelTestPolicy {
+		return newPGCancelPolicy(st)
+	})
+	truncateRunner(t, st)
+}
+
+func pgAuditHas(t *testing.T, st *Store, action, key string) bool {
+	t.Helper()
+	for _, e := range readRunnerAudit(t, st)(nil) {
+		if e.Action != action {
+			continue
+		}
+		for _, v := range e.Details {
+			if v == key {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// TestLifecycleDeniedRollbackPostgres pins denial atomicity: a denied
+// cancel rolls its tx back (zero lifecycle/K6 rows) while the denial
+// audit persists (post-rollback emission — Memory parity).
+func TestLifecycleDeniedRollbackPostgres(t *testing.T) {
+	st, ctx := testStore(t)
+	truncateRunner(t, st)
+	s := kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
+	s.Authz = newPGCancelPolicy(st) // zero grants: denies everything
+	if err := minirun.RequestTickCancel(ctx, s, "t", "deny", "d-1", "op", "why"); !errors.Is(err, authz.ErrDenied) {
+		t.Fatalf("tick deny: %v, want ErrDenied", err)
+	}
+	if err := minirun.CancelBatch(ctx, s, "t", "deny", "d-1", "op", "why"); !errors.Is(err, authz.ErrDenied) {
+		t.Fatalf("batch deny: %v, want ErrDenied", err)
+	}
+	if !pgAuditHas(t, st, "tick.cancel_denied", "d-1") {
+		t.Fatal("no tick.cancel_denied audit (denial evidence lost to rollback)")
+	}
+	if !pgAuditHas(t, st, "batch.cancel_denied", "d-1") {
+		t.Fatal("no batch.cancel_denied audit (denial evidence lost to rollback)")
+	}
+	if _, err := st.TickControls().Load(ctx, minirun.TickControlKey{Tenant: "t", Namespace: "deny", Tick: "d-1"}); !errors.Is(err, minirun.ErrNoTickControl) {
+		t.Fatalf("denied tick left control state: %v", err)
+	}
+	if _, err := st.Cursors().Load(ctx, minirun.CursorKey{Tenant: "t", Namespace: "deny", Batch: "d-1"}); !errors.Is(err, minirun.ErrNoCursor) {
+		t.Fatalf("denied batch left cursor state: %v", err)
+	}
+	var n int
+	if err := st.pool.QueryRow(ctx, `SELECT count(*) FROM kernel_idempotency`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("denied cancels left %d K6 rows", n)
+	}
+	truncateRunner(t, st)
+}
+
+// TestLifecycleCommitFailureRollbackPostgres pins crash-atomicity:
+// a failure before commit rolls EVERYTHING back (control/cursor,
+// K6, and in-tx audits vanish together — PG never produces
+// decided-ahead for new writes). Red-then-green: the same inputs
+// succeed after disarming, proving the seam (not the inputs) failed.
+func TestLifecycleCommitFailureRollbackPostgres(t *testing.T) {
+	st, ctx := testStore(t)
+	truncateRunner(t, st)
+	boom := errors.New("commit drill")
+	beforeLifecycleCommit = func() error { return boom }
+	defer func() { beforeLifecycleCommit = nil }()
+	s := kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
+	p := newPGCancelPolicy(st)
+	p.Grant("op", minirun.TickObject("t", "rb", "r-1"), minirun.OpTickCancel)
+	p.Grant("op", minirun.BatchObject("t", "rb", "r-1"), minirun.OpBatchCancel)
+	s.Authz = p
+	// Request paths roll back whole (control + in-tx audit).
+	if err := minirun.RequestTickCancel(ctx, s, "t", "rb", "r-1", "op", "why"); !errors.Is(err, boom) {
+		t.Fatalf("tick request: %v, want the drill", err)
+	}
+	if err := minirun.CancelBatch(ctx, s, "t", "rb", "r-1", "op", "why"); !errors.Is(err, boom) {
+		t.Fatalf("batch request: %v, want the drill", err)
+	}
+	if _, err := st.TickControls().Load(ctx, minirun.TickControlKey{Tenant: "t", Namespace: "rb", Tick: "r-1"}); !errors.Is(err, minirun.ErrNoTickControl) {
+		t.Fatalf("rolled-back tick left control: %v", err)
+	}
+	if _, err := st.Cursors().Load(ctx, minirun.CursorKey{Tenant: "t", Namespace: "rb", Batch: "r-1"}); !errors.Is(err, minirun.ErrNoCursor) {
+		t.Fatalf("rolled-back batch left cursor: %v", err)
+	}
+	if pgAuditHas(t, st, "tick.canceled", "r-1") || pgAuditHas(t, st, "batch.canceled", "r-1") {
+		t.Fatal("rolled-back requests left audits (partial tx persisted)")
+	}
+	// Record paths roll back whole (lifecycle + K6 + audit). Stage
+	// directly through the bundle (no handler choreography).
+	key := idempotency.Key{Tenant: "t", Namespace: "rb", Key: "rec-1"}
+	ctl := minirun.TickControlKey{Tenant: "t", Namespace: "rb", Tick: "rec-1"}
+	beforeLifecycleCommit = nil // stage outside the drill
+	held, _, err := st.ClaimTickGated(ctx, key, ctl, time.Minute)
+	if err != nil || !held {
+		t.Fatalf("stage claim: held=%v err=%v", held, err)
+	}
+	beforeLifecycleCommit = func() error { return boom }
+	if err := st.RecordTickOutcome(ctx, minirun.TickOutcomeRecord{
+		Key: key, Ctl: ctl, Tenant: "t", Actor: "op",
+		Outcome: minirun.TickOutcomeCompleted, Result: []byte("v"),
+	}); !errors.Is(err, boom) {
+		t.Fatalf("record tick: %v, want the drill", err)
+	}
+	// Skew-free partial check: control still running, K6 undecided,
+	// no terminal audit.
+	got, err := st.TickControls().Load(ctx, ctl)
+	if err != nil || got.State != minirun.TickControlRunning {
+		t.Fatalf("control after rollback: %+v, %v", got, err)
+	}
+	out, err := st.Idempotency().Lookup(ctx, key)
+	if err != nil || out.Completed || out.Failed {
+		t.Fatalf("K6 after rollback: %+v, %v", out, err)
+	}
+	if pgAuditHas(t, st, "tick.completed", "rec-1") {
+		t.Fatal("rolled-back record left its audit")
+	}
+	// Red-then-green: disarm, the same inputs succeed.
+	beforeLifecycleCommit = nil
+	if err := st.RecordTickOutcome(ctx, minirun.TickOutcomeRecord{
+		Key: key, Ctl: ctl, Tenant: "t", Actor: "op",
+		Outcome: minirun.TickOutcomeCompleted, Result: []byte("v"),
+	}); err != nil {
+		t.Fatalf("record after disarm: %v", err)
+	}
+	if err := minirun.RequestTickCancel(ctx, s, "t", "rb", "r-1", "op", "why"); err != nil {
+		t.Fatalf("request after disarm: %v", err)
+	}
+	truncateRunner(t, st)
+}
+
+// TestEvidenceFailureTickFailedPostgres is the PG-native twin of the
+// shared tick-fn-failure subtest (which deadens s.Audit —
+// unreachable for PG in-tx audits, so skipped there): the audit
+// table is renamed away for real, so the bundle's audit INSERT
+// fails inside its tx. M4 holds natively: the handler error AND the
+// audit failure are BOTH attached, and the op records NOTHING
+// (control still running, K6 undecided — rollback, not partial
+// state). Red-then-green on restore.
+func TestEvidenceFailureTickFailedPostgres(t *testing.T) {
+	st, ctx := testStore(t)
+	truncateRunner(t, st)
+	s := kerneltest.AllowRunnerAuthz(pgRunnerStores(st))
+	restore := func() {
+		if _, err := st.pool.Exec(ctx, `ALTER TABLE IF EXISTS kernel_audit_events_hidden RENAME TO kernel_audit_events`); err != nil {
+			t.Fatalf("restore audit table: %v", err)
+		}
+	}
+	defer restore()
+	// The table vanishes AFTER tick.started lands (emitted before
+	// fn runs) but BEFORE the record bundle runs: the handler's
+	// failure then meets a dead audit INSERT inside its tx.
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := minirun.Tick(ctx, s, "t", "evpg", "ev-2", "op",
+			minirun.TickPolicy{Await: time.Second, Lease: time.Minute, MaxDuration: time.Minute},
+			func(minirun.HandlerCtx) ([]byte, error) {
+				once.Do(func() { close(started) })
+				<-release
+				return nil, errors.New("boom")
+			})
+		done <- err
+	}()
+	<-started
+	if _, err := st.pool.Exec(ctx, `ALTER TABLE kernel_audit_events RENAME TO kernel_audit_events_hidden`); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	err := <-done
+	restore()
+	if err == nil || !strings.Contains(err.Error(), "boom") || !strings.Contains(err.Error(), "audit") {
+		t.Fatalf("err=%v, want boom+audit joined", err)
+	}
+	// Rollback: nothing recorded (the claim row stands — claimed in
+	// its own tx before the handler ran — but undecided).
+	ctl, cerr := st.TickControls().Load(ctx, minirun.TickControlKey{Tenant: "t", Namespace: "evpg", Tick: "ev-2"})
+	if cerr != nil || ctl.State != minirun.TickControlRunning {
+		t.Fatalf("control after audit failure: %+v, %v", ctl, cerr)
+	}
+	out, kerr := st.Idempotency().Lookup(ctx, idempotency.Key{Tenant: "t", Namespace: "evpg", Key: "ev-2"})
+	if kerr != nil || out.Completed || out.Failed {
+		t.Fatalf("K6 after audit failure: %+v, %v", out, kerr)
+	}
 }

@@ -1,0 +1,22 @@
+task: [kernel:test] gofmt -l .
+task: [kernel:test] go vet ./...
+task: [kernel:test] go test ./... -race -count=1
+?   	github.com/PithomLabs/miniapp-kernel	[no test files]
+?   	github.com/PithomLabs/miniapp-kernel/audit	[no test files]
+?   	github.com/PithomLabs/miniapp-kernel/authz	[no test files]
+ok  	github.com/PithomLabs/miniapp-kernel/dryrun	1.043s
+?   	github.com/PithomLabs/miniapp-kernel/idempotency	[no test files]
+?   	github.com/PithomLabs/miniapp-kernel/identity	[no test files]
+?   	github.com/PithomLabs/miniapp-kernel/journal	[no test files]
+--- FAIL: TestItemSingleChargeMemory (0.15s)
+    memory_test.go:211: memory: resumed={Total:1 Completed:0 Failed:0 Done:[] Errors:map[]} dup=false err=kernel: batch aborted at "i-0": kernel: effect failed: previously failed (retry via journal.Retry with no-effect evidence)
+FAIL
+FAIL	github.com/PithomLabs/miniapp-kernel/kerneltest	6.884s
+?   	github.com/PithomLabs/miniapp-kernel/minirun	[no test files]
+ok  	github.com/PithomLabs/miniapp-kernel/pgstore	1.017s
+?   	github.com/PithomLabs/miniapp-kernel/receipts	[no test files]
+?   	github.com/PithomLabs/miniapp-kernel/retry	[no test files]
+?   	github.com/PithomLabs/miniapp-kernel/tenant	[no test files]
+FAIL
+task: Failed to run task "kernel:test": exit status 1
+EXIT=201

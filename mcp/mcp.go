@@ -1,11 +1,12 @@
-// Package mcp is the Studio MCP adapter (WU-MCP1, read-only).
+// Package mcp is the Studio MCP adapter (WU-MCP2: reads plus scoped
+// owner-control and agent-worker operations).
 //
-// It exposes a bounded set of canonical Studio read tools plus
-// read-only skill-catalog tools over MCP transports. It is an adapter,
-// not an authority: every canonical read delegates to the Invoker
-// (production: Server.RunTool), handlers never touch Neon/SQL directly,
-// and key classes gate the surface (tenant-read only in WU-MCP1;
-// owner-control/agent-worker arrive with WU-MCP2).
+// It exposes a bounded set of canonical Studio tools plus read-only
+// skill-catalog tools over MCP transports. It is an adapter, not an
+// authority: every tool delegates to the Invoker (production:
+// Server.RunTool), handlers never touch Neon/SQL directly, and the
+// §4.7 key-class matrix gates the surface (tenant-read reads,
+// owner-control lifecycle mutations, agent-worker assignment work).
 //
 // Transports share one handler path: stdio is served today (ADR-0002);
 // the Streamable HTTP constructor exists for reuse when a client
@@ -25,13 +26,17 @@ const (
 )
 
 // Principal is the authenticated MCP session identity, resolved
-// server-side from the presented credential. Tenant always originates
-// here, never from tool input.
+// server-side from the presented credential. Tenant and agent identity
+// always originate here, never from tool input.
 type Principal struct {
 	Tenant string
 	Class  string
 	// Label is a non-identifying key label for audit/debugging.
 	Label string
+	// AgentID is the registered worker identity, set only for
+	// agent-worker principals. It is injected into canonical agent
+	// input server-side; callers cannot supply or override it.
+	AgentID string
 }
 
 // Invoker invokes one canonical Studio tool for a server-derived tenant.

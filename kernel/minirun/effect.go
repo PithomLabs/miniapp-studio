@@ -76,10 +76,16 @@ func opClaimKey(op Key) idempotency.Key {
 // here is the one thing the Kernel cannot detect — userland provider
 // adapters own that judgment and its contract tests.
 //
-// Revocation between winner-start and decide is NOT re-checked here;
-// RU-R4's authorized lifecycle adds K3 re-verification before each
-// fence transition. Likewise the K6-verify→K5-decide composition is
-// separate steps here; RU-R4 binds them atomically.
+// Revocation between winner-start and decide IS re-checked at the
+// decide boundary: recordDecision re-verifies the entry policy
+// (s.Authz here) before the atomic bundle runs, so a principal
+// revoked mid-execution records nothing (the op stays ATTEMPTING for
+// an authorized redrive; the denial is audited as effect.denied).
+// Residual window, stated plainly: a revocation landing between that
+// re-check and the bundle commit is not caught (check-then-act — the
+// same accepted scope as the entry check; only durable cancellation
+// demands in-tx authorization, and it is STOPPED — see
+// plans/evidence/wu-bc/k3-tx-gap.md).
 func DoEffect(ctx context.Context, s *Stores, spec EffectSpec, attempt AttemptFunc) error {
 	if attempt == nil {
 		return fmt.Errorf("kernel: effect attempt func required")
@@ -105,7 +111,7 @@ func DoEffect(ctx context.Context, s *Stores, spec EffectSpec, attempt AttemptFu
 		return err
 	}
 	if !held {
-		return doEffectUnheld(ctx, s, spec, attempt, kkey)
+		return doEffectUnheld(ctx, s, spec, s.Authz, attempt, kkey)
 	}
 	eff, err := s.Journal.Open(ctx, spec.Op)
 	if err != nil {
@@ -122,7 +128,7 @@ func DoEffect(ctx context.Context, s *Stores, spec EffectSpec, attempt AttemptFu
 		// Fresh K6 claim but K5 already attempting (crashed winner
 		// whose lease lapsed before its K5 row was visible):
 		// adopt-and-decide under our own new fence.
-		return AdoptAndDecideOwned(ctx, s, spec, eff.Attempts, kout, attempt)
+		return AdoptAndDecideOwned(ctx, s, spec, s.Authz, eff.Attempts, kout, attempt)
 	case journal.StatePending:
 		// proceed below
 	default:
@@ -149,16 +155,31 @@ func DoEffect(ctx context.Context, s *Stores, spec EffectSpec, attempt AttemptFu
 	case journal.StateConfirmed, journal.StateFailed, journal.StateUnknown:
 	default:
 		r.Stop()
-		return quarantineAbandoned(ctx, s, spec, att.Number, outcome, kout.Generation, len(actx.Calls()))
+		return quarantineAbandoned(ctx, s, spec, s.Authz, att.Number, outcome, kout.Generation, len(actx.Calls()))
 	}
 	r.Stop()
 	if r.Lost() {
 		return idempotency.ErrFenced
 	}
+	// Ancestor fence loss (e.g. the item/tick renewal failed while
+	// OUR renewal stayed healthy): the attempt's error is
+	// fence-caused, yet our generation still matches (renewal
+	// failure is not adoption) — deciding here would journal a
+	// fence artifact as an op outcome (FAILED poisons the op: resume
+	// reports "previously failed" instead of adopting, and the
+	// executor discards our outcome anyway). A canceled ancestor
+	// means our execution fence is gone: stand down without
+	// deciding (adopt-and-decide resumes past expiry; provider keys
+	// dedupe the re-fire). DeadlineExceeded keeps deciding (timeout
+	// semantics: known outcomes recorded; the runner maps the
+	// timeout separately) — only Canceled stands down.
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return idempotency.ErrFenced
+	}
 	// No separate final-Renew: the bundle re-verifies the fence
 	// inside the atomic step (strictly stronger than a pre-write
 	// Renew, which the tx subsumes).
-	if err := recordDecision(ctx, s, spec, att.Number, outcome, evidence, kout.Generation, len(actx.Calls())); err != nil {
+	if err := recordDecision(ctx, s, spec, s.Authz, att.Number, outcome, evidence, kout.Generation, len(actx.Calls())); err != nil {
 		if errors.Is(err, idempotency.ErrFenced) {
 			return mapKnownState(ctx, s, spec)
 		}
@@ -177,8 +198,9 @@ func DoEffect(ctx context.Context, s *Stores, spec EffectSpec, attempt AttemptFu
 // doEffectUnheld handles a duplicate arrival (K6 already claimed):
 // terminal K5 replays its outcome; ATTEMPTING adopts and decides;
 // PENDING means the winner hasn't opened K5 yet (duplicate in
-// flight — report, never fork).
-func doEffectUnheld(ctx context.Context, s *Stores, spec EffectSpec, attempt AttemptFunc, kkey idempotency.Key) error {
+// flight — report, never fork). policy is the entry authorization
+// re-verified at the decide boundary (DoEffect passes s.Authz).
+func doEffectUnheld(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Policy, attempt AttemptFunc, kkey idempotency.Key) error {
 	eff, err := s.Journal.Lookup(ctx, spec.Op)
 	if err != nil {
 		if errors.Is(err, journal.ErrNoEffect) {
@@ -194,7 +216,7 @@ func doEffectUnheld(ctx context.Context, s *Stores, spec EffectSpec, attempt Att
 	case journal.StateUnknown:
 		return &EffectUnknownError{Evidence: "previously quarantined (resolve via journal.Resolve)"}
 	case journal.StateAttempting:
-		return AdoptAndDecide(ctx, s, spec, eff.Attempts, attempt)
+		return AdoptAndDecide(ctx, s, spec, policy, eff.Attempts, attempt)
 	case journal.StatePending:
 		return &EffectInProgressError{Op: spec.Op}
 	default:
@@ -213,7 +235,15 @@ func doEffectUnheld(ctx context.Context, s *Stores, spec EffectSpec, attempt Att
 // Already-decided K6 claims read back their K5 outcome (never
 // re-fire); live leases refuse (duplicate in flight); unknown K6
 // keys claim fresh (legacy rows predate fencing).
-func AdoptAndDecide(ctx context.Context, s *Stores, spec EffectSpec, attemptNum int, outcomeFn AttemptFunc) error {
+//
+// policy is the entry authorization, re-verified at the decide
+// boundary (DoEffect passes s.Authz; DoResume/ResumeEffect pass
+// their explicit fresh policy). A nil policy fails fast — adoption
+// without an authorizer never starts.
+func AdoptAndDecide(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Policy, attemptNum int, outcomeFn AttemptFunc) error {
+	if policy == nil {
+		return fmt.Errorf("kernel: adopt-and-decide requires an authz policy (explicit DenyAll if unconfigured)")
+	}
 	kkey := opClaimKey(spec.Op)
 	out, err := s.Idempotency.Adopt(ctx, kkey, spec.Lease)
 	switch {
@@ -229,18 +259,18 @@ func AdoptAndDecide(ctx context.Context, s *Stores, spec EffectSpec, attemptNum 
 			return err
 		}
 		if !held {
-			return doEffectUnheld(ctx, s, spec, outcomeFn, kkey)
+			return doEffectUnheld(ctx, s, spec, policy, outcomeFn, kkey)
 		}
 		out = fresh
 	default:
 		return err
 	}
-	return AdoptAndDecideOwned(ctx, s, spec, attemptNum, out, outcomeFn)
+	return AdoptAndDecideOwned(ctx, s, spec, policy, attemptNum, out, outcomeFn)
 }
 
 // AdoptAndDecideOwned runs the decide half under an already-held
 // fence (freshly adopted or freshly claimed over a stale K5 row).
-func AdoptAndDecideOwned(ctx context.Context, s *Stores, spec EffectSpec, attemptNum int, lease idempotency.Outcome, outcomeFn AttemptFunc) error {
+func AdoptAndDecideOwned(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Policy, attemptNum int, lease idempotency.Outcome, outcomeFn AttemptFunc) error {
 	kkey := opClaimKey(spec.Op)
 	fence := idempotency.NewFence(s.Idempotency, kkey, lease.Generation)
 	// Adopted but unaudited: fail before deciding (the lease
@@ -264,13 +294,19 @@ func AdoptAndDecideOwned(ctx context.Context, s *Stores, spec EffectSpec, attemp
 	case journal.StateConfirmed, journal.StateFailed, journal.StateUnknown:
 	default:
 		r.Stop()
-		return quarantineAbandoned(ctx, s, spec, attemptNum, outcome, lease.Generation, len(actx.Calls()))
+		return quarantineAbandoned(ctx, s, spec, policy, attemptNum, outcome, lease.Generation, len(actx.Calls()))
 	}
 	r.Stop()
 	if r.Lost() {
 		return idempotency.ErrFenced
 	}
-	if err := recordDecision(ctx, s, spec, attemptNum, outcome, evidence, lease.Generation, len(actx.Calls())); err != nil {
+	// Ancestor fence loss: same stand-down rule as the winner path
+	// above (a canceled ancestor means our execution fence is gone
+	// — decide nothing; adopt-and-decide resumes past expiry).
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return idempotency.ErrFenced
+	}
+	if err := recordDecision(ctx, s, spec, policy, attemptNum, outcome, evidence, lease.Generation, len(actx.Calls())); err != nil {
 		if errors.Is(err, idempotency.ErrFenced) {
 			return mapKnownState(ctx, s, spec)
 		}
@@ -293,9 +329,9 @@ func AdoptAndDecideOwned(ctx context.Context, s *Stores, spec EffectSpec, attemp
 // decided — also not wedged; a store outage redrives past expiry).
 // RU-C4 extension (shared helper, never forked): evidence failures
 // join the bug error (never fork outcome merge).
-func quarantineAbandoned(ctx context.Context, s *Stores, spec EffectSpec, attemptNum int, outcome string, fenceGen int64, calls int) error {
+func quarantineAbandoned(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Policy, attemptNum int, outcome string, fenceGen int64, calls int) error {
 	bugErr := fmt.Errorf("kernel: attempt returned non-terminal outcome %q (caller bug — quarantined as UNKNOWN)", outcome)
-	if recordErr := recordDecision(ctx, s, spec, attemptNum, journal.StateUnknown, bugErr.Error(), fenceGen, calls); recordErr != nil {
+	if recordErr := recordDecision(ctx, s, spec, policy, attemptNum, journal.StateUnknown, bugErr.Error(), fenceGen, calls); recordErr != nil {
 		return errors.Join(bugErr, wrapErr("quarantine-record", recordErr))
 	}
 	return bugErr
@@ -373,14 +409,19 @@ func EffectDigest(op Key, attempt int, outcome, evidence string) string {
 // recordDecision appends the K8 receipt + K4 audit for a decided
 // attempt and maps the outcome to the typed return. calls is the
 // instrumented provider-call count (audit evidence, not control).
-// The write goes through the atomic bundle (fence re-verified
-// inside — the closure-1 binding); a missing bundle fails loudly,
-// never silently non-atomic. The receipt carries actor + content
-// digest; the audit event cross-links it (same digest) with
-// object/correlation/provenance.
-func recordDecision(ctx context.Context, s *Stores, spec EffectSpec, attemptNum int, outcome, evidence string, fenceGen int64, calls int) error {
+// policy is the entry authorization, re-verified FIRST: a principal
+// revoked mid-execution records nothing (denial audited as
+// effect.denied, op left for an authorized redrive). The write goes
+// through the atomic bundle (fence re-verified inside — the closure-1
+// binding); a missing bundle fails loudly, never silently non-atomic.
+// The receipt carries actor + content digest; the audit event
+// cross-links it (same digest) with object/correlation/provenance.
+func recordDecision(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Policy, attemptNum int, outcome, evidence string, fenceGen int64, calls int) error {
 	if s.Atomic == nil {
 		return fmt.Errorf("kernel: no atomic decider configured (build Stores via OpenStores/MemoryStores/pgstore assembly)")
+	}
+	if err := authz.Check(ctx, policy, spec.Perm); err != nil {
+		return denyEffect(ctx, s, spec, err)
 	}
 	obj := idempotency.ProviderKey(spec.Op.Tenant, spec.Op.Namespace, spec.Op.Key)
 	if err := s.Atomic.DecideAtomic(ctx, AtomicDecision{

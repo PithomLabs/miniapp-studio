@@ -855,7 +855,7 @@ func CheckSuccessReadbacks(t *testing.T, name string, newStores func() *minirun.
 
 	t.Run("tick", func(t *testing.T) {
 		s := newStores()
-		pol := minirun.TickPolicy{Await: time.Second, Lease: time.Minute}
+		pol := minirun.TickPolicy{Await: time.Second, Lease: time.Minute, MaxDuration: time.Minute}
 		val, dup, err := minirun.Tick(ctx, s, "t", ns, "rb-tick", "op", pol,
 			func(minirun.HandlerCtx) ([]byte, error) { return []byte("v9"), nil })
 		if err != nil || dup || string(val) != "v9" {
@@ -875,7 +875,7 @@ func CheckSuccessReadbacks(t *testing.T, name string, newStores func() *minirun.
 	t.Run("batch", func(t *testing.T) {
 		s := newStores()
 		items := []minirun.Item{{ID: "i-1"}, {ID: "i-2"}}
-		pol := minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, OnError: minirun.OnErrorAbort}
+		pol := minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, OnError: minirun.OnErrorAbort, MaxDuration: time.Minute, ItemTimeout: time.Minute, MaxPayloadBytes: 1 << 20, MaxConcurrency: 1}
 		h := func(minirun.HandlerCtx, minirun.Item) error { return nil }
 		rep, dup, err := minirun.RunBatch(ctx, s, "t", ns, "rb-batch", items, pol, "op", h)
 		if err != nil || dup || rep.Completed != 2 || rep.Total != 2 {

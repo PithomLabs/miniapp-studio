@@ -42,6 +42,29 @@ func (b *Bundle) RunBatch(ctx context.Context, tenant, namespace, batchKey strin
 	return RunBatch(ctx, b.stores, tenant, namespace, batchKey, items, pol, actor, handler)
 }
 
+// RequestTickCancel records tick cancellation (operator-facing, like
+// Tick — scalar signature keeps the Bundle method-set assertion green).
+func (b *Bundle) RequestTickCancel(ctx context.Context, tenant, namespace, tickID, actor, reason string) error {
+	return RequestTickCancel(ctx, b.stores, tenant, namespace, tickID, actor, reason)
+}
+
+// CancelBatch records batch cancellation (operator-facing).
+func (b *Bundle) CancelBatch(ctx context.Context, tenant, namespace, batchKey, actor, reason string) error {
+	return CancelBatch(ctx, b.stores, tenant, namespace, batchKey, actor, reason)
+}
+
+// SettleTickCancel converges a recorded tick cancel request
+// (operator-facing janitorial — see the package-level contract).
+func (b *Bundle) SettleTickCancel(ctx context.Context, tenant, namespace, tickID, actor, reason string) error {
+	return SettleTickCancel(ctx, b.stores, tenant, namespace, tickID, actor, reason)
+}
+
+// SettleBatchCancel converges a recorded batch cancel request
+// (operator-facing janitorial — see the package-level contract).
+func (b *Bundle) SettleBatchCancel(ctx context.Context, tenant, namespace, batchKey, actor, reason string) error {
+	return SettleBatchCancel(ctx, b.stores, tenant, namespace, batchKey, actor, reason)
+}
+
 // DoEffect executes one effectful operation under the Bundle's
 // stores (same contract as the package-level DoEffect).
 func (b *Bundle) DoEffect(ctx context.Context, spec EffectSpec, attempt AttemptFunc) error {
@@ -99,8 +122,9 @@ func (b *Bundle) Close() error { return nil }
 
 // tickResult replays a tick's committed outcome without executing:
 // completed results return bytes, failed ticks return the recorded
-// error, unknown keys report ErrNoClaim, in-progress ticks report
-// loudly (never a guessed result).
+// error (cancel-closed ticks replay the typed TickCanceledError),
+// unknown keys report ErrNoClaim, in-progress ticks report loudly
+// (never a guessed result).
 func tickResult(ctx context.Context, s *Stores, tenant, namespace, tickID string) ([]byte, error) {
 	key := idempotency.Key{Tenant: tenant, Namespace: namespace, Key: tickID}
 	if err := key.Validate(); err != nil {
@@ -114,19 +138,23 @@ func tickResult(ctx context.Context, s *Stores, tenant, namespace, tickID string
 	case out.Completed:
 		return out.Result, nil
 	case out.Failed:
-		return nil, fmt.Errorf("kernel: tick failed: %s", out.ErrText)
+		return nil, failedTickError(ctx, s, TickControlKey{Tenant: tenant, Namespace: namespace, Tick: tickID}, out)
 	default:
 		return nil, fmt.Errorf("kernel: tick still in progress")
 	}
 }
 
 // batchReport reads a batch cursor's durable report. First runs
-// (no cursor) report ErrNoCursor.
+// (no cursor) report ErrNoCursor; canceled batches report the typed
+// cancellation (never a zero report masquerading as success).
 func batchReport(ctx context.Context, s *Stores, tenant, namespace, batchKey string) (BatchReport, error) {
 	var zero BatchReport
 	cur, err := s.Cursors.Load(ctx, CursorKey{Tenant: tenant, Namespace: namespace, Batch: batchKey})
 	if err != nil {
 		return zero, err
+	}
+	if cur.Status == CursorCanceled || cur.Status == CursorCancelRequested {
+		return zero, &BatchCanceledError{Batch: batchKey}
 	}
 	var rep BatchReport
 	if err := json.Unmarshal(cur.Report, &rep); err != nil {

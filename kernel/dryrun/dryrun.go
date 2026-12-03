@@ -57,10 +57,12 @@ func New() *Harness {
 		Stores: &minirun.Stores{
 			Idempotency: idemMem, Journal: journMem, Receipts: receptMem,
 			Audit: auditMem, Cursors: cursorMem,
-			Authz: nil, // scenarios must set an explicit policy
+			TickControls: minirun.NewMemoryTickControl(),
+			Authz:        nil, // scenarios must set an explicit policy
 		},
 	}
 	h.Stores.Atomic = minirun.NewMemoryDecider(h.Stores)
+	h.Stores.Lifecycle = minirun.NewMemoryLifecycle(h.Stores)
 	return h
 }
 

@@ -1,0 +1,684 @@
+=== RUN   TestAxesExplicitAccepted
+--- PASS: TestAxesExplicitAccepted (0.00s)
+=== RUN   TestAxesDefaultsRestrictive
+--- PASS: TestAxesDefaultsRestrictive (0.00s)
+=== RUN   TestAutonomousGate
+--- PASS: TestAutonomousGate (0.00s)
+=== RUN   TestAxesRejected
+=== RUN   TestAxesRejected/bad_class
+=== RUN   TestAxesRejected/reserved_draft
+=== RUN   TestAxesRejected/reserved_reversible
+=== RUN   TestAxesRejected/reserved_irreversible
+=== RUN   TestAxesRejected/unknown_risk
+=== RUN   TestAxesRejected/bad_trust
+=== RUN   TestAxesRejected/bad_placement
+--- PASS: TestAxesRejected (0.00s)
+    --- PASS: TestAxesRejected/bad_class (0.00s)
+    --- PASS: TestAxesRejected/reserved_draft (0.00s)
+    --- PASS: TestAxesRejected/reserved_reversible (0.00s)
+    --- PASS: TestAxesRejected/reserved_irreversible (0.00s)
+    --- PASS: TestAxesRejected/unknown_risk (0.00s)
+    --- PASS: TestAxesRejected/bad_trust (0.00s)
+    --- PASS: TestAxesRejected/bad_placement (0.00s)
+=== RUN   TestAutonomousReadNeedsNoEffectApproval
+--- PASS: TestAutonomousReadNeedsNoEffectApproval (0.00s)
+=== RUN   TestInvalidSpecMustNotBeUsed
+--- PASS: TestInvalidSpecMustNotBeUsed (0.00s)
+=== RUN   TestValidateSpecStructLevel
+--- PASS: TestValidateSpecStructLevel (0.00s)
+=== RUN   TestBusinessValid
+--- PASS: TestBusinessValid (0.00s)
+=== RUN   TestBusinessRejected
+=== RUN   TestBusinessRejected/unknown_kind
+=== RUN   TestBusinessRejected/malformed_ref
+=== RUN   TestBusinessRejected/undeclared_op
+=== RUN   TestBusinessRejected/step_type_mismatch
+=== RUN   TestBusinessRejected/missing_step
+=== RUN   TestBusinessRejected/empty_uses
+=== RUN   TestBusinessRejected/dup_uses
+=== RUN   TestBusinessRejected/dup_capability_id
+=== RUN   TestBusinessRejected/empty_title
+=== RUN   TestBusinessRejected/bad_id
+--- PASS: TestBusinessRejected (0.01s)
+    --- PASS: TestBusinessRejected/unknown_kind (0.00s)
+    --- PASS: TestBusinessRejected/malformed_ref (0.00s)
+    --- PASS: TestBusinessRejected/undeclared_op (0.00s)
+    --- PASS: TestBusinessRejected/step_type_mismatch (0.00s)
+    --- PASS: TestBusinessRejected/missing_step (0.00s)
+    --- PASS: TestBusinessRejected/empty_uses (0.00s)
+    --- PASS: TestBusinessRejected/dup_uses (0.00s)
+    --- PASS: TestBusinessRejected/dup_capability_id (0.00s)
+    --- PASS: TestBusinessRejected/empty_title (0.00s)
+    --- PASS: TestBusinessRejected/bad_id (0.00s)
+=== RUN   TestBusinessViewLeak
+--- PASS: TestBusinessViewLeak (0.00s)
+=== RUN   TestBusinessHashParticipation
+--- PASS: TestBusinessHashParticipation (0.00s)
+=== RUN   TestConnectionKnownSecretPrefixesRejected
+--- PASS: TestConnectionKnownSecretPrefixesRejected (0.00s)
+=== RUN   TestConnectionOpaqueIDAccepted
+--- PASS: TestConnectionOpaqueIDAccepted (0.00s)
+=== RUN   TestCanonicalJSONNumberNormalization
+--- PASS: TestCanonicalJSONNumberNormalization (0.00s)
+=== RUN   TestContentHashDoesNotMutate
+--- PASS: TestContentHashDoesNotMutate (0.00s)
+=== RUN   TestOwnerPresenceVariants
+=== RUN   TestOwnerPresenceVariants/reject/absent
+=== RUN   TestOwnerPresenceVariants/reject/null
+=== RUN   TestOwnerPresenceVariants/reject/blank
+=== RUN   TestOwnerPresenceVariants/accept/acme-workspace
+=== RUN   TestOwnerPresenceVariants/accept/_acme
+=== RUN   TestOwnerPresenceVariants/accept/ACME
+--- PASS: TestOwnerPresenceVariants (0.00s)
+    --- PASS: TestOwnerPresenceVariants/reject/absent (0.00s)
+    --- PASS: TestOwnerPresenceVariants/reject/null (0.00s)
+    --- PASS: TestOwnerPresenceVariants/reject/blank (0.00s)
+    --- PASS: TestOwnerPresenceVariants/accept/acme-workspace (0.00s)
+    --- PASS: TestOwnerPresenceVariants/accept/_acme (0.00s)
+    --- PASS: TestOwnerPresenceVariants/accept/ACME (0.00s)
+=== RUN   TestWriteShapedInputsRejected
+=== RUN   TestWriteShapedInputsRejected/methods
+=== RUN   TestWriteShapedInputsRejected/effects
+=== RUN   TestWriteShapedInputsRejected/policies
+--- PASS: TestWriteShapedInputsRejected (0.00s)
+    --- PASS: TestWriteShapedInputsRejected/methods (0.00s)
+    --- PASS: TestWriteShapedInputsRejected/effects (0.00s)
+    --- PASS: TestWriteShapedInputsRejected/policies (0.00s)
+=== RUN   TestNullAndOmittedSections
+--- PASS: TestNullAndOmittedSections (0.01s)
+=== RUN   TestDegenerateDocuments
+--- PASS: TestDegenerateDocuments (0.00s)
+=== RUN   TestTrailingDocumentRejected
+--- PASS: TestTrailingDocumentRejected (0.00s)
+=== RUN   TestDuplicateKeysLastWin
+--- PASS: TestDuplicateKeysLastWin (0.00s)
+=== RUN   TestCaseInsensitiveFieldNames
+--- PASS: TestCaseInsensitiveFieldNames (0.00s)
+=== RUN   TestDisplayOK
+--- PASS: TestDisplayOK (0.00s)
+=== RUN   TestSanitize
+--- PASS: TestSanitize (0.00s)
+=== RUN   TestDisplayValidationMatrix
+--- PASS: TestDisplayValidationMatrix (0.07s)
+=== RUN   TestFixtureWorkflowScope
+--- PASS: TestFixtureWorkflowScope (0.00s)
+=== RUN   TestExpectMismatchDetail
+--- PASS: TestExpectMismatchDetail (0.00s)
+=== RUN   TestContentHashStable
+--- PASS: TestContentHashStable (0.00s)
+=== RUN   TestContentHashFormattingInvariant
+--- PASS: TestContentHashFormattingInvariant (0.00s)
+=== RUN   TestContentHashSensitive
+--- PASS: TestContentHashSensitive (0.00s)
+=== RUN   TestContentHashRoundTrip
+--- PASS: TestContentHashRoundTrip (0.00s)
+=== RUN   TestCanonicalJSONSorted
+--- PASS: TestCanonicalJSONSorted (0.00s)
+=== RUN   TestParseInputRefs
+--- PASS: TestParseInputRefs (0.00s)
+=== RUN   TestInputValidation
+=== RUN   TestInputValidation/template_accepted
+=== RUN   TestInputValidation/static_still_accepted
+=== RUN   TestInputValidation/undeclared_ref
+=== RUN   TestInputValidation/unknown_kind
+=== RUN   TestInputValidation/legacy_domain_kind_rejected
+=== RUN   TestInputValidation/duplicate_name
+=== RUN   TestInputValidation/bad_name
+=== RUN   TestInputValidation/malformed_placeholder
+=== RUN   TestInputValidation/non_input_placeholder
+=== RUN   TestInputValidation/template_escapes_allowlist
+=== RUN   TestInputValidation/second_domain_accepted
+--- PASS: TestInputValidation (0.00s)
+    --- PASS: TestInputValidation/template_accepted (0.00s)
+    --- PASS: TestInputValidation/static_still_accepted (0.00s)
+    --- PASS: TestInputValidation/undeclared_ref (0.00s)
+    --- PASS: TestInputValidation/unknown_kind (0.00s)
+    --- PASS: TestInputValidation/legacy_domain_kind_rejected (0.00s)
+    --- PASS: TestInputValidation/duplicate_name (0.00s)
+    --- PASS: TestInputValidation/bad_name (0.00s)
+    --- PASS: TestInputValidation/malformed_placeholder (0.00s)
+    --- PASS: TestInputValidation/non_input_placeholder (0.00s)
+    --- PASS: TestInputValidation/template_escapes_allowlist (0.00s)
+    --- PASS: TestInputValidation/second_domain_accepted (0.00s)
+=== RUN   TestSentinelSubstitutionCoversShapes
+--- PASS: TestSentinelSubstitutionCoversShapes (0.00s)
+=== RUN   TestSchemaEnumsMatchValidator
+--- PASS: TestSchemaEnumsMatchValidator (0.00s)
+=== RUN   TestSchemaMinItemsCrossChecked
+--- PASS: TestSchemaMinItemsCrossChecked (0.00s)
+=== RUN   TestSchemaAcceptsValidCorpus
+--- PASS: TestSchemaAcceptsValidCorpus (0.00s)
+=== RUN   TestSchemaRejectsShapeViolations
+--- PASS: TestSchemaRejectsShapeViolations (0.00s)
+=== RUN   TestSchemaGolden
+--- PASS: TestSchemaGolden (0.00s)
+=== RUN   TestSkeletonValid
+--- PASS: TestSkeletonValid (0.00s)
+=== RUN   TestStepIrrelevantFieldsRejected
+=== RUN   TestStepIrrelevantFieldsRejected/transform+maxIterations
+=== RUN   TestStepIrrelevantFieldsRejected/bounded-loop+operation
+=== RUN   TestStepIrrelevantFieldsRejected/connector-read+message
+=== RUN   TestStepIrrelevantFieldsRejected/transform+path
+=== RUN   TestStepIrrelevantFieldsRejected/branch+operation
+=== RUN   TestStepIrrelevantFieldsRejected/notify+operation
+=== RUN   TestStepIrrelevantFieldsRejected/connector-read+condition
+=== RUN   TestStepIrrelevantFieldsRejected/finish+maxIterations
+=== RUN   TestStepIrrelevantFieldsRejected/confirm+path
+=== RUN   TestStepIrrelevantFieldsRejected/transform+operation
+=== RUN   TestStepIrrelevantFieldsRejected/transform+condition
+=== RUN   TestStepIrrelevantFieldsRejected/transform+message
+--- PASS: TestStepIrrelevantFieldsRejected (0.00s)
+    --- PASS: TestStepIrrelevantFieldsRejected/transform+maxIterations (0.00s)
+    --- PASS: TestStepIrrelevantFieldsRejected/bounded-loop+operation (0.00s)
+    --- PASS: TestStepIrrelevantFieldsRejected/connector-read+message (0.00s)
+    --- PASS: TestStepIrrelevantFieldsRejected/transform+path (0.00s)
+    --- PASS: TestStepIrrelevantFieldsRejected/branch+operation (0.00s)
+    --- PASS: TestStepIrrelevantFieldsRejected/notify+operation (0.00s)
+    --- PASS: TestStepIrrelevantFieldsRejected/connector-read+condition (0.00s)
+    --- PASS: TestStepIrrelevantFieldsRejected/finish+maxIterations (0.00s)
+    --- PASS: TestStepIrrelevantFieldsRejected/confirm+path (0.00s)
+    --- PASS: TestStepIrrelevantFieldsRejected/transform+operation (0.00s)
+    --- PASS: TestStepIrrelevantFieldsRejected/transform+condition (0.00s)
+    --- PASS: TestStepIrrelevantFieldsRejected/transform+message (0.00s)
+=== RUN   TestComponentIrrelevantFieldsRejected
+=== RUN   TestComponentIrrelevantFieldsRejected/metric-card+columns
+=== RUN   TestComponentIrrelevantFieldsRejected/record-detail+action
+=== RUN   TestComponentIrrelevantFieldsRejected/record-detail+columns
+=== RUN   TestComponentIrrelevantFieldsRejected/form+binding
+=== RUN   TestComponentIrrelevantFieldsRejected/form+columns
+=== RUN   TestComponentIrrelevantFieldsRejected/action-button+binding
+=== RUN   TestComponentIrrelevantFieldsRejected/table+action
+=== RUN   TestComponentIrrelevantFieldsRejected/metric-card+action
+--- PASS: TestComponentIrrelevantFieldsRejected (0.00s)
+    --- PASS: TestComponentIrrelevantFieldsRejected/metric-card+columns (0.00s)
+    --- PASS: TestComponentIrrelevantFieldsRejected/record-detail+action (0.00s)
+    --- PASS: TestComponentIrrelevantFieldsRejected/record-detail+columns (0.00s)
+    --- PASS: TestComponentIrrelevantFieldsRejected/form+binding (0.00s)
+    --- PASS: TestComponentIrrelevantFieldsRejected/form+columns (0.00s)
+    --- PASS: TestComponentIrrelevantFieldsRejected/action-button+binding (0.00s)
+    --- PASS: TestComponentIrrelevantFieldsRejected/table+action (0.00s)
+    --- PASS: TestComponentIrrelevantFieldsRejected/metric-card+action (0.00s)
+=== RUN   TestComponentFieldsResolved
+--- PASS: TestComponentFieldsResolved (0.00s)
+=== RUN   TestBindingSubPathResolved
+--- PASS: TestBindingSubPathResolved (0.00s)
+=== RUN   TestDuplicateStepOutputRejected
+--- PASS: TestDuplicateStepOutputRejected (0.00s)
+=== RUN   TestStepPathTraversalRejected
+=== RUN   TestStepPathTraversalRejected//x/../admin
+=== RUN   TestStepPathTraversalRejected//files/../../admin/purge
+=== RUN   TestStepPathTraversalRejected//%2e%2e/admin
+=== RUN   TestStepPathTraversalRejected//%2E%2E/admin
+=== RUN   TestStepPathTraversalRejected//files%2f..%2fadmin
+=== RUN   TestStepPathTraversalRejected//files\..\admin
+=== RUN   TestStepPathTraversalRejected//files?x=1
+=== RUN   TestStepPathTraversalRejected//files#frag
+=== RUN   TestStepPathTraversalRejected//files_/x
+--- PASS: TestStepPathTraversalRejected (0.00s)
+    --- PASS: TestStepPathTraversalRejected//x/../admin (0.00s)
+    --- PASS: TestStepPathTraversalRejected//files/../../admin/purge (0.00s)
+    --- PASS: TestStepPathTraversalRejected//%2e%2e/admin (0.00s)
+    --- PASS: TestStepPathTraversalRejected//%2E%2E/admin (0.00s)
+    --- PASS: TestStepPathTraversalRejected//files%2f..%2fadmin (0.00s)
+    --- PASS: TestStepPathTraversalRejected//files\..\admin (0.00s)
+    --- PASS: TestStepPathTraversalRejected//files?x=1 (0.00s)
+    --- PASS: TestStepPathTraversalRejected//files#frag (0.00s)
+    --- PASS: TestStepPathTraversalRejected//files_/x (0.00s)
+=== RUN   TestTargetTraversalRejected
+--- PASS: TestTargetTraversalRejected (0.00s)
+=== RUN   TestPathNormalization
+--- PASS: TestPathNormalization (0.00s)
+=== RUN   TestAllowlistMatchesNormalizedForm
+--- PASS: TestAllowlistMatchesNormalizedForm (0.00s)
+=== RUN   TestReadSpecFile
+--- PASS: TestReadSpecFile (0.00s)
+=== RUN   TestReadSpecFileConcurrentGrowth
+--- PASS: TestReadSpecFileConcurrentGrowth (0.01s)
+=== RUN   TestRequiredTableMatchesValidator
+    required_test.go:167: sweep adjudicated 147 field removals
+--- PASS: TestRequiredTableMatchesValidator (0.08s)
+=== RUN   TestConditionalRules
+--- PASS: TestConditionalRules (0.00s)
+=== RUN   TestV4RoundTrip
+--- PASS: TestV4RoundTrip (0.00s)
+=== RUN   TestV4CanonicalShape
+--- PASS: TestV4CanonicalShape (0.00s)
+=== RUN   TestV4Refusals
+--- PASS: TestV4Refusals (0.00s)
+=== RUN   TestV4SpeakerAndMultiConversation
+--- PASS: TestV4SpeakerAndMultiConversation (0.00s)
+=== RUN   TestV1RejectsV4Shape
+--- PASS: TestV1RejectsV4Shape (0.00s)
+=== RUN   TestReadV4File
+--- PASS: TestReadV4File (0.00s)
+=== RUN   TestParseV4RefusesSecretSpans
+--- PASS: TestParseV4RefusesSecretSpans (0.00s)
+=== RUN   TestParseV4SecretControlsValidate
+--- PASS: TestParseV4SecretControlsValidate (0.00s)
+=== RUN   TestValidInvoiceReview
+--- PASS: TestValidInvoiceReview (0.00s)
+=== RUN   TestInvalidFixtures
+=== RUN   TestInvalidFixtures/invalid_version.json
+=== RUN   TestInvalidFixtures/invalid_unknown_section.json
+=== RUN   TestInvalidFixtures/invalid_app.json
+=== RUN   TestInvalidFixtures/invalid_secret.json
+=== RUN   TestInvalidFixtures/invalid_component.json
+=== RUN   TestInvalidFixtures/invalid_capability.json
+=== RUN   TestInvalidFixtures/invalid_binding.json
+=== RUN   TestInvalidFixtures/invalid_workflow.json
+=== RUN   TestInvalidFixtures/invalid_data.json
+=== RUN   TestInvalidFixtures/invalid_policy.json
+=== RUN   TestInvalidFixtures/invalid_fixtures_theme.json
+=== RUN   TestInvalidFixtures/invalid_hash.json
+=== RUN   TestInvalidFixtures/invalid_unapproved_send.json
+--- PASS: TestInvalidFixtures (0.00s)
+    --- PASS: TestInvalidFixtures/invalid_version.json (0.00s)
+    --- PASS: TestInvalidFixtures/invalid_unknown_section.json (0.00s)
+    --- PASS: TestInvalidFixtures/invalid_app.json (0.00s)
+    --- PASS: TestInvalidFixtures/invalid_secret.json (0.00s)
+    --- PASS: TestInvalidFixtures/invalid_component.json (0.00s)
+    --- PASS: TestInvalidFixtures/invalid_capability.json (0.00s)
+    --- PASS: TestInvalidFixtures/invalid_binding.json (0.00s)
+    --- PASS: TestInvalidFixtures/invalid_workflow.json (0.00s)
+    --- PASS: TestInvalidFixtures/invalid_data.json (0.00s)
+    --- PASS: TestInvalidFixtures/invalid_policy.json (0.00s)
+    --- PASS: TestInvalidFixtures/invalid_fixtures_theme.json (0.00s)
+    --- PASS: TestInvalidFixtures/invalid_hash.json (0.00s)
+    --- PASS: TestInvalidFixtures/invalid_unapproved_send.json (0.00s)
+=== RUN   TestDeliberateRejection
+--- PASS: TestDeliberateRejection (0.00s)
+=== RUN   TestDeterminism
+--- PASS: TestDeterminism (0.00s)
+=== RUN   TestMalformedJSON
+--- PASS: TestMalformedJSON (0.00s)
+=== RUN   TestSecretScanCaseInsensitive
+--- PASS: TestSecretScanCaseInsensitive (0.00s)
+=== RUN   TestScanSecretsJSONWrapper
+--- PASS: TestScanSecretsJSONWrapper (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/spec	0.228s
+=== RUN   TestAdmitPassBasic
+--- PASS: TestAdmitPassBasic (0.12s)
+=== RUN   TestAdmitImports
+--- PASS: TestAdmitImports (0.06s)
+=== RUN   TestAdmitDeterminism
+--- PASS: TestAdmitDeterminism (0.05s)
+=== RUN   TestAdmitCryptorandUnconditional
+--- PASS: TestAdmitCryptorandUnconditional (0.07s)
+=== RUN   TestAdmitRandMethod
+--- PASS: TestAdmitRandMethod (0.05s)
+=== RUN   TestAdmitDotImport
+--- PASS: TestAdmitDotImport (0.05s)
+=== RUN   TestAdmitClassAClean
+--- PASS: TestAdmitClassAClean (0.11s)
+=== RUN   TestAdmitTransportMatrix
+--- PASS: TestAdmitTransportMatrix (0.22s)
+=== RUN   TestAdmitTransportJustified
+--- PASS: TestAdmitTransportJustified (0.10s)
+=== RUN   TestCuratedSDKsEmpty
+--- PASS: TestCuratedSDKsEmpty (0.00s)
+=== RUN   TestAdmitSDKCurationShape
+--- PASS: TestAdmitSDKCurationShape (0.13s)
+=== RUN   TestAdmitCrashTests
+--- PASS: TestAdmitCrashTests (0.04s)
+=== RUN   TestAdmitClass
+--- PASS: TestAdmitClass (0.04s)
+=== RUN   TestAdmitModulesDenied
+--- PASS: TestAdmitModulesDenied (0.00s)
+=== RUN   TestAdmitModulesUnverifiable
+--- PASS: TestAdmitModulesUnverifiable (0.00s)
+=== RUN   TestAdmitModuleBoundary
+--- PASS: TestAdmitModuleBoundary (0.04s)
+=== RUN   TestAdmitTransitive
+--- PASS: TestAdmitTransitive (0.04s)
+=== RUN   TestAdmitSymlinkHiddenImport
+--- PASS: TestAdmitSymlinkHiddenImport (0.01s)
+=== RUN   TestAdmitSymlinkLoop
+--- PASS: TestAdmitSymlinkLoop (0.00s)
+=== RUN   TestAdmitSymlinkDepth
+=== RUN   TestAdmitSymlinkDepth/eight-passes
+=== RUN   TestAdmitSymlinkDepth/nine-refuses
+--- PASS: TestAdmitSymlinkDepth (0.09s)
+    --- PASS: TestAdmitSymlinkDepth/eight-passes (0.09s)
+    --- PASS: TestAdmitSymlinkDepth/nine-refuses (0.00s)
+=== RUN   TestAdmitSymlinkEscape
+--- PASS: TestAdmitSymlinkEscape (0.00s)
+=== RUN   TestStudioImportAllowed
+--- PASS: TestStudioImportAllowed (0.00s)
+=== RUN   TestAdmitAuthorityImports
+--- PASS: TestAdmitAuthorityImports (0.04s)
+=== RUN   TestM13Completeness
+--- PASS: TestM13Completeness (0.13s)
+=== RUN   TestAdmitKernelSeal
+--- PASS: TestAdmitKernelSeal (0.14s)
+=== RUN   TestAdmitRawStores
+--- PASS: TestAdmitRawStores (0.08s)
+=== RUN   TestAdmitMinirunUse
+--- PASS: TestAdmitMinirunUse (0.16s)
+=== RUN   TestAdmitEmptyJustification
+--- PASS: TestAdmitEmptyJustification (0.04s)
+=== RUN   TestMatchGlob
+--- PASS: TestMatchGlob (0.00s)
+=== RUN   TestAdmitGlobUnmatched
+--- PASS: TestAdmitGlobUnmatched (0.04s)
+=== RUN   TestAdmitGlobstarNested
+--- PASS: TestAdmitGlobstarNested (0.04s)
+=== RUN   TestAdmitBadManifest
+--- PASS: TestAdmitBadManifest (0.00s)
+=== RUN   TestClassBindPass
+--- PASS: TestClassBindPass (0.16s)
+=== RUN   TestClassBindBNoRunner
+--- PASS: TestClassBindBNoRunner (0.04s)
+=== RUN   TestClassBindAWithRunner
+--- PASS: TestClassBindAWithRunner (0.08s)
+=== RUN   TestClassBindSpecMismatch
+--- PASS: TestClassBindSpecMismatch (0.08s)
+=== RUN   TestClassBindSpecUnregistered
+--- PASS: TestClassBindSpecUnregistered (0.05s)
+=== RUN   TestClassBindSkippedWithoutSpec
+--- PASS: TestClassBindSkippedWithoutSpec (0.16s)
+=== RUN   TestClassBindBadSpec
+--- PASS: TestClassBindBadSpec (0.05s)
+=== RUN   TestDigestDeterministic
+--- PASS: TestDigestDeterministic (0.14s)
+=== RUN   TestDigestBuildMutationMatrix
+=== RUN   TestDigestBuildMutationMatrix/gomod
+=== RUN   TestDigestBuildMutationMatrix/embed-asset
+=== RUN   TestDigestBuildMutationMatrix/assembly
+=== RUN   TestDigestBuildMutationMatrix/go-source
+=== RUN   TestDigestBuildMutationMatrix/manifest
+=== RUN   TestDigestBuildMutationMatrix/build-tag-flip
+=== RUN   TestDigestBuildMutationMatrix/goflags-change
+=== RUN   TestDigestBuildMutationMatrix/cgo-file
+=== RUN   TestDigestBuildMutationMatrix/header
+--- PASS: TestDigestBuildMutationMatrix (0.92s)
+    --- PASS: TestDigestBuildMutationMatrix/gomod (0.07s)
+    --- PASS: TestDigestBuildMutationMatrix/embed-asset (0.07s)
+    --- PASS: TestDigestBuildMutationMatrix/assembly (0.07s)
+    --- PASS: TestDigestBuildMutationMatrix/go-source (0.07s)
+    --- PASS: TestDigestBuildMutationMatrix/manifest (0.07s)
+    --- PASS: TestDigestBuildMutationMatrix/build-tag-flip (0.14s)
+    --- PASS: TestDigestBuildMutationMatrix/goflags-change (0.07s)
+    --- PASS: TestDigestBuildMutationMatrix/cgo-file (0.16s)
+    --- PASS: TestDigestBuildMutationMatrix/header (0.15s)
+=== RUN   TestDigestTestClosureSeparation
+--- PASS: TestDigestTestClosureSeparation (0.34s)
+=== RUN   TestDigestCgoToolchain
+--- PASS: TestDigestCgoToolchain (0.12s)
+=== RUN   TestDigestRejects
+=== RUN   TestDigestRejects/absolute-replace-outside
+=== RUN   TestDigestRejects/relative-replace-escapes
+=== RUN   TestDigestRejects/inside-replace-admits
+=== RUN   TestDigestRejects/go-work
+=== RUN   TestDigestRejects/goflags--modfile=/tmp/x.mod
+=== RUN   TestDigestRejects/goflags--modfile_/tmp/x.mod
+=== RUN   TestDigestRejects/goflags--overlay=/tmp/x.json
+=== RUN   TestDigestRejects/goflags--overlay_/tmp/x.json
+=== RUN   TestDigestRejects/no-manifest
+=== RUN   TestDigestRejects/no-module
+--- PASS: TestDigestRejects (0.05s)
+    --- PASS: TestDigestRejects/absolute-replace-outside (0.00s)
+    --- PASS: TestDigestRejects/relative-replace-escapes (0.00s)
+    --- PASS: TestDigestRejects/inside-replace-admits (0.04s)
+    --- PASS: TestDigestRejects/go-work (0.00s)
+    --- PASS: TestDigestRejects/goflags--modfile=/tmp/x.mod (0.00s)
+    --- PASS: TestDigestRejects/goflags--modfile_/tmp/x.mod (0.00s)
+    --- PASS: TestDigestRejects/goflags--overlay=/tmp/x.json (0.00s)
+    --- PASS: TestDigestRejects/goflags--overlay_/tmp/x.json (0.00s)
+    --- PASS: TestDigestRejects/no-manifest (0.00s)
+    --- PASS: TestDigestRejects/no-module (0.00s)
+=== RUN   TestValidationRoundTrip
+--- PASS: TestValidationRoundTrip (0.41s)
+=== RUN   TestCoverageDeterminismProbe
+--- PASS: TestCoverageDeterminismProbe (0.11s)
+=== RUN   TestCoverageTransportProbe
+--- PASS: TestCoverageTransportProbe (0.15s)
+=== RUN   TestCoverageKernelProbe
+--- PASS: TestCoverageKernelProbe (0.16s)
+=== RUN   TestCoverageWideFlip
+=== RUN   TestCoverageWideFlip/determinism
+=== RUN   TestCoverageWideFlip/transport
+=== RUN   TestCoverageWideFlip/kernel
+--- PASS: TestCoverageWideFlip (0.20s)
+    --- PASS: TestCoverageWideFlip/determinism (0.04s)
+    --- PASS: TestCoverageWideFlip/transport (0.07s)
+    --- PASS: TestCoverageWideFlip/kernel (0.08s)
+=== RUN   TestCoverageEmptyFilesProbe
+--- PASS: TestCoverageEmptyFilesProbe (0.16s)
+=== RUN   TestCoverageNoWorkflowsProbe
+--- PASS: TestCoverageNoWorkflowsProbe (0.16s)
+=== RUN   TestCoverageMulticlassPass
+--- PASS: TestCoverageMulticlassPass (0.11s)
+=== RUN   TestCoverageFindingsPure
+=== RUN   TestCoverageFindingsPure/all-covered
+=== RUN   TestCoverageFindingsPure/top-only
+=== RUN   TestCoverageFindingsPure/union
+=== RUN   TestCoverageFindingsPure/exact
+=== RUN   TestCoverageFindingsPure/empty-globs
+--- PASS: TestCoverageFindingsPure (0.00s)
+    --- PASS: TestCoverageFindingsPure/all-covered (0.00s)
+    --- PASS: TestCoverageFindingsPure/top-only (0.00s)
+    --- PASS: TestCoverageFindingsPure/union (0.00s)
+    --- PASS: TestCoverageFindingsPure/exact (0.00s)
+    --- PASS: TestCoverageFindingsPure/empty-globs (0.00s)
+=== RUN   TestCoverageUnverifiable
+--- PASS: TestCoverageUnverifiable (0.06s)
+=== RUN   TestCoverageBuildFilesNoMod
+--- PASS: TestCoverageBuildFilesNoMod (0.00s)
+=== RUN   TestCoverageEffectiveGoflags
+--- PASS: TestCoverageEffectiveGoflags (0.27s)
+=== RUN   TestManifestTrailingData
+--- PASS: TestManifestTrailingData (0.10s)
+=== RUN   TestManifestIdentity
+--- PASS: TestManifestIdentity (0.20s)
+=== RUN   TestReadManifestFile
+--- PASS: TestReadManifestFile (0.00s)
+=== RUN   TestCrashProofMatrix
+=== RUN   TestCrashProofMatrix/missing
+=== RUN   TestCrashProofMatrix/stale-build
+=== RUN   TestCrashProofMatrix/stale-test
+=== RUN   TestCrashProofMatrix/forged-config
+=== RUN   TestCrashProofMatrix/forged-files
+=== RUN   TestCrashProofMatrix/forged-grade
+=== RUN   TestCrashProofMatrix/incomplete
+=== RUN   TestCrashProofMatrix/command-mismatch
+=== RUN   TestCrashProofMatrix/failed-verdict
+=== RUN   TestCrashProofMatrix/workspace-untrusted
+=== RUN   TestCrashProofMatrix/dev-iteration-green
+=== RUN   TestCrashProofMatrix/gate-grade-refused
+=== RUN   TestCrashProofMatrix/gate-security-green
+--- PASS: TestCrashProofMatrix (3.07s)
+    --- PASS: TestCrashProofMatrix/missing (0.18s)
+    --- PASS: TestCrashProofMatrix/stale-build (0.25s)
+    --- PASS: TestCrashProofMatrix/stale-test (0.24s)
+    --- PASS: TestCrashProofMatrix/forged-config (0.24s)
+    --- PASS: TestCrashProofMatrix/forged-files (0.24s)
+    --- PASS: TestCrashProofMatrix/forged-grade (0.25s)
+    --- PASS: TestCrashProofMatrix/incomplete (0.23s)
+    --- PASS: TestCrashProofMatrix/command-mismatch (0.24s)
+    --- PASS: TestCrashProofMatrix/failed-verdict (0.24s)
+    --- PASS: TestCrashProofMatrix/workspace-untrusted (0.24s)
+    --- PASS: TestCrashProofMatrix/dev-iteration-green (0.24s)
+    --- PASS: TestCrashProofMatrix/gate-grade-refused (0.24s)
+    --- PASS: TestCrashProofMatrix/gate-security-green (0.24s)
+=== RUN   TestCrashNonTest
+--- PASS: TestCrashNonTest (0.25s)
+=== RUN   TestCanonicalCrashCommand
+--- PASS: TestCanonicalCrashCommand (0.00s)
+=== RUN   TestSummarizePinsRows
+--- PASS: TestSummarizePinsRows (0.00s)
+=== RUN   TestSummarizeSpecApprovals
+--- PASS: TestSummarizeSpecApprovals (0.00s)
+=== RUN   TestSummarizeDegradesLoudly
+--- PASS: TestSummarizeDegradesLoudly (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/admit	9.521s
+=== RUN   TestFingerprintStableAndSensitive
+--- PASS: TestFingerprintStableAndSensitive (0.00s)
+=== RUN   TestPermissionsCanonical
+--- PASS: TestPermissionsCanonical (0.00s)
+=== RUN   TestCeremony
+=== RUN   TestCeremony/accepts_exact_confirmation_on_terminal
+=== RUN   TestCeremony/refuses_without_terminal_even_with_correct_text
+=== RUN   TestCeremony/refuses_wrong_text
+=== RUN   TestCeremony/refuses_wrong_hex
+=== RUN   TestCeremony/refuses_prefix_only
+=== RUN   TestCeremony/refuses_empty
+--- PASS: TestCeremony (0.00s)
+    --- PASS: TestCeremony/accepts_exact_confirmation_on_terminal (0.00s)
+    --- PASS: TestCeremony/refuses_without_terminal_even_with_correct_text (0.00s)
+    --- PASS: TestCeremony/refuses_wrong_text (0.00s)
+    --- PASS: TestCeremony/refuses_wrong_hex (0.00s)
+    --- PASS: TestCeremony/refuses_prefix_only (0.00s)
+    --- PASS: TestCeremony/refuses_empty (0.00s)
+=== RUN   TestCeremonyAdmissionDisplay
+--- PASS: TestCeremonyAdmissionDisplay (0.00s)
+=== RUN   TestVerifyAdmissionDigests
+--- PASS: TestVerifyAdmissionDigests (0.00s)
+=== RUN   TestRecordRoundTrip
+--- PASS: TestRecordRoundTrip (0.00s)
+=== RUN   TestVerify
+=== RUN   TestVerify/refuses_spec_bytes
+=== RUN   TestVerify/refuses_bundle
+=== RUN   TestVerify/refuses_target
+=== RUN   TestVerify/refuses_operation
+=== RUN   TestVerify/refuses_permissions
+=== RUN   TestVerify/refuses_tool
+=== RUN   TestVerify/refuses_app_swap
+--- PASS: TestVerify (0.01s)
+    --- PASS: TestVerify/refuses_spec_bytes (0.00s)
+    --- PASS: TestVerify/refuses_bundle (0.00s)
+    --- PASS: TestVerify/refuses_target (0.00s)
+    --- PASS: TestVerify/refuses_operation (0.00s)
+    --- PASS: TestVerify/refuses_permissions (0.00s)
+    --- PASS: TestVerify/refuses_tool (0.00s)
+    --- PASS: TestVerify/refuses_app_swap (0.00s)
+=== RUN   TestOwner
+=== RUN   TestOwner/record_then_check_passes
+=== RUN   TestOwner/refuses_overwrite
+=== RUN   TestOwner/refuses_missing_record
+=== RUN   TestOwner/refuses_tampered_uid
+=== RUN   TestOwner/refuses_corrupt_record
+--- PASS: TestOwner (0.00s)
+    --- PASS: TestOwner/record_then_check_passes (0.00s)
+    --- PASS: TestOwner/refuses_overwrite (0.00s)
+    --- PASS: TestOwner/refuses_missing_record (0.00s)
+    --- PASS: TestOwner/refuses_tampered_uid (0.00s)
+    --- PASS: TestOwner/refuses_corrupt_record (0.00s)
+=== RUN   TestPermissionsBindsClassPlacement
+--- PASS: TestPermissionsBindsClassPlacement (0.00s)
+=== RUN   TestVerifyRefusesClassChange
+--- PASS: TestVerifyRefusesClassChange (0.00s)
+=== RUN   TestRenderCardHostile
+--- PASS: TestRenderCardHostile (0.00s)
+=== RUN   TestCeremonyHostileBinding
+--- PASS: TestCeremonyHostileBinding (0.00s)
+=== RUN   TestRenderCard
+--- PASS: TestRenderCard (0.00s)
+=== RUN   TestRenderCardLeakFree
+--- PASS: TestRenderCardLeakFree (0.00s)
+=== RUN   TestRenderCardExecution
+--- PASS: TestRenderCardExecution (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/approve	0.030s
+=== RUN   TestAdmitCarriesAxes
+--- PASS: TestAdmitCarriesAxes (0.00s)
+=== RUN   TestAdmitValid
+--- PASS: TestAdmitValid (0.00s)
+=== RUN   TestAdmitRejectsInvalid
+--- PASS: TestAdmitRejectsInvalid (0.00s)
+=== RUN   TestAdmitRejectsTenantMismatch
+--- PASS: TestAdmitRejectsTenantMismatch (0.00s)
+=== RUN   TestAdmittedSpecMutationIndependent
+--- PASS: TestAdmittedSpecMutationIndependent (0.00s)
+=== RUN   TestRevalidateDetectsTampering
+--- PASS: TestRevalidateDetectsTampering (0.00s)
+=== RUN   TestAdmitHashBinding
+--- PASS: TestAdmitHashBinding (0.00s)
+=== RUN   TestDryRunSuccess
+--- PASS: TestDryRunSuccess (0.00s)
+=== RUN   TestDryRunUnknownNames
+--- PASS: TestDryRunUnknownNames (0.00s)
+=== RUN   TestDryRunMissingInputActionable
+--- PASS: TestDryRunMissingInputActionable (0.00s)
+=== RUN   TestDryRunBranchEarlyEnd
+--- PASS: TestDryRunBranchEarlyEnd (0.00s)
+=== RUN   TestDryRunDeterministic
+--- PASS: TestDryRunDeterministic (0.00s)
+=== RUN   TestDryRunSealed
+--- PASS: TestDryRunSealed (0.00s)
+=== RUN   TestDryRunRefusesNonAOp
+--- PASS: TestDryRunRefusesNonAOp (0.00s)
+=== RUN   TestEncodeInputValue
+--- PASS: TestEncodeInputValue (0.00s)
+=== RUN   TestResolveRunPath
+--- PASS: TestResolveRunPath (0.00s)
+=== RUN   TestExecuteWithRunInputs
+--- PASS: TestExecuteWithRunInputs (0.00s)
+=== RUN   TestDryRunWithRunInputs
+--- PASS: TestDryRunWithRunInputs (0.00s)
+=== RUN   TestExecutePrepareReview
+--- PASS: TestExecutePrepareReview (0.00s)
+=== RUN   TestExecuteBranchGuard
+--- PASS: TestExecuteBranchGuard (0.00s)
+=== RUN   TestExecuteUnknownWorkflow
+--- PASS: TestExecuteUnknownWorkflow (0.00s)
+=== RUN   TestExecuteRequiresDeps
+--- PASS: TestExecuteRequiresDeps (0.00s)
+=== RUN   TestExecuteHonorsContext
+--- PASS: TestExecuteHonorsContext (0.00s)
+=== RUN   TestExecStepDispatchDefault
+--- PASS: TestExecStepDispatchDefault (0.00s)
+=== RUN   TestTruthiness
+=== RUN   TestTruthiness/nil
+=== RUN   TestTruthiness/false
+=== RUN   TestTruthiness/empty_string
+=== RUN   TestTruthiness/zero
+=== RUN   TestTruthiness/empty_array
+=== RUN   TestTruthiness/empty_object
+=== RUN   TestTruthiness/true
+=== RUN   TestTruthiness/string
+=== RUN   TestTruthiness/number
+=== RUN   TestTruthiness/nonempty_array
+=== RUN   TestTruthiness/nonempty_object
+--- PASS: TestTruthiness (0.00s)
+    --- PASS: TestTruthiness/nil (0.00s)
+    --- PASS: TestTruthiness/false (0.00s)
+    --- PASS: TestTruthiness/empty_string (0.00s)
+    --- PASS: TestTruthiness/zero (0.00s)
+    --- PASS: TestTruthiness/empty_array (0.00s)
+    --- PASS: TestTruthiness/empty_object (0.00s)
+    --- PASS: TestTruthiness/true (0.00s)
+    --- PASS: TestTruthiness/string (0.00s)
+    --- PASS: TestTruthiness/number (0.00s)
+    --- PASS: TestTruthiness/nonempty_array (0.00s)
+    --- PASS: TestTruthiness/nonempty_object (0.00s)
+=== RUN   TestLoopBoundExceeded
+--- PASS: TestLoopBoundExceeded (0.00s)
+=== RUN   TestLoopRequiresArray
+--- PASS: TestLoopRequiresArray (0.00s)
+=== RUN   TestReadRejectsUnknownConnection
+--- PASS: TestReadRejectsUnknownConnection (0.00s)
+=== RUN   TestReadRejectsWriteOp
+--- PASS: TestReadRejectsWriteOp (0.00s)
+=== RUN   TestQueryFilterSortLimit
+--- PASS: TestQueryFilterSortLimit (0.00s)
+=== RUN   TestQueryAggregates
+--- PASS: TestQueryAggregates (0.00s)
+=== RUN   TestResultSizeCap
+--- PASS: TestResultSizeCap (0.01s)
+=== RUN   TestExecuteRefusesNonAOp
+--- PASS: TestExecuteRefusesNonAOp (0.00s)
+=== RUN   TestExecuteRefusesNonAEntity
+--- PASS: TestExecuteRefusesNonAEntity (0.00s)
+=== RUN   TestRunnerInvokeEndToEnd
+    register_test.go:96: live Neon proof pending: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)
+--- SKIP: TestRunnerInvokeEndToEnd (0.00s)
+=== RUN   TestRunnerRejectsInvalidSpec
+    register_test.go:137: live Neon proof pending: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)
+--- SKIP: TestRunnerRejectsInvalidSpec (0.00s)
+=== RUN   TestRunnerRejectsTenantMismatch
+    register_test.go:164: live Neon proof pending: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)
+--- SKIP: TestRunnerRejectsTenantMismatch (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/runner	0.057s

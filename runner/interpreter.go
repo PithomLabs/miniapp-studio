@@ -218,7 +218,12 @@ func (r *run) execRead(ctx context.Context, s *spec.Step) error {
 
 // execReadDry satisfies a connector read from fixture inputs keyed by the
 // step's output name. It never touches the registry or read client.
+// Class still binds: dry-running a non-A operation refuses, exactly
+// like the live path (a fixture must not launder class mismatch).
 func (r *run) execReadDry(s *spec.Step) error {
+	if _, err := r.requireClassA(s.Operation); err != nil {
+		return err
+	}
 	if s.Output == "" {
 		return nil
 	}
@@ -234,13 +239,12 @@ func (r *run) execReadDry(s *spec.Step) error {
 	return nil
 }
 
-// readOp is the single read path for steps and entity fetches: capability
-// lookup, read-only re-check, registry resolution, normalized allowlist
-// match, bounded read, array decode.
-func (r *run) readOp(ctx context.Context, opID, path string) ([]any, error) {
-	if r.fixture != nil {
-		return nil, fmt.Errorf("dry-run: live read path is unreachable")
-	}
+// requireClassA resolves opID to its declared capability and refuses
+// non-A operations: the v1 interpreter (live and dry-run) executes
+// Class A only. A declared B/C/D operation must run through its own
+// proven runtime (the Class B/C minirun runners), never silently
+// through this synchronous path.
+func (r *run) requireClassA(opID string) (*spec.CapabilityOp, error) {
 	var op *spec.CapabilityOp
 	for i := range r.spec.Capabilities.Operations {
 		if r.spec.Capabilities.Operations[i].ID == opID {
@@ -249,6 +253,23 @@ func (r *run) readOp(ctx context.Context, opID, path string) ([]any, error) {
 	}
 	if op == nil {
 		return nil, fmt.Errorf("undeclared capability %q", opID)
+	}
+	if class := op.EffectiveAxes().ExecutionClass; class != spec.ClassA {
+		return nil, fmt.Errorf("operation %q declares execution class %q (the v1 interpreter executes Class A only)", opID, class)
+	}
+	return op, nil
+}
+
+// readOp is the single read path for steps and entity fetches: capability
+// lookup, read-only re-check, registry resolution, normalized allowlist
+// match, bounded read, array decode.
+func (r *run) readOp(ctx context.Context, opID, path string) ([]any, error) {
+	if r.fixture != nil {
+		return nil, fmt.Errorf("dry-run: live read path is unreachable")
+	}
+	op, err := r.requireClassA(opID)
+	if err != nil {
+		return nil, err
 	}
 	if op.Method != spec.MethodGet || op.Effect != spec.EffectRead {
 		return nil, fmt.Errorf("v1 executes reads only (got %s/%s)", op.Method, op.Effect)
@@ -464,6 +485,11 @@ func (r *run) entity(ctx context.Context, name string) ([]any, error) {
 	}
 	if ent == nil {
 		return nil, fmt.Errorf("unknown entity %q", name)
+	}
+	// Class binds before the fixture/live split (the live branch
+	// re-checks inside readOp; the fixture branch has no other gate).
+	if _, err := r.requireClassA(ent.Source.Capability); err != nil {
+		return nil, err
 	}
 	if r.fixture != nil {
 		v, ok := r.fixture.Input[name]

@@ -70,6 +70,14 @@ const (
 	ToolQuestionAnswer     = "question.answer"
 	ToolArtifactVerify     = "artifact.verify"
 	ToolArtifactStatus     = "artifact.status"
+	// Local-agent pull/dispatch tools (WU-MCP2). Canonical service
+	// methods; the MCP adapter injects the server-derived agent_id.
+	ToolAgentClaimNext        = "agent.claim_next"
+	ToolAgentHeartbeat        = "agent.heartbeat"
+	ToolAgentReportProgress   = "agent.report_progress"
+	ToolAgentSubmitResult     = "agent.submit_result"
+	ToolAgentAckCancel        = "agent.ack_cancel"
+	ToolAgentAssignmentStatus = "agent.assignment_status"
 )
 
 // decode parses tool input strictly: unknown fields and trailing data are

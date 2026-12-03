@@ -1,0 +1,12 @@
+--- run 1 race ---
+ok  	github.com/PithomLabs/miniapp-kernel/kerneltest	1.172s
+--- run 2 race ---
+ok  	github.com/PithomLabs/miniapp-kernel/kerneltest	1.171s
+--- run 3 race ---
+ok  	github.com/PithomLabs/miniapp-kernel/kerneltest	1.168s
+--- run 4 race ---
+ok  	github.com/PithomLabs/miniapp-kernel/kerneltest	1.171s
+--- run 5 race ---
+ok  	github.com/PithomLabs/miniapp-kernel/kerneltest	1.170s
+--- run 6 race ---
+ok  	github.com/PithomLabs/miniapp-kernel/kerneltest	1.172s

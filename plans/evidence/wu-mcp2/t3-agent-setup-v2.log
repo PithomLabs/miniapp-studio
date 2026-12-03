@@ -1,0 +1,10 @@
+# utc: 2026-12-03T14:11:21Z
+# target: 0a2edca
+# command: task mcp:t3-agent:setup
+work=/tmp/studio-mcp-t3
+tenant=dev agent=w-t3-1
+binary=/tmp/studio-mcp-t3/studio-mcp (built ok)
+owner_keys=/tmp/studio-mcp-t3/t3-owner-keys.json (0600)
+worker_keys=/tmp/studio-mcp-t3/t3-worker-keys.json (0600)
+opencode_project=/tmp/studio-mcp-t3/project
+dev_binding=/home/chaschel/Documents/go/miniapp-studio/dev-neon.json

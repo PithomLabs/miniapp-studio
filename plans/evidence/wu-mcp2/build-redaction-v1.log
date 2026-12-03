@@ -1,0 +1,11 @@
+# utc: 2026-12-03T10:02:45Z
+# target: 0a2edca
+# build+vet+format:
+BUILD-OK
+VET-OK
+gofmt-dirty: []
+# scripts:
+ok  	github.com/PithomLabs/miniapp-studio/scripts	1.030s
+ok  	github.com/PithomLabs/miniapp-studio/cmd/studio	1.063s
+# redaction scan (changed files; one known fake fixture with repo precedent):
+tools/agent_test.go:331:	span := "AKIAIOSFODNN7EXAMPLE"

@@ -172,6 +172,8 @@ var allTools = []string{
 	ToolConversationCreate, ToolConversationGet, ToolConversationList, ToolConversationStream,
 	ToolMessageSend, ToolBuildCreate, ToolBuildProvision, ToolBuildUpgrade, ToolBuildStatus, ToolBuildCancel,
 	ToolBuildPacket, ToolBuildIngestEvent, ToolQuestionAnswer, ToolArtifactVerify, ToolArtifactStatus,
+	ToolAgentClaimNext, ToolAgentHeartbeat, ToolAgentReportProgress, ToolAgentSubmitResult,
+	ToolAgentAckCancel, ToolAgentAssignmentStatus,
 }
 
 // TestArtifactDecideNotRegistered pins N17: artifact approval is a

@@ -128,28 +128,37 @@ func CheckBatchRedrive(t *testing.T, name string, newStores func() *minirun.Stor
 		}
 		return out
 	}
-	pol := minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute}
+	pol := minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, MaxDuration: time.Minute, ItemTimeout: time.Minute, MaxPayloadBytes: 1 << 20, MaxConcurrency: 1}
 
-	// Concurrent drivers: N racers, each item runs exactly once,
-	// exactly one full success (losers conflict and redrive).
+	// Concurrent drivers: N racers, AT MOST one full success per
+	// wave (the cursor is a single chain — two winners would be a
+	// fork), losers conflict and redrive. One wave MAY elect zero
+	// full winners: the leaders can mutually conflict (A completes
+	// an item and saves while X skips the decided item, steals the
+	// next claim, then loses the version race; A loses the claim
+	// race) with every other driver already out — progress, not
+	// single-wave victory, is the protocol guarantee. Redrive then
+	// converges: holders always decide before returning, so every
+	// item ends decided-or-unclaimed and a lone redriver finishes.
+	// Across all waves each item runs exactly once.
 	t.Run("concurrent-drivers", func(t *testing.T) {
 		s := newStores()
 		var mu sync.Mutex
 		runs := map[string]int{}
+		h := func(_ minirun.HandlerCtx, it minirun.Item) error {
+			time.Sleep(20 * time.Millisecond)
+			mu.Lock()
+			runs[it.ID]++
+			mu.Unlock()
+			return nil
+		}
 		var wg sync.WaitGroup
 		errs := make([]error, 8)
 		for i := 0; i < 8; i++ {
 			wg.Add(1)
 			go func(i int) {
 				defer wg.Done()
-				_, _, errs[i] = minirun.RunBatch(ctx, s, "t", ns, "race", items(4), pol, "op",
-					func(_ minirun.HandlerCtx, it minirun.Item) error {
-						time.Sleep(20 * time.Millisecond)
-						mu.Lock()
-						runs[it.ID]++
-						mu.Unlock()
-						return nil
-					})
+				_, _, errs[i] = minirun.RunBatch(ctx, s, "t", ns, "race", items(4), pol, "op", h)
 			}(i)
 		}
 		wg.Wait()
@@ -164,9 +173,31 @@ func CheckBatchRedrive(t *testing.T, name string, newStores func() *minirun.Stor
 				t.Fatalf("%s: non-conflict loser err = %v", name, err)
 			}
 		}
-		if wins != 1 {
-			t.Fatalf("%s: %d full winners, want 1 (%v)", name, wins, errs)
+		if wins > 1 {
+			t.Fatalf("%s: %d full winners, want at most 1 (cursor fork %v)", name, wins, errs)
 		}
+		// Converge: redrive until the completed replay (at most a
+		// completion plus its replay — deterministic, never a spin).
+		replayed := false
+		for round := 0; round < 3 && !replayed; round++ {
+			rep, dup, err := minirun.RunBatch(ctx, s, "t", ns, "race", items(4), pol, "op", h)
+			if err != nil {
+				var dc *minirun.DriverConflictError
+				if !errors.As(err, &dc) {
+					t.Fatalf("%s: redrive round %d err = %v", name, round, err)
+				}
+				continue
+			}
+			if rep.Completed != 4 || rep.Total != 4 {
+				t.Fatalf("%s: redrive round %d = %+v", name, round, rep)
+			}
+			replayed = dup
+		}
+		if !replayed {
+			t.Fatalf("%s: no completed replay after redrive", name)
+		}
+		mu.Lock()
+		defer mu.Unlock()
 		for id, n := range runs {
 			if n != 1 {
 				t.Fatalf("%s: item %s ran %d times", name, id, n)
@@ -224,7 +255,7 @@ func CheckBatchRedrive(t *testing.T, name string, newStores func() *minirun.Stor
 		fire := func() { calls.Add(1) } // provider would charge here
 		perm := authz.Permission{Subject: "owner", Object: "campaign:7", Operation: "send"}
 		rep, _, err := minirun.RunBatch(ctx, s, "t", ns, "keyless",
-			[]minirun.Item{{ID: "i-0"}}, minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, OnError: minirun.OnErrorContinue}, "op",
+			[]minirun.Item{{ID: "i-0"}}, minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, OnError: minirun.OnErrorContinue, MaxDuration: time.Minute, ItemTimeout: time.Minute, MaxPayloadBytes: 1 << 20, MaxConcurrency: 1}, "op",
 			func(_ minirun.HandlerCtx, _ minirun.Item) error {
 				return minirun.DoEffect(ctx, s, minirun.EffectSpec{
 					Op:   minirun.Key{Tenant: "t", Namespace: opNS, Key: opKey},
@@ -293,7 +324,7 @@ func CheckBatchRedrive(t *testing.T, name string, newStores func() *minirun.Stor
 			}
 			return nil
 		}
-		abortPol := minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, OnError: minirun.OnErrorAbort}
+		abortPol := minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, OnError: minirun.OnErrorAbort, MaxDuration: time.Minute, ItemTimeout: time.Minute, MaxPayloadBytes: 1 << 20, MaxConcurrency: 1}
 		if _, _, err := minirun.RunBatch(ctx, s, "t", ns, "tamper", items(2), abortPol, "op", abortOnce); err == nil {
 			t.Fatalf("%s: first run succeeded", name)
 		}
@@ -318,7 +349,7 @@ func CheckBatchRedrive(t *testing.T, name string, newStores func() *minirun.Stor
 	// completion instead of certifying the lie.
 	t.Run("coherence", func(t *testing.T) {
 		s := newStores()
-		abortPol := minirun.BatchPolicy{MaxItems: 10, Lease: 150 * time.Millisecond, OnError: minirun.OnErrorAbort}
+		abortPol := minirun.BatchPolicy{MaxItems: 10, Lease: 150 * time.Millisecond, OnError: minirun.OnErrorAbort, MaxDuration: time.Minute, ItemTimeout: time.Minute, MaxPayloadBytes: 1 << 20, MaxConcurrency: 1}
 		flaky := map[string]int{}
 		h := func(_ minirun.HandlerCtx, it minirun.Item) error {
 			flaky[it.ID]++
@@ -357,7 +388,7 @@ func CheckBatchRedrive(t *testing.T, name string, newStores func() *minirun.Stor
 	t.Run("interleaved", func(t *testing.T) {
 		s := newStores()
 		ck := minirun.CursorKey{Tenant: "t", Namespace: ns, Batch: "inter"}
-		abortPol := minirun.BatchPolicy{MaxItems: 10, Lease: 150 * time.Millisecond, OnError: minirun.OnErrorAbort}
+		abortPol := minirun.BatchPolicy{MaxItems: 10, Lease: 150 * time.Millisecond, OnError: minirun.OnErrorAbort, MaxDuration: time.Minute, ItemTimeout: time.Minute, MaxPayloadBytes: 1 << 20, MaxConcurrency: 1}
 		flaky := map[string]int{}
 		h := func(_ minirun.HandlerCtx, it minirun.Item) error {
 			flaky[it.ID]++
@@ -403,7 +434,7 @@ func CheckBatchRedrive(t *testing.T, name string, newStores func() *minirun.Stor
 func CheckBatchKeyIsolation(t *testing.T, name string, newStores func() *minirun.Stores) {
 	t.Helper()
 	ctx := context.Background()
-	pol := minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute}
+	pol := minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, MaxDuration: time.Minute, ItemTimeout: time.Minute, MaxPayloadBytes: 1 << 20, MaxConcurrency: 1}
 	// Alias groups: members share one claim under naive
 	// batchKey+"/"+itemID composition (groups 1, 2, 4 — separator
 	// ambiguity) or under buggy escape order (group 3 — % must

@@ -1,0 +1,14 @@
+# utc: 2026-12-03T10:02:27Z
+# target: 0a2edca
+# T2 BLOCKED: repo-harness disposable DB requires Neon branch binding (absent here)
+# skip proof:
+--- SKIP: TestAgentClaimRound (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/tools	0.012s
+--- SKIP: TestLiveAgentCycle (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/mcp	0.012s
+# env: TEST_DATABASE_URL=UNSET NEON_PROJECT_ID=UNSET (presence only)
+# OWNER-TERMINAL COMMAND (run from repo root with Neon binding provisioned):
+TEST_DATABASE_URL=<branch-url> NEON_PROJECT_ID=<id> NEON_BRANCH_ID=<id> NEON_ENDPOINT_HOSTS=<hosts> go test ./tools/ -race -count=1 -run 'TestAgent' -v | tee plans/evidence/wu-mcp2/t2-tools-v1.log
+TEST_DATABASE_URL=<same> ... go test ./mcp/ -race -count=1 -run 'TestLive' -v | tee plans/evidence/wu-mcp2/t2-mcp-v1.log

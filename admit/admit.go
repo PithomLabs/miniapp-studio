@@ -159,6 +159,11 @@ type CheckOptions struct {
 	// EnforceGrade restricts crash evidence to security-grade
 	// (the H1 approval gate; dev iteration leaves it false).
 	EnforceGrade bool
+	// SpecRaw carries the MiniappSpec document for the class-binding
+	// cross-check (spec ↔ manifest ↔ source ↔ runtime). Empty skips
+	// the check (existing callers unaffected); set, the spec must
+	// validate or the check itself errors (blocking).
+	SpecRaw []byte
 }
 
 // CheckEx is Check plus identity cross-check and M14 crash proof.
@@ -204,6 +209,13 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 	out = append(out, checkModules(m, srcDir)...)
 	out = append(out, checkTransitive(m, srcDir)...)
 	out = append(out, checkKernel(m, srcDir, files)...)
+	if len(o.SpecRaw) != 0 {
+		bindings, err := checkClassBinding(o.SpecRaw, m, srcDir, files)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, bindings...)
+	}
 	// Coverage runs only on an otherwise-clean verdict: precise
 	// rule findings preempt the closure enumeration (a workspace
 	// that already fails admission needs fixes first), while a

@@ -15,9 +15,9 @@ import (
 )
 
 // runMCP implements `studio mcp serve`: stdio MCP service over
-// canonical Studio reads (WU-MCP1). No sender loop starts here:
-// reads never dispatch, and gateway-owned dispatch stays on the
-// existing HMAC path.
+// canonical Studio tools (WU-MCP2: reads plus §4.7 owner-control and
+// agent-worker operations). No sender loop starts here: gateway-owned
+// dispatch stays on the existing HMAC path.
 //
 // Configuration comes from files, never manual exports (dev.dsn
 // pattern): --dev assembles STUDIO_* from the dev binding files

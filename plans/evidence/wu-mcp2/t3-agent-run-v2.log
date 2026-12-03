@@ -1,0 +1,9 @@
+# utc: 2026-12-03T14:26:55Z
+# target: 0a2edca
+# command: task mcp:t3-agent:run
+# model: openrouter/free
+
+# --- step W1 ---
+# prompt: Call the studio-worker agent_claim_next tool with no arguments. If assigned is true, call the studio-worker agent_report_progress tool with the returned build_id, generation, and body 't3 starting'. Print the claim JSON verbatim at the end. Call only these tools.
+{"type":"error","timestamp":1796308017149,"sessionID":"ses_dc3b2e1d5ffeBeyF6YZt9YxTR8","error":{"name":"UnknownError","data":{"message":"Unexpected server error. Check server logs for details.","ref":"err_f4e547a5"}}}
+# exit: 1

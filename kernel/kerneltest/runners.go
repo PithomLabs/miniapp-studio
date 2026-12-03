@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,7 +28,7 @@ func CheckTick(t *testing.T, name string, newStores func() *minirun.Stores) {
 
 	runs := 0
 	out, dup, err := minirun.Tick(ctx, s, "t", ns, "fire-1", "op",
-		minirun.TickPolicy{Await: 5 * time.Second, Lease: time.Minute}, func(minirun.HandlerCtx) ([]byte, error) {
+		minirun.TickPolicy{Await: 5 * time.Second, Lease: time.Minute, MaxDuration: time.Minute}, func(minirun.HandlerCtx) ([]byte, error) {
 			runs++
 			return []byte("done"), nil
 		})
@@ -35,7 +36,7 @@ func CheckTick(t *testing.T, name string, newStores func() *minirun.Stores) {
 		t.Fatalf("%s: first = %q dup=%v err=%v runs=%d", name, out, dup, err, runs)
 	}
 	out2, dup2, err := minirun.Tick(ctx, s, "t", ns, "fire-1", "op",
-		minirun.TickPolicy{Await: 5 * time.Second, Lease: time.Minute}, func(minirun.HandlerCtx) ([]byte, error) {
+		minirun.TickPolicy{Await: 5 * time.Second, Lease: time.Minute, MaxDuration: time.Minute}, func(minirun.HandlerCtx) ([]byte, error) {
 			runs++
 			return []byte("again"), nil
 		})
@@ -55,7 +56,7 @@ func CheckTick(t *testing.T, name string, newStores func() *minirun.Stores) {
 		go func(i int) {
 			defer wg.Done()
 			o, d, e := minirun.Tick(ctx, s, "t", ns, "fire-race", "op",
-				minirun.TickPolicy{Await: 10 * time.Second, Lease: time.Minute}, func(minirun.HandlerCtx) ([]byte, error) {
+				minirun.TickPolicy{Await: 10 * time.Second, Lease: time.Minute, MaxDuration: time.Minute}, func(minirun.HandlerCtx) ([]byte, error) {
 					time.Sleep(200 * time.Millisecond)
 					return []byte("winner"), nil
 				})
@@ -70,19 +71,84 @@ func CheckTick(t *testing.T, name string, newStores func() *minirun.Stores) {
 	}
 	// Terminal failure replays (no silent re-execution).
 	_, _, err = minirun.Tick(ctx, s, "t", ns, "fire-fail", "op",
-		minirun.TickPolicy{Lease: time.Minute}, func(minirun.HandlerCtx) ([]byte, error) {
+		minirun.TickPolicy{Lease: time.Minute, MaxDuration: time.Minute}, func(minirun.HandlerCtx) ([]byte, error) {
 			return nil, fmt.Errorf("provider down")
 		})
 	if err == nil {
 		t.Fatalf("%s: failing tick succeeded", name)
 	}
 	_, _, err = minirun.Tick(ctx, s, "t", ns, "fire-fail", "op",
-		minirun.TickPolicy{Lease: time.Minute}, func(minirun.HandlerCtx) ([]byte, error) {
+		minirun.TickPolicy{Lease: time.Minute, MaxDuration: time.Minute}, func(minirun.HandlerCtx) ([]byte, error) {
 			return []byte("x"), nil
 		})
 	if err == nil {
 		t.Fatalf("%s: failed tick re-executed on replay", name)
 	}
+	// No hidden retry loop: a failing tick runs its handler exactly
+	// once per logical attempt — concurrent failing racers all read
+	// the one failure, never re-execute (K7 retries compose in
+	// userland through typed DoRetry; Tick itself never loops).
+	var failRuns atomic.Int32
+	var failWg sync.WaitGroup
+	failErrs := make([]error, 8)
+	for i := 0; i < 8; i++ {
+		failWg.Add(1)
+		go func(i int) {
+			defer failWg.Done()
+			_, _, failErrs[i] = minirun.Tick(ctx, s, "t", ns, "fire-failrace", "op",
+				minirun.TickPolicy{Await: 10 * time.Second, Lease: time.Minute, MaxDuration: time.Minute}, func(minirun.HandlerCtx) ([]byte, error) {
+					failRuns.Add(1)
+					return nil, fmt.Errorf("provider down")
+				})
+		}(i)
+	}
+	failWg.Wait()
+	for i, err := range failErrs {
+		if err == nil {
+			t.Fatalf("%s: failing racer %d succeeded", name, i)
+		}
+	}
+	if n := failRuns.Load(); n != 1 {
+		t.Fatalf("%s: failing tick ran %d times, want exactly 1 (no hidden retry)", name, n)
+	}
+	// Fenced handler stands down without recording (F1): a handler
+	// reporting lost ownership must redrive, never certify a
+	// terminal business failure. Redrive past expiry adopts and
+	// completes (recoverability, not just non-record).
+	t.Run("fenced-handler-stands-down", func(t *testing.T) {
+		s := newStores()
+		fns := ns + "-fx"
+		key := idempotency.Key{Tenant: "t", Namespace: fns, Key: "fenced-1"}
+		ctl := minirun.TickControlKey{Tenant: "t", Namespace: fns, Tick: "fenced-1"}
+		runs := 0
+		_, dup, err := minirun.Tick(ctx, s, "t", fns, "fenced-1", "op",
+			minirun.TickPolicy{Await: time.Second, Lease: 300 * time.Millisecond, MaxDuration: time.Minute},
+			func(minirun.HandlerCtx) ([]byte, error) {
+				runs++
+				return nil, idempotency.ErrFenced
+			})
+		if !errors.Is(err, idempotency.ErrFenced) || dup {
+			t.Fatalf("%s: err=%v dup=%v, want ErrFenced stand-down", name, err, dup)
+		}
+		out, err := s.Idempotency.Lookup(ctx, key)
+		if err != nil || out.Completed || out.Failed {
+			t.Fatalf("%s: K6 recorded despite stand-down: %+v %v", name, out, err)
+		}
+		cc, err := s.TickControls.Load(ctx, ctl)
+		if err != nil || cc.State != minirun.TickControlRunning {
+			t.Fatalf("%s: control=%+v err=%v, want running", name, cc, err)
+		}
+		waitLeaseExpired(t, s.Idempotency, key)
+		out2, dup2, err := minirun.Tick(ctx, s, "t", fns, "fenced-1", "op",
+			minirun.TickPolicy{Await: 10 * time.Second, Lease: time.Minute, MaxDuration: time.Minute},
+			func(minirun.HandlerCtx) ([]byte, error) {
+				runs++
+				return []byte("v"), nil
+			})
+		if err != nil || dup2 || string(out2) != "v" || runs != 2 {
+			t.Fatalf("%s: redrive=%q dup=%v err=%v runs=%d", name, out2, dup2, err, runs)
+		}
+	})
 }
 
 // CheckBatch pins Class C over any Stores: bounded refusal,
@@ -105,13 +171,13 @@ func CheckBatch(t *testing.T, name string, newStores func() *minirun.Stores) {
 
 	// Bound enforced before anything runs.
 	if _, _, err := minirun.RunBatch(ctx, s, "t", ns, "big", items(5),
-		minirun.BatchPolicy{MaxItems: 2, Lease: time.Minute}, "op", okHandler); err == nil {
+		minirun.BatchPolicy{MaxItems: 2, Lease: time.Minute, MaxDuration: time.Minute, ItemTimeout: time.Minute, MaxPayloadBytes: 1 << 20, MaxConcurrency: 1}, "op", okHandler); err == nil {
 		t.Fatalf("%s: oversized batch accepted", name)
 	}
 	// Happy path with per-item execution counting.
 	runs := map[string]int{}
 	rep, replayed, err := minirun.RunBatch(ctx, s, "t", ns, "b1", items(4),
-		minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute}, "op", func(_ minirun.HandlerCtx, it minirun.Item) error {
+		minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, MaxDuration: time.Minute, ItemTimeout: time.Minute, MaxPayloadBytes: 1 << 20, MaxConcurrency: 1}, "op", func(_ minirun.HandlerCtx, it minirun.Item) error {
 			runs[it.ID]++
 			return nil
 		})
@@ -120,7 +186,7 @@ func CheckBatch(t *testing.T, name string, newStores func() *minirun.Stores) {
 	}
 	// Replay: no re-execution, same report.
 	rep2, replayed2, err := minirun.RunBatch(ctx, s, "t", ns, "b1", items(4),
-		minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute}, "op", func(_ minirun.HandlerCtx, it minirun.Item) error {
+		minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, MaxDuration: time.Minute, ItemTimeout: time.Minute, MaxPayloadBytes: 1 << 20, MaxConcurrency: 1}, "op", func(_ minirun.HandlerCtx, it minirun.Item) error {
 			runs[it.ID]++
 			return nil
 		})
@@ -136,7 +202,7 @@ func CheckBatch(t *testing.T, name string, newStores func() *minirun.Stores) {
 	// Redrive adopts past expiry (short lease + polled lapse keep
 	// the test fast and deterministic).
 	flaky := map[string]int{}
-	abortPol := minirun.BatchPolicy{MaxItems: 10, Lease: 150 * time.Millisecond, OnError: minirun.OnErrorAbort}
+	abortPol := minirun.BatchPolicy{MaxItems: 10, Lease: 150 * time.Millisecond, OnError: minirun.OnErrorAbort, MaxDuration: time.Minute, ItemTimeout: time.Minute, MaxPayloadBytes: 1 << 20, MaxConcurrency: 1}
 	_, _, err = minirun.RunBatch(ctx, s, "t", ns, "b2", items(3), abortPol, "op",
 		func(_ minirun.HandlerCtx, it minirun.Item) error {
 			flaky[it.ID]++
@@ -165,7 +231,7 @@ func CheckBatch(t *testing.T, name string, newStores func() *minirun.Stores) {
 	}
 	// Continue: partial failure completes with per-item errors.
 	rep4, _, err := minirun.RunBatch(ctx, s, "t", ns, "b3", items(3),
-		minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, OnError: minirun.OnErrorContinue}, "op",
+		minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, OnError: minirun.OnErrorContinue, MaxDuration: time.Minute, ItemTimeout: time.Minute, MaxPayloadBytes: 1 << 20, MaxConcurrency: 1}, "op",
 		func(_ minirun.HandlerCtx, it minirun.Item) error {
 			if it.ID == "i-1" {
 				return fmt.Errorf("bad row")
@@ -180,9 +246,188 @@ func CheckBatch(t *testing.T, name string, newStores func() *minirun.Stores) {
 	}
 	// Resume with a different item list is refused.
 	if _, _, err := minirun.RunBatch(ctx, s, "t", ns, "b1", items(5),
-		minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute}, "op", okHandler); err == nil {
+		minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, MaxDuration: time.Minute, ItemTimeout: time.Minute, MaxPayloadBytes: 1 << 20, MaxConcurrency: 1}, "op", okHandler); err == nil {
 		t.Fatalf("%s: shape-changed resume accepted", name)
 	}
+	// Fenced handler conflicts without recording (F1): under
+	// Continue, a handler reporting lost ownership must redrive
+	// (conflict, cursor untouched, K6 undecided) — never certify
+	// Failed:1. Redrive past expiry completes exactly once.
+	t.Run("fenced-handler-conflicts", func(t *testing.T) {
+		s := newStores()
+		bns := ns + "-fx"
+		pol := baseBatchPol()
+		pol.OnError = minirun.OnErrorContinue
+		pol.Lease = 300 * time.Millisecond
+		items := []minirun.Item{{ID: "i-0"}}
+		runs := 0
+		rep, dup, err := minirun.RunBatch(ctx, s, "t", bns, "fx-1", items, pol, "op",
+			func(minirun.HandlerCtx, minirun.Item) error {
+				runs++
+				return idempotency.ErrFenced
+			})
+		var dc *minirun.DriverConflictError
+		if !errors.As(err, &dc) || dup {
+			t.Fatalf("%s: err=%v dup=%v, want DriverConflict", name, err, dup)
+		}
+		if rep.Completed != 0 || rep.Failed != 0 {
+			t.Fatalf("%s: rep=%+v, want zero counts (nothing recorded)", name, rep)
+		}
+		ik := idempotency.Key{Tenant: "t", Namespace: bns, Key: idempotency.Join("fx-1", "i-0")}
+		out, err := s.Idempotency.Lookup(ctx, ik)
+		if err != nil || out.Completed || out.Failed {
+			t.Fatalf("%s: K6 recorded despite conflict: %+v %v", name, out, err)
+		}
+		waitLeaseExpired(t, s.Idempotency, ik)
+		rep2, dup2, err := minirun.RunBatch(ctx, s, "t", bns, "fx-1", items, pol, "op",
+			func(minirun.HandlerCtx, minirun.Item) error {
+				runs++
+				return nil
+			})
+		if err != nil || dup2 || rep2.Completed != 1 || runs != 2 {
+			t.Fatalf("%s: redrive=%+v dup=%v err=%v runs=%d", name, rep2, dup2, err, runs)
+		}
+	})
+	// Op-in-progress elsewhere conflicts without recording (F1, same
+	// invariant as fenced: a redriveable ownership outcome, never a
+	// terminal business failure).
+	t.Run("in-progress-handler-conflicts", func(t *testing.T) {
+		s := newStores()
+		bns := ns + "-ip"
+		pol := baseBatchPol()
+		pol.OnError = minirun.OnErrorContinue
+		items := []minirun.Item{{ID: "i-0"}}
+		rep, dup, err := minirun.RunBatch(ctx, s, "t", bns, "ip-1", items, pol, "op",
+			func(minirun.HandlerCtx, minirun.Item) error {
+				return &minirun.EffectInProgressError{Op: minirun.Key{Tenant: "t", Namespace: bns, Key: "op-1"}}
+			})
+		var dc *minirun.DriverConflictError
+		if !errors.As(err, &dc) || dup {
+			t.Fatalf("%s: err=%v dup=%v, want DriverConflict", name, err, dup)
+		}
+		if rep.Completed != 0 || rep.Failed != 0 {
+			t.Fatalf("%s: rep=%+v, want zero counts (nothing recorded)", name, rep)
+		}
+	})
+	// Outer cancel + plain handler outcome records identically both
+	// legs (F1 repro 3): caller withdrawal is not ownership loss —
+	// the healthy owner's outcome records on the detached record
+	// ctx (tick parity), never conflicts-or-records by backend.
+	t.Run("outer-cancel-records-plain-outcome", func(t *testing.T) {
+		s := newStores()
+		bns := ns + "-oc1"
+		pol := baseBatchPol()
+		pol.OnError = minirun.OnErrorContinue
+		items := []minirun.Item{{ID: "i-0"}}
+		cctx, cancel := context.WithCancel(ctx)
+		entered := make(chan struct{})
+		release := make(chan struct{})
+		var once sync.Once
+		done := make(chan error, 1)
+		var rep minirun.BatchReport
+		go func() {
+			var err error
+			rep, _, err = minirun.RunBatch(cctx, s, "t", bns, "oc-1", items, pol, "op",
+				func(minirun.HandlerCtx, minirun.Item) error {
+					once.Do(func() { close(entered) })
+					<-release
+					return errors.New("boom")
+				})
+			done <- err
+		}()
+		<-entered
+		cancel()
+		close(release)
+		if err := <-done; err != nil {
+			t.Fatalf("%s: err=%v, want recorded-then-completed (nil)", name, err)
+		}
+		if rep.Completed != 0 || rep.Failed != 1 || rep.Errors["i-0"] != "boom" {
+			t.Fatalf("%s: rep=%+v, want Failed:1(boom) both legs", name, rep)
+		}
+		ik := idempotency.Key{Tenant: "t", Namespace: bns, Key: idempotency.Join("oc-1", "i-0")}
+		out, err := s.Idempotency.Lookup(ctx, ik)
+		if err != nil || !out.Failed || out.ErrText != "boom" {
+			t.Fatalf("%s: K6=%+v %v, want Failed(boom)", name, out, err)
+		}
+	})
+	// Outer cancel + fenced handler conflicts identically both legs
+	// (F1): same mapping arm on Memory and PG (not Renew-accident
+	// on one and mapping on the other).
+	t.Run("outer-cancel-fenced-handler-conflicts", func(t *testing.T) {
+		s := newStores()
+		bns := ns + "-oc2"
+		pol := baseBatchPol()
+		pol.OnError = minirun.OnErrorContinue
+		items := []minirun.Item{{ID: "i-0"}}
+		cctx, cancel := context.WithCancel(ctx)
+		entered := make(chan struct{})
+		release := make(chan struct{})
+		var once sync.Once
+		done := make(chan error, 1)
+		var rep minirun.BatchReport
+		go func() {
+			var err error
+			rep, _, err = minirun.RunBatch(cctx, s, "t", bns, "oc-2", items, pol, "op",
+				func(minirun.HandlerCtx, minirun.Item) error {
+					once.Do(func() { close(entered) })
+					<-release
+					return idempotency.ErrFenced
+				})
+			done <- err
+		}()
+		<-entered
+		cancel()
+		close(release)
+		var dc *minirun.DriverConflictError
+		if err := <-done; !errors.As(err, &dc) {
+			t.Fatalf("%s: err=%v, want DriverConflict both legs", name, err)
+		}
+		if rep.Completed != 0 || rep.Failed != 0 {
+			t.Fatalf("%s: rep=%+v, want zero counts", name, rep)
+		}
+	})
+	// Outer cancel stops before the next item (F1 gate): item 1
+	// records on the detached ctx, then the run returns the
+	// caller's cancellation with item 2 never started — identical
+	// both legs.
+	t.Run("outer-cancel-stops-before-next-item", func(t *testing.T) {
+		s := newStores()
+		bns := ns + "-oc3"
+		pol := baseBatchPol()
+		items := []minirun.Item{{ID: "i-0"}, {ID: "i-1"}}
+		cctx, cancel := context.WithCancel(ctx)
+		entered := make(chan struct{})
+		release := make(chan struct{})
+		var once sync.Once
+		var runs atomic.Int32
+		done := make(chan error, 1)
+		var rep minirun.BatchReport
+		go func() {
+			var err error
+			rep, _, err = minirun.RunBatch(cctx, s, "t", bns, "oc-3", items, pol, "op",
+				func(_ minirun.HandlerCtx, it minirun.Item) error {
+					runs.Add(1)
+					if it.ID == "i-0" {
+						once.Do(func() { close(entered) })
+						<-release
+					}
+					return nil
+				})
+			done <- err
+		}()
+		<-entered
+		cancel()
+		close(release)
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatalf("%s: err=%v, want context.Canceled", name, err)
+		}
+		if n := runs.Load(); n != 1 {
+			t.Fatalf("%s: runs=%d, want exactly 1 (item 2 never starts)", name, n)
+		}
+		if rep.Completed != 1 || rep.Failed != 0 {
+			t.Fatalf("%s: rep=%+v, want item 1 recorded", name, rep)
+		}
+	})
 }
 
 // CheckDoEffect pins the effectful-operation composition: denied

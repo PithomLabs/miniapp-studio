@@ -1,0 +1,10 @@
+# utc: 2026-12-03T10:02:20Z
+# target: 0a2edca
+# command: go test ./tools/ -race -count=1 (affected: canonical agent tools + registry)
+ok  	github.com/PithomLabs/miniapp-studio/tools	1.069s
+exit=0
+--- PASS: TestAgentAssignmentDigest (0.00s)
+--- PASS: TestValidAgentID (0.00s)
+--- PASS: TestAgentBoundsSane (0.00s)
+--- PASS: TestAllHandlersRequireTenant (0.00s)
+pass=49 skip=93 fail=0

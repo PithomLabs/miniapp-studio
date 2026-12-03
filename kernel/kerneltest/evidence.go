@@ -53,7 +53,7 @@ func CheckEvidenceFailure(t *testing.T, name string, newStores func() *minirun.S
 		deaden(s, "tick.started")
 		ran := false
 		_, _, err := minirun.Tick(ctx, s, "t", ns, "ev-1", "op",
-			minirun.TickPolicy{Await: time.Second, Lease: time.Minute},
+			minirun.TickPolicy{Await: time.Second, Lease: time.Minute, MaxDuration: time.Minute},
 			func(minirun.HandlerCtx) ([]byte, error) {
 				ran = true
 				return []byte("v"), nil
@@ -64,11 +64,19 @@ func CheckEvidenceFailure(t *testing.T, name string, newStores func() *minirun.S
 	})
 
 	// Tick fn-failure + dead failed-evidence: both attached.
+	// Memory-only: the PG bundle writes its audit row in-tx
+	// (SQL-direct, bypassing the decorated sink) so sink-deadening
+	// cannot reach it — the PG-native twin
+	// TestEvidenceFailureTickFailedPostgres fails the audit INSERT
+	// for real (DDL) and pins the same Join shape plus rollback.
 	t.Run("tick-fn-failure", func(t *testing.T) {
+		if name == "pg" {
+			t.Skip("pg bundle writes audit in-tx, bypassing the deadened sink (see TestEvidenceFailureTickFailedPostgres)")
+		}
 		s := newStores()
 		deaden(s, "tick.failed")
 		_, _, err := minirun.Tick(ctx, s, "t", ns, "ev-2", "op",
-			minirun.TickPolicy{Await: time.Second, Lease: time.Minute},
+			minirun.TickPolicy{Await: time.Second, Lease: time.Minute, MaxDuration: time.Minute},
 			func(minirun.HandlerCtx) ([]byte, error) {
 				return nil, errors.New("boom")
 			})
@@ -85,7 +93,7 @@ func CheckEvidenceFailure(t *testing.T, name string, newStores func() *minirun.S
 		s.Idempotency = wrapped
 		deaden(s, "tick.fenced")
 		_, _, err := minirun.Tick(ctx, s, "t", ns, "ev-3", "op",
-			minirun.TickPolicy{Await: time.Second, Lease: 300 * time.Millisecond},
+			minirun.TickPolicy{Await: time.Second, Lease: 300 * time.Millisecond, MaxDuration: time.Minute},
 			func(h minirun.HandlerCtx) ([]byte, error) {
 				<-h.Done()
 				return nil, h.Err()
@@ -131,7 +139,7 @@ func CheckEvidenceFailure(t *testing.T, name string, newStores func() *minirun.S
 				return nil
 			}
 			rep, _, err := minirun.RunBatch(ctx, s, "t", ns, batch, []minirun.Item{{ID: "i-0"}},
-				minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, OnError: mode}, "op", h)
+				minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, OnError: mode, MaxDuration: time.Minute, ItemTimeout: time.Minute, MaxPayloadBytes: 1 << 20, MaxConcurrency: 1}, "op", h)
 			if mode == minirun.OnErrorContinue {
 				if err != nil {
 					t.Fatalf("%s: continue err=%v", name, err)
@@ -229,7 +237,7 @@ func CheckEvidenceFailure(t *testing.T, name string, newStores func() *minirun.S
 		deaden(s, "tick.adopted")
 		ran := false
 		_, _, err := minirun.Tick(ctx, s, "t", ns, "ev-8", "op",
-			minirun.TickPolicy{Await: 10 * time.Second, Lease: time.Minute},
+			minirun.TickPolicy{Await: 10 * time.Second, Lease: time.Minute, MaxDuration: time.Minute},
 			func(minirun.HandlerCtx) ([]byte, error) {
 				ran = true
 				return []byte("v"), nil

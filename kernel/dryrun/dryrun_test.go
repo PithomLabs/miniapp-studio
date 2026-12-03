@@ -40,8 +40,12 @@ func runScenario(t *testing.T, h *Harness) {
 func runScenarioOpts(t *testing.T, h *Harness, o scenarioOpts) {
 	t.Helper()
 	ctx := context.Background()
+	// WU-BC D1: the fixed B+C+effect script now passes runner entry
+	// checks — precise tick/batch grants alongside the effect grant.
 	h.Stores.Authz = authz.NewStaticPolicy([]authz.Grant{
 		{Subject: "owner", Object: "campaign:7", Operation: "send"},
+		{Subject: "op", Object: minirun.TickObject("t", "ns", "fire-1"), Operation: minirun.OpTickExecute},
+		{Subject: "op", Object: minirun.BatchObject("t", "ns", "batch-1"), Operation: minirun.OpBatchExecute},
 	})
 	tickVal, effectEv, effectKey := o.tickVal, o.effectEv, o.effectKey
 	if tickVal == "" {
@@ -59,7 +63,7 @@ func runScenarioOpts(t *testing.T, h *Harness, o scenarioOpts) {
 	}
 	doTick := func() {
 		if _, _, err := minirun.Tick(ctx, h.Stores, "t", "ns", "fire-1", "op",
-			minirun.TickPolicy{Lease: time.Minute}, func(minirun.HandlerCtx) ([]byte, error) {
+			minirun.TickPolicy{Lease: time.Minute, MaxDuration: time.Minute}, func(minirun.HandlerCtx) ([]byte, error) {
 				return []byte(tickVal), nil
 			}); err != nil {
 			t.Fatal(err)
@@ -67,7 +71,7 @@ func runScenarioOpts(t *testing.T, h *Harness, o scenarioOpts) {
 	}
 	doBatch := func() {
 		if _, _, err := minirun.RunBatch(ctx, h.Stores, "t", "ns", "batch-1", items,
-			minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute}, "op",
+			minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, MaxDuration: time.Minute, ItemTimeout: time.Minute, MaxPayloadBytes: 1 << 20, MaxConcurrency: 1}, "op",
 			func(minirun.HandlerCtx, minirun.Item) error { return nil }); err != nil {
 			t.Fatal(err)
 		}

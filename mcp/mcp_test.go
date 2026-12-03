@@ -81,7 +81,7 @@ func TestAuthDenials(t *testing.T) {
 	p := writeKeysFile(t, `{"keys":[
 		{"key_sha256":"`+hashKey("good")+`","tenant":"t-a","class":"tenant-read"},
 		{"key_sha256":"`+hashKey("owner")+`","tenant":"t-a","class":"owner-control"},
-		{"key_sha256":"`+hashKey("worker")+`","tenant":"t-a","class":"agent-worker"}]}`)
+		{"key_sha256":"`+hashKey("worker")+`","tenant":"t-a","class":"agent-worker","agent_id":"w-1"}]}`)
 	ring, err := LoadKeysFile(p)
 	if err != nil {
 		t.Fatal(err)
@@ -94,8 +94,6 @@ func TestAuthDenials(t *testing.T) {
 		{"unknown", "nope", "unauthenticated"},
 		{"empty", "", "unauthenticated"},
 		{"wrong-case", "GOOD", "unauthenticated"},
-		{"owner-class", "owner", "not enabled"},
-		{"worker-class", "worker", "not enabled"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := ring.Authenticate(tc.raw)
@@ -106,6 +104,33 @@ func TestAuthDenials(t *testing.T) {
 				t.Fatalf("credential echoed in error: %v", err)
 			}
 		})
+	}
+}
+
+func TestAuthAcceptsAllClasses(t *testing.T) {
+	p := writeKeysFile(t, `{"keys":[
+		{"key_sha256":"`+hashKey("r")+`","tenant":"t-a","class":"tenant-read","label":"rl"},
+		{"key_sha256":"`+hashKey("o")+`","tenant":"t-a","class":"owner-control","label":"ol"},
+		{"key_sha256":"`+hashKey("w")+`","tenant":"t-a","class":"agent-worker","label":"wl","agent_id":"w-1"}]}`)
+	ring, err := LoadKeysFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Every §4.7 class authenticates; the adapter matrix gates tools
+	// per call (never silently downgraded, never auth-denied).
+	princ, err := ring.Authenticate("o")
+	if err != nil {
+		t.Fatalf("owner-control refused: %v", err)
+	}
+	if princ.Class != ClassOwnerControl || princ.AgentID != "" {
+		t.Fatalf("owner principal = %+v", princ)
+	}
+	princ, err = ring.Authenticate("w")
+	if err != nil {
+		t.Fatalf("agent-worker refused: %v", err)
+	}
+	if princ.Class != ClassAgentWorker || princ.AgentID != "w-1" {
+		t.Fatalf("worker principal = %+v", princ)
 	}
 }
 
@@ -124,6 +149,10 @@ func TestKeysFileValidation(t *testing.T) {
 		{"dup-hash", `{"keys":[` + goodEntry + `,` + goodEntry + `]}`},
 		{"empty-tenant", `{"keys":[{"key_sha256":"` + h + `","tenant":"","class":"tenant-read"}]}`},
 		{"unknown-class", `{"keys":[{"key_sha256":"` + h + `","tenant":"t","class":"root"}]}`},
+		{"worker-no-agent", `{"keys":[{"key_sha256":"` + h + `","tenant":"t","class":"agent-worker"}]}`},
+		{"worker-bad-agent", `{"keys":[{"key_sha256":"` + h + `","tenant":"t","class":"agent-worker","agent_id":"has space"}]}`},
+		{"read-with-agent", `{"keys":[{"key_sha256":"` + h + `","tenant":"t","class":"tenant-read","agent_id":"w-1"}]}`},
+		{"owner-with-agent", `{"keys":[{"key_sha256":"` + h + `","tenant":"t","class":"owner-control","agent_id":"w-1"}]}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := LoadKeysFile(writeKeysFile(t, tc.content)); err == nil {
@@ -200,7 +229,24 @@ func TestNewAdapterDeniesWrongClass(t *testing.T) {
 	if _, err := NewAdapter(inv, bad, nil); err == nil {
 		t.Fatal("empty tenant accepted")
 	}
-	for _, class := range []string{ClassOwnerControl, ClassAgentWorker, "root", ""} {
+	// All three §4.7 classes are servable.
+	owner := testPrincipal()
+	owner.Class = ClassOwnerControl
+	if _, err := NewAdapter(inv, owner, nil); err != nil {
+		t.Fatalf("owner-control refused: %v", err)
+	}
+	worker := testPrincipal()
+	worker.Class = ClassAgentWorker
+	worker.AgentID = "w-1"
+	if _, err := NewAdapter(inv, worker, nil); err != nil {
+		t.Fatalf("agent-worker refused: %v", err)
+	}
+	// Agent-worker without a registered identity is malformed.
+	worker.AgentID = ""
+	if _, err := NewAdapter(inv, worker, nil); err == nil {
+		t.Fatal("agent-worker without agent identity accepted")
+	}
+	for _, class := range []string{"root", ""} {
 		bad := testPrincipal()
 		bad.Class = class
 		if _, err := NewAdapter(inv, bad, nil); err == nil {
@@ -384,9 +430,9 @@ func TestToolSchemasMatchCanonical(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 8 canonical reads + skills_list + skills_get.
-	if len(listed.Tools) != 10 {
-		t.Fatalf("tools = %d, want 10", len(listed.Tools))
+	// 8 canonical reads + 6 agent tools + 4 owner tools + 2 skills.
+	if len(listed.Tools) != 20 {
+		t.Fatalf("tools = %d, want 20", len(listed.Tools))
 	}
 	seen := map[string]bool{}
 	for _, tl := range listed.Tools {
@@ -394,7 +440,10 @@ func TestToolSchemasMatchCanonical(t *testing.T) {
 	}
 	for _, mcpName := range []string{"build_packet", "build_status", "conversation_get",
 		"conversation_list", "conversation_stream", "spec_get", "artifact_status",
-		"activity_list", "skills_list", "skills_get"} {
+		"activity_list", "skills_list", "skills_get",
+		"agent_claim_next", "agent_heartbeat", "agent_report_progress",
+		"agent_submit_result", "agent_ack_cancel", "agent_assignment_status",
+		"conversation_create", "message_send", "build_create", "build_cancel"} {
 		if !seen[mcpName] {
 			t.Fatalf("missing tool %s (have %v)", mcpName, seen)
 		}
@@ -434,6 +483,72 @@ func TestToolSchemasMatchCanonical(t *testing.T) {
 	}
 }
 
+// TestServedSchemasStrictValid pins the served-surface contract that
+// strict clients enforce: every listed tool's inputSchema is a plain
+// object whose "required" is absent or an array of strings — never
+// null. Regression: withEnvelopeKey once re-emitted a nil Required
+// as "required":null for conversation_create, and opencode rejected
+// the entire tools/list ("Failed to get tools" on every server).
+func TestServedSchemasStrictValid(t *testing.T) {
+	ctx := context.Background()
+	a := testAdapter(t, &fakeInvoker{})
+	srv, err := a.Server()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ct, st := mcp.NewInMemoryTransports()
+	go func() { _ = srv.Run(ctx, st) }()
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	listed, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.Tools) == 0 {
+		t.Fatal("no tools listed")
+	}
+	for _, tl := range listed.Tools {
+		raw, err := json.Marshal(tl.InputSchema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), `"required":null`) {
+			t.Fatalf("%s emits required:null: %s", tl.Name, raw)
+		}
+		var schMap map[string]any
+		if err := json.Unmarshal(raw, &schMap); err != nil {
+			t.Fatal(err)
+		}
+		if schMap["type"] != "object" {
+			t.Fatalf("%s: type = %v", tl.Name, schMap["type"])
+		}
+		if req, ok := schMap["required"]; ok {
+			arr, ok := req.([]any)
+			if !ok {
+				t.Fatalf("%s: required is %T, want array", tl.Name, req)
+			}
+			for _, e := range arr {
+				if _, ok := e.(string); !ok {
+					t.Fatalf("%s: required entry %v is not a string", tl.Name, e)
+				}
+			}
+		}
+		props, ok := schMap["properties"].(map[string]any)
+		if !ok {
+			t.Fatalf("%s: properties missing or not an object", tl.Name)
+		}
+		for pn, pv := range props {
+			pm, ok := pv.(map[string]any)
+			if !ok || pm["type"] == nil {
+				t.Fatalf("%s: property %s has no type: %v", tl.Name, pn, pv)
+			}
+		}
+	}
+}
+
 func TestMissingRequiredKeyRefused(t *testing.T) {
 	inv := &fakeInvoker{result: map[string]any{}}
 	res := callTool(t, testAdapter(t, inv), "build_status", map[string]any{})
@@ -459,8 +574,12 @@ func TestUnknownToolRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cs.Close()
-	// No mutation/approval/deploy surface exists to call.
-	for _, name := range []string{"message_send", "build_cancel", "question_answer", "artifact_decide", "deploy_provision", "spec_save"} {
+	// No approval/answer/deploy/merge surface exists to call: these
+	// canonical tools stay outside the MCP surface for every class.
+	for _, name := range []string{"question_answer", "artifact_decide", "artifact_verify",
+		"deploy_provision", "deploy_status", "deploy_retire", "spec_save", "spec_validate",
+		"app_create", "app_update", "build_provision", "build_upgrade", "build_ingest_event",
+		"connectors_attest"} {
 		_, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: name})
 		if err == nil {
 			t.Fatalf("tool %s callable", name)

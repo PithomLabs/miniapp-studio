@@ -41,6 +41,11 @@ func RenderCard(w io.Writer, s *spec.MiniappSpec, st CardStatus) {
 	}
 	fmt.Fprintln(w, "  Must ask again when: the spec, permissions, or target changes")
 	fmt.Fprintln(w, "")
+	fmt.Fprintln(w, "Execution:")
+	for _, line := range executionLines(s) {
+		fmt.Fprintln(w, "  "+line)
+	}
+	fmt.Fprintln(w, "")
 	fmt.Fprintf(w, "Tenant: %s — all data stays scoped to this tenant\n", spec.SanitizeLine(s.App.Owner))
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Status:")
@@ -92,6 +97,71 @@ func trustLines(s *spec.MiniappSpec) []string {
 	}
 	if len(dry) > 0 {
 		lines = append(lines, "Dry-run only (no live data): "+strings.Join(sanitizeAll(dry), "; "))
+	}
+	return lines
+}
+
+// classPhrase renders one execution class in capability language
+// (the Class letter stays — the approval binds it — plus a human
+// phrase; never the raw field name).
+func classPhrase(class string) string {
+	switch class {
+	case spec.ClassB:
+		return "Class B scheduled work"
+	case spec.ClassC:
+		return "Class C batch work"
+	case spec.ClassD:
+		return "Class D durable workflow"
+	default:
+		return "Class A synchronous work"
+	}
+}
+
+// executionLines derives one execution row per business capability:
+// the distinct execution classes and run locations across its
+// connector operations, in capability language. Unresolvable refs
+// are skipped (validation enforces); capabilities with no resolvable
+// operation get no line.
+func executionLines(s *spec.MiniappSpec) []string {
+	byOp := map[string]spec.CapabilityOp{}
+	for _, op := range s.Capabilities.Operations {
+		byOp[op.ID] = op
+	}
+	var lines []string
+	for _, c := range s.Business.Capabilities {
+		classes := map[string]bool{}
+		places := map[string]bool{}
+		for _, ref := range c.Uses {
+			kind, id, ok := strings.Cut(ref, ":")
+			if !ok || kind != spec.PrimConnectorOp {
+				continue
+			}
+			op, ok := byOp[id]
+			if !ok {
+				continue
+			}
+			ax := op.EffectiveAxes()
+			classes[ax.ExecutionClass] = true
+			places[ax.Placement] = true
+		}
+		if len(classes) == 0 {
+			continue
+		}
+		var cs, ps []string
+		for c := range classes {
+			cs = append(cs, c)
+		}
+		for p := range places {
+			ps = append(ps, p)
+		}
+		sort.Strings(cs)
+		sort.Strings(ps)
+		var phrases []string
+		for _, c := range cs {
+			phrases = append(phrases, classPhrase(c))
+		}
+		lines = append(lines, fmt.Sprintf("%s: runs %s on %s",
+			spec.SanitizeLine(c.Title), strings.Join(phrases, " + "), strings.Join(ps, "/")))
 	}
 	return lines
 }

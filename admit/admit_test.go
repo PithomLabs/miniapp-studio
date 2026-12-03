@@ -1,6 +1,8 @@
 package admit
 
 import (
+	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -521,7 +523,7 @@ func TestM13Completeness(t *testing.T) {
 		"deploy": true, "e2e": true, "envelope": true, "fly": true,
 		"gateway": true, "generate": true, "geninput": true, "grants": true,
 		"hostexec": true, "intake": true, "internal": true, "invite": true,
-		"migratedb": true, "models": true, "orch": true, "preflight": true,
+		"mcp": true, "migratedb": true, "models": true, "orch": true, "preflight": true,
 		"proxy": true, "r0": true, "receipts": true, "runner": true,
 		"sandbox": true, "scripts": true, "secrets": true, "secretspan": true,
 		"server": true, "spike": true, "store": true, "testdb": true,
@@ -693,5 +695,126 @@ func TestAdmitBadManifest(t *testing.T) {
 	}
 	if _, err := Check([]byte(`{"id":"x","owner":"t"}`), "testdata/does-not-exist"); err == nil {
 		t.Fatal("missing dir accepted")
+	}
+}
+
+// specRawWithOp returns the valid invoice fixture with its second
+// operation (purchasing.order.match) renamed/reclassed. The mutated
+// spec still validates (id shape and class enum hold).
+func specRawWithOp(t *testing.T, id, class string) []byte {
+	t.Helper()
+	raw, err := os.ReadFile("../spec/testdata/valid_invoice_review.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Rename across the whole document (operations, entities,
+	// steps, business uses all reference the id).
+	raw = bytes.ReplaceAll(raw, []byte("purchasing.order.match"), []byte(id))
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	ops := doc["capabilities"].(map[string]any)["operations"].([]any)
+	m := ops[1].(map[string]any)
+	m["executionClass"] = class
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func checkFixtureEx(t *testing.T, name string, o CheckOptions) ([]Finding, error) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", name, "miniapp.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return CheckEx(raw, filepath.Join("testdata", name), o)
+}
+
+// TestClassBindPass pins the Row 25 cross-check's accept path: spec
+// op (class B) ↔ manifest workflow (class B) ↔ Go source using the
+// Class B runner — zero findings.
+func TestClassBindPass(t *testing.T) {
+	fs, err := checkFixtureEx(t, "pass-classbind-b",
+		CheckOptions{SpecRaw: specRawWithOp(t, "purchasing.order.match", "B")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 0 {
+		t.Fatalf("findings: %v", fs)
+	}
+}
+
+// TestClassBindBNoRunner pins the manifest ↔ runtime leg: a class-B
+// workflow whose files never touch the Class B runner fails.
+func TestClassBindBNoRunner(t *testing.T) {
+	fs, err := checkFixtureEx(t, "fail-classbind-b-no-runner",
+		CheckOptions{SpecRaw: specRawWithOp(t, "purchasing.order.match", "B")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].Rule != "class/runtime-mismatch" {
+		t.Fatalf("findings: %v", fs)
+	}
+}
+
+// TestClassBindAWithRunner pins the other direction: a class-A
+// workflow using the Class B/C runner fails (the declaration lies).
+func TestClassBindAWithRunner(t *testing.T) {
+	raw, err := os.ReadFile("../spec/testdata/valid_invoice_review.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := checkFixtureEx(t, "fail-classbind-a-with-runner", CheckOptions{SpecRaw: raw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].Rule != "class/runtime-mismatch" {
+		t.Fatalf("findings: %v", fs)
+	}
+}
+
+// TestClassBindSpecMismatch pins the spec ↔ manifest leg: the Go
+// source correctly uses the B runner, but the spec declares class C
+// for the same operation id — the legs disagree.
+func TestClassBindSpecMismatch(t *testing.T) {
+	fs, err := checkFixtureEx(t, "pass-classbind-b",
+		CheckOptions{SpecRaw: specRawWithOp(t, "purchasing.order.match", "C")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].Rule != "class/spec-mismatch" {
+		t.Fatalf("findings: %v", fs)
+	}
+}
+
+// TestClassBindSpecUnregistered pins missing runtime registration: a
+// class-B spec operation with no manifest workflow fails closed.
+func TestClassBindSpecUnregistered(t *testing.T) {
+	fs, err := checkFixtureEx(t, "pass-basic",
+		CheckOptions{SpecRaw: specRawWithOp(t, "ghost.op", "B")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].Rule != "class/spec-mismatch" {
+		t.Fatalf("findings: %v", fs)
+	}
+}
+
+// TestClassBindSkippedWithoutSpec pins the rollout shape: without
+// SpecRaw the new gate does not run (existing callers unaffected).
+func TestClassBindSkippedWithoutSpec(t *testing.T) {
+	if fs := checkFixture(t, "pass-classbind-b"); len(fs) != 0 {
+		t.Fatalf("findings: %v", fs)
+	}
+}
+
+// TestClassBindBadSpec pins fail-closed wiring: an unparseable spec
+// blocks the check (error, not silent skip).
+func TestClassBindBadSpec(t *testing.T) {
+	if _, err := checkFixtureEx(t, "pass-basic", CheckOptions{SpecRaw: []byte("{bad")}); err == nil {
+		t.Fatal("bad spec silently accepted")
 	}
 }

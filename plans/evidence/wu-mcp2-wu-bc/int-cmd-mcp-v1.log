@@ -1,0 +1,9 @@
+=== RUN   TestMCPServeDevFlagRequiresDev
+--- PASS: TestMCPServeDevFlagRequiresDev (0.00s)
+=== RUN   TestMCPServeDevMissingFlags
+--- PASS: TestMCPServeDevMissingFlags (0.00s)
+=== RUN   TestMCPServeDevBadMarker
+--- PASS: TestMCPServeDevBadMarker (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/cmd/studio	0.012s
+EXIT=0

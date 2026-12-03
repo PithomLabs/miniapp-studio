@@ -42,7 +42,9 @@ func TestK6FencesMemory(t *testing.T) {
 }
 
 func TestTickRedriveMemory(t *testing.T) {
-	CheckTickRedrive(t, "memory", minirun.MemoryStores)
+	CheckTickRedrive(t, "memory", func() *minirun.Stores {
+		return AllowRunnerAuthz(minirun.MemoryStores())
+	})
 }
 
 func TestDoEffectFencesMemory(t *testing.T) {
@@ -67,7 +69,7 @@ func TestBatchRedriveMemory(t *testing.T) {
 		s.Authz = authz.NewStaticPolicy([]authz.Grant{
 			{Subject: "owner", Object: "campaign:7", Operation: "send"},
 		})
-		return s
+		return AllowRunnerAuthz(s)
 	})
 }
 
@@ -77,12 +79,14 @@ func TestEvidenceFailureMemory(t *testing.T) {
 		s.Authz = authz.NewStaticPolicy([]authz.Grant{
 			{Subject: "owner", Object: "campaign:7", Operation: "send"},
 		})
-		return s
+		return AllowRunnerAuthz(s)
 	})
 }
 
 func TestBatchKeyIsolationMemory(t *testing.T) {
-	CheckBatchKeyIsolation(t, "memory", minirun.MemoryStores)
+	CheckBatchKeyIsolation(t, "memory", func() *minirun.Stores {
+		return AllowRunnerAuthz(minirun.MemoryStores())
+	})
 }
 
 func TestK5JournalMemory(t *testing.T) {
@@ -100,11 +104,15 @@ func TestK8ReceiptsMemory(t *testing.T) {
 }
 
 func TestTickMemory(t *testing.T) {
-	CheckTick(t, "memory", minirun.MemoryStores)
+	CheckTick(t, "memory", func() *minirun.Stores {
+		return AllowRunnerAuthz(minirun.MemoryStores())
+	})
 }
 
 func TestBatchMemory(t *testing.T) {
-	CheckBatch(t, "memory", minirun.MemoryStores)
+	CheckBatch(t, "memory", func() *minirun.Stores {
+		return AllowRunnerAuthz(minirun.MemoryStores())
+	})
 }
 
 func TestDoEffectMemory(t *testing.T) {
@@ -122,7 +130,7 @@ func allowMemoryStores() *minirun.Stores {
 	s.Authz = authz.NewStaticPolicy([]authz.Grant{
 		{Subject: "owner", Object: "campaign:7", Operation: "send"},
 	})
-	return s
+	return AllowRunnerAuthz(s)
 }
 
 func readMemoryAudit(s *minirun.Stores) []audit.Event {
@@ -143,4 +151,104 @@ func TestAtomicCrashMemory(t *testing.T) {
 
 func TestSuccessReadbacksMemory(t *testing.T) {
 	CheckSuccessReadbacks(t, "memory", allowMemoryStores, readMemoryAudit)
+}
+
+func TestTickAuthzMemory(t *testing.T) {
+	CheckTickAuthz(t, "memory", minirun.MemoryStores, readMemoryAudit)
+}
+
+func TestBatchAuthzMemory(t *testing.T) {
+	CheckBatchAuthz(t, "memory", minirun.MemoryStores, readMemoryAudit)
+}
+
+func TestDecideRecheckMemory(t *testing.T) {
+	CheckDecideRecheck(t, "memory", minirun.MemoryStores, readMemoryAudit)
+}
+
+func TestTickTimeoutMemory(t *testing.T) {
+	CheckTickTimeout(t, "memory", func() *minirun.Stores {
+		return AllowRunnerAuthz(minirun.MemoryStores())
+	}, readMemoryAudit)
+}
+
+func TestBatchBoundsMemory(t *testing.T) {
+	CheckBatchBounds(t, "memory", func() *minirun.Stores {
+		return AllowRunnerAuthz(minirun.MemoryStores())
+	}, readMemoryAudit)
+}
+
+func TestTickEffectCompositionMemory(t *testing.T) {
+	CheckTickEffectComposition(t, "memory", func() *minirun.Stores {
+		return AllowRunnerAuthz(minirun.MemoryStores())
+	})
+}
+
+func TestTickTenantMemory(t *testing.T) {
+	CheckTickTenant(t, "memory", func() *minirun.Stores {
+		return AllowRunnerAuthz(minirun.MemoryStores())
+	})
+}
+
+func TestBatchTenantMemory(t *testing.T) {
+	CheckBatchTenant(t, "memory", func() *minirun.Stores {
+		return AllowRunnerAuthz(minirun.MemoryStores())
+	})
+}
+
+func TestCrashMidChunkMemory(t *testing.T) {
+	CheckCrashMidChunk(t, "memory", func() *minirun.Stores {
+		return AllowRunnerAuthz(minirun.MemoryStores())
+	})
+}
+
+func TestSelectiveRetryMemory(t *testing.T) {
+	CheckSelectiveRetry(t, "memory", func() *minirun.Stores {
+		return AllowRunnerAuthz(minirun.MemoryStores())
+	})
+}
+
+func TestItemSingleChargeMemory(t *testing.T) {
+	CheckItemSingleCharge(t, "memory", func() *minirun.Stores {
+		return AllowRunnerAuthz(minirun.MemoryStores())
+	})
+}
+
+func TestDuplicateItemDeliveryMemory(t *testing.T) {
+	CheckDuplicateItemDelivery(t, "memory", func() *minirun.Stores {
+		return AllowRunnerAuthz(minirun.MemoryStores())
+	})
+}
+
+func TestItemRenewalStanddownMemory(t *testing.T) {
+	CheckItemRenewalStanddown(t, "memory", func() *minirun.Stores {
+		return AllowRunnerAuthz(minirun.MemoryStores())
+	})
+}
+
+func TestConflictRedriveConvergeMemory(t *testing.T) {
+	CheckConflictRedriveConverge(t, "memory", func() *minirun.Stores {
+		return AllowRunnerAuthz(minirun.MemoryStores())
+	})
+}
+
+func TestConflictingListsMemory(t *testing.T) {
+	CheckConflictingLists(t, "memory", func() *minirun.Stores {
+		return AllowRunnerAuthz(minirun.MemoryStores())
+	})
+}
+
+func TestOrderingEnforcedMemory(t *testing.T) {
+	CheckOrderingEnforced(t, "memory", func() *minirun.Stores {
+		return AllowRunnerAuthz(minirun.MemoryStores())
+	})
+}
+
+func TestRetryExhaustionReportMemory(t *testing.T) {
+	CheckRetryExhaustionReport(t, "memory", func() *minirun.Stores {
+		return AllowRunnerAuthz(minirun.MemoryStores())
+	})
+}
+
+func TestCancelLifecycleMemory(t *testing.T) {
+	CheckCancelLifecycle(t, "memory", minirun.MemoryStores, readMemoryAudit, newMemCancelPolicy)
 }

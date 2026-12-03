@@ -1,0 +1,11 @@
+# utc: 2026-12-03T10:02:41Z
+# target: 0a2edca
+# T3 BLOCKED: real-client execution needs dev Neon binding + owner-terminal model spend
+# setup attempt proof:
+task: [mcp:t3-agent:setup] MCP_DEV_METADATA=./dev-neon.json MCP_DEV_DSN=$HOME/.config/miniapp-studio/dev.dsn MCP_DEV_OPERATORS=$HOME/.config/miniapp-studio/operators.json MCP_DEV_KEYS=$HOME/.config/miniapp-studio/miniapp-keys.json MCP_DEV_GRANTS=$HOME/.config/miniapp-studio/miniapp-grants.json MCP_DEV_APP_PASSWORD=$HOME/.config/miniapp-studio/app-role.pw MCP_DEV_MARKER=./dev-serve.json ./scripts/mcp/t3-agent-setup.sh
+mcp: missing dev binding file: /home/chaschel/Documents/go/miniapp-studio/.muse/worktrees/subagent-v2-01a22fe5-a765-73c2-b392-638253d9e599-01a23b44-d50e-7741-b233-03ec27c37949/dev-neon.json (run task dev:bind first)
+task: Failed to run task "mcp:t3-agent:setup": exit status 2
+# client versions present (no spend): 1.19.6, 2.1.233 (Claude Code)
+# OWNER-TERMINAL RUNBOOK (repo root, after task dev:bind + task dev:serve-init):
+task mcp:t3-agent:setup && task mcp:t3-agent:check && MCP_T3_MODEL=<cheapest provider/model> task mcp:t3-agent:run && task mcp:t3:clean
+# transcript slot: plans/evidence/wu-mcp2/t3-agent-run-v1.log (script-managed)

@@ -23,13 +23,15 @@ import (
 )
 
 // NewTestBundle builds a memory-backed Bundle with the suite's authz
-// grant allowed — the constructor Bundle-level tests share.
+// grant allowed — the constructor Bundle-level tests share. Runner
+// entry checks allow (round-trip tests prove mechanics); effect
+// checks delegate to the suite grant.
 func NewTestBundle() *minirun.Bundle {
 	s := minirun.MemoryStores()
 	s.Authz = authz.NewStaticPolicy([]authz.Grant{
 		{Subject: "owner", Object: "campaign:7", Operation: "send"},
 	})
-	return minirun.OpenStores(s)
+	return minirun.OpenStores(AllowRunnerAuthz(s))
 }
 
 // TestBundleSealedSurface pins the B3 seal by construction: Bundle,
@@ -82,9 +84,16 @@ func TestBundleSealedSurface(t *testing.T) {
 	// export fails loudly until reviewed here). RU-R4 extends the
 	// Bundle with the five authorized lifecycle compositions
 	// (reviewed shape — each authz-checked, hanging off Bundle).
+	// ADR-Kernel-0001 adds the operator cancellation entries
+	// (reviewed: scalar signatures — ctx plus identity strings,
+	// error-only returns, no handles; request authorization is the
+	// transactional policy evaluated inside the bundle; settle is
+	// janitorial convergence of an already-authorized request).
 	bundleWant := map[string]bool{"Tick": true, "RunBatch": true, "DoEffect": true,
 		"DoRetry": true, "DoResume": true, "DoResolve": true, "DoReconcile": true, "ResumeEffect": true,
-		"TickResult": true, "BatchReport": true, "EffectOutcome": true, "Close": true}
+		"TickResult": true, "BatchReport": true, "EffectOutcome": true, "Close": true,
+		"RequestTickCancel": true, "CancelBatch": true,
+		"SettleTickCancel": true, "SettleBatchCancel": true}
 	for i := 0; i < reflect.TypeOf(b).NumMethod(); i++ {
 		if !bundleWant[reflect.TypeOf(b).Method(i).Name] {
 			t.Fatalf("Bundle exposes unexpected method %s", reflect.TypeOf(b).Method(i).Name)
@@ -136,7 +145,7 @@ func TestOpenStoresRoundTrip(t *testing.T) {
 	if _, err := b.EffectOutcome(ctx, minirun.Key{Tenant: "t", Namespace: "ns", Key: "ghost"}); err != journal.ErrNoEffect {
 		t.Fatalf("ghost outcome = %v", err)
 	}
-	out, dup, err := b.Tick(ctx, "t", "ns", "fire-1", "op", minirun.TickPolicy{Lease: time.Minute},
+	out, dup, err := b.Tick(ctx, "t", "ns", "fire-1", "op", minirun.TickPolicy{Lease: time.Minute, MaxDuration: time.Minute},
 		func(minirun.HandlerCtx) ([]byte, error) { return []byte("done"), nil })
 	if err != nil || dup || string(out) != "done" {
 		t.Fatalf("Tick = %q %v %v", out, dup, err)
@@ -149,7 +158,7 @@ func TestOpenStoresRoundTrip(t *testing.T) {
 		t.Fatalf("ghost tick = %v", err)
 	}
 	rep, replayed2, err := b.RunBatch(ctx, "t", "ns", "b1",
-		[]minirun.Item{{ID: "i-0"}, {ID: "i-1"}}, minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute}, "op",
+		[]minirun.Item{{ID: "i-0"}, {ID: "i-1"}}, minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, MaxDuration: time.Minute, ItemTimeout: time.Minute, MaxPayloadBytes: 1 << 20, MaxConcurrency: 1}, "op",
 		func(minirun.HandlerCtx, minirun.Item) error { return nil })
 	if err != nil || replayed2 || rep.Completed != 2 {
 		t.Fatalf("RunBatch = %+v %v %v", rep, replayed2, err)

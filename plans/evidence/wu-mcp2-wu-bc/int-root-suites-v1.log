@@ -1,0 +1,5 @@
+ok  	github.com/PithomLabs/miniapp-studio/spec	0.315s
+ok  	github.com/PithomLabs/miniapp-studio/admit	9.597s
+ok  	github.com/PithomLabs/miniapp-studio/approve	0.022s
+ok  	github.com/PithomLabs/miniapp-studio/runner	0.055s
+EXIT=0

@@ -133,15 +133,166 @@ func (e *invokeStatusError) Error() string {
 
 func liveAdapter(t *testing.T, h liveHarness, tenant string) *Adapter {
 	t.Helper()
+	return liveAdapterAs(t, h, tenant, ClassTenantRead, "")
+}
+
+func liveAdapterAs(t *testing.T, h liveHarness, tenant, class, agent string) *Adapter {
+	t.Helper()
 	cred := "cred-live-a"
 	if tenant == "t-live-b" {
 		cred = "cred-live-b"
 	}
-	a, err := NewAdapter(liveInvoker(h, cred), Principal{Tenant: tenant, Class: ClassTenantRead}, NewCatalog(t.TempDir()))
+	a, err := NewAdapter(liveInvoker(h, cred),
+		Principal{Tenant: tenant, Class: class, AgentID: agent}, NewCatalog(t.TempDir()))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return a
+}
+
+// T2: the full bidirectional agent loop over MCP + a real service on
+// a disposable run database — owner creates, worker claims, progress
+// flows, result advances the canonical lifecycle, and a second build
+// exercises the Owner-cancel → observe → ack path.
+func TestLiveAgentCycle(t *testing.T) {
+	h := setupLive(t)
+	owner := liveAdapterAs(t, h, "t-live-a", ClassOwnerControl, "")
+	worker := liveAdapterAs(t, h, "t-live-a", ClassAgentWorker, "w-live-1")
+
+	mustCall := func(a *Adapter, name string, args map[string]any) map[string]any {
+		t.Helper()
+		res := callTool(t, a, name, args)
+		if res.IsError {
+			t.Fatalf("%s: %s", name, resultText(t, res))
+		}
+		var decoded map[string]any
+		if err := json.Unmarshal([]byte(resultText(t, res)), &decoded); err != nil {
+			t.Fatal(err)
+		}
+		return decoded
+	}
+	mustDeny := func(a *Adapter, name string, args map[string]any) {
+		t.Helper()
+		res := callTool(t, a, name, args)
+		if !res.IsError || resultText(t, res) != "mcp: denied" {
+			t.Fatalf("%s: got %q, want denied", name, resultText(t, res))
+		}
+	}
+
+	// Submit leg: owner opens conversation + build over MCP.
+	conv := mustCall(owner, "conversation_create", map[string]any{"title": "mcp2-live"})
+	convID, _ := conv["conversation_id"].(string)
+	if convID == "" {
+		t.Fatalf("conversation = %v", conv)
+	}
+	build := mustCall(owner, "build_create", map[string]any{"conversation_id": convID})
+	buildID, _ := build["build_id"].(string)
+	if buildID == "" {
+		t.Fatalf("build = %v", build)
+	}
+	// Worker matrix denials hold against the live backend too: no
+	// Owner attribution, no lifecycle mutation, no self-answer path.
+	mustDeny(worker, "message_send", map[string]any{"conversation_id": convID, "body": "I approve"})
+	mustDeny(worker, "build_cancel", map[string]any{"build_id": buildID})
+	mustDeny(worker, "conversation_create", map[string]any{"title": "rogue"})
+	mustDeny(owner, "agent_claim_next", map[string]any{})
+
+	// Claim → heartbeat → progress → scoped read.
+	claim := mustCall(worker, "agent_claim_next", map[string]any{})
+	if claim["assigned"] != true || claim["build_id"] != buildID {
+		t.Fatalf("claim = %v", claim)
+	}
+	gen, _ := claim["generation"].(float64)
+	digest, _ := claim["assignment_digest"].(string)
+	if digest == "" {
+		t.Fatalf("claim lacks digest: %v", claim)
+	}
+	hb := mustCall(worker, "agent_heartbeat", map[string]any{"build_id": buildID, "generation": gen})
+	if hb["fenced"] != false || hb["cancel"] != false {
+		t.Fatalf("heartbeat = %v", hb)
+	}
+	prog := mustCall(worker, "agent_report_progress",
+		map[string]any{"build_id": buildID, "generation": gen, "body": "live progress"})
+	if prog["recorded"] != true {
+		t.Fatalf("progress = %v", prog)
+	}
+	status := mustCall(worker, "build_status", map[string]any{"build_id": buildID})
+	if status["status"] != "running" {
+		t.Fatalf("worker scoped read = %v", status)
+	}
+	mustDeny(worker, "build_status", map[string]any{"build_id": "b-foreign"})
+
+	// Submit advances the canonical lifecycle to succeeded.
+	submit := mustCall(worker, "agent_submit_result", map[string]any{
+		"build_id": buildID, "generation": gen, "digest": digest,
+		"outcome": "completed", "summary": "live done"})
+	if submit["build_status"] != "succeeded" {
+		t.Fatalf("submit = %v", submit)
+	}
+	final := mustCall(owner, "build_status", map[string]any{"build_id": buildID})
+	if final["status"] != "succeeded" {
+		t.Fatalf("final = %v", final)
+	}
+
+	// Cancel leg: second build, owner cancels, worker observes + acks.
+	build2 := mustCall(owner, "build_create", map[string]any{"conversation_id": convID})
+	buildID2, _ := build2["build_id"].(string)
+	claim2 := mustCall(worker, "agent_claim_next", map[string]any{})
+	if claim2["build_id"] != buildID2 {
+		t.Fatalf("claim2 = %v", claim2)
+	}
+	gen2, _ := claim2["generation"].(float64)
+	cancelled := mustCall(owner, "build_cancel", map[string]any{"build_id": buildID2})
+	if cancelled["status"] != "cancelled" {
+		t.Fatalf("cancel = %v", cancelled)
+	}
+	hb2 := mustCall(worker, "agent_heartbeat", map[string]any{"build_id": buildID2, "generation": gen2})
+	if hb2["cancel"] != true {
+		t.Fatalf("post-cancel heartbeat = %v", hb2)
+	}
+	ack := mustCall(worker, "agent_ack_cancel", map[string]any{"build_id": buildID2})
+	if ack["acknowledged"] != true {
+		t.Fatalf("ack = %v", ack)
+	}
+	// Post-cancel submit is rejected through the same wire path.
+	res := callTool(t, worker, "agent_submit_result", map[string]any{
+		"build_id": buildID2, "generation": gen2, "digest": claim2["assignment_digest"],
+		"outcome": "completed"})
+	if !res.IsError || !strings.Contains(resultText(t, res), "cancelled") {
+		t.Fatalf("post-cancel submit = %q", resultText(t, res))
+	}
+}
+
+// T2: cross-tenant agent isolation over the live backend — a worker in
+// tenant B cannot see or touch tenant A's assignment.
+func TestLiveAgentTenantIsolation(t *testing.T) {
+	h := setupLive(t)
+	ownerA := liveAdapterAs(t, h, "t-live-a", ClassOwnerControl, "")
+	workerB := liveAdapterAs(t, h, "t-live-b", ClassAgentWorker, "w-live-b")
+	res := callTool(t, ownerA, "conversation_create", map[string]any{"title": "a-only"})
+	if res.IsError {
+		t.Fatalf("create: %s", resultText(t, res))
+	}
+	var conv map[string]any
+	if err := json.Unmarshal([]byte(resultText(t, res)), &conv); err != nil {
+		t.Fatal(err)
+	}
+	res = callTool(t, ownerA, "build_create", map[string]any{"conversation_id": conv["conversation_id"]})
+	if res.IsError {
+		t.Fatalf("build: %s", resultText(t, res))
+	}
+	// B's worker finds no work (A's build is invisible, not denied).
+	res = callTool(t, workerB, "agent_claim_next", map[string]any{})
+	if res.IsError {
+		t.Fatalf("b claim: %s", resultText(t, res))
+	}
+	var claim map[string]any
+	if err := json.Unmarshal([]byte(resultText(t, res)), &claim); err != nil {
+		t.Fatal(err)
+	}
+	if claim["assigned"] != false {
+		t.Fatalf("cross-tenant claim assigned: %v", claim)
+	}
 }
 
 func TestLiveReadDelegation(t *testing.T) {

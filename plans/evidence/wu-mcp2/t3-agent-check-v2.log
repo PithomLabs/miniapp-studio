@@ -1,0 +1,19 @@
+# utc: 2026-12-03T14:04:15Z
+# target: 0a2edca
+# command: task mcp:t3-agent:check
+[0m
+┌  MCP Servers
+│
+●  ⚠ Neon [90mneeds authentication
+│      [90mhttps://mcp.neon.tech/mcp
+│
+●  ✗ studio-owner [90mfailed
+│      Failed to get tools
+│      [90m/tmp/studio-mcp-t3/studio-mcp mcp serve --dev --metadata-file /home/chaschel/Documents/go/miniapp-studio/dev-neon.json --dsn-file /home/chaschel/.config/miniapp-studio/dev.dsn --operators-file /home/chaschel/.config/miniapp-studio/operators.json --keys-file /home/chaschel/.config/miniapp-studio/miniapp-keys.json --grants-file /home/chaschel/.config/miniapp-studio/miniapp-grants.json --app-password-file /home/chaschel/.config/miniapp-studio/app-role.pw --marker-file /home/chaschel/Documents/go/miniapp-studio/dev-serve.json --mcp-keys-file /tmp/studio-mcp-t3/t3-owner-keys.json --mcp-key-file /tmp/studio-mcp-t3/t3-owner.key
+│
+●  ✗ studio-worker [90mfailed
+│      Failed to get tools
+│      [90m/tmp/studio-mcp-t3/studio-mcp mcp serve --dev --metadata-file /home/chaschel/Documents/go/miniapp-studio/dev-neon.json --dsn-file /home/chaschel/.config/miniapp-studio/dev.dsn --operators-file /home/chaschel/.config/miniapp-studio/operators.json --keys-file /home/chaschel/.config/miniapp-studio/miniapp-keys.json --grants-file /home/chaschel/.config/miniapp-studio/miniapp-grants.json --app-password-file /home/chaschel/.config/miniapp-studio/app-role.pw --marker-file /home/chaschel/Documents/go/miniapp-studio/dev-serve.json --mcp-keys-file /tmp/studio-mcp-t3/t3-worker-keys.json --mcp-key-file /tmp/studio-mcp-t3/t3-worker.key
+│
+└  3 server(s)
+

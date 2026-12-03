@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/PithomLabs/miniapp-studio/spec"
 )
 
 // drySpec is a minimal spec exercising dry-run edges: a branch over query
@@ -139,5 +141,29 @@ func TestDryRunSealed(t *testing.T) {
 	r := &run{spec: parsed, fixture: &parsed.Fixtures[0], fixName: parsed.Fixtures[0].Name}
 	if _, err := r.readOp(context.Background(), "documents.invoice.read", "/files"); err == nil {
 		t.Error("live read path reachable during dry-run, want refusal")
+	}
+}
+
+// TestDryRunRefusesNonAOp pins the Row 25 dispatch rule on the dry-run
+// path: fixture data must not launder a class-B operation into the
+// Class A interpreter (step reads and lazy entity fetches both gate).
+func TestDryRunRefusesNonAOp(t *testing.T) {
+	raw := mutateOpClass(t, "purchasing.order.match", spec.ClassB)
+	admitted, err := Admit(raw, "acme-workspace")
+	if err != nil {
+		t.Fatalf("Admit of class-B declaration: %v", err)
+	}
+	if _, err := DryRun(admitted, "one-pending-invoice", "prepare_review"); err == nil ||
+		!strings.Contains(err.Error(), "Class A only") {
+		t.Fatalf("DryRun err=%v, want Class-A-only refusal", err)
+	}
+	raw = mutateOpClass(t, "documents.invoice.read", spec.ClassC)
+	admitted, err = Admit(raw, "acme-workspace")
+	if err != nil {
+		t.Fatalf("Admit of class-C declaration: %v", err)
+	}
+	if _, err := DryRun(admitted, "one-pending-invoice", "prepare_review"); err == nil ||
+		!strings.Contains(err.Error(), "Class A only") {
+		t.Fatalf("DryRun err=%v, want Class-A-only refusal via entity", err)
 	}
 }

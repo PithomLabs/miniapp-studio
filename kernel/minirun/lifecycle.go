@@ -113,7 +113,7 @@ func DoResume(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Poli
 	if eff.State != journal.StateAttempting {
 		return wrongStateError(spec.Op, eff.State, "DoEffect/DoRetry/DoResolve/DoReconcile")
 	}
-	return AdoptAndDecide(ctx, s, spec, eff.Attempts, outcomeFn)
+	return AdoptAndDecide(ctx, s, spec, policy, eff.Attempts, outcomeFn)
 }
 
 // ResumeEffect is the state-dispatching resume: PENDING suggests
@@ -155,7 +155,7 @@ func ResumeEffect(ctx context.Context, s *Stores, spec EffectSpec, policy authz.
 	kout, err := s.Idempotency.Lookup(ctx, kkey)
 	if err != nil {
 		if errors.Is(err, idempotency.ErrNoClaim) {
-			return AdoptAndDecide(ctx, s, spec, eff.Attempts, outcomeFn)
+			return AdoptAndDecide(ctx, s, spec, policy, eff.Attempts, outcomeFn)
 		}
 		return err
 	}
@@ -165,7 +165,7 @@ func ResumeEffect(ctx context.Context, s *Stores, spec EffectSpec, policy authz.
 		return fmt.Errorf("kernel: effect %s/%s/%s fresh — owner holds it (redrive later)",
 			spec.Op.Tenant, spec.Op.Namespace, spec.Op.Key)
 	}
-	return AdoptAndDecide(ctx, s, spec, eff.Attempts, outcomeFn)
+	return AdoptAndDecide(ctx, s, spec, policy, eff.Attempts, outcomeFn)
 }
 
 // ReconcileRequest bundles one reconciliation: the provider, its

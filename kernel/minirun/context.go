@@ -35,6 +35,38 @@ type Checker interface {
 type HandlerCtx struct {
 	context.Context
 	stores *Stores
+	// effects tracks this handler's DoEffect confirmations for the
+	// Row 18 ordering rule (nil outside runner execution — the zero
+	// value stays usable; see note()).
+	effects *effectTracker
+}
+
+// effectTracker records which of one handler's DoEffect calls
+// confirmed. Shared by value copies of HandlerCtx (the mutex lives
+// behind the pointer, like AttemptCtx's call log).
+type effectTracker struct {
+	mu          sync.Mutex
+	unconfirmed []Key
+}
+
+// note records one DoEffect return: nil means CONFIRMED (DoEffect
+// returns nil only for CONFIRMED — every other outcome is a typed
+// error), anything else leaves the op unconfirmed.
+func (t *effectTracker) note(op Key, err error) {
+	if err == nil {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.unconfirmed = append(t.unconfirmed, op)
+}
+
+// pending returns the ops left unconfirmed (a copy — callers never
+// alias the tracker's slice).
+func (t *effectTracker) pending() []Key {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return append([]Key(nil), t.unconfirmed...)
 }
 
 // TickFunc is one tick's handler: it receives the sealed context
@@ -46,9 +78,29 @@ type BatchFunc func(HandlerCtx, Item) error
 
 // DoEffect executes one effectful operation from a handler through
 // the full safety stack (same contract as the package-level
-// DoEffect).
+// DoEffect). The return is tracked: a handler that swallows a
+// DoEffect error and reports success fails the Row 18 ordering rule
+// (the runner refuses to advance past the unconfirmed effect).
 func (h HandlerCtx) DoEffect(spec EffectSpec, attempt AttemptFunc) error {
-	return DoEffect(h.Context, h.stores, spec, attempt)
+	err := DoEffect(h.Context, h.stores, spec, attempt)
+	if h.effects != nil {
+		h.effects.note(spec.Op, err)
+	}
+	return err
+}
+
+// UnconfirmedEffectError reports a handler that returned success
+// while one of its DoEffect calls did not confirm (failed, unknown,
+// or still owned elsewhere). Returning the DoEffect error instead
+// records the outcome honestly through the normal failure path;
+// swallowing it never advances silently.
+type UnconfirmedEffectError struct {
+	Op Key
+}
+
+func (e *UnconfirmedEffectError) Error() string {
+	return fmt.Sprintf("kernel: handler returned success with unconfirmed effect %s/%s/%s (return the DoEffect error instead of swallowing it)",
+		e.Op.Tenant, e.Op.Namespace, e.Op.Key)
 }
 
 // TickResult replays one tick's committed outcome (duplicates read,

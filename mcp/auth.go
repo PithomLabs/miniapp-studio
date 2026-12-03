@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/PithomLabs/miniapp-studio/secrets"
+	"github.com/PithomLabs/miniapp-studio/tools"
 )
 
 // Environment inputs for MCP authentication. Values never appear in
@@ -33,11 +34,14 @@ const maxKeysFileBytes = 64 << 10
 const maxKeyBytes = 16 << 10
 
 // keyEntry is one MCP credential: hash only, never the raw value.
+// AgentID binds one registered worker identity to an agent-worker
+// key; it is required for that class and ignored otherwise.
 type keyEntry struct {
 	KeySHA256 string `json:"key_sha256"`
 	Tenant    string `json:"tenant"`
 	Class     string `json:"class"`
 	Label     string `json:"label"`
+	AgentID   string `json:"agent_id"`
 }
 
 // KeyRing is the validated MCP credential set.
@@ -85,6 +89,13 @@ func LoadKeysFile(path string) (*KeyRing, error) {
 		default:
 			return nil, fmt.Errorf("mcp: keys file: %s: unknown class", where)
 		}
+		if e.Class == ClassAgentWorker {
+			if !tools.ValidAgentID(e.AgentID) {
+				return nil, fmt.Errorf("mcp: keys file: %s: agent_id is required for agent-worker", where)
+			}
+		} else if e.AgentID != "" {
+			return nil, fmt.Errorf("mcp: keys file: %s: agent_id is agent-worker only", where)
+		}
 	}
 	return &KeyRing{entries: doc.Keys}, nil
 }
@@ -114,9 +125,10 @@ func ResolveCredential() (string, error) {
 	}
 }
 
-// Authenticate resolves raw to a principal. Unknown credentials,
-// empty tenants, and non-read classes are refused with fixed
-// messages; nothing credential-shaped is ever echoed.
+// Authenticate resolves raw to a principal. Unknown credentials are
+// refused with a fixed message; nothing credential-shaped is ever
+// echoed. Every §4.7 key class is servable; the adapter matrix gates
+// each class to its tools (never silently downgraded).
 func (r *KeyRing) Authenticate(raw string) (Principal, error) {
 	if raw == "" {
 		return Principal{}, fmt.Errorf("mcp: unauthenticated")
@@ -133,11 +145,5 @@ func (r *KeyRing) Authenticate(raw string) (Principal, error) {
 	if match == nil {
 		return Principal{}, fmt.Errorf("mcp: unauthenticated")
 	}
-	// WU-MCP1 serves the read-only surface only. Other classes exist
-	// in the file format for WU-MCP2; presenting one now is denied,
-	// not silently downgraded.
-	if match.Class != ClassTenantRead {
-		return Principal{}, fmt.Errorf("mcp: denied: key class not enabled")
-	}
-	return Principal{Tenant: match.Tenant, Class: match.Class, Label: match.Label}, nil
+	return Principal{Tenant: match.Tenant, Class: match.Class, Label: match.Label, AgentID: match.AgentID}, nil
 }

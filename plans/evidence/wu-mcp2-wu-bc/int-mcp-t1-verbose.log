@@ -1,0 +1,116 @@
+=== RUN   TestMatrixDenials
+--- PASS: TestMatrixDenials (0.16s)
+=== RUN   TestAgentIdentityInjection
+--- PASS: TestAgentIdentityInjection (0.02s)
+=== RUN   TestAgentReadScope
+--- PASS: TestAgentReadScope (0.07s)
+=== RUN   TestOwnerIdempotencyKey
+--- PASS: TestOwnerIdempotencyKey (0.03s)
+=== RUN   TestSubmitIdempotencyKey
+--- PASS: TestSubmitIdempotencyKey (0.03s)
+=== RUN   TestAgentSchemasMatchCanonicalMinusAgentID
+--- PASS: TestAgentSchemasMatchCanonicalMinusAgentID (0.00s)
+=== RUN   TestShippedWorkerSkillLoads
+--- PASS: TestShippedWorkerSkillLoads (0.00s)
+=== RUN   TestHumanOnlyBoundaryUnreachable
+--- PASS: TestHumanOnlyBoundaryUnreachable (0.03s)
+=== RUN   TestLiveAgentCycle
+    integration_test.go:158: live Neon proof pending: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)
+--- SKIP: TestLiveAgentCycle (0.00s)
+=== RUN   TestLiveAgentTenantIsolation
+    integration_test.go:269: live Neon proof pending: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)
+--- SKIP: TestLiveAgentTenantIsolation (0.00s)
+=== RUN   TestLiveReadDelegation
+    integration_test.go:299: live Neon proof pending: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)
+--- SKIP: TestLiveReadDelegation (0.00s)
+=== RUN   TestLiveTenantIsolation
+    integration_test.go:323: live Neon proof pending: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)
+--- SKIP: TestLiveTenantIsolation (0.00s)
+=== RUN   TestAuthAcceptsListedKey
+--- PASS: TestAuthAcceptsListedKey (0.00s)
+=== RUN   TestAuthDenials
+=== RUN   TestAuthDenials/unknown
+=== RUN   TestAuthDenials/empty
+=== RUN   TestAuthDenials/wrong-case
+--- PASS: TestAuthDenials (0.00s)
+    --- PASS: TestAuthDenials/unknown (0.00s)
+    --- PASS: TestAuthDenials/empty (0.00s)
+    --- PASS: TestAuthDenials/wrong-case (0.00s)
+=== RUN   TestAuthAcceptsAllClasses
+--- PASS: TestAuthAcceptsAllClasses (0.00s)
+=== RUN   TestKeysFileValidation
+=== RUN   TestKeysFileValidation/not-json
+=== RUN   TestKeysFileValidation/unknown-field
+=== RUN   TestKeysFileValidation/empty-list
+=== RUN   TestKeysFileValidation/bad-hex
+=== RUN   TestKeysFileValidation/short-hex
+=== RUN   TestKeysFileValidation/dup-hash
+=== RUN   TestKeysFileValidation/empty-tenant
+=== RUN   TestKeysFileValidation/unknown-class
+=== RUN   TestKeysFileValidation/worker-no-agent
+=== RUN   TestKeysFileValidation/worker-bad-agent
+=== RUN   TestKeysFileValidation/read-with-agent
+=== RUN   TestKeysFileValidation/owner-with-agent
+--- PASS: TestKeysFileValidation (0.00s)
+    --- PASS: TestKeysFileValidation/not-json (0.00s)
+    --- PASS: TestKeysFileValidation/unknown-field (0.00s)
+    --- PASS: TestKeysFileValidation/empty-list (0.00s)
+    --- PASS: TestKeysFileValidation/bad-hex (0.00s)
+    --- PASS: TestKeysFileValidation/short-hex (0.00s)
+    --- PASS: TestKeysFileValidation/dup-hash (0.00s)
+    --- PASS: TestKeysFileValidation/empty-tenant (0.00s)
+    --- PASS: TestKeysFileValidation/unknown-class (0.00s)
+    --- PASS: TestKeysFileValidation/worker-no-agent (0.00s)
+    --- PASS: TestKeysFileValidation/worker-bad-agent (0.00s)
+    --- PASS: TestKeysFileValidation/read-with-agent (0.00s)
+    --- PASS: TestKeysFileValidation/owner-with-agent (0.00s)
+=== RUN   TestKeysFilePermsRefused
+--- PASS: TestKeysFilePermsRefused (0.00s)
+=== RUN   TestKeysFileMissing
+--- PASS: TestKeysFileMissing (0.00s)
+=== RUN   TestResolveCredentialMatrix
+--- PASS: TestResolveCredentialMatrix (0.00s)
+=== RUN   TestNewAdapterDeniesWrongClass
+--- PASS: TestNewAdapterDeniesWrongClass (0.00s)
+=== RUN   TestStrictDecode
+--- PASS: TestStrictDecode (0.00s)
+=== RUN   TestEveryReadDelegatesWithServerTenant
+=== RUN   TestEveryReadDelegatesWithServerTenant/build_packet
+=== RUN   TestEveryReadDelegatesWithServerTenant/build_status
+=== RUN   TestEveryReadDelegatesWithServerTenant/conversation_get
+=== RUN   TestEveryReadDelegatesWithServerTenant/conversation_list
+=== RUN   TestEveryReadDelegatesWithServerTenant/conversation_stream
+=== RUN   TestEveryReadDelegatesWithServerTenant/spec_get
+=== RUN   TestEveryReadDelegatesWithServerTenant/artifact_status
+=== RUN   TestEveryReadDelegatesWithServerTenant/activity_list
+--- PASS: TestEveryReadDelegatesWithServerTenant (0.04s)
+    --- PASS: TestEveryReadDelegatesWithServerTenant/build_packet (0.01s)
+    --- PASS: TestEveryReadDelegatesWithServerTenant/build_status (0.01s)
+    --- PASS: TestEveryReadDelegatesWithServerTenant/conversation_get (0.00s)
+    --- PASS: TestEveryReadDelegatesWithServerTenant/conversation_list (0.01s)
+    --- PASS: TestEveryReadDelegatesWithServerTenant/conversation_stream (0.01s)
+    --- PASS: TestEveryReadDelegatesWithServerTenant/spec_get (0.00s)
+    --- PASS: TestEveryReadDelegatesWithServerTenant/artifact_status (0.00s)
+    --- PASS: TestEveryReadDelegatesWithServerTenant/activity_list (0.01s)
+=== RUN   TestCallerTenantIsIgnored
+--- PASS: TestCallerTenantIsIgnored (0.00s)
+=== RUN   TestToolErrorsAreSafe
+--- PASS: TestToolErrorsAreSafe (0.01s)
+=== RUN   TestToolSchemasMatchCanonical
+--- PASS: TestToolSchemasMatchCanonical (0.01s)
+=== RUN   TestMissingRequiredKeyRefused
+--- PASS: TestMissingRequiredKeyRefused (0.00s)
+=== RUN   TestUnknownToolRefused
+--- PASS: TestUnknownToolRefused (0.01s)
+=== RUN   TestSkillsListGet
+--- PASS: TestSkillsListGet (0.00s)
+=== RUN   TestSkillsDenials
+--- PASS: TestSkillsDenials (0.00s)
+=== RUN   TestSkillsMalformedManifest
+--- PASS: TestSkillsMalformedManifest (0.00s)
+=== RUN   TestSkillsEmptyCatalog
+--- PASS: TestSkillsEmptyCatalog (0.00s)
+=== RUN   TestSkillsToolsEndToEnd
+--- PASS: TestSkillsToolsEndToEnd (0.02s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/mcp	1.509s

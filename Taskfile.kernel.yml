@@ -33,11 +33,11 @@ tasks:
       - go test ./... -race -count=1
 
   test:db:
-    desc: T2 adapter conformance on PG16 + PG18
+    desc: T2 adapter conformance on PG16 + PG18 (race-enabled per WU-BC M5)
     dir: kernel
     cmds:
-      - KERNEL_TEST_DATABASE_URL="postgres://postgres:kernel@localhost:5546/kernel?sslmode=disable" go test ./pgstore/ -count=1 -v
-      - KERNEL_TEST_DATABASE_URL="postgres://postgres:kernel@localhost:5547/kernel?sslmode=disable" go test ./pgstore/ -count=1
+      - KERNEL_TEST_DATABASE_URL="postgres://postgres:kernel@localhost:5546/kernel?sslmode=disable" go test ./pgstore/ -race -count=1 -v
+      - KERNEL_TEST_DATABASE_URL="postgres://postgres:kernel@localhost:5547/kernel?sslmode=disable" go test ./pgstore/ -race -count=1
 
   check:
     desc: Static gate (format + vet + module boundary)

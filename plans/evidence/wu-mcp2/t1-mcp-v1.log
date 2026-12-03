@@ -1,0 +1,7 @@
+# utc: 2026-12-03T10:02:10Z
+# target: 0a2edca
+# command: task mcp:test (go test ./mcp/ -race -count=1)
+task: [mcp:test] go test ./mcp/ -race -count=1
+ok  	github.com/PithomLabs/miniapp-studio/mcp	1.518s
+exit=0
+pass=51 skip=4 fail=0

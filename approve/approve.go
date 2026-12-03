@@ -88,12 +88,17 @@ type permEntry struct {
 	Effect     string   `json:"effect"`
 	Risk       string   `json:"risk"`
 	Trust      string   `json:"trust"`
+	Class      string   `json:"class"`
+	Placement  string   `json:"placement"`
 }
 
 // PermissionsOf derives the canonical permission summary bound into
 // approvals: every operation's connection, paths, effect, and
-// effective risk/trust, sorted by operation id. Any permission change
-// alters the string and invalidates prior approvals.
+// effective risk/trust/class/placement, sorted by operation id. Any
+// permission change — including a class or placement change — alters
+// the string and invalidates prior approvals. Effective (defaulted)
+// axis values bind, so an omitted field and its explicit default
+// produce the identical string (no phantom invalidation).
 func PermissionsOf(s *spec.MiniappSpec) string {
 	ids := make([]string, 0, len(s.Capabilities.Operations))
 	byID := map[string]spec.CapabilityOp{}
@@ -111,6 +116,7 @@ func PermissionsOf(s *spec.MiniappSpec) string {
 		entries = append(entries, permEntry{
 			Connection: op.Connection, Paths: paths,
 			Effect: op.Effect, Risk: ax.EffectRisk, Trust: ax.TrustMode,
+			Class: ax.ExecutionClass, Placement: ax.Placement,
 		})
 	}
 	raw, _ := json.Marshal(entries)

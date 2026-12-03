@@ -14,7 +14,7 @@ import (
 // lifecycle.go joined the sweep when the DoRetry/DoReconcile denial
 // paths were found discarding denyEffect (M4 clearance).
 func TestNoSilentEvidence(t *testing.T) {
-	for _, name := range []string{"tick.go", "batch.go", "effect.go", "lifecycle.go"} {
+	for _, name := range []string{"tick.go", "batch.go", "effect.go", "lifecycle.go", "authzops.go"} {
 		raw, err := os.ReadFile(filepath.Join("..", "minirun", name))
 		if err != nil {
 			t.Fatal(err)
@@ -23,6 +23,24 @@ func TestNoSilentEvidence(t *testing.T) {
 			trimmed := strings.TrimSpace(line)
 			if strings.HasPrefix(trimmed, "_ =") || strings.Contains(trimmed, ", _ =") {
 				t.Fatalf("%s:%d: silent discard %q (route through the M4 Join rule)", name, i+1, trimmed)
+			}
+		}
+	}
+}
+
+// TestPurePathsJournalFree pins Row 28 structurally: the tick and
+// batch runner paths reference no journal — a pure handler (one that
+// never calls DoEffect) CANNOT journal, on any leg. The PG suite
+// complements this with runtime row counts (TestPurePathsLeaveNoRows).
+func TestPurePathsJournalFree(t *testing.T) {
+	for _, name := range []string{"tick.go", "batch.go"} {
+		raw, err := os.ReadFile(filepath.Join("..", "minirun", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(raw), "\n") {
+			if strings.Contains(line, "Journal") {
+				t.Fatalf("%s:%d: journal reference %q (pure paths must stay journal-free)", name, i+1, strings.TrimSpace(line))
 			}
 		}
 	}

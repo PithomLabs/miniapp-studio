@@ -45,12 +45,23 @@ type Stores struct {
 	Receipts    receipts.Store
 	Audit       audit.Sink
 	Cursors     CursorStore
-	Authz       authz.Policy
+	// TickControls loads tick lifecycle records. All WRITES go
+	// through the Lifecycle bundle (atomic with grant check + K6
+	// close) — the interface exposes Load only, by design.
+	TickControls TickControlStore
+	Authz        authz.Policy
 	// Atomic is the fenced decide bundle (closure-1 K6↔K5 binding).
 	// Constructors wire it (memory decider / pgstore tx bundle);
 	// hand-built Stores without one fail effect paths loudly
 	// (never silently non-atomic).
 	Atomic AtomicEffectDecider
+	// Lifecycle is the atomic tick/batch lifecycle bundle
+	// (ADR-Kernel-0001): cancellation, gated claim/adopt, and
+	// completion recording with lifecycle+K6 moved together.
+	// Constructors wire it (memory bundle / pgstore tx bundle);
+	// hand-built Stores without one fail those paths loudly
+	// (never silently non-atomic, never cancel-blind execution).
+	Lifecycle AtomicLifecycle
 }
 
 // MemoryStores returns a fully in-memory bundle for tests and
@@ -58,14 +69,16 @@ type Stores struct {
 // its policy: effects without a policy deny loudly, never drift open.
 func MemoryStores() *Stores {
 	s := &Stores{
-		Idempotency: idempotency.NewMemory(),
-		Journal:     journal.NewMemory(),
-		Receipts:    receipts.NewMemory(),
-		Audit:       &audit.Memory{},
-		Cursors:     NewMemoryCursor(),
-		Authz:       authz.DenyAll{},
+		Idempotency:  idempotency.NewMemory(),
+		Journal:      journal.NewMemory(),
+		Receipts:     receipts.NewMemory(),
+		Audit:        &audit.Memory{},
+		Cursors:      NewMemoryCursor(),
+		TickControls: NewMemoryTickControl(),
+		Authz:        authz.DenyAll{},
 	}
 	s.Atomic = NewMemoryDecider(s)
+	s.Lifecycle = NewMemoryLifecycle(s)
 	return s
 }
 
@@ -84,9 +97,11 @@ type Cursor struct {
 
 // Cursor statuses.
 const (
-	CursorRunning   = "running"
-	CursorCompleted = "completed"
-	CursorAborted   = "aborted"
+	CursorRunning         = "running"
+	CursorCompleted       = "completed"
+	CursorAborted         = "aborted"
+	CursorCancelRequested = "cancel_requested"
+	CursorCanceled        = "canceled"
 )
 
 // CursorKey identifies one batch cursor.
@@ -119,7 +134,8 @@ func (k CursorKey) Validate() error {
 // at resume with the stored bytes blamed, never silently).
 func (c Cursor) Validate() error {
 	switch c.Status {
-	case CursorRunning, CursorCompleted, CursorAborted:
+	case CursorRunning, CursorCompleted, CursorAborted,
+		CursorCancelRequested, CursorCanceled:
 	default:
 		return fmt.Errorf("kernel: cursor status %q invalid", c.Status)
 	}
@@ -139,9 +155,12 @@ var ErrNoCursor = fmt.Errorf("kernel: no such batch cursor")
 // advanced the cursor (reload and redrive, never overwrite).
 var ErrStaleCursor = fmt.Errorf("kernel: stale batch cursor")
 
-// ErrTerminalCursor reports a save over a completed cursor:
-// completed batches are immutable (replay, never rewrite).
-var ErrTerminalCursor = fmt.Errorf("kernel: batch cursor already completed")
+// ErrTerminalCursor reports a save over a terminal cursor:
+// completed AND canceled batches are immutable (replay, never
+// rewrite). Cancel-requested cursors refuse normal saves too (the
+// request must settle first) — same error, redrive observes the
+// durable state and converges.
+var ErrTerminalCursor = fmt.Errorf("kernel: batch cursor terminal (completed/canceled/requested)")
 
 // CursorStore persists batch cursors. MemoryCursor serves tests;
 // the canonical Postgres implementation lives in pgstore (same
@@ -202,15 +221,64 @@ func (m *MemoryCursor) Save(_ context.Context, k CursorKey, c Cursor) error {
 		m.cursors[k] = c
 		return nil
 	}
-	if cur.Status == CursorCompleted {
+	if cur.Status == CursorCompleted || cur.Status == CursorCanceled ||
+		cur.Status == CursorCancelRequested {
 		return ErrTerminalCursor
 	}
 	if cur.Version != c.Version {
 		return ErrStaleCursor
 	}
+	// Plain Save never writes cancel states: cancellation moves
+	// exclusively through the lifecycle bundle (atomic with grant
+	// check + K6 close). A normal writer attempting them is a bug.
+	if c.Status == CursorCancelRequested || c.Status == CursorCanceled {
+		return fmt.Errorf("kernel: cursor cancel states require the lifecycle bundle")
+	}
 	c.Version++
 	m.cursors[k] = c
 	return nil
+}
+
+// transitionCancel moves a cursor into/out of cancel states under
+// the caller's bundle discipline (MemoryLifecycle holds the shared
+// mutex; this method's own lock nests inside, consistent order).
+// Version-conditional: mismatch returns the observed cursor with
+// ErrStaleCursor (caller reloads and follows it). Already-at-target
+// is idempotent success. Plain Save MUST NOT be used for cancel
+// transitions (it refuses cancel states by policy); this method is
+// the ONLY cancel-state writer.
+func (m *MemoryCursor) transitionCancel(k CursorKey, expVersion int64, to string) (Cursor, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cur, ok := m.cursors[k]
+	if !ok {
+		return Cursor{}, ErrNoCursor
+	}
+	if cur.Version != expVersion {
+		return cur, ErrStaleCursor
+	}
+	if cur.Status == to {
+		return cur, nil
+	}
+	cur.Status = to
+	cur.Version++
+	m.cursors[k] = cur
+	return cur, nil
+}
+
+// ensureCanceled creates a canceled cursor (version 1, empty report)
+// if absent, else returns the existing record unchanged. Bundle-only
+// like transitionCancel: the sole pre-emptive-cancel creator. Never
+// resets an existing cursor.
+func (m *MemoryCursor) ensureCanceled(k CursorKey) (Cursor, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if cur, ok := m.cursors[k]; ok {
+		return cur, nil
+	}
+	c := Cursor{Status: CursorCanceled, Version: 1, Report: []byte("{}")}
+	m.cursors[k] = c
+	return c, nil
 }
 
 // CursorSnapshotEntry is one batch cursor's observable state.

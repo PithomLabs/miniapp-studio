@@ -58,7 +58,7 @@ func TestMcpNoSetX(t *testing.T) {
 func TestMcpExecutable(t *testing.T) {
 	// T3 scripts run as ./scripts/mcp/t3-*.sh from Taskfile targets:
 	// they must carry the executable bit (write_file does not set it).
-	for _, name := range []string{"t3-setup.sh", "t3-check.sh", "t3-run.sh", "t3-clean.sh", "t3-doctor.sh"} {
+	for _, name := range []string{"t2-run.sh", "t3-setup.sh", "t3-check.sh", "t3-run.sh", "t3-clean.sh", "t3-doctor.sh", "t3-agent-setup.sh", "t3-agent-check.sh", "t3-agent-run.sh"} {
 		fi, err := os.Stat(filepath.Join(mcpDir(t), name))
 		if err != nil {
 			t.Fatal(err)

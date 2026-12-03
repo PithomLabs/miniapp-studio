@@ -15,6 +15,8 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Permission is one authorization question: may subject perform
@@ -57,6 +59,14 @@ type Policy interface {
 	Allows(ctx context.Context, p Permission) (bool, error)
 }
 
+// ErrDenied reports an explicit boolean denial (the policy
+// evaluated and said no). Distinguished from infrastructure
+// failures (wrapped, never ErrDenied) so callers audit real
+// denials as denials and surface sick stores raw — a store
+// outage mislabeled "denied" would hide the outage. Use
+// errors.Is; the message is the historical "kernel: denied".
+var ErrDenied = fmt.Errorf("kernel: denied")
+
 // Check validates p and evaluates it against pol. It returns nil
 // iff explicitly allowed; every other outcome (deny, error,
 // malformed) is a non-nil error. Trusted code gates effects on
@@ -73,7 +83,52 @@ func Check(ctx context.Context, pol Policy, p Permission) error {
 		return fmt.Errorf("kernel: denied: %w", err)
 	}
 	if !ok {
-		return fmt.Errorf("kernel: denied")
+		return ErrDenied
+	}
+	return nil
+}
+
+// TxPolicy is the transaction-capable K3 extension (ADR-Kernel-0001):
+// authorization evaluated INSIDE a caller-held SQL transaction, for
+// operations whose check and lifecycle mutation must be atomic
+// (durable cancellation). It embeds Policy so one deployment-wide
+// policy serves entry checks (connection of its choice) and cancel
+// checks (the passed tx). The tx parameter is authoritative: a PG
+// implementation MUST evaluate using it (typically SELECT .. FOR
+// UPDATE on its persistent grant rows), never another connection or
+// a preliminary check; a Memory implementation asserts the tx is nil
+// (its documented pairing) and evaluates under the shared bundle
+// mutex instead. Revocation MUST be a state transition on a
+// persistent grant row, never DELETE — SELECT FOR UPDATE on an
+// absent row locks nothing (phantom revoke-vs-check race).
+type TxPolicy interface {
+	Policy
+	// AllowsTx reports whether p is permitted, evaluated in tx.
+	// A non-nil error MUST be treated as deny by every caller,
+	// exactly like Allows.
+	AllowsTx(ctx context.Context, tx pgx.Tx, p Permission) (bool, error)
+}
+
+// CheckTx validates p and evaluates it against pol inside tx. It
+// mirrors Check exactly (nil iff explicitly allowed; deny, error,
+// and malformed are all non-nil errors). Whether tx may be nil is
+// the POLICY's decision, not CheckTx's: PG implementations refuse
+// nil, Memory implementations refuse non-nil (tx-polarity pairing
+// — mis-paired deployments fail loudly instead of authorizing
+// outside the transaction).
+func CheckTx(ctx context.Context, pol TxPolicy, tx pgx.Tx, p Permission) error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	if pol == nil || isNilPolicy(pol) {
+		return fmt.Errorf("kernel: denied (no policy)")
+	}
+	ok, err := pol.AllowsTx(ctx, tx, p)
+	if err != nil {
+		return fmt.Errorf("kernel: denied: %w", err)
+	}
+	if !ok {
+		return ErrDenied
 	}
 	return nil
 }

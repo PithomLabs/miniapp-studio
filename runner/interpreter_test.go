@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -294,5 +295,66 @@ func TestResultSizeCap(t *testing.T) {
 	}
 	if _, err := Execute(context.Background(), got, "f", deps); err == nil {
 		t.Error("oversized outputs accepted, want cap refusal")
+	}
+}
+
+// mutateOpClass returns the valid fixture with one operation's
+// execution class replaced (the mutated spec still validates —
+// class is a declaration, and admission is not the enforcer here).
+func mutateOpClass(t *testing.T, opID, class string) []byte {
+	t.Helper()
+	raw := loadValidSpec(t)
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	ops := doc["capabilities"].(map[string]any)["operations"].([]any)
+	for _, o := range ops {
+		m := o.(map[string]any)
+		if m["id"] == opID {
+			m["executionClass"] = class
+		}
+	}
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// TestExecuteRefusesNonAOp pins the Row 25 dispatch rule: a step
+// whose operation declares class B is admitted (valid declaration)
+// but refused at execution — never silently run as Class A.
+func TestExecuteRefusesNonAOp(t *testing.T) {
+	deps, _ := testDeps(t)
+	raw := mutateOpClass(t, "purchasing.order.match", spec.ClassB)
+	admitted, err := Admit(raw, "acme-workspace")
+	if err != nil {
+		t.Fatalf("Admit of class-B declaration: %v", err)
+	}
+	_, err = Execute(context.Background(), admitted, "prepare_review", deps)
+	if err == nil || !strings.Contains(err.Error(), "Class A only") {
+		t.Fatalf("Execute err=%v, want Class-A-only refusal", err)
+	}
+	if !strings.Contains(err.Error(), "purchasing.order.match") {
+		t.Fatalf("refusal does not name the operation: %v", err)
+	}
+}
+
+// TestExecuteRefusesNonAEntity pins the lazy path: an entity whose
+// source capability declares class C refuses when resolved through
+// a query reference (no eager step needed to trigger the gate).
+func TestExecuteRefusesNonAEntity(t *testing.T) {
+	deps, _ := testDeps(t)
+	raw := mutateOpClass(t, "documents.invoice.read", spec.ClassC)
+	admitted, err := Admit(raw, "acme-workspace")
+	if err != nil {
+		t.Fatalf("Admit of class-C declaration: %v", err)
+	}
+	// prepare_review resolves ${pending} (query over invoices) in
+	// its transform step — the entity fetch refuses.
+	_, err = Execute(context.Background(), admitted, "prepare_review", deps)
+	if err == nil || !strings.Contains(err.Error(), "Class A only") {
+		t.Fatalf("Execute err=%v, want Class-A-only refusal", err)
 	}
 }

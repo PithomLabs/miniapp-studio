@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/PithomLabs/miniapp-kernel/authz"
 	"github.com/PithomLabs/miniapp-kernel/idempotency"
 )
 
@@ -23,6 +24,29 @@ type TickPolicy struct {
 	// past its expiry (crashed winners recover by rule, never by
 	// raw SQL).
 	Lease time.Duration
+	// MaxDuration bounds HANDLER execution: it must be positive
+	// (fail closed — unbounded handlers never run). The handler
+	// context carries the earlier of the caller deadline and
+	// now+MaxDuration; a handler still running past it cannot
+	// complete (not even a non-cooperative one that ignores the
+	// context) — the tick FAILS with a TickTimeoutError instead.
+	// Await is duplicate-wait only; Lease is ownership only;
+	// neither is an execution timeout. This field is.
+	MaxDuration time.Duration
+}
+
+// TickTimeoutError reports a tick whose handler outran its
+// MaxDuration (or the earlier caller deadline). The K6 claim FAILS
+// terminally with this text (duplicates replay the failure, never
+// re-execute); underlying K5 effects keep their own outcomes,
+// including unresolved UNKNOWN.
+type TickTimeoutError struct {
+	Tick        string
+	MaxDuration time.Duration
+}
+
+func (e *TickTimeoutError) Error() string {
+	return fmt.Sprintf("kernel: tick %q exceeded its execution deadline (MaxDuration %s)", e.Tick, e.MaxDuration)
 }
 
 // Tick executes one scheduled one-shot under a stable identity:
@@ -46,6 +70,13 @@ type TickPolicy struct {
 // winner stands down WITHOUT completing — no provider call lands
 // after fence loss, and no outcome is recorded without provable
 // ownership.
+//
+// Authorization (D1): tick.execute is evaluated BEFORE the K6 claim —
+// a revoked or unauthorized caller is refused before claiming,
+// working, or allocating anything, and the denial is audited
+// (tick.denied). Adopting/re-claiming duplicates re-check before
+// taking ownership (see awaitOrAdopt); decided replays are key-scoped
+// reads and need no recheck (TickResult parity).
 func Tick(ctx context.Context, s *Stores, tenant, namespace, tickID, actor string, pol TickPolicy, fn TickFunc) (result []byte, duplicate bool, err error) {
 	key := idempotency.Key{Tenant: tenant, Namespace: namespace, Key: tickID}
 	if err := key.Validate(); err != nil {
@@ -57,36 +88,75 @@ func Tick(ctx context.Context, s *Stores, tenant, namespace, tickID, actor strin
 	if pol.Lease <= 0 {
 		return nil, false, fmt.Errorf("kernel: tick lease must be positive")
 	}
+	if pol.MaxDuration <= 0 {
+		return nil, false, fmt.Errorf("kernel: tick MaxDuration must be positive")
+	}
 	if fn == nil {
 		return nil, false, fmt.Errorf("kernel: tick handler required")
 	}
-	held, out, err := s.Idempotency.Claim(ctx, key, pol.Lease)
+	if err := authz.Check(ctx, s.Authz, TickPermission(actor, tenant, namespace, tickID)); err != nil {
+		return nil, false, denyTick(ctx, s, tenant, actor, tickID, err)
+	}
+	// Lifecycle-gated claim: canceled ticks refuse before any K6
+	// touch, and first claims create their lifecycle record in the
+	// same bundle (cancel can never slip between check and claim).
+	// Hand-built Stores without a bundle fail closed — never
+	// cancel-blind execution.
+	lc, err := lifecycleOf(s)
 	if err != nil {
 		return nil, false, err
 	}
-	if !held {
-		return awaitOrAdopt(ctx, s, key, out, tenant, actor, tickID, pol, fn)
+	ctl := TickControlKey{Tenant: tenant, Namespace: namespace, Tick: tickID}
+	held, out, err := lc.ClaimTickGated(ctx, key, ctl, pol.Lease)
+	if err != nil {
+		var cancelled *TickCanceledError
+		if errors.As(err, &cancelled) {
+			return nil, true, err
+		}
+		return nil, false, err
 	}
-	return runWinner(ctx, s, key, out.Generation, tenant, actor, tickID, pol.Lease, fn, "tick.started")
+	if !held {
+		return awaitOrAdopt(ctx, s, lc, key, ctl, out, tenant, actor, tickID, pol, fn)
+	}
+	return runWinner(ctx, s, lc, key, ctl, out.Generation, tenant, actor, tickID, pol, fn, "tick.started")
 }
 
 // runWinner runs fn as the holder of (key, generation): started
 // audit, renewal loop, fenced completion. On fence loss the provider
 // context cancels and NOTHING is recorded (stand down, loudly).
-func runWinner(ctx context.Context, s *Stores, key idempotency.Key, generation int64, tenant, actor, tickID string, lease time.Duration, fn TickFunc, startEvent string) ([]byte, bool, error) {
+// Past the handler deadline nothing COMPLETES either (a late success
+// is still a timeout — the tick FAILS terminally instead).
+// Outcomes record through the lifecycle bundle (lifecycle-terminal
+// + K6 decision + terminal audit atomically); a cancel that won the
+// race refuses the record and surfaces TickCanceledError.
+func runWinner(ctx context.Context, s *Stores, lc AtomicLifecycle, key idempotency.Key, ctl TickControlKey, generation int64, tenant, actor, tickID string, pol TickPolicy, fn TickFunc, startEvent string) ([]byte, bool, error) {
 	if err := emit(ctx, s, tenant, actor, startEvent, "ok",
 		map[string]string{"tick": tickID}); err != nil {
 		return nil, false, err
 	}
-	leaseCtx, cancel := context.WithCancel(ctx)
+	// The handler deadline is the earlier of the caller deadline and
+	// the policy bound (a caller cannot extend MaxDuration by passing
+	// a longer context, and a short caller context still wins).
+	deadline := time.Now().Add(pol.MaxDuration)
+	if dl, ok := ctx.Deadline(); ok && dl.Before(deadline) {
+		deadline = dl
+	}
+	leaseCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
-	r := startRenewal(s.Idempotency, key, generation, lease, cancel)
+	r := startRenewal(s.Idempotency, key, generation, pol.Lease, cancel)
 	defer r.Stop()
-	result, err := fn(HandlerCtx{Context: leaseCtx, stores: s})
+	tracker := &effectTracker{}
+	result, err := fn(HandlerCtx{Context: leaseCtx, stores: s, effects: tracker})
 	r.Stop()
+	// Recording runs detached from the caller: a fired caller
+	// deadline must not wedge the outcome write (the caller is gone
+	// but duplicates still need the durable result). Bounded so a
+	// dead store still fails loudly instead of hanging the winner.
+	recordCtx, recordCancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer recordCancel()
 	if r.Lost() {
 		// Evidence joins the operation error (neither is lost).
-		if aerr := emit(ctx, s, tenant, actor, "tick.fenced", "fenced",
+		if aerr := emit(recordCtx, s, tenant, actor, "tick.fenced", "fenced",
 			map[string]string{"tick": tickID}); aerr != nil {
 			return nil, false, errors.Join(idempotency.ErrFenced, aerr)
 		}
@@ -94,39 +164,130 @@ func runWinner(ctx context.Context, s *Stores, key idempotency.Key, generation i
 	}
 	// Final synchronous ownership proof before the write (a stale
 	// winner adopted between the last renewal tick and now must not
-	// record — its generation already lost).
-	if err := s.Idempotency.Renew(ctx, key, generation, lease); err != nil {
-		if aerr := emit(ctx, s, tenant, actor, "tick.fenced", "fenced",
+	// record — its generation already lost). Advisory pre-proof: the
+	// bundle re-verifies lifecycle+K6 atomically (a cancel that won
+	// underneath refuses there regardless of this proof).
+	if err := s.Idempotency.Renew(recordCtx, key, generation, pol.Lease); err != nil {
+		if aerr := emit(recordCtx, s, tenant, actor, "tick.fenced", "fenced",
 			map[string]string{"tick": tickID}); aerr != nil {
 			return nil, false, errors.Join(err, aerr)
 		}
 		return nil, false, err
 	}
+	// Deadline beats the handler's return: a success delivered past
+	// the deadline is still a timeout (non-cooperative handlers that
+	// ignore the context cannot complete late). Caller cancellation
+	// (not deadline) flows to the normal fn-error path below.
+	if errors.Is(leaseCtx.Err(), context.DeadlineExceeded) {
+		timeout := &TickTimeoutError{Tick: tickID, MaxDuration: pol.MaxDuration}
+		if rerr := lc.RecordTickOutcome(recordCtx, TickOutcomeRecord{
+			Key: key, Ctl: ctl, Tenant: tenant, Actor: actor,
+			Outcome: TickOutcomeTimeout, ErrText: timeout.Error(),
+		}); rerr != nil {
+			return nil, false, recordRefused(recordCtx, s, tenant, actor, tickID, timeout, rerr)
+		}
+		return nil, false, timeout
+	}
+	// Ordering (Row 18): a success return with an unconfirmed
+	// DoEffect is a swallowed effect error — fail loudly instead of
+	// completing past it.
+	if err == nil {
+		if pending := tracker.pending(); len(pending) > 0 {
+			err = &UnconfirmedEffectError{Op: pending[0]}
+		}
+	}
 	if err != nil {
-		failErr := s.Idempotency.Fail(ctx, key, err.Error())
-		auditErr := emit(ctx, s, tenant, actor, "tick.failed", "failed",
-			map[string]string{"tick": tickID, "error": err.Error()})
-		if failErr != nil || auditErr != nil {
-			return nil, false, errors.Join(err,
-				wrapErr("fail-record", failErr), auditErr)
+		// Fencing/ownership outcomes stand down without recording
+		// (F1 — same invariant as the batch mapping): a handler
+		// reporting lost ownership (or an op in progress
+		// elsewhere) certifies nothing — redrive adopts past
+		// expiry. Normalized to ErrFenced (the tick-level
+		// redriveable signal; op-scoped detail stays below). No
+		// tick.fenced audit: the tick itself is not fenced (its
+		// op is), and misleading durable state is forbidden.
+		// Timeout arm above keeps precedence (deadline semantics
+		// unchanged).
+		var inProgress *EffectInProgressError
+		if errors.Is(err, idempotency.ErrFenced) || errors.As(err, &inProgress) {
+			return nil, false, idempotency.ErrFenced
+		}
+		if rerr := lc.RecordTickOutcome(recordCtx, TickOutcomeRecord{
+			Key: key, Ctl: ctl, Tenant: tenant, Actor: actor,
+			Outcome: TickOutcomeFailed, ErrText: err.Error(),
+		}); rerr != nil {
+			return nil, false, recordRefused(recordCtx, s, tenant, actor, tickID, err, rerr)
 		}
 		return nil, false, err
 	}
-	if err := s.Idempotency.Complete(ctx, key, result); err != nil {
-		return nil, false, err
-	}
-	if err := emit(ctx, s, tenant, actor, "tick.completed", "ok",
-		map[string]string{"tick": tickID}); err != nil {
-		return nil, false, err
+	if rerr := lc.RecordTickOutcome(recordCtx, TickOutcomeRecord{
+		Key: key, Ctl: ctl, Tenant: tenant, Actor: actor,
+		Outcome: TickOutcomeCompleted, Result: result,
+	}); rerr != nil {
+		return nil, false, recordRefused(recordCtx, s, tenant, actor, tickID, nil, rerr)
 	}
 	return result, false, nil
+}
+
+// recordRefused maps a RecordTickOutcome refusal to the runWinner
+// return. Fenced (a peer recorder won the race) audits tick.fenced
+// and returns the fence loss raw (same arm as the final-Renew
+// failure above — the peer's outcome is the durable truth).
+// Every other refusal joins the handler outcome with the refusal
+// (the outcome was NOT recorded — the refusal names the durable
+// reason); a nil outcome (success path) returns the refusal raw.
+func recordRefused(ctx context.Context, s *Stores, tenant, actor, tickID string, outcome, refusal error) error {
+	if errors.Is(refusal, idempotency.ErrFenced) {
+		if aerr := emit(ctx, s, tenant, actor, "tick.fenced", "fenced",
+			map[string]string{"tick": tickID}); aerr != nil {
+			return errors.Join(refusal, aerr)
+		}
+		return refusal
+	}
+	if outcome == nil {
+		return refusal
+	}
+	return errors.Join(outcome, refusal)
+}
+
+// failedTickError replays a failed tick's outcome: cancel-closed
+// ticks replay the typed TickCanceledError; every other failure
+// replays the generic recorded error (string-identical to the
+// pre-bundle shape). Cancel-closure is proven by BOTH the control
+// row (canceled, carrying the authorizing actor/reason) and the K6
+// text matching that exact closure — a handler failure preserved
+// across a later cancel replays generic (its text cannot match a
+// closure written after it), and fabrication requires forging the
+// recorded actor/reason. The control read is failure-path-only
+// (never on the success hot path); a missing/unreadable control
+// degrades to generic (stores that never ran the bundle have no
+// control rows — generic is exact there, not blind).
+func failedTickError(ctx context.Context, s *Stores, ctl TickControlKey, out idempotency.Outcome) error {
+	generic := fmt.Errorf("kernel: tick failed: %s", out.ErrText)
+	tcs, err := gatedTickControlOf(s)
+	if err != nil {
+		return generic
+	}
+	cur, err := tcs.Load(ctx, ctl)
+	if err != nil {
+		return generic
+	}
+	if cur.State != TickControlCanceled {
+		return generic
+	}
+	want := (&TickCanceledError{Tick: ctl.Tick, Actor: cur.Actor, Reason: cur.Reason}).Error()
+	if out.ErrText != want {
+		return generic
+	}
+	return &TickCanceledError{Tick: ctl.Tick, Actor: cur.Actor, Reason: cur.Reason}
 }
 
 // awaitOrAdopt resolves a duplicate: decided outcomes replay;
 // in-progress ticks await (bounded) while the lease is live and
 // adopt past expiry (single-winner — losers keep awaiting or fail
-// at the deadline, never double-execute).
-func awaitOrAdopt(ctx context.Context, s *Stores, key idempotency.Key, first idempotency.Outcome, tenant, actor, tickID string, pol TickPolicy, fn TickFunc) ([]byte, bool, error) {
+// at the deadline, never double-execute). Adoption and re-claim go
+// through the lifecycle bundle (a cancel that won underneath
+// refuses with TickCanceledError — never adopted, never run).
+func awaitOrAdopt(ctx context.Context, s *Stores, lc AtomicLifecycle, key idempotency.Key, ctl TickControlKey, first idempotency.Outcome, tenant, actor, tickID string, pol TickPolicy, fn TickFunc) ([]byte, bool, error) {
 	deadline := time.Now().Add(pol.Await)
 	out := first
 	for {
@@ -134,9 +295,20 @@ func awaitOrAdopt(ctx context.Context, s *Stores, key idempotency.Key, first ide
 			return out.Result, true, nil
 		}
 		if out.Failed {
-			return nil, true, fmt.Errorf("kernel: tick failed: %s", out.ErrText)
+			return nil, true, failedTickError(ctx, s, ctl, out)
 		}
-		adopted, err := s.Idempotency.Adopt(ctx, key, pol.Lease)
+		// Adoption re-check: taking ownership starts work, so a
+		// principal revoked since entry must not adopt (denied
+		// duplicates leave the fence unchurned for an authorized
+		// duplicate to adopt later).
+		if err := authz.Check(ctx, s.Authz, TickPermission(actor, tenant, key.Namespace, tickID)); err != nil {
+			return nil, true, denyTick(ctx, s, tenant, actor, tickID, err)
+		}
+		adopted, err := lc.AdoptTickGated(ctx, key, ctl, pol.Lease)
+		var cancelled *TickCanceledError
+		if errors.As(err, &cancelled) {
+			return nil, true, err
+		}
 		switch {
 		case err == nil:
 			// Adopted but unaudited: fail before running (the
@@ -147,7 +319,7 @@ func awaitOrAdopt(ctx context.Context, s *Stores, key idempotency.Key, first ide
 			}); aerr != nil {
 				return nil, true, aerr
 			}
-			res, _, err := runWinner(ctx, s, key, adopted.Generation, tenant, actor, tickID, pol.Lease, fn, "tick.redriven")
+			res, _, err := runWinner(ctx, s, lc, key, ctl, adopted.Generation, tenant, actor, tickID, pol, fn, "tick.redriven")
 			return res, false, err
 		case errors.Is(err, idempotency.ErrAlreadyDecided):
 			out, err = s.Idempotency.Lookup(ctx, key)
@@ -160,12 +332,23 @@ func awaitOrAdopt(ctx context.Context, s *Stores, key idempotency.Key, first ide
 		case errors.Is(err, idempotency.ErrNoClaim):
 			// Winner vanished mid-flight (impossible via the API —
 			// claims never delete): re-claim once, else fail loud.
-			held, fresh, err := s.Idempotency.Claim(ctx, key, pol.Lease)
+			// Re-check first (same rule as adoption — claiming
+			// starts work). The loop-top check above already passed
+			// this iteration, so this second evaluation only fires
+			// on a policy that flips mid-iteration (fail closed).
+			if err := authz.Check(ctx, s.Authz, TickPermission(actor, tenant, key.Namespace, tickID)); err != nil {
+				return nil, true, denyTick(ctx, s, tenant, actor, tickID, err)
+			}
+			held, fresh, err := lc.ClaimTickGated(ctx, key, ctl, pol.Lease)
 			if err != nil {
+				var cancelled *TickCanceledError
+				if errors.As(err, &cancelled) {
+					return nil, true, err
+				}
 				return nil, true, err
 			}
 			if held {
-				return runWinner(ctx, s, key, fresh.Generation, tenant, actor, tickID, pol.Lease, fn, "tick.redriven")
+				return runWinner(ctx, s, lc, key, ctl, fresh.Generation, tenant, actor, tickID, pol, fn, "tick.redriven")
 			}
 			out = fresh
 			continue

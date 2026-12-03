@@ -2,6 +2,7 @@ package pgstore
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -41,15 +42,21 @@ func (st *CursorStore) Load(ctx context.Context, k minirun.CursorKey) (minirun.C
 // Save implements minirun.CursorStore as a conditional write:
 // inserts at version 1 (expected 0 only — a nonzero expectation on a
 // missing row is stale, never a silent fork); updates bump the
-// version iff it matches AND the stored status is not completed
-// (completed batches are immutable). Mismatches diagnose stale vs
-// terminal (same contract as Memory).
+// version iff it matches AND the stored status is not terminal
+// (completed AND canceled batches are immutable; cancel-requested
+// rows refuse normal saves until the request settles). Plain Save
+// never writes cancel states (cancellation moves exclusively through
+// the lifecycle bundle, atomic with grant check + K6 close).
+// Mismatches diagnose stale vs terminal (same contract as Memory).
 func (st *CursorStore) Save(ctx context.Context, k minirun.CursorKey, c minirun.Cursor) error {
 	if err := k.Validate(); err != nil {
 		return err
 	}
 	if err := c.Validate(); err != nil {
 		return err
+	}
+	if c.Status == minirun.CursorCancelRequested || c.Status == minirun.CursorCanceled {
+		return fmt.Errorf("kernel: cursor cancel states require the lifecycle bundle")
 	}
 	if c.Version == 0 {
 		var version int64
@@ -72,7 +79,7 @@ UPDATE kernel_cursors AS c
 SET "offset" = $4, status = $5, report = $6, items_digest = $7,
     version = c.version + 1, updated_at = now()
 WHERE c.tenant = $1 AND c.namespace = $2 AND c.batch = $3
-  AND c.version = $8 AND c.status <> 'completed'`,
+  AND c.version = $8 AND c.status NOT IN ('completed', 'canceled', 'cancel_requested')`,
 		k.Tenant, k.Namespace, k.Batch, c.Offset, c.Status, c.Report, c.ItemsDigest, c.Version)
 	if err != nil {
 		return err
@@ -85,7 +92,8 @@ WHERE c.tenant = $1 AND c.namespace = $2 AND c.batch = $3
 
 // reconcileCursorMiss classifies a no-row save: missing rows are
 // stale (strict — a nonzero expectation never forks a fresh chain),
-// completed rows are terminal, live rows are stale.
+// terminal rows (completed/canceled/requested) are terminal, live
+// rows are stale.
 func (st *CursorStore) reconcileCursorMiss(ctx context.Context, k minirun.CursorKey) error {
 	cur, err := st.Load(ctx, k)
 	if err != nil {
@@ -94,8 +102,10 @@ func (st *CursorStore) reconcileCursorMiss(ctx context.Context, k minirun.Cursor
 		}
 		return err
 	}
-	if cur.Status == minirun.CursorCompleted {
+	switch cur.Status {
+	case minirun.CursorCompleted, minirun.CursorCanceled, minirun.CursorCancelRequested:
 		return minirun.ErrTerminalCursor
+	default:
+		return minirun.ErrStaleCursor
 	}
-	return minirun.ErrStaleCursor
 }

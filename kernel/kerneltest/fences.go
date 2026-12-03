@@ -194,23 +194,28 @@ func (w *renewFailStore) Renew(ctx context.Context, k idempotency.Key, gen int64
 	return w.Store.Renew(ctx, k, gen, ttl)
 }
 
-// adoptGateStore gates Adopt behind a channel (deterministic
-// pause-before-Check choreography). entered closes on first entry.
-type adoptGateStore struct {
-	idempotency.Store
+// adoptGateLifecycle gates AdoptTickGated behind a channel
+// (deterministic pause-before-Check choreography). entered closes on
+// first entry. Adoption flows through the lifecycle bundle (gated
+// claim/adopt with lifecycle+K6 moved together), so the interception
+// lives at the bundle seam: wrapping the raw K6 store would bypass
+// the bundle's lifecycle gate (and, on Memory, its shared mutex).
+// Backend-agnostic (delegates to whatever bundle the suite wired).
+type adoptGateLifecycle struct {
+	minirun.AtomicLifecycle
 	gate    chan struct{}
 	entered chan struct{}
 	once    sync.Once
 }
 
-func (w *adoptGateStore) Adopt(ctx context.Context, k idempotency.Key, ttl time.Duration) (idempotency.Outcome, error) {
+func (w *adoptGateLifecycle) AdoptTickGated(ctx context.Context, k idempotency.Key, ctl minirun.TickControlKey, ttl time.Duration) (idempotency.Outcome, error) {
 	w.once.Do(func() { close(w.entered) })
 	select {
 	case <-ctx.Done():
 		return idempotency.Outcome{}, ctx.Err()
 	case <-w.gate:
 	}
-	return w.Store.Adopt(ctx, k, ttl)
+	return w.AtomicLifecycle.AdoptTickGated(ctx, k, ctl, ttl)
 }
 
 // failSink is an audit sink that always fails (audit-failure drills).
@@ -238,7 +243,7 @@ func CheckTickRedrive(t *testing.T, name string, newStores func() *minirun.Store
 		}
 		runs := 0
 		out, dup, err := minirun.Tick(ctx, s, "t", ns, "crash-1", "op",
-			minirun.TickPolicy{Await: 10 * time.Second, Lease: time.Minute},
+			minirun.TickPolicy{Await: 10 * time.Second, Lease: time.Minute, MaxDuration: time.Minute},
 			func(minirun.HandlerCtx) ([]byte, error) {
 				runs++
 				return []byte("recovered"), nil
@@ -271,7 +276,7 @@ func CheckTickRedrive(t *testing.T, name string, newStores func() *minirun.Store
 		s := newStores()
 		runs := 0
 		_, _, err := minirun.Tick(ctx, s, "t", ns, "done-1", "op",
-			minirun.TickPolicy{Await: time.Second, Lease: time.Minute},
+			minirun.TickPolicy{Await: time.Second, Lease: time.Minute, MaxDuration: time.Minute},
 			func(minirun.HandlerCtx) ([]byte, error) {
 				runs++
 				return []byte("v"), nil
@@ -280,7 +285,7 @@ func CheckTickRedrive(t *testing.T, name string, newStores func() *minirun.Store
 			t.Fatal(err)
 		}
 		out, dup, err := minirun.Tick(ctx, s, "t", ns, "done-1", "op",
-			minirun.TickPolicy{Await: time.Second, Lease: time.Minute},
+			minirun.TickPolicy{Await: time.Second, Lease: time.Minute, MaxDuration: time.Minute},
 			func(minirun.HandlerCtx) ([]byte, error) {
 				runs++
 				return []byte("again"), nil
@@ -295,7 +300,7 @@ func CheckTickRedrive(t *testing.T, name string, newStores func() *minirun.Store
 	t.Run("renewal-keeps-alive", func(t *testing.T) {
 		s := newStores()
 		_, _, err := minirun.Tick(ctx, s, "t", ns, "slow-1", "op",
-			minirun.TickPolicy{Await: time.Second, Lease: 150 * time.Millisecond},
+			minirun.TickPolicy{Await: time.Second, Lease: 150 * time.Millisecond, MaxDuration: time.Minute},
 			func(h minirun.HandlerCtx) ([]byte, error) {
 				select {
 				case <-h.Done():
@@ -333,7 +338,7 @@ func CheckTickRedrive(t *testing.T, name string, newStores func() *minirun.Store
 			}
 		}
 		_, _, err := minirun.Tick(ctx, s, "t", ns, "stand-1", "op",
-			minirun.TickPolicy{Await: time.Second, Lease: 300 * time.Millisecond}, slowFn)
+			minirun.TickPolicy{Await: time.Second, Lease: 300 * time.Millisecond, MaxDuration: time.Minute}, slowFn)
 		if !errors.Is(err, idempotency.ErrFenced) {
 			t.Fatalf("%s: fenced winner err = %v", name, err)
 		}
@@ -347,7 +352,7 @@ func CheckTickRedrive(t *testing.T, name string, newStores func() *minirun.Store
 		}
 		wrapped.SetFail(false) // recovery: renewals work again
 		out, dup, err := minirun.Tick(ctx, s, "t", ns, "stand-1", "op",
-			minirun.TickPolicy{Await: 10 * time.Second, Lease: time.Minute},
+			minirun.TickPolicy{Await: 10 * time.Second, Lease: time.Minute, MaxDuration: time.Minute},
 			func(minirun.HandlerCtx) ([]byte, error) {
 				calls.Add(1)
 				return []byte("recovered"), nil
@@ -368,7 +373,7 @@ func CheckTickRedrive(t *testing.T, name string, newStores func() *minirun.Store
 		s.Audit = failSink{err: fmt.Errorf("sink down (drill)")}
 		ran := false
 		_, _, err := minirun.Tick(ctx, s, "t", ns, "audit-1", "op",
-			minirun.TickPolicy{Await: time.Second, Lease: 100 * time.Millisecond},
+			minirun.TickPolicy{Await: time.Second, Lease: 100 * time.Millisecond, MaxDuration: time.Minute},
 			func(minirun.HandlerCtx) ([]byte, error) {
 				ran = true
 				return []byte("v"), nil
@@ -378,7 +383,7 @@ func CheckTickRedrive(t *testing.T, name string, newStores func() *minirun.Store
 		}
 		s.Audit = realSink
 		out, dup, err := minirun.Tick(ctx, s, "t", ns, "audit-1", "op",
-			minirun.TickPolicy{Await: 10 * time.Second, Lease: time.Minute},
+			minirun.TickPolicy{Await: 10 * time.Second, Lease: time.Minute, MaxDuration: time.Minute},
 			func(minirun.HandlerCtx) ([]byte, error) { return []byte("recovered"), nil })
 		if err != nil || dup || string(out) != "recovered" {
 			t.Fatalf("%s: audit recovery = %q dup=%v err=%v", name, out, dup, err)
@@ -389,7 +394,7 @@ func CheckTickRedrive(t *testing.T, name string, newStores func() *minirun.Store
 	t.Run("empty-actor", func(t *testing.T) {
 		s := newStores()
 		_, _, err := minirun.Tick(ctx, s, "t", ns, "actor-1", "",
-			minirun.TickPolicy{Await: time.Second, Lease: time.Minute},
+			minirun.TickPolicy{Await: time.Second, Lease: time.Minute, MaxDuration: time.Minute},
 			func(minirun.HandlerCtx) ([]byte, error) { return []byte("v"), nil })
 		if err == nil {
 			t.Fatalf("%s: empty actor claimed", name)
@@ -408,7 +413,7 @@ func CheckTickRedrive(t *testing.T, name string, newStores func() *minirun.Store
 		winnerDone := make(chan struct{})
 		go func() {
 			_, _, _ = minirun.Tick(ctx, s, "t", ns, "gated-1", "op",
-				minirun.TickPolicy{Await: 10 * time.Second, Lease: time.Minute},
+				minirun.TickPolicy{Await: 10 * time.Second, Lease: time.Minute, MaxDuration: time.Minute},
 				func(minirun.HandlerCtx) ([]byte, error) {
 					<-release
 					return []byte("winner-v"), nil
@@ -427,10 +432,11 @@ func CheckTickRedrive(t *testing.T, name string, newStores func() *minirun.Store
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
-		gated := &adoptGateStore{Store: s.Idempotency, gate: make(chan struct{}), entered: make(chan struct{})}
+		gated := &adoptGateLifecycle{AtomicLifecycle: s.Lifecycle, gate: make(chan struct{}), entered: make(chan struct{})}
 		sg := &minirun.Stores{
-			Idempotency: gated, Journal: s.Journal, Receipts: s.Receipts,
+			Idempotency: s.Idempotency, Journal: s.Journal, Receipts: s.Receipts,
 			Audit: s.Audit, Cursors: s.Cursors, Authz: s.Authz, Atomic: s.Atomic,
+			TickControls: s.TickControls, Lifecycle: gated,
 		}
 		dupDone := make(chan struct{})
 		var dupOut []byte
@@ -440,7 +446,7 @@ func CheckTickRedrive(t *testing.T, name string, newStores func() *minirun.Store
 		go func() {
 			defer close(dupDone)
 			dupOut, dupDup, dupErr = minirun.Tick(ctx, sg, "t", ns, "gated-1", "op",
-				minirun.TickPolicy{Await: 10 * time.Second, Lease: time.Minute},
+				minirun.TickPolicy{Await: 10 * time.Second, Lease: time.Minute, MaxDuration: time.Minute},
 				func(minirun.HandlerCtx) ([]byte, error) {
 					dupRuns++
 					return []byte("dup-v"), nil
@@ -702,6 +708,57 @@ func CheckDoEffectFences(t *testing.T, name string, newStores func() *minirun.St
 		kk := idempotency.Key{Tenant: "t", Namespace: ns, Key: "pre-1"}
 		if _, err := s.Idempotency.Lookup(ctx, kk); !errors.Is(err, idempotency.ErrNoClaim) {
 			t.Fatalf("%s: rejected effect claimed: %v", name, err)
+		}
+	})
+
+	// Ancestor-cancel stand-down (single-charge flake root cause):
+	// the attempt fails while the CALLER's ctx is canceled (ancestor
+	// fence lost — e.g. item renewal failed) with our own renewal
+	// healthy and our generation matching (renewal failure is not
+	// adoption). DoEffect must stand down (ErrFenced, journal left
+	// ATTEMPTING) — never journal the fence-caused error as an op
+	// outcome (FAILED would poison the op: redrive reports
+	// "previously failed" instead of adopting). Deterministic:
+	// channel choreography, no timing luck (even a scheduled
+	// renewal tick succeeds — no adopter exists — so Lost stays
+	// false on both orders).
+	t.Run("ancestor-cancel-stands-down", func(t *testing.T) {
+		s := newStores()
+		s.Authz = &togglePolicy{allow: true}
+		op := minirun.Key{Tenant: "t", Namespace: ns, Key: "anc-1"}
+		spec := minirun.EffectSpec{Op: op, Perm: perm, Actor: "op", Lease: 300 * time.Millisecond}
+		parent, cancel := context.WithCancel(ctx)
+		entered := make(chan struct{})
+		var once sync.Once
+		done := make(chan error, 1)
+		go func() {
+			done <- minirun.DoEffect(parent, s, spec, func(a minirun.AttemptCtx) (string, string, error) {
+				once.Do(func() { close(entered) })
+				<-a.Done() // parent cancel cascades (attempt ctx is a child)
+				return "", "", errors.New("fence-caused boom")
+			})
+		}()
+		<-entered
+		cancel() // ancestor fence lost; own renewal still healthy
+		if err := <-done; !errors.Is(err, idempotency.ErrFenced) {
+			t.Fatalf("%s: err=%v, want ErrFenced stand-down", name, err)
+		}
+		eff, err := s.Journal.Lookup(ctx, op)
+		if err != nil || eff.State != journal.StateAttempting {
+			t.Fatalf("%s: journal=%+v err=%v, want ATTEMPTING (undecided)", name, eff, err)
+		}
+		// Recoverability: past K6 expiry the op adopts and decides
+		// (the poison this test pins would report "previously
+		// failed" here instead).
+		waitLeaseExpired(t, s.Idempotency, idempotency.Key{Tenant: op.Tenant, Namespace: op.Namespace, Key: op.Key})
+		if err := minirun.DoEffect(ctx, s, spec, func(minirun.AttemptCtx) (string, string, error) {
+			return journal.StateConfirmed, "recovered", nil
+		}); err != nil {
+			t.Fatalf("%s: redrive: %v", name, err)
+		}
+		eff, err = s.Journal.Lookup(ctx, op)
+		if err != nil || eff.State != journal.StateConfirmed {
+			t.Fatalf("%s: journal=%+v err=%v, want CONFIRMED", name, eff, err)
 		}
 	})
 }

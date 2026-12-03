@@ -4,10 +4,42 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+// withEnvelopeKey advertises the MCP-envelope idempotency_key beside a
+// canonical owner schema. If the canonical shape ever stops being a
+// plain properties object, the raw schema passes through unchanged
+// (the handler still strips the envelope key first).
+func withEnvelopeKey(schema json.RawMessage) json.RawMessage {
+	var doc struct {
+		Type       string         `json:"type"`
+		Properties map[string]any `json:"properties"`
+		Required   []string       `json:"required"`
+	}
+	if err := json.Unmarshal(schema, &doc); err != nil || doc.Properties == nil {
+		return schema
+	}
+	doc.Properties["idempotency_key"] = map[string]any{"type": "string", "maxLength": 128}
+	out := map[string]any{
+		"type": "object", "properties": doc.Properties,
+		"additionalProperties": false,
+	}
+	// A nil Required must stay absent: emitting "required":null is
+	// invalid JSON Schema and strict clients reject the whole list.
+	if doc.Required != nil {
+		out["required"] = doc.Required
+	}
+	raw, err := json.Marshal(out)
+	if err != nil {
+		return schema
+	}
+	return raw
+}
 
 // Adapter binds one authenticated principal to the canonical tools.
 // Handlers are pure request/response functions shared by every
@@ -17,11 +49,15 @@ type Adapter struct {
 	inv    Invoker
 	princ  Principal
 	skills *Catalog
+	// audit receives matrix-denial lines. Nil means process stderr
+	// (never the protocol stream); tests substitute a buffer.
+	audit io.Writer
 }
 
-// NewAdapter builds the read-only adapter. Only tenant-read
-// principals are servable in WU-MCP1; anything else is refused here
-// so no tool can run under the wrong class.
+// NewAdapter builds the §4.7-matrix adapter. Every key class is
+// servable; unknown classes and agent-worker principals without a
+// registered agent identity are refused here so no tool can run
+// under a malformed identity.
 func NewAdapter(inv Invoker, princ Principal, skills *Catalog) (*Adapter, error) {
 	if inv == nil {
 		return nil, fmt.Errorf("mcp: invoker is required")
@@ -29,18 +65,27 @@ func NewAdapter(inv Invoker, princ Principal, skills *Catalog) (*Adapter, error)
 	if princ.Tenant == "" {
 		return nil, fmt.Errorf("mcp: tenant is required")
 	}
-	if princ.Class != ClassTenantRead {
-		return nil, fmt.Errorf("mcp: denied: key class not enabled")
+	switch princ.Class {
+	case ClassTenantRead, ClassOwnerControl:
+	case ClassAgentWorker:
+		if princ.AgentID == "" {
+			return nil, fmt.Errorf("mcp: agent identity is required")
+		}
+	default:
+		return nil, fmt.Errorf("mcp: denied: unknown key class")
 	}
 	if skills == nil {
 		skills = NewCatalog("")
 	}
-	return &Adapter{inv: inv, princ: princ, skills: skills}, nil
+	return &Adapter{inv: inv, princ: princ, skills: skills, audit: os.Stderr}, nil
 }
 
-// Server builds the MCP server with the WU-MCP1 read surface:
-// canonical reads plus skill-catalog reads. No mutation, approval,
-// merge, deploy, shell, SQL, filesystem, or Fly tools exist here.
+// Server builds the MCP server with the full WU-MCP2 surface:
+// canonical reads, agent-worker tools, owner-control tools, plus
+// skill-catalog reads. Every tool is registered for every class and
+// the matrix denies per call, so denials are explicit, uniform, and
+// auditable. No approval, merge, deploy, shell, SQL, filesystem, or
+// Fly tools exist here.
 func (a *Adapter) Server() (*mcp.Server, error) {
 	s := mcp.NewServer(&mcp.Implementation{Name: "miniapp-studio", Version: "1.0.0"}, nil)
 	for _, def := range readTools {
@@ -52,6 +97,32 @@ func (a *Adapter) Server() (*mcp.Server, error) {
 		s.AddTool(&mcp.Tool{Name: def.mcpName, Description: def.description + " (read-only)", InputSchema: schema},
 			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 				return a.callRead(ctx, canonical, req)
+			})
+	}
+	for _, def := range agentTools {
+		schema, err := agentClientSchema(def.canonical)
+		if err != nil {
+			return nil, err
+		}
+		canonical := def.canonical
+		s.AddTool(&mcp.Tool{Name: def.mcpName, Description: def.description + " (agent-worker only)", InputSchema: schema},
+			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				return a.callAgent(ctx, canonical, req)
+			})
+	}
+	for _, def := range ownerTools {
+		schema, err := canonicalSchema(def.canonical)
+		if err != nil {
+			return nil, err
+		}
+		// Owner mutations accept the envelope idempotency_key on top
+		// of the canonical shape; advertise it so strict clients send
+		// it knowingly. The handler strips it before canonical check.
+		schema = withEnvelopeKey(schema)
+		canonical := def.canonical
+		s.AddTool(&mcp.Tool{Name: def.mcpName, Description: def.description + " (owner-control only)", InputSchema: schema},
+			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				return a.callOwner(ctx, canonical, req)
 			})
 	}
 	s.AddTool(&mcp.Tool{Name: "skills_list", Description: "List approved skill metadata (read-only).",
@@ -125,7 +196,37 @@ func (a *Adapter) callRead(ctx context.Context, canonical string, req *mcp.CallT
 	if raw == nil {
 		return toolError("mcp: invalid arguments"), nil
 	}
-	out, err := invokeRead(ctx, a.inv, a.princ, canonical, raw)
+	out, err := invokeScopedRead(ctx, a, canonical, raw)
+	if err != nil {
+		return toolError("%v", err), nil
+	}
+	return toolJSON(out)
+}
+
+func (a *Adapter) callAgent(ctx context.Context, canonical string, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	raw := argumentsOf(req)
+	if raw == nil {
+		return toolError("mcp: invalid arguments"), nil
+	}
+	out, err := invokeAgent(ctx, a, canonical, raw)
+	if err != nil {
+		return toolError("%v", err), nil
+	}
+	return toolJSON(out)
+}
+
+func (a *Adapter) callOwner(ctx context.Context, canonical string, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	raw := argumentsOf(req)
+	if raw == nil {
+		return toolError("mcp: invalid arguments"), nil
+	}
+	out, err := invokeOwner(ctx, a, canonical, raw)
 	if err != nil {
 		return toolError("%v", err), nil
 	}
