@@ -524,3 +524,267 @@ Then do it again with a second, genuinely different automation.
 **Let real Miniapps prove which infrastructure deserves to become a permanent Studio or Kernel primitive.**
 
 That is the reality-first approach: build something useful, let it encounter actual constraints, and extract only the durable foundations that survive.
+
+
+## 2026-12-03 08:00
+
+We have crossed an important milestone: Miniapp Studio now has most of the reusable Kernel and execution infrastructure needed to support the Mom-n-Pop workload. But we have not yet proven that Studio can generate the actual Go Miniapp from that workload.
+
+I would describe our current position as:
+Foundation substantially implemented
+The next major objective is product proof: local Studio → OpenCode → generated Go Miniapp → build → test → admission.
+
+Completed: Reference analysis, Kernel v0 implementation, Go admission, Class B/C runners, dry-run foundations and independent security clearance.
+
+Outstanding: Class D runtime, actual Mom-n-Pop generation, end-to-end Studio/OpenCode proof, and external operational integration.
+
+1. First, remember what we are trying to achieve
+The reference repository is Mom-n-Pop-Skills.
+
+It contains 16 skills, instructions and scripts describing how a small business operates. We are not trying to turn those 16 skills into 16 separate Miniapps.
+
+Our approved model is:
+Mom-n-Pop reference workload
+
+16 skills · business rules · integrations · reference workflows
+
+
+Miniapp Studio + OpenCode
+
+Understand · plan · generate · validate · test
+
+
+One independently executable Go Miniapp
+CRM / Lead Desk
+
+
+Estimate Engine
+
+
+Approval Desk
+
+
+Payments
+
+
+Communications
+
+
+Marketing
+
+
+Accounting
+
+
+Field Operations
+
+
+
+Internal business modules · one business database · one durable effect boundary
+
+
+Miniapp-owned infrastructure
+
+Kernel v0 · its own PostgreSQL · provider adapters · Taskfiles
+
+
+The critical architectural decision is that business logic, provider integrations, credentials and business policies belong to the generated Miniapp. Studio supplies the reusable development and delivery infrastructure, not a small-business workflow engine.
+
+This is the conclusion of the Mom-n-Pop primitive assessment: the eight frozen Kernel primitives are sufficient; no ninth primitive is required. 
+mom_n_pop_primitives_plan.md
+
+2. Where we are in the Mom-n-Pop implementation roadmap
+The important document is Mom-n-Pop primitive plan v2.
+
+It defines four implementation stages. Here is the status against the published GitHub tree and the implementation/clearance evidence.
+Stage	Required work	Current position
+1	WU-KLIB + WU-SPEC + WU-ADM	Complete
+2	WU-KEFFECT	Complete
+3	WU-RTB/C + WU-DRY	Complete
+4	WU-RTD — durable Class D waits/resume	Not authorized
+
+Let's unpack that.
+Stage 1 — Kernel, spec and admission
+Completed.
+
+The repository now contains:
+- K1: workload identity.
+- K2: tenant context.
+- K3: local authorization.
+- K4: audit/evidence.
+- K5: effect journal.
+- K6: idempotency.
+- K7: typed retry.
+- K8: effect receipts.
+The supporting infrastructure includes the canonical PostgreSQL adapter, migrations, and kerneltest conformance suites.
+
+The spec and Go admission work is also present. The admission system can reject unsafe patterns instead of merely checking whether a manifest is syntactically valid.
+Stage 2 — Effect safety
+Completed.
+
+This is particularly important for Mom-n-Pop because it deals with payments, customer communications and accounting mutations.
+
+The infrastructure now addresses:
+- Durable effect state and fencing.
+- Duplicate-operation protection.
+- Retry and reconciliation behavior.
+- UNKNOWN outcomes rather than unsafe blind retries.
+- Immutable attempt receipts.
+- Authorization checks and audit evidence.
+The PostgreSQL adapter has been tested against PostgreSQL 16 and 18.
+Stage 3 — Class B/C runtimes and dry-run
+Completed.
+
+The public repository contains kernel/minirun/ with tick and batch execution machinery, and kernel/dryrun/.
+
+This gives us the foundation for:
+- Class B: background polling and one-shot jobs.
+- Class C: bounded imports, batch processing and resumable cursors.
+- Dry-run and evidence-oriented execution.
+For Mom-n-Pop, that means capabilities such as voicemail polling, payment-status checks and bounded contact imports have corresponding runtime foundations.
+
+The final security clearance has also been independently issued. N1 and M4 are closed, N2 is aligned, and no material blockers remain. 
+adv_review_prompt67_clearance.md
+
+Stage 4 — Class D remains outstanding
+This is the major remaining Kernel/runtime gap.
+
+Class D is necessary for:
+- Waiting days for owner approval.
+- Resuming after a human decision.
+- Multi-day lead-to-payment processes.
+- Durable follow-up sequences.
+- Cancellation and restart recovery.
+- Safe reconciliation of uncertain payment outcomes across a longer-running lifecycle.
+K5–K8 already supply the effect mechanics. But they do not themselves implement durable business workflow waits.
+
+The planned WU-RTD work is a Miniapp-owned, PostgreSQL-native durable wait/resume runtime. It is not a ninth primitive and is not DBOS adoption.
+
+WU-RTD remains unauthorized. We should not claim that the complete Mom-n-Pop lead-to-payment workflow is executable until this gap is addressed and verified.
+3. What I verified in the published repository
+I checked the current Miniapp Studio repository, including its recursive main tree.
+
+The following is present:
+Kernel module
+Identity, tenant, authz, audit
+Present
+
+Journal, idempotency, retry, receipts
+Present
+
+PostgreSQL adapter and migrations
+Present
+
+Kernel conformance tests
+Present
+
+Class B/C runners and dry-run
+Present
+
+
+Mom-n-Pop application
+Reference-workload plans
+Present
+
+Generated Mom-n-Pop Go application
+Not present
+
+End-to-end local OpenCode generation proof
+Not demonstrated
+
+Class D runtime
+Not present
+
+
+One important observation: miniapps/mom_n_pop/ currently contains planning documents, not a generated business application. That is consistent with our earlier instruction to study the reference and implement platform primitives rather than manually build the Mom-n-Pop application.
+
+Also, kernel/go.mod already declares github.com/PithomLabs/miniapp-kernel, but the Kernel is still physically inside the Studio repository as a nested Go module. The separate public repository has not yet been published. That is a distribution task, not a missing primitive.
+4. Where this sits in the larger Roadmap8.3
+Remember that Roadmap8.3 is the canonical frozen roadmap. The older Engineering Studio B0–B5 and Operations Studio R0–R8 roadmaps are not our current completion targets. 
+roadmap8.3.md
+
+Roadmap phase	Purpose	Current assessment
+0	Architecture and integration proof	Architecture frozen; integration evidence and A1 remain open
+1	Durable Studio orchestrator	W0/W1 complete; remaining acceptance evidence needs reconciliation
+2	Box and Slack intake	W2 underway; Box live integration remains open
+3	Planning, skills, approval and Kernel	Kernel substantially implemented; full generation/approval loop not proven
+4	Agent implementation, tests and GitHub PR	End-to-end workflow not yet demonstrated
+5	Fly deployment and human handoff	Not demonstrated end-to-end
+6	Production hardening	Not complete
+
+The published roadmap status document needs reconciliation: its December 2 table predates the latest Kernel implementation and clearance evidence. I would not use its old Phase 3 K1/K2 entry as the current Miniapp Kernel status.
+
+The live integration work remains important, but it does not need to delay our first local generation proof.
+5. What I recommend we do next
+I would shift the success measure now.
+
+We have spent substantial effort building the platform foundations. We should begin proving that those foundations produce useful software.
+Next milestone: Local-First Mom-n-Pop Miniapp Generation
+Objective: Give Miniapp Studio a real Mom-n-Pop automation requirement and demonstrate that local OpenCode can generate an independently executable Go Miniapp.
+1. Freeze a bounded reference input
+   
+   Select a small subset of the Mom-n-Pop skills, their business rules, approval boundaries and reference examples.
+2. Generate with local OpenCode
+   
+   Studio freezes the inputs and scope, invokes OpenCode through its replaceable harness contract, and generates Go source, tests and Taskfiles.
+3. Validate the generated application
+   
+   Run spec validation, Go admission, import/path checks, Kernel conformance and required automated tests.
+4. Prove independent execution
+   
+   Run the Miniapp using its own PostgreSQL and only the applicable Kernel primitives. It must not require Studio to remain online to execute its business operations.
+5. Record reproducible evidence
+   
+   Taskfiles reproduce the build, tests and local demonstration. Record actual PASS, FAIL, SKIP and NOT RUN results.
+
+I would start with a narrow vertical slice:
+
+Lead intake → CRM record → deterministic estimate → owner review proposal.
+
+This exercises useful Class A capabilities and the business data boundary without pretending we already have durable Class D approval waits or live payment integrations.
+
+Then expand into B/C operations, and separately seek authorization for WU-RTD before claiming that the full multi-day approval-to-payment workflow is supported.
+Four housekeeping and expansion items
+Item	Why it matters
+Record N3 in go-plane-prereqs.md	Independent clearance found this prerequisite file missing. Record HasGoFiles error propagation as a prerequisite before enabling the Go plane.
+Publish miniapp-kernel separately	Needed to distribute and consume the canonical module outside the Studio monorepo.
+Complete WU-RTD after separate authorization	Required for durable Class D waits and resume.
+Close Box Publisher and Sprite operational evidence	Required for Box-driven remote operation and end-to-end live delivery.
+
+
+My overall assessment
+We are no longer primarily designing the reusable platform. We have implemented a substantial portion of it and independently verified its security foundations.
+
+The remaining question is much more valuable:
+
+Can Miniapp Studio actually turn the Mom-n-Pop reference knowledge into a useful, maintainable, independently executable Go application without us manually writing that application?
+
+That is the proof we have not yet completed.
+
+I would make the next milestone about generating the first real Miniapp, not adding more abstractions, more primitives, another UI, or more orchestration machinery. The Mom-n-Pop reference should now become the reality test for the platform we have built.
+
+
+## 2026-12-03 — WU-0 reconciliation note (target: main@b06bf98)
+
+Verified against source at the target commit; earlier dated sections above are
+left untouched as historical record:
+
+- N3 housekeeping row ("Record N3 in go-plane-prereqs.md ... file missing")
+  is now satisfied: repo-root `go-plane-prereqs.md` placed verbatim from
+  `personal_project:miniapp-studio/go-plane-prereqs.md`. The `HasGoFiles`
+  source fix itself remains unimplemented by design (prerequisite record
+  only); `admit.HasGoFiles` (`admit/closure.go:71`) still returns
+  `err == nil && len(files) > 0`, with 4 call sites in
+  `cmd/studio/appreview.go` (validate/review/approve no-manifest tripwires).
+- "Kernel still physically inside the Studio repository as a nested Go
+  module" still accurate: `kernel/go.mod` declares
+  `github.com/PithomLabs/miniapp-kernel` in-tree; no separate public repo
+  referenced by this tree.
+- "miniapps/mom_n_pop/ contains planning documents, not a generated business
+  application" still accurate: 4 files, 0 `.go` files (planning docs only).
+- `geninput`/`genbuild` production-lane disposition recorded as D4 in
+  `docs/adr/0001-remove-dead-genbuild-lane.md` (zero production callers
+  proven via `go list` closure + reverse-import scan; removal itself needs
+  separate authorization).
+- All other status claims in this file were NOT re-verified in WU-0 and must
+  not be treated as current truth without target-commit source evidence.

@@ -1,0 +1,11 @@
+# utc: 2026-12-03T04:01:22Z
+# target: b06bf98
+# command: task mcp:t3:run
+# prompt: Use the studio activity_list tool with limit 2 and summarize what it returns.
+{"type":"step_start","timestamp":1796270490076,"sessionID":"ses_dc5ef9976ffexdhzHF20iBe2A1","part":{"id":"prt_23a1081da001w9dcsEQ0XwgXIs","messageID":"msg_23a10686e001AA0jY6ymirlu0c","sessionID":"ses_dc5ef9976ffexdhzHF20iBe2A1","type":"step-start"}}
+{"type":"tool_use","timestamp":1796270490899,"sessionID":"ses_dc5ef9976ffexdhzHF20iBe2A1","part":{"type":"tool","tool":"studio_activity_list","callID":"call_88f1fe2f1c3f44dca8779a8c","state":{"status":"error","input":{"limit":2},"error":"mcp: activity.list: server: no framework credential for tenant","time":{"start":1796270490892,"end":1796270490897}},"id":"prt_23a108469001ApB110oOO7xMYS","sessionID":"ses_dc5ef9976ffexdhzHF20iBe2A1","messageID":"msg_23a10686e001AA0jY6ymirlu0c"}}
+{"type":"step_finish","timestamp":1796270490956,"sessionID":"ses_dc5ef9976ffexdhzHF20iBe2A1","part":{"id":"prt_23a108540001akzuqH81zUyooO","reason":"tool-calls","messageID":"msg_23a10686e001AA0jY6ymirlu0c","sessionID":"ses_dc5ef9976ffexdhzHF20iBe2A1","type":"step-finish","tokens":{"total":9410,"input":7320,"output":42,"reasoning":0,"cache":{"write":0,"read":2048}},"cost":0}}
+{"type":"step_start","timestamp":1796270492735,"sessionID":"ses_dc5ef9976ffexdhzHF20iBe2A1","part":{"id":"prt_23a108c3c001RnTHBlZKEqkawK","messageID":"msg_23a1085480010B8Mx4pvQSXC2X","sessionID":"ses_dc5ef9976ffexdhzHF20iBe2A1","type":"step-start"}}
+{"type":"text","timestamp":1796270494373,"sessionID":"ses_dc5ef9976ffexdhzHF20iBe2A1","part":{"id":"prt_23a108e3c001V0us7KLAFJlM33","messageID":"msg_23a1085480010B8Mx4pvQSXC2X","sessionID":"ses_dc5ef9976ffexdhzHF20iBe2A1","type":"text","text":"The call failed: `no framework credential for tenant` — activity_list requires a tenant credential that isn't configured in this session.","time":{"start":1796270493244,"end":1796270494362}}}
+{"type":"step_finish","timestamp":1796270494373,"sessionID":"ses_dc5ef9976ffexdhzHF20iBe2A1","part":{"id":"prt_23a10929c001s2lFhl0f74q7EH","reason":"stop","messageID":"msg_23a1085480010B8Mx4pvQSXC2X","sessionID":"ses_dc5ef9976ffexdhzHF20iBe2A1","type":"step-finish","tokens":{"total":9473,"input":86,"output":43,"reasoning":0,"cache":{"write":0,"read":9344}},"cost":0}}
+# exit: 0

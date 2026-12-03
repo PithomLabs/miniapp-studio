@@ -1,0 +1,9 @@
+# utc: 2026-12-03T04:03:22Z
+# target: b06bf98
+# command: task mcp:t3:setup
+work=/tmp/t3fix/work
+tenant=t-good
+binary=/tmp/t3fix/work/studio-mcp (built ok)
+keys_file=/tmp/t3fix/work/t3-keys.json (0600)
+opencode_project=/tmp/t3fix/work/project
+dev_binding=/tmp/t3fix/meta

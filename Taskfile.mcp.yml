@@ -1,0 +1,56 @@
+# MCP adapter tasks (WU-MCP1 read-only surface).
+# Dev binding paths mirror Taskfile.dev.yml; override per run, e.g.
+# task mcp:t3:setup DSN_FILE=/elsewhere/dev.dsn
+version: "3"
+
+vars:
+  METADATA_FILE: ./dev-neon.json
+  DSN_FILE: $HOME/.config/miniapp-studio/dev.dsn
+  DEV_OPERATORS_FILE: $HOME/.config/miniapp-studio/operators.json
+  DEV_KEYS_FILE: $HOME/.config/miniapp-studio/miniapp-keys.json
+  DEV_GRANTS_FILE: $HOME/.config/miniapp-studio/miniapp-grants.json
+  DEV_APP_PASSWORD_FILE: $HOME/.config/miniapp-studio/app-role.pw
+  DEV_MARKER_FILE: ./dev-serve.json
+
+tasks:
+  test:
+    desc: MCP adapter T1 suite with -race (T2 legs skip without TEST_DATABASE_URL)
+    cmds:
+      - go test ./mcp/ -race -count=1
+
+  serve:
+    desc: Run the Studio MCP server over stdio (needs STUDIO_* env, STUDIO_MCP_KEYS_FILE, and one credential source)
+    cmds:
+      - go run ./cmd/studio mcp serve
+
+  t3:setup:
+    desc: T3 setup — build binary, mint disposable credential, write opencode project (file-driven, no manual exports)
+    cmds:
+      - MCP_DEV_METADATA={{.METADATA_FILE}} MCP_DEV_DSN={{.DSN_FILE}} MCP_DEV_OPERATORS={{.DEV_OPERATORS_FILE}} MCP_DEV_KEYS={{.DEV_KEYS_FILE}} MCP_DEV_GRANTS={{.DEV_GRANTS_FILE}} MCP_DEV_APP_PASSWORD={{.DEV_APP_PASSWORD_FILE}} MCP_DEV_MARKER={{.DEV_MARKER_FILE}} ./scripts/mcp/t3-setup.sh
+
+  t3:check:
+    desc: T3 handshake check — real opencode client must report connected (no model spend)
+    cmds:
+      - ./scripts/mcp/t3-check.sh
+
+  t3:doctor:
+    desc: Diagnose server startup failure (runs exact opencode.json command, redacted transcript)
+    cmds:
+      - ./scripts/mcp/t3-doctor.sh
+
+  t3:run:
+    desc: T3 real-client model-driven MCP read — OWNER TERMINAL ONLY, spends model budget
+    cmds:
+      - ./scripts/mcp/t3-run.sh
+
+  t3:clean:
+    desc: Remove T3 scratch (binary, keys, project config); evidence logs stay
+    cmds:
+      - ./scripts/mcp/t3-clean.sh
+
+  t3:
+    desc: Full T3 sequence (setup, check, run); leaves scratch for inspection — run t3:clean after
+    cmds:
+      - task: t3:setup
+      - task: t3:check
+      - task: t3:run

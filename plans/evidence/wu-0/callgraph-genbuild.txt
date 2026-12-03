@@ -1,0 +1,23 @@
+== target ==
+b06bf9820393018ae99a39c09ab25970a41919e3
+== go list -deps over entry trees ==
+0
+(count above; 0 = no reference)
+== reverse imports ==
+0
+(count above; 0 = zero production importers)
+== in-lane import (expected 1) ==
+20:	"github.com/PithomLabs/miniapp-studio/geninput"
+== HasGoFiles ==
+// HasGoFiles reports whether dir contains any .go source (the H1
+// no-manifest tripwire: Go code without a manifest never validates
+// silently).
+func HasGoFiles(dir string) bool {
+	files, err := goFiles(dir)
+	return err == nil && len(files) > 0
+}
+== call sites ==
+125:	} else if admit.HasGoFiles(appDir) {
+231:		if err == nil && !present && !admit.HasGoFiles(appDir) {
+264:		if admit.HasGoFiles(appDir) {
+338:		if admit.HasGoFiles(appDir) {

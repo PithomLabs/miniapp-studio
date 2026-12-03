@@ -30,7 +30,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: studio <serve|serve-control|migrate|provision|gateway|dev|app|agent-launch|config|workload-bind> [flags]")
+		return fmt.Errorf("usage: studio <serve|serve-control|migrate|provision|gateway|dev|app|agent-launch|config|workload-bind|mcp> [flags]")
 	}
 	switch args[0] {
 	case "serve":
@@ -53,8 +53,10 @@ func run(args []string) error {
 		return runAgentLaunch(args[1:])
 	case "config":
 		return runConfig(args[1:])
+	case "mcp":
+		return runMCP(args[1:])
 	default:
-		return fmt.Errorf("unknown command %q (want serve|serve-control|migrate|provision|gateway|dev|app|agent-launch|config|workload-bind)", args[0])
+		return fmt.Errorf("unknown command %q (want serve|serve-control|migrate|provision|gateway|dev|app|agent-launch|config|workload-bind|mcp)", args[0])
 	}
 }
 

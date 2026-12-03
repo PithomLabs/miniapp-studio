@@ -1,0 +1,3 @@
+--- PASS: TestSpikePingInMemory (0.00s)
+--- PASS: TestSpikePingStreamableHTTP (0.00s)
+ok  	spikes.local/mcp-spike	0.010s

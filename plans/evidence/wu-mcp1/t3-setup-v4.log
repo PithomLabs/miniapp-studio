@@ -1,0 +1,9 @@
+# utc: 2026-12-03T03:07:43Z
+# target: b06bf98
+# command: task mcp:t3:setup
+work=/tmp/studio-mcp-t3
+tenant=t-live-a
+binary=/tmp/studio-mcp-t3/studio-mcp (built ok)
+keys_file=/tmp/studio-mcp-t3/t3-keys.json (0600)
+opencode_project=/tmp/studio-mcp-t3/project
+dev_binding=/home/chaschel/Documents/go/miniapp-studio/dev-neon.json

@@ -1,0 +1,135 @@
+package mcp
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+)
+
+// Skill frontmatter lives beside SKILL.md as strict JSON (no YAML
+// dependency, no hand-rolled subset parser). WU-SKL owns the format
+// spec and may extend this file; the loader stays strict either way.
+type skillMeta struct {
+	Name        string   `json:"name"`
+	Version     string   `json:"version"`
+	Description string   `json:"description"`
+	Inputs      []string `json:"inputs"`
+	Outputs     []string `json:"outputs"`
+	Permissions []string `json:"permissions"`
+	Acceptance  []string `json:"acceptance"`
+	Risk        string   `json:"risk"`
+	Trust       string   `json:"trust"`
+	Placement   string   `json:"placement"`
+}
+
+// Skill is one catalog entry: metadata plus content digest. The body
+// ships on get only; list carries metadata.
+type Skill struct {
+	Meta    skillMeta
+	Digest  string
+	Content string `json:"-"`
+}
+
+var rxSkillName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+
+// maxSkillFileBytes bounds catalog reads. Skills are short instruction
+// artifacts; anything larger is refused, not truncated.
+const maxSkillFileBytes = 256 << 10
+
+// Catalog is a read-only, allowlisted skill registry rooted at one
+// directory. Each immediate subdirectory named by rxSkillName holding
+// skill.json + SKILL.md is one skill; anything else is ignored.
+// Unknown names and traversal attempts produce identical not-found
+// errors: the catalog is an allowlist, not a filesystem browser.
+type Catalog struct {
+	root string
+}
+
+// NewCatalog opens the catalog at root. An empty root or a missing
+// directory means no approved skills are registered: list is empty
+// and every get is not-found (fail closed, still servable).
+func NewCatalog(root string) *Catalog {
+	return &Catalog{root: root}
+}
+
+// List returns all registered skills' metadata, sorted by name.
+func (c *Catalog) List() ([]Skill, error) {
+	if c.root == "" {
+		return []Skill{}, nil
+	}
+	entries, err := os.ReadDir(c.root)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return []Skill{}, nil
+		}
+		return nil, fmt.Errorf("mcp: skills: %v", err)
+	}
+	var out []Skill
+	for _, e := range entries {
+		if !e.IsDir() || !rxSkillName.MatchString(e.Name()) {
+			continue
+		}
+		s, err := c.load(e.Name())
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *s)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Meta.Name < out[j].Meta.Name })
+	return out, nil
+}
+
+// Get returns one skill by exact name, content included.
+func (c *Catalog) Get(name string) (*Skill, error) {
+	if !rxSkillName.MatchString(name) {
+		return nil, fmt.Errorf("mcp: skill not found")
+	}
+	s, err := c.load(name)
+	if err != nil {
+		return nil, fmt.Errorf("mcp: skill not found")
+	}
+	if s.Meta.Name != name {
+		return nil, fmt.Errorf("mcp: skill not found")
+	}
+	return s, nil
+}
+
+func (c *Catalog) load(name string) (*Skill, error) {
+	dir := filepath.Join(c.root, name)
+	metaRaw, err := readBounded(filepath.Join(dir, "skill.json"))
+	if err != nil {
+		return nil, err
+	}
+	var meta skillMeta
+	dec := json.NewDecoder(bytes.NewReader(metaRaw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&meta); err != nil {
+		return nil, fmt.Errorf("mcp: skills: invalid manifest")
+	}
+	if meta.Name == "" || meta.Version == "" || meta.Description == "" {
+		return nil, fmt.Errorf("mcp: skills: invalid manifest")
+	}
+	body, err := readBounded(filepath.Join(dir, "SKILL.md"))
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256([]byte(meta.Name + "\x00" + meta.Version + "\x00" + string(metaRaw) + "\x00" + string(body)))
+	return &Skill{Meta: meta, Digest: "sha256:" + hex.EncodeToString(sum[:]), Content: string(body)}, nil
+}
+
+func readBounded(path string) ([]byte, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("mcp: skills: unreadable")
+	}
+	if len(raw) > maxSkillFileBytes {
+		return nil, fmt.Errorf("mcp: skills: oversize")
+	}
+	return raw, nil
+}

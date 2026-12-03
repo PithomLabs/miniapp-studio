@@ -85,6 +85,18 @@ var toolDefs = []toolDef{
 
 var outputSchema = json.RawMessage(`{"type":"object"}`)
 
+// InputSchema returns the canonical input schema for a registered tool.
+// The MCP adapter reuses these so agent-facing shapes match the canonical
+// contract exactly; no second schema source exists.
+func InputSchema(name string) (json.RawMessage, bool) {
+	for _, def := range toolDefs {
+		if def.name == name {
+			return json.RawMessage(def.input), true
+		}
+	}
+	return nil, false
+}
+
 // Manifest returns the versioned artifact of record.
 func Manifest() *contract.MiniappManifest {
 	tools := make([]contract.ToolManifest, 0, len(toolDefs))

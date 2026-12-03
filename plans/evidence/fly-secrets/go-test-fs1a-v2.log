@@ -1,0 +1,13 @@
+# utc: 2026-12-03T03:35:36Z
+# target: b06bf98
+# command: go test ./cmd/studio/ -run 'TestSelectManaged|TestCheckFileVars|TestDriftNames|TestBuildImportPayload|TestSecretsSync' -race -count=1 -v
+--- PASS: TestSelectManagedClauses (0.00s)
+--- PASS: TestCheckFileVars (0.00s)
+--- PASS: TestDriftNames (0.00s)
+--- PASS: TestBuildImportPayload (0.00s)
+--- PASS: TestSecretsSyncDryRun (0.01s)
+--- PASS: TestSecretsSyncApply (0.02s)
+--- PASS: TestSecretsSyncApplyNowSequencesDeploy (0.02s)
+--- PASS: TestSecretsSyncRefusals (0.00s)
+ok  	github.com/PithomLabs/miniapp-studio/cmd/studio	1.119s
+# exit: 0

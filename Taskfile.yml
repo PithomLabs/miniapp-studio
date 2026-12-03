@@ -12,3 +12,4 @@ includes:
   w2: ./Taskfile.w2.yml
   miniapp1: ./Taskfile.miniapp1.yml
   kernel: ./Taskfile.kernel.yml
+  mcp: ./Taskfile.mcp.yml

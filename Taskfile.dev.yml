@@ -56,6 +56,16 @@ tasks:
     cmds:
       - "{{.STUDIO}} dev secrets-plan --env-file {{.ENV_FILE | default \"./dev.env\"}} --env {{.ENV | default \"dev\"}}"
 
+  secrets-sync:
+    desc: Sync registry secrets to a Fly app (default dry-run; --apply stages via stdin import, never activates; APP has no default)
+    cmds:
+      - '{{.STUDIO}} dev secrets-sync --env-file {{.ENV_FILE | default "./dev.env"}} --env {{.ENV | default "dev"}} --app {{.APP}} {{.CLI_ARGS}}'
+
+  secrets-activate:
+    desc: Activate staged secrets on a Fly app via fly secrets deploy (restarts machines; owner terminal; APP has no default)
+    cmds:
+      - '{{.STUDIO}} dev secrets-activate --app {{.APP}} {{.CLI_ARGS}}'
+
   broker-init-kek:
     desc: Generate the broker KEK file (0600, refuses overwrite; KEK_FILE overridable)
     cmds:

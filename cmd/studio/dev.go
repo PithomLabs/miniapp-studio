@@ -41,7 +41,7 @@ import (
 
 func runDev(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: studio dev <bind|setup|doctor|init|reset|test|fingerprint|diag-roles|serve-init|serve|secrets-validate|secrets-plan|broker-init-kek|broker-enroll|broker-revoke|broker-leases|invite-create|invite-accept|invite-revoke|invite-resend|invite-list|operator-offboard|capability-refresh|attest-record|attest-revoke|attest-list|sprite-smoke> [flags]")
+		return fmt.Errorf("usage: studio dev <bind|setup|doctor|init|reset|test|fingerprint|diag-roles|serve-init|serve|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|invite-create|invite-accept|invite-revoke|invite-resend|invite-list|operator-offboard|capability-refresh|attest-record|attest-revoke|attest-list|sprite-smoke> [flags]")
 	}
 	switch args[0] {
 	case "bind":
@@ -68,6 +68,10 @@ func runDev(args []string) error {
 		return runDevSecretsValidate(args[1:], os.Stdout)
 	case "secrets-plan":
 		return runDevSecretsPlan(args[1:], os.Stdout)
+	case "secrets-activate":
+		return runDevSecretsActivate(args[1:], os.Stdout)
+	case "secrets-sync":
+		return runDevSecretsSync(args[1:], os.Stdout)
 	case "broker-init-kek":
 		return runDevBrokerInitKEK(args[1:], os.Stdout)
 	case "broker-enroll":
@@ -99,7 +103,7 @@ func runDev(args []string) error {
 	case "sprite-smoke":
 		return runDevSpriteSmoke(args[1:], os.Stdout)
 	default:
-		return fmt.Errorf("unknown dev command %q (want bind|setup|doctor|init|reset|test|fingerprint|diag-roles|serve-init|serve|secrets-validate|secrets-plan|broker-init-kek|broker-enroll|broker-revoke|broker-leases|invite-create|invite-accept|invite-revoke|invite-resend|invite-list|operator-offboard|capability-refresh|attest-record|attest-revoke|attest-list|sprite-smoke)", args[0])
+		return fmt.Errorf("unknown dev command %q (want bind|setup|doctor|init|reset|test|fingerprint|diag-roles|serve-init|serve|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|invite-create|invite-accept|invite-revoke|invite-resend|invite-list|operator-offboard|capability-refresh|attest-record|attest-revoke|attest-list|sprite-smoke)", args[0])
 	}
 }
 
@@ -813,6 +817,7 @@ var dbTestPackages = []string{
 	"./w1pilot/...",
 	"./orch/...",
 	"./intake/...",
+	"./mcp/...",
 	"./grants/...",
 }
 

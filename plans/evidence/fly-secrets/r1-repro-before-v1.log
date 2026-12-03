@@ -1,0 +1,7 @@
+=== RUN   TestR1ReproBeforeFix
+    r1_repro_probe_test.go:43: cli err = secrets-sync: import: 
+    r1_repro_probe_test.go:52: status = failed note = "import: "
+    r1_repro_probe_test.go:57: BEFORE-fix confirmed: empty diagnostic note
+--- PASS: TestR1ReproBeforeFix (0.02s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/cmd/studio	0.032s

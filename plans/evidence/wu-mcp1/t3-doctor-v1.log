@@ -1,0 +1,7 @@
+# utc: 2026-12-03T03:57:53Z
+# target: b06bf98
+# command: task mcp:t3:doctor
+argv0=/tmp/studio-mcp-t3/studio-mcp
+argc=22
+studio: server: schema at v44, binary expects v54 (run migrate)
+# exit: 1

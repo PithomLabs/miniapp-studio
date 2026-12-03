@@ -1,0 +1,15 @@
+# utc: 2026-12-03T02:59:26Z
+# target: b06bf98
+# command: task mcp:t3:check
+[0m
+┌  MCP Servers
+│
+●  ⚠ Neon [90mneeds authentication
+│      [90mhttps://mcp.neon.tech/mcp
+│
+●  ✗ studio [90mfailed
+│      MCP error -32000: Connection closed
+│      [90m/tmp/studio-mcp-t3/studio-mcp mcp serve
+│
+└  2 server(s)
+

@@ -1,0 +1,41 @@
+$ opencode --version; claude --version
+1.19.6
+2.1.233 (Claude Code)
+
+$ cd /tmp/mcp-oclient && opencode mcp list   # project opencode.json, stdio
+┌  MCP Servers
+│
+●  ✓ studio-spike connected
+│      /tmp/mcp-spike/spike
+└  2 server(s)
+(Neon entry also listed, needs authentication — pre-existing, untouched.)
+
+$ cd /tmp/mcp-cclient && claude mcp add --scope project --transport stdio studio-spike -- /tmp/mcp-spike/spike
+Added stdio MCP server studio-spike ... to project config
+$ claude mcp list
+studio-spike: /tmp/mcp-spike/spike  - ⏸ Pending approval (run `claude` to approve)
+
+$ claude mcp add studio-spike-tmp -- /tmp/mcp-spike/spike   # local scope, sha-backed-up ~/.claude.json first
+Added stdio MCP server studio-spike-tmp ... to local config
+$ claude mcp list
+studio-spike-tmp: /tmp/mcp-spike/spike  - ✔ Connected
+$ claude mcp remove studio-spike-tmp
+Removed MCP server "studio-spike-tmp" from local config
+$ sha256sum -c /tmp/claude.json.sha   # after cp backup restore (transient /projects entry removed)
+/home/chaschel/.claude.json: OK
+
+$ curl initialize → tools/list → tools/call (loopback Streamable HTTP)
+event: message
+data: {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"logging":{},"tools":{"listChanged":true}},"protocolVersion":"2025-06-18","serverInfo":{"name":"studio-spike","version":"0.0.0"}}}
+Mcp-Session-Id: <redacted: single-use session id>
+initialized:202
+data: {"jsonrpc":"2.0","id":2,"result":{...,"tools":[{"description":"Fixed transport-probe reply...","name":"studio.ping"}]}}
+data: {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"pong\":true,\"server\":\"studio-spike\"}"}]}}
+
+$ claude mcp add --transport http spike-http-tmp http://127.0.0.1:18789/mcp
+Added HTTP MCP server spike-http-tmp ... to local config
+$ claude mcp list
+spike-http-tmp: http://127.0.0.1:18789/mcp (HTTP) - ✔ Connected
+$ claude mcp remove spike-http-tmp && <restore ~/.claude.json from backup>
+/home/chaschel/.claude.json: OK
+$ pkill -x spike; <port verified closed>
