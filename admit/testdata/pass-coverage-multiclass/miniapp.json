@@ -1,0 +1,1 @@
+{"id":"pass-coverage-multiclass","owner":"t","workflows":[{"id":"run","class":"A","files":["*.go"]},{"id":"flow","class":"D","files":["flow/*.go"],"crash_tests":["crash_test.go"]}],"allow_modules":[]}

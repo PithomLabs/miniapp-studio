@@ -1,0 +1,1 @@
+{"id":"fail-dotimport","owner":"t","workflows":[{"id":"flow","class":"D","files":["*.go"],"crash_tests":["*_test.go"]}],"allow_modules":[]}

@@ -47,8 +47,10 @@ type InputCapability struct {
 }
 
 // InputWorkflow is one behavior: ordered steps over declared kinds,
-// plus run-value declarations (name→kind) its paths may reference
-// as ${input.<name>}.
+// plus run-value declarations (name→kind) its connector-read path
+// templates may reference as ${input.<name>}. Declared inputs do
+// NOT feed step args: args resolve only against prior step outputs
+// (the builder rejects anything else with an actionable error).
 type InputWorkflow struct {
 	ID     string            `json:"id"`
 	Steps  []InputStep       `json:"steps"`
@@ -71,7 +73,10 @@ type InputStep struct {
 	Output    string            `json:"output,omitempty"`
 }
 
-// InputEntity maps one logical collection to its source.
+// InputEntity maps one logical collection to its connector source.
+// Entities are connector-backed by definition: SourceCapability must
+// match a connector-read step's ref or the builder refuses it.
+// Miniapps without connectors declare no entities.
 type InputEntity struct {
 	Name             string       `json:"name"`
 	Fields           []InputField `json:"fields"`
@@ -162,7 +167,14 @@ type Error struct {
 func (e Error) Error() string { return e.Code + ": " + e.Path + ": " + e.Message }
 
 var (
-	rxIdent   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,63}$`)
+	// rxIdent: same charset as spec.rxIdent, stricter length cap
+	// (input-lane hygiene): the admission boundary rejects
+	// hyphens, so the input lane must fail fast with an actionable
+	// path instead of producing specs that die later at
+	// spec.Validate. Length cap (64 total) is input-lane DoS
+	// hygiene on top of the shared charset (spec itself is
+	// unbounded).
+	rxIdent   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
 	rxSlug    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,99}$`)
 	rxRef     = regexp.MustCompile(`^[A-Za-z0-9_.-]+:[A-Za-z0-9_./-]+$`)
 	rxAbsPath = regexp.MustCompile(`^/[^ \t\n]*$`)

@@ -1,0 +1,1 @@
+{"id":"fail-crash","owner":"t","workflows":[{"id":"flow","class":"D","files":["*.go"]}],"allow_modules":[]}

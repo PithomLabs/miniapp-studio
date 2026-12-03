@@ -72,12 +72,12 @@ There are three approaches:
 |---|---|---|---|
 | **Agent decides** | The coding agent reads the requirement and picks a class | Fast, no user friction | Agent hallucinates the wrong class; user doesn't understand the consequence |
 | **User decides** | The user explicitly picks A/B/C/D in the prompt or manifest | User understands the tradeoffs | Most RPA users don't know what "durable" means; they can't pick correctly |
-| **Framework decides** | The framework classifies based on the manifest's declared capabilities (does it use `WaitUntil`? does it retry independently? does it have multiple steps?) | Deterministic, always correct | Requires the framework to be able to detect these properties, which is hard for Go code |
+| **Framework decides** | The framework classifies based on the manifest's declared capabilities (does it use durable waits — `WaitUntil` is illustrative, no Class-D runtime exists today? does it retry independently? does it have multiple steps?) | Deterministic, always correct | Requires the framework to be able to detect these properties, which is hard for Go code |
 
 The right answer is a **hybrid**:
 
 1. The agent proposes a classification based on the requirements.
-2. The framework validates the classification against the manifest's declared capabilities (e.g., "you declared Class A but the code uses `dbos.Recv`, which is Class D — either downgrade the code or upgrade the class").
+2. The framework validates the classification against the manifest's declared capabilities (e.g., "you declared Class A but the code uses durable receives (illustrative `dbos.Recv` — no DBOS/Class-D runtime today), which is Class D — either downgrade the code or upgrade the class").
 3. The user reviews the classification as a one-line summary ("This will run as Class C — bounded batch with per-record idempotency — proceed?").
 4. The framework's admission step rejects mismatches.
 
@@ -101,9 +101,9 @@ In a local-first setup, "rails-guarded" does not mean "the agent is guided by in
 
 Concretely, the admission step rejects:
 
-- A miniapp that declares Class A but uses `dbos.Recv` or `WaitUntil` (class mismatch)
-- A miniapp that declares `idempotency_key` but doesn't call `framework.Idempotent` for a write tool
-- A miniapp that performs external effects without an `effects.Intent` record
+- A miniapp that declares Class A but uses durable Class-D primitives (illustrative `dbos.Recv`/`WaitUntil` — no runtime today, so any such import fails admission as unknown; class mismatch)
+- A miniapp that declares `idempotency_key` but doesn't perform writes through `minirun.DoEffect` (the authorized effect path)
+- A miniapp that performs external effects without a journaled K5 effect record (via `minirun.DoEffect`)
 - A miniapp that has write tools without an `entity_key` or an explicit `no_entity` justification
 - A miniapp that declares Class D but fails the determinism lint (workflow body has `time.Now()` or `rand.Int()`)
 - A miniapp that declares Class D but has no crash-boundary tests
@@ -295,12 +295,12 @@ There are three approaches:
 |---|---|---|---|
 | **Agent decides** | The coding agent reads the requirement and picks a class | Fast, no user friction | Agent hallucinates the wrong class; user doesn't understand the consequence |
 | **User decides** | The user explicitly picks A/B/C/D in the prompt or manifest | User understands the tradeoffs | Most RPA users don't know what "durable" means; they can't pick correctly |
-| **Framework decides** | The framework classifies based on the manifest's declared capabilities (does it use `WaitUntil`? does it retry independently? does it have multiple steps?) | Deterministic, always correct | Requires the framework to be able to detect these properties, which is hard for Go code |
+| **Framework decides** | The framework classifies based on the manifest's declared capabilities (does it use durable waits — `WaitUntil` is illustrative, no Class-D runtime exists today? does it retry independently? does it have multiple steps?) | Deterministic, always correct | Requires the framework to be able to detect these properties, which is hard for Go code |
 
 The right answer is a **hybrid**:
 
 1. The agent proposes a classification based on the requirements.
-2. The framework validates the classification against the manifest's declared capabilities (e.g., "you declared Class A but the code uses `dbos.Recv`, which is Class D — either downgrade the code or upgrade the class").
+2. The framework validates the classification against the manifest's declared capabilities (e.g., "you declared Class A but the code uses durable receives (illustrative `dbos.Recv` — no DBOS/Class-D runtime today), which is Class D — either downgrade the code or upgrade the class").
 3. The user reviews the classification as a one-line summary ("This will run as Class C — bounded batch with per-record idempotency — proceed?").
 4. The framework's admission step rejects mismatches.
 
@@ -324,9 +324,9 @@ In a local-first setup, "rails-guarded" does not mean "the agent is guided by in
 
 Concretely, the admission step rejects:
 
-- A miniapp that declares Class A but uses `dbos.Recv` or `WaitUntil` (class mismatch)
-- A miniapp that declares `idempotency_key` but doesn't call `framework.Idempotent` for a write tool
-- A miniapp that performs external effects without an `effects.Intent` record
+- A miniapp that declares Class A but uses durable Class-D primitives (illustrative `dbos.Recv`/`WaitUntil` — no runtime today, so any such import fails admission as unknown; class mismatch)
+- A miniapp that declares `idempotency_key` but doesn't perform writes through `minirun.DoEffect` (the authorized effect path)
+- A miniapp that performs external effects without a journaled K5 effect record (via `minirun.DoEffect`)
 - A miniapp that has write tools without an `entity_key` or an explicit `no_entity` justification
 - A miniapp that declares Class D but fails the determinism lint (workflow body has `time.Now()` or `rand.Int()`)
 - A miniapp that declares Class D but has no crash-boundary tests

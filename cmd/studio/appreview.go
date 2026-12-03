@@ -9,13 +9,16 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"golang.org/x/term"
 
+	"github.com/PithomLabs/miniapp-studio/admit"
 	"github.com/PithomLabs/miniapp-studio/approve"
 	"github.com/PithomLabs/miniapp-studio/deploy"
 	"github.com/PithomLabs/miniapp-studio/runner"
 	"github.com/PithomLabs/miniapp-studio/spec"
+	"github.com/PithomLabs/miniapp-studio/testrun"
 	"github.com/PithomLabs/miniapp-studio/wizard"
 )
 
@@ -89,10 +92,48 @@ func appValidate(_ appVerb, args []string, out io.Writer) error {
 	if err != nil {
 		return failReview(out, format, appID, err)
 	}
+	// H1: Go admission runs when the workspace carries a
+	// miniapp.json manifest, and validate RECORDS the admitted
+	// snapshot (review/approve recompute + compare — post-validate
+	// mutation invalidates). Go code WITHOUT a manifest never
+	// validates silently; spec-only workspaces keep the behavior
+	// above.
+	appDir := filepath.Join(root, appID)
+	var admission, admissionDigest, testDigest string
+	raw, present, err := admit.ReadManifestFile(appDir)
+	if err != nil {
+		return failReview(out, format, appID, err)
+	}
+	if present {
+		findings, err := admit.CheckEx(raw, appDir, goCheckOptions(root, appID, owner, "", false))
+		if err != nil {
+			return failReview(out, format, appID, err)
+		}
+		if len(findings) > 0 {
+			msgs := admissionFindings(findings)
+			return failReview(out, format, appID,
+				fmt.Errorf("admission rejected (%d findings): %s", len(findings), strings.Join(msgs, "; ")))
+		}
+		closure, err := admit.Digest(appDir, "")
+		if err != nil {
+			return failReview(out, format, appID, err)
+		}
+		if err := admit.WriteValidation(appDir, appID, closure, time.Now().UTC().Format(time.RFC3339)); err != nil {
+			return failReview(out, format, appID, err)
+		}
+		admission, admissionDigest, testDigest = "passed", closure.BuildDigest, closure.TestDigest
+	} else if admit.HasGoFiles(appDir) {
+		return failReview(out, format, appID,
+			fmt.Errorf("admit: Go sources present without miniapp.json (declare the manifest or remove the code)"))
+	} else {
+		admission = "no_manifest"
+	}
 	env := AppEnvelope{
 		State: "valid", Miniapp: appID,
 		SpecVersion: specMajorMust(admitted), SpecDigest: admitted.Hash(),
-		Validation: "passed", Test: "not_run", Deployment: "not_started",
+		Validation: "passed", Admission: admission,
+		AdmissionDigest: admissionDigest, TestDigest: testDigest,
+		Test: "not_run", Deployment: "not_started",
 		NextAction: NextRequestReview,
 	}
 	if format == "json" {
@@ -129,12 +170,25 @@ func appReview(_ appVerb, args []string, out io.Writer) error {
 	if err != nil {
 		return failReview(out, format, appID, err)
 	}
+	// H1: Go workspaces recompute the live closure and compare it
+	// to the recorded validation — review never blesses drifted
+	// source.
+	if err := reverifyGoSnapshot(filepath.Join(root, appID)); err != nil {
+		return failReview(out, format, appID, err)
+	}
+	// M12: review runs admission and flags invalid declarations
+	// in-card (display, not refusal — refusal is validate's and
+	// approve's job).
+	admission, admissionDigest, testDigest, admFindings := reviewAdmission(root, appID, owner)
 	testStatus := loadTestStatus(filepath.Join(root, appID), admitted.Hash())
 	if format == "json" {
 		env := AppEnvelope{
 			State: "review_ready", Miniapp: appID,
 			SpecVersion: specMajor(parsed.App.AppVersion), SpecDigest: admitted.Hash(),
-			Validation: "passed", Test: testStatus, Deployment: "not_started",
+			Validation: "passed", Admission: admission,
+			AdmissionDigest: admissionDigest, TestDigest: testDigest,
+			AdmissionFindings: admFindings,
+			Test:              testStatus, Deployment: "not_started",
 			NextAction: NextRequestApproval,
 		}
 		_ = renderEnvelope(out, env)
@@ -143,7 +197,168 @@ func appReview(_ appVerb, args []string, out io.Writer) error {
 	approve.RenderCard(out, parsed, approve.CardStatus{
 		Validation: "passed", Test: testStatus, Deployment: "not_started", Digest: admitted.Hash(),
 	})
+	// WU-DRY: workspaces carrying a Go manifest get the manifest
+	// review section (workflows, dependencies, implied approvals);
+	// spec-only workspaces keep the card above unchanged.
+	if raw, err := os.ReadFile(filepath.Join(root, appID, "miniapp.json")); err == nil {
+		sum, err := admit.Summarize(raw, parsed, filepath.Join(root, appID))
+		if err != nil {
+			return failReview(out, format, appID, err)
+		}
+		fmt.Fprintln(out, "")
+		admit.RenderSummary(out, sum)
+		fmt.Fprintln(out, "")
+		if admission == "passed" {
+			fmt.Fprintln(out, "Admission: passed")
+		} else {
+			fmt.Fprintf(out, "Admission: rejected (%d findings)\n", len(admFindings))
+			for _, line := range admFindings {
+				fmt.Fprintf(out, "  - %s\n", line)
+			}
+		}
+	}
 	return &silentExit{Code: AppExitOK}
+}
+
+// reviewAdmission runs CheckEx for review display: the verdict,
+// recorded digests when a validation exists, and finding lines.
+// A Check error degrades to a single rejected line (loudly — the
+// card never shows passed when admission could not run).
+func reviewAdmission(root, appID, owner string) (admission, admissionDigest, testDigest string, findings []string) {
+	appDir := filepath.Join(root, appID)
+	raw, present, err := admit.ReadManifestFile(appDir)
+	if err != nil || !present {
+		if err == nil && !present && !admit.HasGoFiles(appDir) {
+			return "no_manifest", "", "", nil
+		}
+		if err != nil {
+			return "rejected", "", "", []string{err.Error()}
+		}
+		return "rejected", "", "", []string{"admit: Go sources present without miniapp.json"}
+	}
+	if rec, err := admit.ReadValidation(appDir); err == nil {
+		admissionDigest, testDigest = rec.BuildDigest, rec.TestDigest
+	}
+	fs, err := admit.CheckEx(raw, appDir, goCheckOptions(root, appID, owner, "", false))
+	if err != nil {
+		return "rejected", admissionDigest, testDigest, []string{err.Error()}
+	}
+	if len(fs) > 0 {
+		return "rejected", admissionDigest, testDigest, admissionFindings(fs)
+	}
+	return "passed", admissionDigest, testDigest, nil
+}
+
+// reverifyGoSnapshot recomputes a Go workspace's live closure and
+// compares it to the recorded validation — but only once a record
+// exists. Review authorizes nothing, so unvalidated workspaces still
+// render (with in-card admission flagging); once validate has run,
+// drifted source refuses instead of rendering a stale clean card. Go
+// sources without a manifest always refuse (H1 owner decision).
+func reverifyGoSnapshot(appDir string) error {
+	_, present, err := admit.ReadManifestFile(appDir)
+	if err != nil {
+		return err
+	}
+	if !present {
+		if admit.HasGoFiles(appDir) {
+			return fmt.Errorf("admit: Go sources present without miniapp.json (declare the manifest or remove the code)")
+		}
+		return nil
+	}
+	if !admit.ValidationExists(appDir) {
+		return nil
+	}
+	rec, err := admit.ReadValidation(appDir)
+	if err != nil {
+		return err
+	}
+	live, err := admit.Digest(appDir, rec.Config.Tags)
+	if err != nil {
+		return err
+	}
+	return rec.Matches(live)
+}
+
+// loadCrashEvidence adapts the Studio runner's crash report (evidence
+// dir ONLY — never the workspace) into the verifier's projection.
+// Absent or unreadable evidence maps to nil: the gate reports
+// missing for Class D workflows (fail closed, with the re-run fix).
+func loadCrashEvidence(root, appID string) *admit.CrashEvidence {
+	rep, err := testrun.ReadCrashReport(root, appID)
+	if err != nil {
+		return nil
+	}
+	ev := &admit.CrashEvidence{
+		BuildDigest: rep.BuildDigest, TestDigest: rep.TestDigest,
+		Toolchain: rep.Toolchain, Goflags: rep.Goflags, Tags: rep.Tags,
+		Command: rep.TestCommand, Grade: rep.Grade, Verdict: rep.Verdict(),
+		Files: rep.CrashFiles, FromWorkspace: false,
+	}
+	for _, c := range rep.Checks {
+		ev.Checks = append(ev.Checks, admit.CrashCheck{
+			Workflow: c.Workflow, Class: c.Class, Status: string(c.Status),
+		})
+	}
+	return ev
+}
+
+// goCheckOptions builds the CheckEx options for one app: identity
+// binding plus the runner's crash evidence, with crash proof
+// required and the grade gate per verb (approve enforces, validate
+// and review iterate).
+func goCheckOptions(root, appID, owner, tags string, enforceGrade bool) admit.CheckOptions {
+	return admit.CheckOptions{
+		AppID: appID, Owner: owner, Tags: tags,
+		Crash:        loadCrashEvidence(root, appID),
+		RequireCrash: true, EnforceGrade: enforceGrade,
+	}
+}
+
+// admissionFindings renders CheckEx findings as card/envelope lines.
+func admissionFindings(findings []admit.Finding) []string {
+	out := make([]string, 0, len(findings))
+	for _, f := range findings {
+		out = append(out, f.String())
+	}
+	return out
+}
+
+// reverifyGoBinding is the H1 approval gate: identity binding, full
+// admission with crash proof AND grade enforcement (security-grade
+// only), and live-vs-recorded digest match. Empty digests for
+// spec-only workspaces, live digests for Go ones.
+func reverifyGoBinding(root, appID, owner string) (admission, test string, err error) {
+	appDir := filepath.Join(root, appID)
+	raw, present, err := admit.ReadManifestFile(appDir)
+	if err != nil {
+		return "", "", err
+	}
+	if !present {
+		if admit.HasGoFiles(appDir) {
+			return "", "", fmt.Errorf("admit: Go sources present without miniapp.json (declare the manifest or remove the code)")
+		}
+		return "", "", nil
+	}
+	rec, err := admit.ReadValidation(appDir)
+	if err != nil {
+		return "", "", err
+	}
+	findings, err := admit.CheckEx(raw, appDir, goCheckOptions(root, appID, owner, rec.Config.Tags, true))
+	if err != nil {
+		return "", "", err
+	}
+	if len(findings) > 0 {
+		return "", "", fmt.Errorf("admission rejected (%d findings, first: %s)", len(findings), findings[0])
+	}
+	live, err := admit.Digest(appDir, rec.Config.Tags)
+	if err != nil {
+		return "", "", err
+	}
+	if err := rec.Matches(live); err != nil {
+		return "", "", err
+	}
+	return live.BuildDigest, live.TestDigest, nil
 }
 
 // failReview maps workspace/admission failures to contract errors.
@@ -231,10 +446,17 @@ func appApprove(_ appVerb, args []string, out io.Writer) error {
 	} else if operation == "rollback" {
 		next = NextRunRollback
 	}
+	// M12: the approve envelope carries admission like the others.
+	admission := "no_manifest"
+	if binding.AdmissionDigest != "" {
+		admission = "passed"
+	}
 	env := AppEnvelope{
 		State: "approved", Miniapp: appID,
 		SpecVersion: admitted.Major, SpecDigest: admitted.Digest,
-		Validation: "passed", Test: "not_run", Deployment: "not_started",
+		Validation: "passed", Admission: admission,
+		AdmissionDigest: binding.AdmissionDigest, TestDigest: binding.TestDigest,
+		Test: "not_run", Deployment: "not_started",
 		RequiresHuman: false, NextAction: next,
 	}
 	if format == "json" {
@@ -279,11 +501,17 @@ func approveBinding(root, appID, owner, target, operation, release string) (appr
 			}
 			return zero, admittedRef{}, bindErr(AppErrIO, err.Error(), NextInspectStatus, AppExitError)
 		}
+		// H1: Go workspaces re-verify the live snapshot BEFORE the
+		// bundle builds, and the approval binds the closure digests.
+		admissionDigest, testDigest, err := reverifyGoBinding(root, appID, owner)
+		if err != nil {
+			return zero, admittedRef{}, bindErr(AppErrValidation, err.Error(), NextFixSpec, AppExitError)
+		}
 		bundle, err := deploy.Build(workspace)
 		if err != nil {
 			return zero, admittedRef{}, bindErr(AppErrIO, err.Error(), NextInspectStatus, AppExitError)
 		}
-		live, err := approve.LiveBinding(parsed, target, operation, bundle.Digest)
+		live, err := approve.LiveBindingGo(parsed, target, operation, bundle.Digest, admissionDigest, testDigest)
 		if err != nil {
 			return zero, admittedRef{}, bindErr(AppErrInternal, err.Error(), NextInspectStatus, AppExitError)
 		}

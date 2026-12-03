@@ -1,0 +1,1 @@
+{"id":"fail-globstar-nested","owner":"t","workflows":[{"id":"flow","class":"D","files":["flow/**/*.go"],"crash_tests":["flow/**/*_test.go"]}],"allow_modules":[]}

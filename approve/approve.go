@@ -38,16 +38,26 @@ const ToolVersion = "studio-approve/v2"
 // (stop), where the release identity travels in SpecDigest from the
 // deployment receipt instead.
 type Binding struct {
-	AppID        string `json:"appId"`
-	SpecDigest   string `json:"specDigest"`
-	Target       string `json:"target"`
-	Operation    string `json:"operation"`
-	Permissions  string `json:"permissions"`
-	BundleDigest string `json:"bundleDigest,omitempty"`
+	AppID           string `json:"appId"`
+	SpecDigest      string `json:"specDigest"`
+	Target          string `json:"target"`
+	Operation       string `json:"operation"`
+	Permissions     string `json:"permissions"`
+	BundleDigest    string `json:"bundleDigest,omitempty"`
+	AdmissionDigest string `json:"admissionDigest,omitempty"`
+	TestDigest      string `json:"testDigest,omitempty"`
 }
 
 // LiveBinding assembles the binding from live inputs for Verify.
 func LiveBinding(s *spec.MiniappSpec, target, operation, bundle string) (Binding, error) {
+	return LiveBindingGo(s, target, operation, bundle, "", "")
+}
+
+// LiveBindingGo assembles the binding for Go Miniapps: the approval
+// binds the admitted build + test closure digests alongside the spec
+// digest (H1 owner decision — approval against the EXACT source
+// snapshot). Empty digests mean spec-only (no Go admission).
+func LiveBindingGo(s *spec.MiniappSpec, target, operation, bundle, admission, test string) (Binding, error) {
 	digest, err := spec.ContentHash(s)
 	if err != nil {
 		return Binding{}, fmt.Errorf("approve: hash: %w", err)
@@ -56,6 +66,7 @@ func LiveBinding(s *spec.MiniappSpec, target, operation, bundle string) (Binding
 		AppID: s.App.ID, SpecDigest: digest,
 		Target: target, Operation: operation,
 		Permissions: PermissionsOf(s), BundleDigest: bundle,
+		AdmissionDigest: admission, TestDigest: test,
 	}, nil
 }
 
@@ -130,6 +141,10 @@ func Ceremony(w io.Writer, r io.Reader, isTerminal bool, b Binding) (*Record, er
 	if b.BundleDigest != "" {
 		fmt.Fprintf(w, "  bundle:     %.12s\n", spec.SanitizeLine(b.BundleDigest))
 	}
+	if b.AdmissionDigest != "" {
+		fmt.Fprintf(w, "  admission:  PASS %.12s\n", spec.SanitizeLine(b.AdmissionDigest))
+		fmt.Fprintf(w, "  testclosure: %.12s\n", spec.SanitizeLine(b.TestDigest))
+	}
 	fmt.Fprintf(w, "  fingerprint: %s\n", fp[:12])
 	fmt.Fprintln(w, "Any change to the spec, target, permissions, or operation voids this approval.")
 	fmt.Fprintf(w, "Type 'approve %s' to authorize: ", fp[:12])
@@ -196,6 +211,12 @@ func Verify(rec *Record, live Binding) error {
 	}
 	if live.BundleDigest != rec.Binding.BundleDigest {
 		return fmt.Errorf("approve: bundle changed since approval")
+	}
+	if live.AdmissionDigest != rec.Binding.AdmissionDigest {
+		return fmt.Errorf("approve: admitted source changed since approval")
+	}
+	if live.TestDigest != rec.Binding.TestDigest {
+		return fmt.Errorf("approve: admitted test sources changed since approval")
 	}
 	if live.Target != rec.Binding.Target {
 		return fmt.Errorf("approve: target changed since approval")

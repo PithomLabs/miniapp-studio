@@ -47,9 +47,12 @@ func ResolvePrimitive(ref string, s *MiniappSpec) error {
 	}
 }
 
+// resolveTrigger admits trigger:manual only in v1 (the builder
+// stamps every workflow manual; no other trigger vocabulary exists
+// yet — see genbuild.Build's boundary notes).
 func resolveTrigger(id string, s *MiniappSpec) error {
 	if id != TriggerManual {
-		return fmt.Errorf("trigger %q not admitted in v1", id)
+		return fmt.Errorf("trigger %q not admitted in v1 (only trigger:manual exists; see genbuild.Build)", id)
 	}
 	for _, w := range s.Workflows {
 		if w.Trigger.Type == TriggerManual {

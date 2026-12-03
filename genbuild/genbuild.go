@@ -62,6 +62,19 @@ func (e *BuildError) Error() string { return "genbuild: " + e.Msg }
 // Build constructs a complete MiniappSpec. Deterministic: identical
 // inputs + context yield byte-identical specs (map iteration sorted,
 // clock/salt explicit).
+//
+// Expressiveness boundaries (WU-SPEC, all by design — the builder
+// fails with actionable ResolveErrors outside them, never silently):
+//   - Triggers: every workflow is stamped trigger:manual; uses-refs
+//     must name trigger:manual (v1 admits no other trigger).
+//   - Entities describe connector-backed collections only: every
+//     SourceCapability must match a connector-read step's ref.
+//     Connector-less Miniapps declare no entities; their domain
+//     tables are harness implementation detail, not spec entities.
+//   - Workflow inputs feed connector-read path templates
+//     (${input.<name>}); step args resolve ONLY against prior step
+//     outputs. A transform-led workflow must therefore start from a
+//     connector-read (or carry no args, like finish).
 func Build(in *geninput.GenerationInput, ctx BuildContext) (*spec.MiniappSpec, error) {
 	b := &builder{in: in, ctx: ctx}
 	return b.build()

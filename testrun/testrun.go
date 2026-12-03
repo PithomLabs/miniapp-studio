@@ -33,6 +33,7 @@ const (
 	LevelReadOnly   Level = "read-only"
 	LevelDryRun     Level = "dry-run"
 	LevelLiveEffect Level = "live-effect"
+	LevelCrash      Level = "crash-test"
 )
 
 // Describe explains what a level proves in plain language.
@@ -46,6 +47,8 @@ func (l Level) Describe() string {
 		return "proposed actions, nothing sent"
 	case LevelLiveEffect:
 		return "real external effects"
+	case LevelCrash:
+		return "local crash/kill test run (dev iteration unless security-grade)"
 	default:
 		return "unknown evidence"
 	}
@@ -71,6 +74,7 @@ type Check struct {
 	Detail   string      `json:"detail"`
 	Workflow string      `json:"workflow,omitempty"`
 	Fixture  string      `json:"fixture,omitempty"`
+	Class    string      `json:"class,omitempty"`
 }
 
 // CoverageGap names an evidence level the report does not contain,
@@ -84,12 +88,25 @@ type CoverageGap struct {
 // any failure fails; otherwise any inconclusive (or zero checks)
 // reports inconclusive; all-green with gaps reports
 // passed_with_gaps. Gaps records unexercised evidence levels.
+//
+// Crash-test reports (M14) additionally carry the closure digests,
+// toolchain + effective config, exact test command, covered files,
+// and evidence grade (all additive — fixture reports omit them).
 type Report struct {
 	AppID      string        `json:"appId"`
 	SpecDigest string        `json:"specDigest"`
 	At         string        `json:"at"`
 	Checks     []Check       `json:"checks"`
 	Gaps       []CoverageGap `json:"gaps"`
+	// M14 crash provenance (crash reports only).
+	BuildDigest string   `json:"buildDigest,omitempty"`
+	TestDigest  string   `json:"testDigest,omitempty"`
+	Toolchain   string   `json:"toolchain,omitempty"`
+	Goflags     string   `json:"goflags,omitempty"`
+	Tags        string   `json:"tags,omitempty"`
+	TestCommand []string `json:"testCommand,omitempty"`
+	Grade       string   `json:"grade,omitempty"`
+	CrashFiles  []string `json:"crashFiles,omitempty"`
 }
 
 // Verdict renders the machine test state: failed, inconclusive,

@@ -1,1 +1,1 @@
-{"capabilities":[{"id":"smoke","title":"Smoke","uses":["trigger:main"]}],"workflows":[{"id":"main","steps":[{"kind":"finish","message":"done"}]}]}
+{"capabilities":[{"id":"smoke","title":"Smoke","uses":["trigger:manual"]}],"workflows":[{"id":"main","steps":[{"kind":"finish","message":"done"}]}]}

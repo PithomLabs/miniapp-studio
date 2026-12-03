@@ -1,0 +1,85 @@
+# PARKED (RU-V3/L6): miniapps/leadestimate/ no longer exists, so
+# every task below targets an absent directory. Kept (not deleted)
+# pending owner confirmation — Miniapp 1 recovery is a separate
+# owner decision. Surviving reference implementation:
+# /home/chaschel/Documents/go/mom_pop_miniapp/estimator
+#
+# Miniapp 1 (leadestimate) tasks. Miniapp-owned Postgres runs in a
+# local docker container — never Studio Neon. The DSN below is a
+# local-dev credential for a disposable database, not a shared secret.
+version: "3"
+
+vars:
+  DIR: miniapps/leadestimate
+  DB_CONTAINER: leadestimate-pg
+  DB_DSN: postgres://postgres:leadestimate@localhost:5544/leadestimate?sslmode=disable
+
+tasks:
+  env:
+    desc: Check Miniapp 1 prerequisites
+    cmds:
+      - command -v go docker psql
+      - docker info --format 'docker {{.ServerVersion}} OK'
+      - go version
+
+  db:up:
+    desc: Start Miniapp-owned Postgres (docker, disposable)
+    cmds:
+      - docker rm -f {{.DB_CONTAINER}} 2>/dev/null || true
+      - docker run -d --name {{.DB_CONTAINER}} -e POSTGRES_PASSWORD=leadestimate -e POSTGRES_DB=leadestimate -p 5544:5432 postgres:16-alpine
+      - sleep 4
+      - psql "{{.DB_DSN}}" -c 'select 1;'
+
+  db:down:
+    desc: Stop Miniapp-owned Postgres
+    cmds:
+      - docker rm -f {{.DB_CONTAINER}} 2>/dev/null || true
+
+  build:
+    desc: Build the leadestimate binary
+    dir: "{{.DIR}}"
+    cmds:
+      - go build -o leadestimate .
+
+  test:
+    desc: T1 unit + static (no DB needed)
+    dir: "{{.DIR}}"
+    cmds:
+      - gofmt -l .
+      - go vet ./...
+      - go test . -run 'TestValidate|TestPrice|TestPriceCentsOnly|TestQualify|TestParseInquiryStrict|TestLoadConfigs|TestNoStudioImports|TestSecretHygiene' -count=1
+
+  test:db:
+    desc: T2 integration against Miniapp-owned Postgres
+    dir: "{{.DIR}}"
+    env:
+      LEADESTIMATE_TEST_DATABASE_URL: "{{.DB_DSN}}"
+    cmds:
+      - go test . -run 'TestSubmit|TestKillRestartRecovery' -count=1 -v
+
+  check:
+    desc: Full static gate (vet + format + boundary)
+    dir: "{{.DIR}}"
+    cmds:
+      - test -z "$(gofmt -l .)"
+      - go vet ./...
+      - go test . -run 'TestNoStudioImports' -count=1
+
+  spec:
+    desc: Rebuild + strict-validate miniappspec.json (deterministic lane half)
+    cmds:
+      - go run ./{{.DIR}}/specbuild
+      - python3 -c "import json; print(json.load(open('{{.DIR}}/provenance.json'))['spec_digest_sha256'])"
+
+  demo:
+    desc: End-to-end sample submit + show (needs db:up + config copies)
+    dir: "{{.DIR}}"
+    env:
+      LEADESTIMATE_DATABASE_URL: "{{.DB_DSN}}"
+      LEADESTIMATE_RATECARD: config/ratecard.sample.json
+      LEADESTIMATE_THRESHOLDS: config/thresholds.sample.json
+    cmds:
+      - go build -o leadestimate .
+      - echo '{"contact_name":"Demo Buyer","contact_email":"buyer@example.com","description":"demo inquiry","items":[{"code":"WIDGET-A","qty":5}]}' > /tmp/demo-inquiry.json
+      - ./leadestimate submit --inquiry /tmp/demo-inquiry.json --key demo-001
+      - ./leadestimate show --key demo-001

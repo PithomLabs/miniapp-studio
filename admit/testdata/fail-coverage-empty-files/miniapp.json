@@ -1,0 +1,1 @@
+{"id":"fail-coverage-empty-files","owner":"t","workflows":[{"id":"run","class":"D","files":[],"crash_tests":["crash_test.go"]}],"allow_modules":[]}

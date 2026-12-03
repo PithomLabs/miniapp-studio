@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"time"
 
+	"github.com/PithomLabs/miniapp-studio/admit"
 	"github.com/PithomLabs/miniapp-studio/approve"
 	"github.com/PithomLabs/miniapp-studio/spec"
+	"github.com/PithomLabs/miniapp-studio/testrun"
 )
 
 // Broker executes authorized mutations through a Releaser. It holds no
@@ -16,6 +19,70 @@ import (
 // workspace; approvals consume exactly once.
 type Broker struct {
 	Backend Releaser
+}
+
+// liveDeployBinding assembles the deploy binding from live inputs.
+// Go workspaces (miniapp.json present) re-verify admission against
+// the recorded snapshot and bind the closure digests (H1): the
+// broker never deploys drifted source, even with a valid spec
+// approval. Spec-only workspaces bind exactly as before.
+func liveDeployBinding(workspace string, s *spec.MiniappSpec, target, bundleDigest string) (approve.Binding, error) {
+	raw, present, err := admit.ReadManifestFile(workspace)
+	if err != nil {
+		return approve.Binding{}, fmt.Errorf("deploy: %w", err)
+	}
+	if !present {
+		return approve.LiveBinding(s, target, "deploy", bundleDigest)
+	}
+	rec, err := admit.ReadValidation(workspace)
+	if err != nil {
+		return approve.Binding{}, fmt.Errorf("deploy: %w", err)
+	}
+	appID := filepath.Base(workspace)
+	opts := admit.CheckOptions{
+		AppID: appID, Tags: rec.Config.Tags,
+		Crash:        loadCrashEvidence(workspace, appID),
+		RequireCrash: true,
+		EnforceGrade: true,
+	}
+	findings, err := admit.CheckEx(raw, workspace, opts)
+	if err != nil {
+		return approve.Binding{}, fmt.Errorf("deploy: admission: %w", err)
+	}
+	if len(findings) > 0 {
+		return approve.Binding{}, fmt.Errorf("deploy: admission rejected (%d findings, first: %s)", len(findings), findings[0])
+	}
+	live, err := admit.Digest(workspace, rec.Config.Tags)
+	if err != nil {
+		return approve.Binding{}, fmt.Errorf("deploy: %w", err)
+	}
+	if err := rec.Matches(live); err != nil {
+		return approve.Binding{}, fmt.Errorf("deploy: %w", err)
+	}
+	return approve.LiveBindingGo(s, target, "deploy", bundleDigest, live.BuildDigest, live.TestDigest)
+}
+
+// loadCrashEvidence adapts the evidence-dir crash report for the
+// deploy-time gate. The evidence dir sits beside the workspace
+// (<root>/.studio-evidence/<appID>/); absent evidence maps to nil
+// (the gate reports missing for Class D).
+func loadCrashEvidence(workspace, appID string) *admit.CrashEvidence {
+	rep, err := testrun.ReadCrashReport(filepath.Dir(workspace), appID)
+	if err != nil {
+		return nil
+	}
+	ev := &admit.CrashEvidence{
+		BuildDigest: rep.BuildDigest, TestDigest: rep.TestDigest,
+		Toolchain: rep.Toolchain, Goflags: rep.Goflags, Tags: rep.Tags,
+		Command: rep.TestCommand, Grade: rep.Grade, Verdict: rep.Verdict(),
+		Files: rep.CrashFiles, FromWorkspace: false,
+	}
+	for _, c := range rep.Checks {
+		ev.Checks = append(ev.Checks, admit.CrashCheck{
+			Workflow: c.Workflow, Class: c.Class, Status: string(c.Status),
+		})
+	}
+	return ev
 }
 
 // Deploy ships the workspace bundle as an immutable Hearth-model
@@ -27,7 +94,7 @@ func (b *Broker) Deploy(ctx context.Context, workspace, recordPath string, s *sp
 	if err != nil {
 		return nil, err
 	}
-	live, err := approve.LiveBinding(s, target, "deploy", bundle.Digest)
+	live, err := liveDeployBinding(workspace, s, target, bundle.Digest)
 	if err != nil {
 		return nil, err
 	}

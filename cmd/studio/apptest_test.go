@@ -150,3 +150,56 @@ func TestReviewReflectsTestStatus(t *testing.T) {
 		t.Fatalf("after edit: %q", env.Test)
 	}
 }
+
+// TestAppTestCrashIntegration pins the M14 writer: a Class D
+// workspace's `test` run executes the crash suite and persists
+// local-dev evidence OUTSIDE the workspace; the envelope folds the
+// crash verdict in.
+func TestAppTestCrashIntegration(t *testing.T) {
+	root := dWorkspace(t, "m14test", "\tif Stable(21) != 42 {\n\t\tt.Fatal(\"unstable\")\n\t}")
+	var buf bytes.Buffer
+	err := runAppTo([]string{"test", "--app-id", "m14test", "--owner", "acme-workspace",
+		"--dir", root, "--format", "json"}, &buf)
+	if exitCodeOf(err) != AppExitOK {
+		t.Fatalf("exit = %v, out = %s", err, buf.String())
+	}
+	var env AppEnvelope
+	if err := json.Unmarshal(buf.Bytes(), &env); err != nil {
+		t.Fatal(err)
+	}
+	// Fixtures are inconclusive (gaps) while crash is passed:
+	// worst-wins folds to inconclusive.
+	if env.Test != "inconclusive" {
+		t.Fatalf("envelope Test = %q", env.Test)
+	}
+	evPath := filepath.Join(root, ".studio-evidence", "m14test", "crash-report.json")
+	raw, err := os.ReadFile(evPath)
+	if err != nil {
+		t.Fatalf("evidence not persisted: %v", err)
+	}
+	if !strings.Contains(string(raw), `"grade": "local-dev"`) {
+		t.Fatalf("evidence grade wrong: %.200s", raw)
+	}
+	if _, err := os.Stat(filepath.Join(root, "m14test", ".studio-evidence")); !os.IsNotExist(err) {
+		t.Fatal("evidence leaked into the workspace")
+	}
+}
+
+// TestAppTestCrashFailing pins honest crash failure: a red crash
+// suite fails the verb with verdict failed.
+func TestAppTestCrashFailing(t *testing.T) {
+	root := dWorkspace(t, "m14fail", "\tt.Fatal(\"boom\")")
+	var buf bytes.Buffer
+	err := runAppTo([]string{"test", "--app-id", "m14fail", "--owner", "acme-workspace",
+		"--dir", root, "--format", "json"}, &buf)
+	if exitCodeOf(err) != AppExitError {
+		t.Fatalf("exit = %v, out = %s", err, buf.String())
+	}
+	var env AppEnvelope
+	if err := json.Unmarshal(buf.Bytes(), &env); err != nil {
+		t.Fatal(err)
+	}
+	if env.Test != "failed" {
+		t.Fatalf("envelope Test = %q", env.Test)
+	}
+}

@@ -1,0 +1,48 @@
+# Kernel v0 library tasks. DB passwords below are local-dev
+# credentials for disposable databases, not shared secrets.
+version: "3"
+
+tasks:
+  env:
+    desc: Check Kernel prerequisites
+    cmds:
+      - command -v go docker psql
+      - docker info --format 'docker {{.ServerVersion}} OK'
+
+  db:up:
+    desc: Start disposable PG16 + PG18 for adapter tests
+    cmds:
+      - docker rm -f kernel-pg16 kernel-pg18 2>/dev/null || true
+      - docker run -d --name kernel-pg16 -e POSTGRES_PASSWORD=kernel -e POSTGRES_DB=kernel -p 5546:5432 postgres:16-alpine
+      - docker run -d --name kernel-pg18 -e POSTGRES_PASSWORD=kernel -e POSTGRES_DB=kernel -p 5547:5432 postgres:18-alpine
+      - sleep 5
+      - psql "postgres://postgres:kernel@localhost:5546/kernel?sslmode=disable" -c 'select 1;'
+      - psql "postgres://postgres:kernel@localhost:5547/kernel?sslmode=disable" -c 'select 1;'
+
+  db:down:
+    desc: Stop disposable Kernel test databases
+    cmds:
+      - docker rm -f kernel-pg16 kernel-pg18 2>/dev/null || true
+
+  test:
+    desc: T1 unit + conformance on memory implementations (no DB)
+    dir: kernel
+    cmds:
+      - gofmt -l .
+      - go vet ./...
+      - go test ./... -race -count=1
+
+  test:db:
+    desc: T2 adapter conformance on PG16 + PG18
+    dir: kernel
+    cmds:
+      - KERNEL_TEST_DATABASE_URL="postgres://postgres:kernel@localhost:5546/kernel?sslmode=disable" go test ./pgstore/ -count=1 -v
+      - KERNEL_TEST_DATABASE_URL="postgres://postgres:kernel@localhost:5547/kernel?sslmode=disable" go test ./pgstore/ -count=1
+
+  check:
+    desc: Static gate (format + vet + module boundary)
+    dir: kernel
+    cmds:
+      - test -z "$(gofmt -l .)"
+      - go vet ./...
+      - test -z "$(go list -m all | grep miniapp-studio)" && echo MODULE-BOUNDARY-OK

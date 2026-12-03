@@ -385,3 +385,82 @@ func loadRawInput(t *testing.T, name string) *geninput.GenerationInput {
 	}
 	return in
 }
+
+// TestGeninputMinimalBuilds pins the WU-SPEC fixture fix: geninput's
+// own valid_minimal.json must BUILD (it once carried an unbuildable
+// trigger:main that input validation accepted). Cross-testdata read
+// keeps the two fixtures from drifting apart again.
+func TestGeninputMinimalBuilds(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "geninput", "testdata", "valid_minimal.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, errs := geninput.Validate(raw)
+	if len(errs) != 0 {
+		t.Fatalf("geninput minimal invalid: %v", errs)
+	}
+	doc, err := Build(in, testCtx())
+	if err != nil {
+		t.Fatalf("geninput minimal unbuildable: %v", err)
+	}
+	out, _ := json.Marshal(doc)
+	if _, errs := spec.Validate(out); len(errs) != 0 {
+		t.Fatalf("built minimal invalid: %v", errs)
+	}
+}
+
+// TestBuildBoundaryErrors pins the WU-SPEC documented boundaries:
+// each out-of-vocabulary construct fails with an actionable
+// ResolveError naming path + ref, never silently.
+func TestBuildBoundaryErrors(t *testing.T) {
+	mutate := func(t *testing.T, fn func(m map[string]any)) *geninput.GenerationInput {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join("testdata", "valid_minimal.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		fn(m)
+		mraw, _ := json.Marshal(m)
+		in, errs := geninput.Validate(mraw)
+		if len(errs) != 0 {
+			t.Fatalf("mutation broke input validation: %v", errs)
+		}
+		return in
+	}
+	// Non-manual trigger ref.
+	in := mutate(t, func(m map[string]any) {
+		m["capabilities"].([]any)[0].(map[string]any)["uses"] = []any{"trigger:main"}
+	})
+	if _, err := Build(in, testCtx()); err == nil {
+		t.Fatal("trigger:main built")
+	} else if !strings.Contains(err.Error(), "not admitted in v1") {
+		t.Fatalf("trigger error not actionable: %v", err)
+	}
+	// Entity without a connector-read source.
+	in = mutate(t, func(m map[string]any) {
+		m["data"] = []any{map[string]any{"name": "leads",
+			"fields":           []any{map[string]any{"name": "id", "type": "string"}},
+			"sourceCapability": "crm.list", "sourceEntity": "leads"}}
+	})
+	if _, err := Build(in, testCtx()); err == nil {
+		t.Fatal("connector-less entity built")
+	} else if !strings.Contains(err.Error(), "unknown connector operation") {
+		t.Fatalf("entity error not actionable: %v", err)
+	}
+	// Step arg referencing a declared input instead of a prior output.
+	in = mutate(t, func(m map[string]any) {
+		wf := m["workflows"].([]any)[0].(map[string]any)
+		wf["inputs"] = map[string]any{"repo": "scoped-name"}
+		wf["steps"] = []any{map[string]any{"kind": "transform",
+			"args": map[string]any{"in": "${input.repo}"}, "output": "out"}}
+	})
+	if _, err := Build(in, testCtx()); err == nil {
+		t.Fatal("input-referencing arg built")
+	} else if !strings.Contains(err.Error(), "unknown prior output") {
+		t.Fatalf("arg error not actionable: %v", err)
+	}
+}

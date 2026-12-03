@@ -1,0 +1,1 @@
+{"id":"fail-glob-unmatched","owner":"t","workflows":[{"id":"run","class":"A","files":["nomatch/*.go"]}],"allow_modules":[]}

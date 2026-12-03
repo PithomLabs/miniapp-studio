@@ -104,6 +104,74 @@ func TestCeremony(t *testing.T) {
 	}
 }
 
+// TestCeremonyAdmissionDisplay pins the H1 ceremony signal: Go
+// bindings show PASS plus both digest prefixes; spec-only bindings
+// show no admission line.
+func TestCeremonyAdmissionDisplay(t *testing.T) {
+	s := loadValidSpec(t)
+	goBind, err := LiveBindingGo(s, "sprite", "deploy", "bundle1",
+		"aaaabbbbccccddddeeeeffff00112233", "11112222333344445555666677778888")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if _, err := Ceremony(&out, strings.NewReader("approve "+goBind.Short()+"\n"), true, goBind); err != nil {
+		t.Fatalf("Ceremony: %v", err)
+	}
+	for _, want := range []string{"admission:  PASS aaaabbbbcccc", "testclosure: 111122223333"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("display missing %q:\n%s", want, out.String())
+		}
+	}
+	plain, err := LiveBinding(s, "sprite", "deploy", "bundle1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out2 strings.Builder
+	if _, err := Ceremony(&out2, strings.NewReader("approve "+plain.Short()+"\n"), true, plain); err != nil {
+		t.Fatalf("Ceremony: %v", err)
+	}
+	if strings.Contains(out2.String(), "admission:") {
+		t.Fatalf("spec-only display shows admission:\n%s", out2.String())
+	}
+}
+
+// TestVerifyAdmissionDigests pins H1 invalidation: any drift in the
+// bound closure digests refuses, with the cause named.
+func TestVerifyAdmissionDigests(t *testing.T) {
+	s := loadValidSpec(t)
+	rec := &Record{Binding: testBindingGo(t, s, "aa", "bb")}
+	rec.Fingerprint = rec.Binding.Fingerprint()
+	rec.Tool = ToolVersion
+	if err := Verify(rec, testBindingGo(t, s, "aa", "bb")); err != nil {
+		t.Fatalf("identical binding refused: %v", err)
+	}
+	if err := Verify(rec, testBindingGo(t, s, "cc", "bb")); err == nil ||
+		!strings.Contains(err.Error(), "admitted source changed") {
+		t.Fatalf("build drift err = %v", err)
+	}
+	if err := Verify(rec, testBindingGo(t, s, "aa", "cc")); err == nil ||
+		!strings.Contains(err.Error(), "admitted test sources changed") {
+		t.Fatalf("test drift err = %v", err)
+	}
+	// Old/spec-only records (empty digests) still verify against
+	// empty live digests.
+	plain := testBinding(t, s)
+	plainRec := &Record{Binding: plain, Fingerprint: plain.Fingerprint(), Tool: ToolVersion}
+	if err := Verify(plainRec, testBinding(t, s)); err != nil {
+		t.Fatalf("spec-only verify: %v", err)
+	}
+}
+
+func testBindingGo(t *testing.T, s *spec.MiniappSpec, admission, test string) Binding {
+	t.Helper()
+	b, err := LiveBindingGo(s, "sprite", "deploy", "bundle1", admission, test)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 func TestRecordRoundTrip(t *testing.T) {
 	s := loadValidSpec(t)
 	b := testBinding(t, s)

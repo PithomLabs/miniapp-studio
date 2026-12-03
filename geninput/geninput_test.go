@@ -348,3 +348,50 @@ func itoa(i int) string {
 	}
 	return string(b[p:])
 }
+
+// TestIdentCharsetMatchesSpec pins the WU-SPEC hyphen fix: input-lane
+// identifiers use exactly the admission boundary's charset, so invalid
+// IDs fail HERE with an actionable path instead of dying later at
+// spec.Validate. Underscore-lead matches spec (accepted); hyphens
+// and >64 chars are rejected.
+func TestIdentCharsetMatchesSpec(t *testing.T) {
+	base, err := os.ReadFile(filepath.Join("testdata", "valid_minimal.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	withWorkflowID := func(t *testing.T, id string) []byte {
+		t.Helper()
+		var m map[string]any
+		if err := json.Unmarshal(base, &m); err != nil {
+			t.Fatal(err)
+		}
+		m["workflows"].([]any)[0].(map[string]any)["id"] = id
+		raw, _ := json.Marshal(m)
+		return raw
+	}
+	if _, errs := Validate(withWorkflowID(t, "submit-inquiry")); len(errs) == 0 {
+		t.Fatal("hyphenated workflow id accepted")
+	} else if !strings.Contains(errs[0].Path, "workflows[0].id") {
+		t.Fatalf("wrong path: %v", errs)
+	}
+	if _, errs := Validate(withWorkflowID(t, strings.Repeat("a", 65))); len(errs) == 0 {
+		t.Fatal("65-char workflow id accepted")
+	}
+	if _, errs := Validate(withWorkflowID(t, "_private")); len(errs) != 0 {
+		t.Fatalf("underscore-lead id rejected (spec allows it): %v", errs)
+	}
+	withStepID := func(t *testing.T, id string) []byte {
+		t.Helper()
+		var m map[string]any
+		if err := json.Unmarshal(base, &m); err != nil {
+			t.Fatal(err)
+		}
+		steps := m["workflows"].([]any)[0].(map[string]any)["steps"].([]any)
+		steps[0].(map[string]any)["id"] = id
+		raw, _ := json.Marshal(m)
+		return raw
+	}
+	if _, errs := Validate(withStepID(t, "my-step")); len(errs) == 0 {
+		t.Fatal("hyphenated step id accepted")
+	}
+}

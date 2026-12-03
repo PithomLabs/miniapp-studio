@@ -1,0 +1,1 @@
+{"id":"fail-imports","owner":"t","workflows":[{"id":"run","class":"A","files":["*.go"]}],"allow_modules":[]}

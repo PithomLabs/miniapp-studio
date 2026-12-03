@@ -22,6 +22,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/PithomLabs/miniapp-studio/admit"
 	"github.com/PithomLabs/miniapp-studio/secretspan"
 	"github.com/PithomLabs/miniapp-studio/spec"
 )
@@ -81,6 +82,15 @@ func Build(workspace string) (*Bundle, error) {
 		sum := sha256.Sum256(raw)
 		digests[name] = hex.EncodeToString(sum[:])
 	}
+	// H1 Go workspaces: ship the manifest, the recorded admission
+	// snapshot, and every main-module closure file's bytes, so the
+	// execution plane rebuilds from the SHIPPED bundle plus the
+	// recorded config and recomputes the digest (mismatch refuses).
+	// External dependency bytes are NOT shipped: the plane
+	// re-resolves them from the shipped go.mod/go.sum pins.
+	if err := shipGoSnapshot(workspace, files, digests); err != nil {
+		return nil, err
+	}
 	specRaw := files["miniappspec.json"]
 	specSum := sha256.Sum256(specRaw)
 	manifest := Manifest{
@@ -100,6 +110,104 @@ func Build(workspace string) (*Bundle, error) {
 		RelID:    gitShort(workspace) + "-" + digest[:12],
 		Files:    files,
 	}, nil
+}
+
+// shipGoSnapshot extends the bundle for Go Miniapp workspaces (H1):
+// the manifest, the recorded admission snapshot, go.mod/go.sum, and
+// every main-module closure file's bytes. Spec-only workspaces (no
+// miniapp.json) ship exactly as before. Every shipped byte is
+// size-bounded and credential-scanned like the existing set; each
+// source file's hash is re-verified against the recorded closure
+// (live workspace drift between approval and build refuses).
+func shipGoSnapshot(workspace string, files map[string][]byte, digests map[string]string) error {
+	manifestRaw, err := spec.ReadSpecFile(filepath.Join(workspace, "miniapp.json"))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil // spec-only workspace: unchanged behavior
+		}
+		var tl *spec.TooLargeError
+		if errors.As(err, &tl) {
+			return fmt.Errorf("deploy: miniapp.json: %w", err)
+		}
+		return fmt.Errorf("deploy: read miniapp.json: %w", err)
+	}
+	rec, err := admit.ReadValidation(workspace)
+	if err != nil {
+		return fmt.Errorf("deploy: Go workspace without validation: %w", err)
+	}
+	ship := func(name string, raw []byte) error {
+		if secretspan.MatchSecretSpan(string(raw)) {
+			return fmt.Errorf("deploy: %s contains credential-shaped content; remove it before shipping (values never print)", name)
+		}
+		files[name] = raw
+		sum := sha256.Sum256(raw)
+		digests[name] = hex.EncodeToString(sum[:])
+		return nil
+	}
+	if err := ship("miniapp.json", manifestRaw); err != nil {
+		return err
+	}
+	admissionRaw, err := spec.ReadSpecFile(filepath.Join(workspace, ".studio", "validation.json"))
+	if err != nil {
+		return fmt.Errorf("deploy: read validation record: %w", err)
+	}
+	if err := ship("admission.json", admissionRaw); err != nil {
+		return err
+	}
+	gomodRaw, err := spec.ReadSpecFile(filepath.Join(workspace, "go.mod"))
+	if err != nil {
+		return fmt.Errorf("deploy: read go.mod: %w", err)
+	}
+	if err := ship("go.mod", gomodRaw); err != nil {
+		return err
+	}
+	if gosumRaw, err := spec.ReadSpecFile(filepath.Join(workspace, "go.sum")); err == nil {
+		if err := ship("go.sum", gosumRaw); err != nil {
+			return err
+		}
+	} else if !os.IsNotExist(err) {
+		var tl *spec.TooLargeError
+		if errors.As(err, &tl) {
+			return fmt.Errorf("deploy: go.sum: %w", err)
+		}
+		return fmt.Errorf("deploy: read go.sum: %w", err)
+	}
+	want := map[string]string{}
+	for _, f := range rec.Files {
+		want[f.Path] = f.SHA256
+	}
+	for _, f := range rec.TestFiles {
+		want[f.Path] = f.SHA256
+	}
+	names := make([]string, 0, len(want))
+	for name := range want {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if strings.HasPrefix(name, "external:") {
+			continue // plane re-resolves pinned deps from go.mod/go.sum
+		}
+		if name != filepath.Clean(name) || strings.HasPrefix(name, "..") || filepath.IsAbs(name) {
+			return fmt.Errorf("deploy: closure path %q escapes the workspace", name)
+		}
+		switch name {
+		case "miniappspec.json", "intent.md", "miniapp.json", "admission.json", "go.mod", "go.sum":
+			return fmt.Errorf("deploy: closure file %q collides with a reserved bundle name", name)
+		}
+		raw, err := spec.ReadSpecFile(filepath.Join(workspace, name))
+		if err != nil {
+			return fmt.Errorf("deploy: read %s: %w", name, err)
+		}
+		sum := sha256.Sum256(raw)
+		if hex.EncodeToString(sum[:]) != want[name] {
+			return fmt.Errorf("deploy: %s drifted since validate (re-validate before shipping)", name)
+		}
+		if err := ship(name, raw); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ManifestBytes returns the canonical manifest encoding.

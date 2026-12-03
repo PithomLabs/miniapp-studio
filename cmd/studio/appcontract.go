@@ -74,19 +74,23 @@ type AppErrorInfo struct {
 
 // AppEnvelope is the single response shape for `studio app --format json`.
 type AppEnvelope struct {
-	State         string        `json:"state"`
-	Miniapp       string        `json:"miniapp,omitempty"`
-	SpecVersion   int           `json:"spec_version,omitempty"`
-	SpecDigest    string        `json:"spec_digest,omitempty"`
-	Validation    string        `json:"validation,omitempty"`
-	Test          string        `json:"test,omitempty"`
-	Deployment    string        `json:"deployment,omitempty"`
-	RequiresHuman bool          `json:"requires_human"`
-	NextAction    string        `json:"next_action"`
-	RunID         string        `json:"run_id,omitempty"`
-	Attempts      int           `json:"attempts,omitempty"`
-	Repaired      bool          `json:"repaired,omitempty"`
-	Error         *AppErrorInfo `json:"error,omitempty"`
+	State             string        `json:"state"`
+	Miniapp           string        `json:"miniapp,omitempty"`
+	SpecVersion       int           `json:"spec_version,omitempty"`
+	SpecDigest        string        `json:"spec_digest,omitempty"`
+	Validation        string        `json:"validation,omitempty"`
+	Admission         string        `json:"admission,omitempty"`
+	AdmissionDigest   string        `json:"admission_digest,omitempty"`
+	TestDigest        string        `json:"test_digest,omitempty"`
+	AdmissionFindings []string      `json:"admission_findings,omitempty"`
+	Test              string        `json:"test,omitempty"`
+	Deployment        string        `json:"deployment,omitempty"`
+	RequiresHuman     bool          `json:"requires_human"`
+	NextAction        string        `json:"next_action"`
+	RunID             string        `json:"run_id,omitempty"`
+	Attempts          int           `json:"attempts,omitempty"`
+	Repaired          bool          `json:"repaired,omitempty"`
+	Error             *AppErrorInfo `json:"error,omitempty"`
 }
 
 // AppError is a rendered failure: the envelope is already written,
