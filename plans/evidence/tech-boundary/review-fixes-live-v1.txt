@@ -1,0 +1,22 @@
+durable exit: 0
+river exit: 0
+      1 --- PASS: TestStoreConformancePG (154.63s)
+      1 --- PASS: TestMigrate_VersionsListed (0.00s)
+      1 --- PASS: TestMigrate_UpDownUpCycle (17.71s)
+      1 --- PASS: TestMigrate_SQLShape (0.00s)
+      1 --- PASS: TestMigrate_FreshApplyAndRerun (41.47s)
+      1 --- PASS: TestMigrate_DownVersionsListed (0.00s)
+      1 --- PASS: TestLiveStartStopDrain (10.20s)
+      1 --- PASS: TestLiveRuntime_UnknownReconciles (26.31s)
+      1 --- PASS: TestLiveRuntime_TimerSweepWakes (28.05s)
+      1 --- PASS: TestLiveRuntime_TenantIsolation (5.87s)
+      1 --- PASS: TestLiveRuntime_SignalWake (31.10s)
+      1 --- PASS: TestLiveRuntime_RestartRecovery (32.24s)
+      1 --- PASS: TestLiveRuntime_Completes (13.29s)
+      1 --- PASS: TestLiveRuntime_CancelAndFence (17.92s)
+      1 --- PASS: TestLiveMigrateUpIdempotent (18.14s)
+      1 --- PASS: TestLiveMiddlewareEndToEnd (162.10s)
+      1 --- PASS: TestLiveEnqueueVisibility (42.11s)
+      1 --- PASS: TestLiveDurableResumeEndToEnd (137.46s)
+      1 ok  	github.com/PithomLabs/miniapp-studio/river	370.010s
+      1 ok  	github.com/PithomLabs/miniapp-studio/durable	368.599s

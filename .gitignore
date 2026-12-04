@@ -3,6 +3,7 @@
 *.exe
 *.test
 *.out
+__debug_bin*
 
 # Go coverage and profiling
 coverage*.out
@@ -16,8 +17,12 @@ mem.out
 # Local secrets and environment — never commit credential values
 .env
 .env.*
+.envrc
 *.pem
 *.key
+*.token
+*.secret
+credentials.json
 # NOTE (R36-01): no `secrets/` directory rule — that path is the secrets
 # Go package and must stay tracked. Credential values stay out via the
 # patterns above; never store live values in untracked-dotfile form.
@@ -27,7 +32,11 @@ mem.out
 .idea/
 .vscode/
 *.swp
+*~
+*.orig
+*.rej
 .DS_Store
+Thumbs.db
 
 # Integration-test runner results (regenerated every run)
 test-results/
@@ -48,3 +57,17 @@ dev-parity.local.json
 # (DSNs never printed); still untracked by policy.
 /bootstrap-run*.log
 /test-run*.log
+# Any other root-level logs (scratch runs, one-off probes). Scoped to
+# root only — versioned evidence under plans/evidence stays tracked.
+/*.log
+
+# Agent runtime state (worktrees, sessions, local agent droppings).
+# Skills live in tracked .agents/ and are unaffected.
+/.muse/
+
+# go-task cache directory (created on fingerprinting runs)
+/.task/
+
+# Python bytecode (probe scripts, redaction helpers)
+__pycache__/
+*.pyc

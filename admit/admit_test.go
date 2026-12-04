@@ -319,7 +319,7 @@ func symlinkWorkspace(t *testing.T, manifest string) string {
 // reachable ONLY through a symlinked dir is still flagged (pre-fix
 // walk never descended into it).
 func TestAdmitSymlinkHiddenImport(t *testing.T) {
-	dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","files":["linkdir/*.go"]}]}`)
+	dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["linkdir/*.go"]}]}`)
 	real := filepath.Join(dir, "realdir")
 	if err := os.Mkdir(real, 0o755); err != nil {
 		t.Fatal(err)
@@ -354,7 +354,7 @@ func TestAdmitSymlinkHiddenImport(t *testing.T) {
 // TestAdmitSymlinkLoop pins loud rejection: a link cycle blocks the
 // check with the loop named (never a hang, never silent).
 func TestAdmitSymlinkLoop(t *testing.T) {
-	dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","files":["*.go"]}]}`)
+	dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}]}`)
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -415,7 +415,7 @@ func mkdepth(t *testing.T, dir string, hops int) {
 func TestAdmitSymlinkDepth(t *testing.T) {
 	t.Run("eight-passes", func(t *testing.T) {
 		// 8 hops тихrough nested links: allowed.
-		dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","files":["*.go"]}]}`)
+		dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}]}`)
 		if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -426,7 +426,7 @@ func TestAdmitSymlinkDepth(t *testing.T) {
 		}
 	})
 	t.Run("nine-refuses", func(t *testing.T) {
-		dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","files":["*.go"]}]}`)
+		dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}]}`)
 		if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -442,7 +442,7 @@ func TestAdmitSymlinkDepth(t *testing.T) {
 // outside the workspace blocks loudly (outside content must never
 // scan under an inside name).
 func TestAdmitSymlinkEscape(t *testing.T) {
-	dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","files":["*.go"]}]}`)
+	dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}]}`)
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -514,7 +514,8 @@ func TestM13Completeness(t *testing.T) {
 		t.Fatalf("go list ./...: %v (toolchain required for the completeness gate)", err)
 	}
 	// Known-denied top-level areas (everything except the contract
-	// pair). A package here must be denied; anything unlisted fails.
+	// trio: spec, genbuild, durable). A package here must be denied;
+	// anything unlisted fails.
 	deniedTop := map[string]bool{
 		"admit": true, "agentenv": true, "agentlaunch": true, "approve": true,
 		"apps": true, "artifact": true, "attest": true, "automation": true,
@@ -526,7 +527,7 @@ func TestM13Completeness(t *testing.T) {
 		"mcp": true, "migratedb": true, "models": true, "orch": true, "preflight": true,
 		"proxy": true, "r0": true, "receipts": true, "runner": true,
 		"sandbox": true, "scripts": true, "secrets": true, "secretspan": true,
-		"server": true, "spike": true, "store": true, "testdb": true,
+		"server": true, "spike": true, "store": true, "testdb": true, "policy": true, "river": true,
 		"testrun": true, "testrunner": true, "tools": true, "w1pilot": true,
 		"wizard": true,
 	}
@@ -552,7 +553,7 @@ func TestM13Completeness(t *testing.T) {
 		}
 		seen[top] = true
 		switch top {
-		case "spec", "genbuild":
+		case "spec", "genbuild", "durable":
 			if !studioContractPkgs[p] {
 				t.Fatalf("unpinned %s subpackage %q (classify explicitly)", top, p)
 			}
@@ -615,7 +616,7 @@ func TestAdmitEmptyJustification(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module fixture.local/emptyjust\n\ngo 1.24\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	manifest := `{"id":"x","owner":"t","workflows":[{"id":"run","class":"A","files":["*.go"]}]}`
+	manifest := `{"id":"x","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}]}`
 	fs, err := Check([]byte(manifest), dir)
 	if err != nil {
 		t.Fatalf("check error: %v", err)
@@ -730,12 +731,17 @@ func checkFixtureEx(t *testing.T, name string, o CheckOptions) ([]Finding, error
 	if err != nil {
 		t.Fatal(err)
 	}
-	return CheckEx(raw, filepath.Join("testdata", name), o)
+	fs, err := CheckEx(raw, filepath.Join("testdata", name), o)
+	if err != nil {
+		return nil, err
+	}
+	return fs, nil
 }
 
 // TestClassBindPass pins the Row 25 cross-check's accept path: spec
 // op (class B) ↔ manifest workflow (class B) ↔ Go source using the
-// Class B runner — zero findings.
+// Class B runner — zero findings (red at baseline for the fixture-sums
+// env cause, like the other baseline-7 reds).
 func TestClassBindPass(t *testing.T) {
 	fs, err := checkFixtureEx(t, "pass-classbind-b",
 		CheckOptions{SpecRaw: specRawWithOp(t, "purchasing.order.match", "B")})
@@ -750,13 +756,121 @@ func TestClassBindPass(t *testing.T) {
 // TestClassBindBNoRunner pins the manifest ↔ runtime leg: a class-B
 // workflow whose files never touch the Class B runner fails.
 func TestClassBindBNoRunner(t *testing.T) {
-	fs, err := checkFixtureEx(t, "fail-classbind-b-no-runner",
+	// RT4: B+river without Tick and without river markers fails twice —
+	// once per missing requirement. Uses CheckEx directly (no filter)
+	// to prove the full chain end to end.
+	raw, err := os.ReadFile(filepath.Join("testdata", "fail-classbind-b-no-runner", "miniapp.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := CheckEx(raw, filepath.Join("testdata", "fail-classbind-b-no-runner"),
+		CheckOptions{SpecRaw: specRawWithOp(t, "purchasing.order.match", "B")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 2 {
+		t.Fatalf("findings: %v", fs)
+	}
+	joined := ""
+	for _, f := range fs {
+		if f.Rule != "class/runtime-mismatch" {
+			t.Fatalf("unexpected rule %q: %v", f.Rule, fs)
+		}
+		joined += f.Message
+	}
+	if !strings.Contains(joined, "minirun Tick") || !strings.Contains(joined, "river-delivery markers") {
+		t.Errorf("must name both missing requirements: %v", fs)
+	}
+}
+
+// TestClassBindDPass pins the D+pgnative accept path end to end:
+// manifest D+pgnative + spec D + durable markers → zero findings,
+// exactly (the marker import resolves via the testdata/stubs replace,
+// so module verification is hermetic — no tolerance filter).
+func TestClassBindDPass(t *testing.T) {
+	fs, err := checkFixtureEx(t, "pass-classbind-d",
+		CheckOptions{SpecRaw: specRawWithOp(t, "billing.invoice.remind", "D")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 0 {
+		t.Fatalf("D+pgnative with markers must be clean: %v", fs)
+	}
+}
+
+// TestClassBindDNoDurable pins the marker requirement end to end:
+// D+pgnative code without the durable import fails exactly once.
+// (Zero-import fixture → no modules noise → exact assertion.)
+func TestClassBindDNoDurable(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "fail-classbind-d-no-durable", "miniapp.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := CheckEx(raw, filepath.Join("testdata", "fail-classbind-d-no-durable"),
+		CheckOptions{SpecRaw: specRawWithOp(t, "billing.invoice.remind", "D")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].Rule != "class/runtime-mismatch" {
+		t.Fatalf("findings: %v", fs)
+	}
+	if !strings.Contains(fs[0].Message, "durable") {
+		t.Errorf("finding must name durable markers: %v", fs[0])
+	}
+}
+
+// TestClassBindDNoDurablePreemptsCrashProof pins the clean-verdict
+// gating interaction: the marker mismatch preempts the crashproof
+// stage (no crash findings join it — precise rules first).
+func TestClassBindDNoDurablePreemptsCrashProof(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "fail-classbind-d-no-durable", "miniapp.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := CheckEx(raw, filepath.Join("testdata", "fail-classbind-d-no-durable"),
+		CheckOptions{SpecRaw: specRawWithOp(t, "billing.invoice.remind", "D"), RequireCrash: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].Rule != "class/runtime-mismatch" {
+		t.Fatalf("findings: %v", fs)
+	}
+}
+
+// TestClassBindDualDBOSDurable pins competing runtimes end to end:
+// DBOS + durable markers in one workflow's files fail dual.
+func TestClassBindDualDBOSDurable(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "fail-classbind-d-dbos-mixed", "miniapp.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := CheckEx(raw, filepath.Join("testdata", "fail-classbind-d-dbos-mixed"),
+		CheckOptions{SpecRaw: specRawWithOp(t, "billing.invoice.remind", "D")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].Rule != "substrate/dual" {
+		t.Fatalf("findings: %v", fs)
+	}
+}
+
+// TestClassBindBWithDurable pins the misclassified-D arm end to end:
+// B+river code importing durable fails mismatch naming durable.
+func TestClassBindBWithDurable(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "fail-classbind-b-with-durable", "miniapp.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := CheckEx(raw, filepath.Join("testdata", "fail-classbind-b-with-durable"),
 		CheckOptions{SpecRaw: specRawWithOp(t, "purchasing.order.match", "B")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(fs) != 1 || fs[0].Rule != "class/runtime-mismatch" {
 		t.Fatalf("findings: %v", fs)
+	}
+	if !strings.Contains(fs[0].Message, "durable") {
+		t.Errorf("finding must name durable markers: %v", fs[0])
 	}
 }
 
@@ -803,8 +917,9 @@ func TestClassBindSpecUnregistered(t *testing.T) {
 	}
 }
 
-// TestClassBindSkippedWithoutSpec pins the rollout shape: without
-// SpecRaw the new gate does not run (existing callers unaffected).
+// TestClassBindSkippedWithoutSpec pins the rollout shape: without SpecRaw
+// the spec↔manifest leg does not run (the manifest↔source leg in
+// checkRunnerUsage always runs since TB6/R18).
 func TestClassBindSkippedWithoutSpec(t *testing.T) {
 	if fs := checkFixture(t, "pass-classbind-b"); len(fs) != 0 {
 		t.Fatalf("findings: %v", fs)

@@ -1,0 +1,100 @@
+# RTD5 evidence log v1 — durable live legs (BLOCKED, runbook inside)
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-04 UTC. Status: BLOCKED (no Neon env in agent sessions).
+
+## Live tests (written, compiling, skipping without env — never run green)
+
+durable/ (9, all gated on testdb.RunDSN; short TTLs keep sleeps in
+seconds; suite verified SKIP without env, 9 skips observed, zero
+failures). Wiring: durable MigrateUp + kernel pgstore Migrate over ONE
+run DB; kernel pg claims/audit/receipts back the Runtime (their
+satisfaction of the contracts is proven at compile time by Config):
+
+- TestMigrate_FreshApplyAndRerun — v1 applies, re-run applies zero,
+  all 4 tables present (RTD2).
+- TestStoreConformancePG — the SAME 10-subtest suite as memory
+  (consistency proof; RTD2).
+- TestLiveRuntime_Completes — create→resume→completed + 1 pg receipt.
+- TestLiveRuntime_RestartRecovery — boot1 fails s2; boot2 over the
+  SAME pg stores completes (s1×1/s2×2 totals; ~7s lease sleep).
+- TestLiveRuntime_SignalWake — park→signal (1 enqueue)→lease sleep→
+  wake→completed (~7s).
+- TestLiveRuntime_TimerSweepWakes — park +2s→sleep 7s→DueWakeups
+  lists→wake→completed.
+- TestLiveRuntime_CancelAndFence — cancel wins silent; 8-racer
+  exactly-once (K8 oracle: 1 pg receipt or overlapped).
+- TestLiveRuntime_TenantIsolation — cross-tenant resume/signal/cancel
+  → NotFound on pg.
+- TestLiveRuntime_UnknownReconciles — after-fire crash over pg claims;
+  post-lease retry queries (1 fire) and completes (~8s).
+
+river/ (1): TestLiveDurableResumeEndToEnd — D1 composition: real River
+client + ResumeWorker turn a pg workflow to completed (leg 1); timer
+park → direct sweep (real enqueue) → worker completes (leg 2).
+fakeAuth + memory delivery claims exactly like the RT5 legs (fencing
+stays hermetic + RT5). Verified SKIP without env.
+
+## Owner-terminal runbook (evidence slot: rtd5-live-v1.log by appending
+## a dated section below — original bytes above preserved)
+
+```sh
+export TEST_DATABASE_URL='postgres://USER:PASS@HOST/db?sslmode=verify-full'
+export NEON_PROJECT_ID=... NEON_BRANCH_ID=... NEON_ENDPOINT_HOSTS=... \
+       NEON_PROJECT_NAME=... NEON_BRANCH_NAME=... NEON_BRANCH_PROTECTED=false
+go test ./durable/ -count=1 -run 'TestLive|TestStoreConformancePG|TestMigrate_FreshApply' -v -timeout 5m
+go test ./river/ -count=1 -run 'TestLiveDurableResumeEndToEnd' -v -timeout 5m
+# Expected: 9/9 + 1/1 PASS (budgets: ~40s durable sleeps + pg latency;
+# e2e < 90s incl. two 60s poll caps). Any red is an RTD5 defect: fix
+# under TDD, re-run. Paste full output into rtd5-live-v1.log (new file)
+# with date + SHA. Migrate-first-run risk accepted (pg SQL is
+# compile-only until this run): on SQL errors, fix pgstore + migration
+# (NEVER drift memory semantics to match a pg bug — the suite binds both).
+```
+
+Scope honesty (what Neon execution proves and does not):
+
+- Single-process-over-Neon exercises the SAME SQL as multi-process:
+  PGStore + kernel pg stores hold no process-local state (pool-only
+  structs, verified by read), so cross-process adds no new paths.
+  Same-process racers over pg claims ARE the fencing proof.
+- Kill -9 between TURNS is faithfully simulated (dropped Runtime, same
+  pg stores). True-SIGKILL mid-tx adds only pg rollback (atomic txs
+  cover every multi-write). The remaining TRUE-kill-only window is the
+  inter-commit gap below (known defect, not silent).
+- Clock skew (app wall vs Neon now()): both directions fail safe
+  (stale-BusyError delays; premature-adopt refused by SQL with
+  ErrLeaseHeld → BusyError). No action.
+
+## KNOWN DEFECT: signal lost on crash between consume and checkpoint
+
+Found RTD5 pre-live analysis (not covered by the §4 kill-sims, which
+kill between turns). Window: microseconds between ParkWait's consume
+commit and completeStep's Checkpoint commit. Effect: signal consumed
+but never recorded; the retry parks forever on an arrived channel
+(stuck workflow + lost payload). Proven RED:
+STUDIO_PROVE_DEFECT=1 go test ./durable/ -run
+TestSignal_CrashBetweenConsumeAndCheckpoint → FAIL "parks forever";
+default runs SKIP the pin (suite stays green).
+
+- Mitigations (in force): at-least-once senders (resend completes —
+  duplicate signals are harmless: first-wins consume + terminal
+  short-circuit); timers self-heal late (re-park on fresh deadline);
+  every OTHER inter-commit gap reconciles (receipt prologue) or is
+  atomic (single tx) — audited gap-by-gap this unit.
+- Fix sketch (RTD6 opener, ~300 lines, NOT authorized by decision1):
+  lease+confirm signal protocol — ParkWait leases (visibility timeout,
+  fixed 5min) and returns a signal handle; Checkpoint confirms the
+  handle in-tx; redelivery past lease; ErrAlreadyConsumed on double
+  confirm; migration 000002 (leased_until); SignalRace restructured
+  over peek+confirm. Owner decision to schedule.
+- Sender obligation (new, host-facing): durable signals are
+  at-least-once — senders MUST retry unacknowledged signals; the
+  runtime dedupes. (Joins the TTL and MaxAttempts obligations.)
+
+## Pre-flight already proven (hermetic, this session)
+
+- 24 runtime/recovery tests + 10 store conformance, -race clean;
+  R25 evidence split; CAS stand-downs; UNKNOWN matrix; grace backstop.
+- 9 hermetic river glue tests (real-turn drive, snooze/cancel maps).
+- `task policy:check` green; full build green; admit suite ≡ baseline-7
+  (D+pgnative marker checks live; M13 durable pinned).

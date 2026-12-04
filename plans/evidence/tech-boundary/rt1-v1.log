@@ -1,0 +1,41 @@
+# RT1 evidence log v1 — River pin selection
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-04 UTC.
+
+## Pinned set (exact, latest stable at implementation time)
+
+- github.com/riverqueue/river v0.51.2 (client, rivertest, rivermigrate)
+- github.com/riverqueue/river/riverdriver v0.51.2 (driver interface)
+- github.com/riverqueue/river/riverdriver/riverpgxv5 v0.51.2 (pgx impl)
+- Release: https://github.com/riverqueue/river/releases/tag/v0.51.2
+  (published 2026-11-09T19:35:48Z, verified via gh).
+- Transitives observed: rivershared, rivertype (same version),
+  tidwall/{gjson,match,pretty,sjson} (JSON libs, benign, no banned segments).
+
+## Layout findings (design inputs for RT2)
+
+- Drivers are NESTED modules: `river/riverdriver` holds only the interface;
+  `river/riverdriver/riverpgxv5` holds the pgx implementation
+  (`river_pgx_v5_driver.go:60: func New(dbPool *pgxpool.Pool) *Driver`).
+  `rivertest` ships inside the MAIN module (no separate pin).
+- Key APIs (paths in module cache @v0.51.2): Client Insert/InsertTx/
+  InsertMany/InsertManyTx (client.go:1912-2013), Start/Stop/StopAndCancel
+  (1129/1344/1376), NewPeriodicJob (periodic_job.go:74),
+  rivermigrate Migrator{New,Migrate,MigrateTx,Validate,AllVersions,
+  GetVersion} with Migration{SQLUp,SQLDown} (river_migrate.go),
+  rivertest RequireInserted{,Tx,Many}/NewWorker.
+
+## pgx v5.13 compatibility evidence
+
+- river + riverpgxv5 require pgx/v5 v5.11.0 (their go.mod files);
+  repo resolves v5.13.0 via MVS (no downgrade, no upgrade forced).
+- `go build ./...` green with the pins (proves compilation against v5.13.0).
+- `task policy:check` green (new modules indirect; denylist clean).
+
+## Dependency diff
+
+- go.mod: +8 require lines, all `// indirect` (nothing imports River yet).
+- go.sum: corresponding hashes only.
+- Inventory: UNCHANGED (tracks direct requires only; River flips to direct
+  in RT2 when imported — inventory update is part of RT2's definition of done,
+  enforced by TestInventoryMatchesRealGoMod).

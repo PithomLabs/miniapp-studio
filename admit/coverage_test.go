@@ -60,11 +60,11 @@ func TestCoverageWideFlip(t *testing.T) {
 		wantRule string // prefix of the expected domain finding
 		wantFile string
 	}{
-		{"determinism", `{"id":"x","owner":"t","workflows":[{"id":"run","class":"D","files":["**/*.go"],"crash_tests":["crash_test.go"]}]}`,
+		{"determinism", `{"id":"x","owner":"t","workflows":[{"id":"run","class":"D","substrate":"pgnative","database":"neon","files":["**/*.go"],"crash_tests":["crash_test.go"]}]}`,
 			"determinism", "flow.go"},
-		{"transport", `{"id":"x","owner":"t","workflows":[{"id":"tick","class":"B","files":["**/*.go"]}]}`,
+		{"transport", `{"id":"x","owner":"t","workflows":[{"id":"tick","class":"B","substrate":"river","database":"neon","files":["**/*.go"]}]}`,
 			"transport/", "dial.go"},
-		{"kernel", `{"id":"x","owner":"t","workflows":[{"id":"tick","class":"B","files":["**/*.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-kernel","github.com/jackc","golang.org/x"]}`,
+		{"kernel", `{"id":"x","owner":"t","workflows":[{"id":"tick","class":"B","substrate":"river","database":"neon","files":["**/*.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-kernel","github.com/jackc","golang.org/x"]}`,
 			"seal/", "raw.go"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -226,7 +226,7 @@ func TestCoverageEffectiveGoflags(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("miniapp.json", `{"id":"g","owner":"t","workflows":[{"id":"run","class":"A","files":["*.go"]}]}`)
+	write("miniapp.json", `{"id":"g","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}]}`)
 	write("go.mod", "module fixture.local/goflags\n\ngo 1.24\n")
 	write("main.go", "package main\n\nfunc main() {}\n")
 	write("sub/feat.go", "//go:build feat\n\npackage sub\n\nimport \"time\"\n\nfunc F() { _ = time.Now() }\n")

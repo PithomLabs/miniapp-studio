@@ -1,0 +1,31 @@
+# TB11 evidence log v1 — framework upstream request + interim precedence
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-03 UTC.
+
+## Filed request
+
+- URL: https://github.com/PithomLabs/miniapp/issues/1
+- Title: "Substrate matrix: relax Class D to PG-native default; add SubstratePGNative"
+- Body: plans/evidence/tech-boundary/upstream-framework-request-v1.md (BODY section)
+- Auth: pre-existing `gh` keyring auth (ibmendoza, ADMIN); no credentials sought.
+- Asks: (1) SubstratePGNative enum value; (2) D→{pgnative,dbos} relaxation;
+  (3) versioned release; (4) informational executor roadmap. Acceptance included.
+
+## Interim precedence (implemented + proven, no fork)
+
+- Studio admission enforces the §4 matrix independently (TB6 substrate checks).
+- Call path traced: registry.Register → MiniappManifest.Validate →
+  ToolManifest.validate → checkSubstrate (miniapp module, boot/registration
+  time) vs admit.CheckEx via `studio app validate` (pre-deploy). Precedence is
+  structural phase ordering: Studio FAIL blocks deployment before framework
+  boot validation ever runs.
+- Behavioral proof: TestSubstrate_FrameworkPassStudioFail (framework accepts
+  B+river AND Studio emits pending in one test). GREEN.
+- Unsupported Class D combos fail closed (D+pgnative pending; D+dbos needs
+  ADR record). BNoRunner asserts pending end-to-end through CheckEx.
+
+## Acceptance state
+
+- Upstream request: FILED (URL above). Awaiting maintainer response (external).
+- Interim rule: OPERATIVE and tested. No fork, no vendor patch (verified: no
+  changes under any vendor/ path; framework consumed at pinned version only).

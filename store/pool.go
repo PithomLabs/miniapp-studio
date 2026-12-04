@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/PithomLabs/miniapp-studio/dbenv"
 )
 
 // tenantResetTimeout bounds the AfterRelease RESET. The statement is
@@ -48,6 +50,17 @@ func TenantResetHook() func(*pgx.Conn) bool {
 		}
 		return true
 	}
+}
+
+// NewPoolChecked enforces the Neon endpoint policy before delegating to
+// NewPool. Owner-terminal and server-boot paths must use this; tests keep
+// NewPool (test DSNs predate policy binding and are covered by testdb
+// conventions instead). The policy error never echoes the DSN.
+func NewPoolChecked(ctx context.Context, dsn string, maxConns int32, pol dbenv.EndpointPolicy) (*pgxpool.Pool, error) {
+	if _, err := dbenv.CheckEndpoint(dsn, pol); err != nil {
+		return nil, err
+	}
+	return NewPool(ctx, dsn, maxConns)
 }
 
 // NewPool opens a pool with tenant-hygiene protection. maxConns bounds the

@@ -98,6 +98,11 @@ type Options struct {
 // New wires the server: pools, policy, registry with miniapps, executors,
 // and services. It fails closed on any misconfiguration and leaves no
 // half-built resources behind.
+//
+// Caller-must-validate (TB7/R11): New trusts cfg.DatabaseURL as given.
+// Production callers run checkServerDSNs (cmd/studio) before New; direct
+// embeds own their endpoint validation. See the policy endpoint lint
+// allowlist entry for server/server.go.
 func New(ctx context.Context, cfg Config, opts Options) (*Server, error) {
 	logger := opts.Logger
 	if logger == nil {

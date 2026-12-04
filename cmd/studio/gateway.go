@@ -63,6 +63,13 @@ func runGatewayUpgrade(args []string) error {
 		return fmt.Errorf("gateway upgrade: STUDIO_GATEWAY_ORG_SECRET (or _FILE) is required")
 	}
 	ctx := context.Background()
+	pol, err := ownerPolicy()
+	if err != nil {
+		return fmt.Errorf("gateway upgrade: %w", err)
+	}
+	if err := checkServerDSNs(cfg, pol); err != nil {
+		return fmt.Errorf("gateway upgrade: %w", err)
+	}
 	srv, err := server.New(ctx, cfg, server.Options{GatewayBinary: binary})
 	if err != nil {
 		return err
@@ -111,6 +118,13 @@ func runGatewayProvision(args []string) error {
 		return fmt.Errorf("gateway provision: STUDIO_GATEWAY_ORG_SECRET (or _FILE) is required")
 	}
 	ctx := context.Background()
+	pol, err := ownerPolicy()
+	if err != nil {
+		return fmt.Errorf("gateway provision: %w", err)
+	}
+	if err := checkServerDSNs(cfg, pol); err != nil {
+		return fmt.Errorf("gateway provision: %w", err)
+	}
 	srv, err := server.New(ctx, cfg, server.Options{GatewayBinary: binary})
 	if err != nil {
 		return err
@@ -189,7 +203,11 @@ func runGatewayCommand(args []string) error {
 		return fmt.Errorf("gateway command: STUDIO_OWNER_DATABASE_URL is required")
 	}
 	ctx := context.Background()
-	owner, err := store.NewPool(ctx, cfg.OwnerDatabaseURL, 0)
+	pol, err := ownerPolicy()
+	if err != nil {
+		return fmt.Errorf("gateway command: %w", err)
+	}
+	owner, err := store.NewPoolChecked(ctx, cfg.OwnerDatabaseURL, 0, pol)
 	if err != nil {
 		return fmt.Errorf("gateway command: owner pool: %w", err)
 	}

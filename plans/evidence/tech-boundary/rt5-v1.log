@@ -1,0 +1,38 @@
+# RT5 evidence log v1 — River live legs (BLOCKED, runbook inside)
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-04 UTC. Status: BLOCKED (no Neon env in agent sessions).
+
+## Live tests (written, compiling, skipping without env — never run green)
+
+`river/live_test.go`, all gated on `testdb.RunDSN` (shared run DB) except
+migrate (own `ScratchDSN`); unique queues per test; suite verified SKIP
+without env (4 skips observed, zero failures):
+
+- TestLiveMigrateUpIdempotent — MigrateUp applies N>0 on bare DB, zero on
+  re-run (also proves river_migration coexists with studio tables).
+- TestLiveEnqueueVisibility — Enqueue returns row ID; rivertest.RequireInserted
+  confirms the visible row.
+- TestLiveStartStopDrain — 2 jobs worked with tenant-stamped records,
+  graceful stop, no hangs (90s work / 30s stop budgets).
+- TestLiveMiddlewareEndToEnd — studio migrations + operator fixture;
+  valid tenant works; forged enqueue rejected; raw-inserted forged job
+  reaches `cancelled` state (polls JobGet, 60s budget).
+
+## Owner-terminal runbook (evidence slot: rt5-live-v1.log by appending
+## a dated section below — original bytes above preserved)
+
+```sh
+export TEST_DATABASE_URL='postgres://USER:PASS@HOST/db?sslmode=verify-full'
+export NEON_PROJECT_ID=... NEON_BRANCH_ID=... NEON_ENDPOINT_HOSTS=... \
+       NEON_PROJECT_NAME=... NEON_BRANCH_NAME=... NEON_BRANCH_PROTECTED=false
+go test ./river/ -count=1 -run 'TestLive' -v
+# Expected: 4/4 PASS. Any red is an RT5 defect: fix under TDD, re-run.
+# Paste full output into rt5-live-v1.log (new file) with date + SHA.
+```
+
+## Pre-flight already proven (hermetic, this session)
+
+- Fencing state machine (8 tests), isolation + leak regressions (2),
+  enqueue rejection order incl. nil-client proofs (2 suites),
+  migration introspection without dial, runner construction validation.
+- `task policy:check` green; full build green; admit suite ≡ baseline-7.

@@ -1,0 +1,50 @@
+# RT2 evidence log v1 — river/ adapter package
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-04 UTC. Method: TDD (RED observed per component, then GREEN).
+
+## Delivered (package river/, 13 tests, all hermetic)
+
+- tenant.go: TenantArgs embed + setter contract; TenantAuth interface;
+  FencingMiddleware (rivertype.WorkerMiddleware: presence → ownership →
+  K6 delivery claim state machine); TenantFromContext; TenantActive querier
+  + StudioTenantAuth over studio.operators (schema-verified: tenant_id,
+  binding_id, active).
+- adapter.go: Config / Runner interface / NewRunner (validated construction,
+  fencing wired) / Start/Stop/Client / Enqueue+EnqueueTx free functions
+  (verify-then-stamp; parameter wins over pre-set values).
+- migrate.go: MigrateUp via rivermigrate (no auto-migrate anywhere) +
+  MigrationVersions introspection (hermetic: lazy pool, embedded list).
+- Key semantics (documented in code): middleware fences DELIVERY
+  (exactly-once execution per job row); effects need their own K6 keys
+  (Complete-ambiguity window); worker errors retry (never Fail);
+  poison (bad tenant/key/shape) cancels via river.JobCancel without
+  attempt burn; live leases snooze via river.JobSnooze (no burn).
+
+## Dependency edge (R24)
+
+- Root go.mod gains require+replace miniapp-kernel v0.0.0 => ./kernel
+  (kernel unpublished placeholder path; same-repo, same-owner).
+- Policy gate extended with reviewed replace-allowlist (AllowReplace +
+  stale detection); kernel entry recorded with reason + removal trigger
+  (stale detection guards it). TestRealGoModPassesGate RED-observed on
+  the unlisted replace, GREEN after review entry.
+- Inventory updated: 9 → 13 direct (kernel, river, riverpgxv5, rivertype).
+- Tidy sequencing note (corrects rt1 log shape): `go mod tidy` prunes
+  unused requires, so RT1's indirect pins vanished until RT2 imports
+  landed; final direct set above is authoritative. No version drift
+  beyond the reviewed testify v1.11.1→v1.12.1 graph reconciliation.
+
+## Verification
+
+- 13/13 river tests green (fencing state machine incl. cancel/snooze/
+  skip paths; enqueue rejection order incl. nil-client proofs; versions).
+- `task policy:check` green on real tree (kernel replace allowlisted).
+- Full `go build ./...` green (pgx v5.13 compat proven in-tree).
+- M13 resolves (river/ exists; suite re-convergence checked in RT3/RT4).
+
+## Deferred with reason (not silent)
+
+- Enqueue success paths + Start/Stop behavior + MigrateUp execution need
+  live River (RT5 Neon legs).
+- Tenant lease Renew during long Work: not implemented; TTL must cover
+  max Work duration (documented obligation; renewal hook is future work).

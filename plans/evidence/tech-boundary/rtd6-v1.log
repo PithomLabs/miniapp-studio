@@ -1,0 +1,55 @@
+# RTD6 evidence log v1 — signal crash-window fix (consumed-step recovery)
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-04 UTC.
+
+## Defect (from rtd5-v1.log, now fixed)
+
+Crash between ParkWait's consume-commit and the step's Checkpoint-commit
+lost the signal (consumed, never recorded): the retry parked forever.
+Proven RED at both store level (STUDIO_PROVE_DEFECT run, rtd5) and
+runtime level (this unit, pre-fix run below).
+
+## Fix: consumed-step recovery (smallest userland shape)
+
+- SignalRecord.ConsumedAtStep: pointer recorded at consume time (-1 =
+  never). ParkWait reads it from the locked workflow row (no new params).
+- Store.LastConsumedSignal: latest consumed payload + step per channel
+  (read-only; ErrNotFound on unknown/mismatch).
+- Runtime: on a signal-park (arrived=false), consult LastConsumed; on
+  pointer equality with the current step index, complete with the
+  payload (audited as step.recovered) instead of parking.
+- Why pointer equality is airtight: NextStep is monotonic, so a
+  consumed_at_step can only equal the current index for the SAME wait
+  (older waits' consumptions never match → no stale redelivery;
+  newer pointers never match → no future leak). Timer path untouched
+  (stored-deadline-wins preserved); terminal guards untouched
+  (cancellation preserved); ParkWait consume semantics unchanged
+  (SignalRace green untouched); no evidence-plane changes (R25 intact).
+- Migration 000002_consume_step (additive column, default -1; no live
+  data exists pre-RTD5 so backfill is moot but valid).
+- Contract documented on Park: wait channels must be deterministic per
+  step (channel switching across retries breaks recovery and can strand
+  even without a crash — user bug, now stated).
+- Rejected (bigger): lease+confirm protocol (~400 lines, TOCTOU races,
+  SignalRace restructure). This fix is ~80 impl + ~60 test lines with
+  zero interface churn beyond one read-only method.
+
+## TDD cycles (RED observed, then GREEN)
+
+- Conformance LastConsumed subtest RED on stubs (always-none).
+- TestSignal_CrashBetweenConsumeAndCheckpoint (rewritten runtime-level,
+  always-on; the store-level SKIP pin retired): RED pre-fix (status
+  waiting, NextStep 0 — parked forever), GREEN post-fix (completed
+  with the redelivered payload).
+- TestSignal_NoStaleRedelivery GREEN pre-fix (correct behavior) and
+  post-fix (guards the equality check against over-redelivery).
+- TestSignal_DuplicateSignalsHarmless + TestResume_DuplicateResumeJobs-
+  Harmless (§3 duplicate-delivery matrix): green immediately (design
+  proofs — first-wins consume, terminal short-circuit, K8 oracle).
+
+## Verification (observed)
+
+- `go test ./durable/ -count=1 -race` → ok (31 passes incl. 11
+  conformance subtests; 9 live SKIP; defect SKIP removed).
+- pg side compile-verified; conformance binds it owner-terminal (RTD5
+  runbook now covers v2: fresh-apply exercises both migrations).

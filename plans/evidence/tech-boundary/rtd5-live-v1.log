@@ -1,0 +1,112 @@
+# RTD5 live evidence v1 — Neon execution (GREEN)
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-04 UTC. Branch: agent-rtd5-20261204-025045 (ephemeral, deleted after; PG 18, unprotected dev branch).
+# Run via task live:decision1 path (TEST_DATABASE_URL + NEON_* env, verify-full).
+
+## Verdict: 9/9 durable PASS + 1/1 river e2e PASS
+
+### go test ./durable/ -run 'TestLive|TestStoreConformancePG|TestMigrate_FreshApply' -timeout 8m
+```
+=== RUN   TestMigrate_FreshApplyAndRerun
+2026/12/04 11:00:27 INFO migrate version=-1 phase=open elapsed_ms=2450 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:28 INFO migrate version=-1 phase=lock elapsed_ms=612 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:29 INFO migrate version=-1 phase=ensure_table elapsed_ms=819 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:29 INFO migrate version=-1 phase=unlock elapsed_ms=512 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:29 INFO migrate version=-1 phase=lock elapsed_ms=261 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:30 INFO migrate version=-1 phase=version elapsed_ms=519 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:31 INFO migrate version=1 phase=mark_dirty elapsed_ms=1573 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:32 INFO migrate version=1 phase=run elapsed_ms=261 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:33 INFO migrate version=1 phase=mark_clean elapsed_ms=1070 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:34 INFO migrate version=2 phase=mark_dirty elapsed_ms=1227 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:34 INFO migrate version=2 phase=run elapsed_ms=307 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:35 INFO migrate version=2 phase=mark_clean elapsed_ms=1025 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:36 INFO migrate version=3 phase=mark_dirty elapsed_ms=1125 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:37 INFO migrate version=3 phase=run elapsed_ms=235 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:38 INFO migrate version=3 phase=mark_clean elapsed_ms=1197 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:39 INFO migrate version=4 phase=mark_dirty elapsed_ms=1230 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:39 INFO migrate version=4 phase=run elapsed_ms=306 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:41 INFO migrate version=4 phase=mark_clean elapsed_ms=1125 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:42 INFO migrate version=5 phase=mark_dirty elapsed_ms=1118 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:42 INFO migrate version=5 phase=run elapsed_ms=314 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:43 INFO migrate version=5 phase=mark_clean elapsed_ms=1025 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:44 INFO migrate version=6 phase=mark_dirty elapsed_ms=1081 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:44 INFO migrate version=6 phase=run elapsed_ms=237 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:45 INFO migrate version=6 phase=mark_clean elapsed_ms=1035 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:46 INFO migrate version=6 phase=unlock elapsed_ms=306 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:00:46 INFO migrate version=6 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok
+--- PASS: TestMigrate_FreshApplyAndRerun (38.52s)
+=== RUN   TestStoreConformancePG
+=== RUN   TestStoreConformancePG/CreateGet
+=== RUN   TestStoreConformancePG/CompareAndSwap
+=== RUN   TestStoreConformancePG/Checkpoint
+=== RUN   TestStoreConformancePG/Attempts
+=== RUN   TestStoreConformancePG/Signals
+=== RUN   TestStoreConformancePG/ParkWaitDueTimer
+=== RUN   TestStoreConformancePG/DueWakeups
+=== RUN   TestStoreConformancePG/LastConsumed
+=== RUN   TestStoreConformancePG/ParkWaitTerminal
+=== RUN   TestStoreConformancePG/SignalRace
+=== RUN   TestStoreConformancePG/AdoptVersion
+--- PASS: TestStoreConformancePG (132.56s)
+    --- PASS: TestStoreConformancePG/CreateGet (3.89s)
+    --- PASS: TestStoreConformancePG/CompareAndSwap (3.48s)
+    --- PASS: TestStoreConformancePG/Checkpoint (4.09s)
+    --- PASS: TestStoreConformancePG/Attempts (1.34s)
+    --- PASS: TestStoreConformancePG/Signals (9.42s)
+    --- PASS: TestStoreConformancePG/ParkWaitDueTimer (13.61s)
+    --- PASS: TestStoreConformancePG/DueWakeups (7.89s)
+    --- PASS: TestStoreConformancePG/LastConsumed (9.63s)
+    --- PASS: TestStoreConformancePG/ParkWaitTerminal (2.76s)
+    --- PASS: TestStoreConformancePG/SignalRace (55.51s)
+    --- PASS: TestStoreConformancePG/AdoptVersion (3.30s)
+=== RUN   TestLiveRuntime_Completes
+--- PASS: TestLiveRuntime_Completes (11.83s)
+=== RUN   TestLiveRuntime_RestartRecovery
+--- PASS: TestLiveRuntime_RestartRecovery (30.00s)
+=== RUN   TestLiveRuntime_SignalWake
+--- PASS: TestLiveRuntime_SignalWake (29.76s)
+=== RUN   TestLiveRuntime_TimerSweepWakes
+--- PASS: TestLiveRuntime_TimerSweepWakes (26.75s)
+=== RUN   TestLiveRuntime_CancelAndFence
+--- PASS: TestLiveRuntime_CancelAndFence (14.97s)
+=== RUN   TestLiveRuntime_TenantIsolation
+--- PASS: TestLiveRuntime_TenantIsolation (6.47s)
+=== RUN   TestLiveRuntime_UnknownReconciles
+--- PASS: TestLiveRuntime_UnknownReconciles (24.45s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/durable	315.315s
+```
+
+### go test ./river/ -run TestLiveDurableResumeEndToEnd -timeout 5m
+```
+=== RUN   TestLiveDurableResumeEndToEnd
+2026/12/04 11:14:08 INFO migrate version=-1 phase=open elapsed_ms=2348 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:09 INFO migrate version=-1 phase=lock elapsed_ms=553 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:10 INFO migrate version=-1 phase=ensure_table elapsed_ms=879 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:10 INFO migrate version=-1 phase=unlock elapsed_ms=614 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:11 INFO migrate version=-1 phase=lock elapsed_ms=308 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:11 INFO migrate version=-1 phase=version elapsed_ms=612 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:12 INFO migrate version=1 phase=mark_dirty elapsed_ms=1145 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:13 INFO migrate version=1 phase=run elapsed_ms=260 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:14 INFO migrate version=1 phase=mark_clean elapsed_ms=921 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:15 INFO migrate version=2 phase=mark_dirty elapsed_ms=942 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:15 INFO migrate version=2 phase=run elapsed_ms=315 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:16 INFO migrate version=2 phase=mark_clean elapsed_ms=1074 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:17 INFO migrate version=3 phase=mark_dirty elapsed_ms=1068 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:17 INFO migrate version=3 phase=run elapsed_ms=314 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:18 INFO migrate version=3 phase=mark_clean elapsed_ms=1016 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:20 INFO migrate version=4 phase=mark_dirty elapsed_ms=1235 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:20 INFO migrate version=4 phase=run elapsed_ms=309 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:21 INFO migrate version=4 phase=mark_clean elapsed_ms=1227 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:22 INFO migrate version=5 phase=mark_dirty elapsed_ms=1226 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:23 INFO migrate version=5 phase=run elapsed_ms=309 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:24 INFO migrate version=5 phase=mark_clean elapsed_ms=1126 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:25 INFO migrate version=6 phase=mark_dirty elapsed_ms=1227 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:25 INFO migrate version=6 phase=run elapsed_ms=233 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:26 INFO migrate version=6 phase=mark_clean elapsed_ms=1010 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:27 INFO migrate version=6 phase=unlock elapsed_ms=292 deadline_ms=60000 reusable=true class=ok
+2026/12/04 11:14:27 INFO migrate version=6 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok
+--- PASS: TestLiveDurableResumeEndToEnd (121.50s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/river	121.501s
+```

@@ -1,0 +1,44 @@
+# TB3 evidence log v1 — dependency governance gate
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-03 UTC. Method: TDD (RED observed, then GREEN).
+
+## Commands + exits (all exit 0 unless noted)
+
+1. `go test ./policy/ -count=1` → FAIL (RED, correct): 6 tests failed on
+   zero-value stubs (detection absent); 3 passed vacuously as designed
+   (clean-input + inventory tests; negatives carry the proof).
+2. `gofmt -l policy/ ; go vet ./policy/... && go test ./policy/... -count=1`
+   → PASS (GREEN): 9/9 policy tests; gofmt clean; vet clean; GOPROXY=off.
+3. `go test ./policy/ -run TestCheckDirect_AllowSuppressesAndStaleFails`
+   → FAIL (RED, correct): allow-bypass code deleted first per Iron Law;
+   both halves failed for the right reason; reimplemented → PASS.
+4. `go test ./policy/cmd/check/ -count=1` → FAIL then PASS: initial FAIL was
+   a test bug (fixture `v2.0.0` without `/v2` suffix, correctly rejected by
+   modfile); fixture fixed to v1.0.0 → PASS.
+5. `task policy:check` → exit 0: suite green + "policy: deps gate passed".
+6. Fixture gate run (`go run ./policy/cmd/check --root $TMPDIR` with
+   temporalio require) → exit 1 with `deps/denied` + drift findings naming
+   the invariant and approved path (red proof).
+7. `task --list | grep policy` → lists policy:check (root include parses).
+8. `go build ./...` (GOPROXY=off) → exit 0, no output.
+
+## Files added by TB3
+
+- policy/deps.go, policy/deps_test.go (10 tests), policy/testdata/inventory-v1.json
+  (9 direct modules, verified matching go.mod by TestInventoryMatchesRealGoMod)
+- policy/cmd/check/main.go, policy/cmd/check/main_test.go (2 tests)
+- Taskfile.policy.yml (check target); Taskfile.yml (+1 include line)
+
+## TDD ledger
+
+- Iron-Law repair: stale-allow/allow-bypass code initially written with the
+  GREEN batch (no test) was DELETED, covered by
+  TestCheckDirect_AllowSuppressesAndStaleFails (watched fail), reimplemented.
+- Positive tests passing on stubs (clean-input, inventory-match, real-go.mod)
+  are documented in-test as vacuous-until-negatives-prove-detection.
+
+## Ruling recorded (R6/R7, see tracker)
+
+- Single `policy/` package (deps.go TB3; boundary.go TB4; endpoint lint TB7)
+  instead of split packages; Taskfile.policy.yml created in TB3 (not TB10)
+  with later units appending targets; root include added once.

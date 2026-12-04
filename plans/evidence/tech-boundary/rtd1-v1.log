@@ -1,0 +1,26 @@
+# RTD1 evidence log v1 — PG-native D design note
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-04 UTC.
+
+## Delivered
+
+- docs/architecture/durable-runtime-design-v1.md (9 sections): userland
+  `durable/` shape on K5/K6/K8 + River delivery; authority split;
+  identity/steps/checkpoints/waits/resume/cancel/versioning/history;
+  status-transition contract; K-integration points; RTD4 marker inputs;
+  acceptance boundary; test strategy; 3 owned design risks.
+
+## Self-review vs mandate (decision1.md §2)
+
+- INCLUDE 9/9 present; DEFER 6/6 present with stop-for-ruling tripwire;
+  NEVER-promises restated; no kernel changes (constraint restated +
+  irreducibility bar for any future proposal).
+- K4/K5/K8 API surfaces read before writing (Event/Sink, Effect/Attempt/
+  Store+transitions, Key/Receipt/Store); exact call shapes verified at RTD2.
+- w1pilot coexistence untouched (no migration designed or implied).
+
+## Evidence pointers for RTD2
+
+- Statuses: pending/running/waiting/completed/failed/canceled/held.
+- Tables: durable_workflows / durable_steps / durable_signals (app DB).
+- Markers for RTD4: durable import + Define/Register calls.

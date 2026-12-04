@@ -1,0 +1,33 @@
+# TB0 baseline log v1 — Technology Boundary Invariant implementation
+# Command: git rev-parse HEAD && git status --short && go version && task --version
+# Exit: 0 (each)
+# Date: 2026-12-03 19:52 UTC
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e ("M5 complete", ibmendoza, 2026-12-04 +0800)
+
+branch: main
+head: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+worktree: CLEAN (0 uncommitted entries; v2 plan's 0a2edca+90 baseline was committed
+  externally as 2b5ce5f "M5 complete": 157 files, +32991/-295, no stashes)
+go: go1.27.3 linux/amd64
+task: 3.48.0
+
+## Baseline delta vs v2 §2 (verified, not assumed)
+
+- All v2 §2 key paths survive committed: plans/prompt76.md, plans/*patterns*.md,
+  plans/technology-boundary-invariant-implementation-plan-v{1,2}.md,
+  kernel/authz/authz.go (TxPolicy present), admit/classbind.go,
+  docs/adr/kernel/0001-txpolicy-cancel-authz.md (still PROPOSED per file header).
+- Commit paths touching inventory areas: admit/* only (incl. classbind testdata
+  fixture modules). No river/, miniapp1/leadestimate code, go.mod, dbenv/,
+  testdb/, or docs/DBOS.md changes. v2 §3 inventory stands; only the baseline
+  pointer moves 0a2edca+90 -> 2b5ce5f clean.
+- v2 §2 remains the historical record; THIS log is the execution baseline.
+  Citations re-verified against 2b5ce5f where load-bearing (admit, authz,
+  w1pilot, dbenv, go.mod, ci.yml — all byte-identical to inventoried state).
+
+## Observation for TB3 (dependency gate design)
+
+- The commit carries nested fixture modules: admit/testdata/fail-classbind-*/go.mod,
+  admit/testdata/pass-classbind-b/go.mod, plans/evidence/wu-bc/f1-repro-v1/go.mod.
+  TB3's `go list -deps` sweep must define fixture-module handling (descend with a
+  separate module context vs exclude-by-path) before its first green claim.

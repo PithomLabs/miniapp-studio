@@ -72,16 +72,32 @@ mcp_log_header() {
   } >>"$1"
 }
 
-# mcp_redact SECRETS_FILE — filter stdin to stdout replacing every
+# mcp_redact SECRETS_FILE — stream stdin to stdout replacing every
 # fixed string listed in SECRETS_FILE (one per line) with <redacted>.
-# Used on all transcripts; secrets never reach evidence.
+# Used on all transcripts; secrets never reach evidence or terminal.
+# Line-streamed (never whole-read): callers tee live output during
+# long legs. Precondition: secrets are single-line tokens (true for
+# DSNs, passwords, keys — a secret containing a newline would not
+# match across the line boundary). Byte-identical to whole-read
+# replacement for all single-line secrets.
 mcp_redact() {
   python3 -c '
 import sys
 pats = [l.rstrip("\n") for l in open(sys.argv[1]) if l.strip()]
-data = sys.stdin.read()
-for p in pats:
-    data = data.replace(p, "<redacted>")
-sys.stdout.write(data)
+out = sys.stdout
+for line in sys.stdin:
+    for p in pats:
+        line = line.replace(p, "<redacted>")
+    out.write(line)
+    out.flush()
 ' "$1"
+}
+
+# mcp_redact_selftest SECRETS_FILE SECRET — prove the redactor kills
+# SECRET before any streaming starts (fail-closed canary: callers
+# abort instead of streaming past a broken redactor). Returns 0 iff
+# the secret is fully redacted.
+mcp_redact_selftest() {
+  _got="$(printf '%s\n' "$2" | mcp_redact "$1")"
+  [ "$_got" = "<redacted>" ]
 }

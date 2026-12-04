@@ -13,3 +13,5 @@ includes:
   miniapp1: ./Taskfile.miniapp1.yml
   kernel: ./Taskfile.kernel.yml
   mcp: ./Taskfile.mcp.yml
+  policy: ./Taskfile.policy.yml
+  live: ./Taskfile.live.yml

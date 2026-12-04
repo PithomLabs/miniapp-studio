@@ -32,7 +32,11 @@ func runWorkloadBind(args []string) error {
 	if err != nil {
 		return fmt.Errorf("workload-bind: %w", err)
 	}
-	pool, err := store.NewPool(ctx, dsn, 0)
+	pol, err := ownerPolicy()
+	if err != nil {
+		return fmt.Errorf("workload-bind: %w", err)
+	}
+	pool, err := store.NewPoolChecked(ctx, dsn, 0, pol)
 	if err != nil {
 		return redactDSN(fmt.Errorf("workload-bind: connect: %w", err), dsn)
 	}

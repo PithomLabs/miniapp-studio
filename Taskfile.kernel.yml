@@ -1,28 +1,19 @@
-# Kernel v0 library tasks. DB passwords below are local-dev
-# credentials for disposable databases, not shared secrets.
+# Kernel v0 library tasks. TB8: Neon-only (D2) — the Docker PG16/18 flow is
+# retired. T2 legs consume owner-managed Neon branch URLs; see
+# docs/architecture/neon-branch-prerequisites-v1.md (Kernel T2 legs).
 version: "3"
 
 tasks:
   env:
     desc: Check Kernel prerequisites
     cmds:
-      - command -v go docker psql
-      - docker info --format 'docker {{.ServerVersion}} OK'
+      - command -v go
 
-  db:up:
-    desc: Start disposable PG16 + PG18 for adapter tests
+  db:check:
+    desc: Verify Neon test-branch bindings for kernel T2 legs (fail-closed)
     cmds:
-      - docker rm -f kernel-pg16 kernel-pg18 2>/dev/null || true
-      - docker run -d --name kernel-pg16 -e POSTGRES_PASSWORD=kernel -e POSTGRES_DB=kernel -p 5546:5432 postgres:16-alpine
-      - docker run -d --name kernel-pg18 -e POSTGRES_PASSWORD=kernel -e POSTGRES_DB=kernel -p 5547:5432 postgres:18-alpine
-      - sleep 5
-      - psql "postgres://postgres:kernel@localhost:5546/kernel?sslmode=disable" -c 'select 1;'
-      - psql "postgres://postgres:kernel@localhost:5547/kernel?sslmode=disable" -c 'select 1;'
-
-  db:down:
-    desc: Stop disposable Kernel test databases
-    cmds:
-      - docker rm -f kernel-pg16 kernel-pg18 2>/dev/null || true
+      - 'test -n "$KERNEL_PG16_TEST_URL" || { echo "KERNEL_PG16_TEST_URL unset: provision a Neon PG16 branch per docs/architecture/neon-branch-prerequisites-v1.md"; exit 1; }'
+      - 'test -n "$KERNEL_PG18_TEST_URL" || { echo "KERNEL_PG18_TEST_URL unset: provision a Neon PG18 branch per docs/architecture/neon-branch-prerequisites-v1.md"; exit 1; }'
 
   test:
     desc: T1 unit + conformance on memory implementations (no DB)
@@ -33,11 +24,12 @@ tasks:
       - go test ./... -race -count=1
 
   test:db:
-    desc: T2 adapter conformance on PG16 + PG18 (race-enabled per WU-BC M5)
+    desc: T2 adapter conformance on Neon PG16 + PG18 branches (race-enabled per WU-BC M5)
     dir: kernel
+    deps: [db:check]
     cmds:
-      - KERNEL_TEST_DATABASE_URL="postgres://postgres:kernel@localhost:5546/kernel?sslmode=disable" go test ./pgstore/ -race -count=1 -v
-      - KERNEL_TEST_DATABASE_URL="postgres://postgres:kernel@localhost:5547/kernel?sslmode=disable" go test ./pgstore/ -race -count=1
+      - KERNEL_TEST_DATABASE_URL="$KERNEL_PG16_TEST_URL" go test ./pgstore/ -race -count=1 -v
+      - KERNEL_TEST_DATABASE_URL="$KERNEL_PG18_TEST_URL" go test ./pgstore/ -race -count=1
 
   check:
     desc: Static gate (format + vet + module boundary)

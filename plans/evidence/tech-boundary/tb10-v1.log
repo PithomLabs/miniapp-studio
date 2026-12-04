@@ -1,0 +1,42 @@
+# TB10 evidence log v1 — CI/Taskfile gates + drift detection
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-03 UTC.
+
+## Delivered
+
+- `.github/workflows/policy.yml` (new): path-filtered push/PR triggers
+  (go.mod, go.sum, policy/**, admit/**, dbenv/**, cmd/studio/app*,
+  Taskfile.policy.yml) + weekly schedule canary; 4 steps mirroring
+  `task policy:check` (fmt, vet, policy suite, gate cmd).
+- `ci.yml`: Go 1.26 → 1.27 (C7; repo go.mod requires 1.27.3 — 1.26 cannot
+  build it, so the old pin was unambiguously stale, not intentional).
+- No Taskfile.policy.yml changes needed (check target from TB3 already runs
+  the full gate incl. drift); no second engine added.
+
+## Verification
+
+- Workflow YAML parses (python yaml.safe_load → YAML-OK).
+- All 4 job steps simulated locally, green: FMT-OK, VET-OK, policy suite ok×2,
+  "policy: deps+boundary+endpoint gates passed".
+- Drift detection proven: TB3 red-proof showed deps/drift-added + drift-removed
+  findings on a mutated tree; inventory freshness enforced by
+  TestInventoryMatchesRealGoMod in every suite run.
+- Diagnostics sample (from TB3 red-proof): rule + module + "Technology Boundary
+  violation ..." + invariant doc pointer. Satisfies the naming requirement.
+
+## Ruling recorded (R20)
+
+- Separate `policy.yml` workflow instead of a `ci.yml` job: GitHub path filters
+  are workflow-scoped, so per-TB10 path scoping + schedule cannot live in the
+  shared workflow without perturbing it. v2 §7 named ci.yml; this deviation is
+  mechanical-equivalent (same gates, better scoping).
+
+## NOT RUN (reason each)
+
+- Scratch-branch CI dry-run: requires pushing a branch (outward-facing; no push
+  authorization in this mandate). Substituted: byte-identical local simulation
+  above. Owner may push any branch to observe the real run.
+- Required-status enablement: dashboard human step (branch protection → require
+  `policy / check`). Documented here for the Owner; not automatable by the agent.
+- Note: `policy.yml` deliberately does NOT run `./admit/` (7 pre-existing env
+  reds, R14) — admit stays in ci.yml's suite where its baseline stands.

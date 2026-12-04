@@ -1,0 +1,11 @@
+# Taskfile.policy.yml: Technology Boundary policy gate.
+# TB3 owns the deps target; TB4/TB7 append boundary/endpoint targets;
+# TB10 adds drift detection + CI wiring. Single writer at a time.
+version: "3"
+
+tasks:
+  check:
+    desc: Run all Technology Boundary gates against the repo root
+    cmds:
+      - go test ./policy/... -count=1
+      - go run ./policy/cmd/check --root .

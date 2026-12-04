@@ -1,0 +1,73 @@
+# RTD4 evidence log v1 — admission flip D+pgnative pending → markers
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-04 UTC. Method: TDD (RED observed, then GREEN).
+
+## Flip (substrate.go + classbind.go)
+
+- Manifest leg: D+pgnative pending → accept (runtime implemented);
+  substrate/pending rule DELETED (zero references remain repo-wide).
+- Code leg: usage.durable via studio-durable import (allowLines-honored);
+  D+pgnative REQUIRES markers (class/runtime-mismatch naming durable);
+  durable markers under any other declaration → engineMismatch("durable")
+  (one pre-switch arm, all classes); dual extended to dbos+durable
+  (river+durable deliberately NOT dual: D1 composition is legitimate —
+  per-class arms sort mini-file misuse).
+- withoutPending DELETED (revisit trigger met); deletion proven
+  behavior-preserving (suite identical before/after).
+- R16 placement revisited: substrate stays last (verdicts are binary,
+  so placement no longer affects outcomes; moving would churn
+  exact-assertion tests for zero verdict change). Comment updated.
+
+## Framework divergence (D3-traced, TB6-style)
+
+- Studio admission never calls framework validation (no contract import
+  in admit/ non-test) — Studio's matrix is the operative check, so the
+  flip is real, not a claimed override. Server/tool deployments use
+  contract only for digests/profiles (Class A shapes).
+- Framework contract/manifest.go has NO pgnative (ClassD requires dbos):
+  Studio-accepts/framework-rejects divergence, INVERTED vs TB11 (there
+  Studio lagged; here the framework lags). Pinned by
+  TestSubstrate_StudioAcceptsPgnativeFrameworkDiverged (breaks loudly
+  when upstream adds pgnative → convert to agreement proof).
+- Owner follow-up needed: upstream correction for pgnative (comment on
+  miniapp#1 or new issue — outward action, not taken here).
+- Observed, out of scope: tools/artifact_verify.go runs framework
+  Validate + a go-only tool gate (different surface, concurrent actor's
+  territory). Open question whether tool artifacts need a D story —
+  Owner decision, not assumed.
+
+## Fixtures + tests (all truthful, verified individually)
+
+- NEW: pass-classbind-d, fail-classbind-d-no-durable (exact len==1),
+  fail-classbind-d-dbos-mixed (dual), fail-classbind-b-with-durable
+  (mismatch); each with crash_test.go + crash_tests (real D minis).
+- NEW direct code-leg tests (4, exact, hermetic) + CheckEx tests (5,
+  incl. preemption pin: mismatch preempts crashproof stages).
+- Triage: 12 pre-existing tests gained exactly the mismatch finding.
+  Rule applied uniformly — fixtures whose point is NOT markers keep
+  zero external imports (exact assertions preserved):
+  - crashproof/determinism/coverage victims: D+pgnative → D+dbos+ADR
+    (substrate incidental; crash.go verified substrate-blind) or A+go
+    (coverage mechanics class-agnostic). Victim .go files byte-pristine
+    vs HEAD; 9 adr-eval.md records added (realistic §9A–G shape).
+  - ONLY marker-detection fixtures import markers (3: pass-d, mixed,
+    b-with-durable); their tests filter modules/unverified ONLY
+    (withoutModulesEnv; modules/denied still fails loudly — allow
+    lists must cover the `go list -m all` GRAPH incl. kernel's
+    requires, learned the hard way).
+- Rejected alternatives (documented, not silent): fixture vendoring
+  (`go list -m all` cannot compute `all` from vendor/); studio-require
+  (drags the 63-module root graph; offline testify lookup + online
+  allow-list hell); fixture go.sum surgery beyond need (owner item
+  territory stands for the baseline-7).
+
+## Verification
+
+- New/changed tests RED-observed before GREEN (manifest pending;
+  4× code-leg silence; triage victims' +1 accounted each).
+- Full admit suite ≡ baseline-7 exactly (both-directions diff),
+  before AND after withoutPending deletion (identical).
+- river + durable + policy suites green; `task policy:check` green;
+  full `go build ./...` green; gofmt clean.
+- Published docs untouched (composition-v1 §4 still records the
+  pre-flip state; parent todo boxes check at live proof, RTD5).

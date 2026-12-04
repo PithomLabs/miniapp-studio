@@ -1,0 +1,33 @@
+# TB9 evidence log v1 — documentation conflict remediation
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-03 UTC. Method: versioned-copy + surgical edits; v1 bytes intact.
+
+## Dispositions executed (register §10)
+
+- C1 DONE: `plans/app_category_guidelines-v2.md` (2296 lines + header/version
+  block; diff 40 changed lines): header version block + corrected audience/
+  companion/samples notes; substrate table D row → PG-native default;
+  §3.4 Substrate row; §3.5 approval-gated row; `### Class D` titles (2);
+  execution/state boundary line; D-substrate definition; borrowed-wait approval
+  line; §6.5 retitle + default-first annotation (code kept as exception shape);
+  §7.5 scope note; one-sentence taxonomy line; sources paragraph (plan4.1/
+  rea.md annotated unlocatable; ADR-001 → adapted ADR-0003). Class A/B/C
+  guidance verified already exception-framed, untouched.
+- C4 DONE: `plans/ultimate-roadmap-canonical-pointer-v1.md` (v2 canonical;
+  2-line twin diff documented; no content merge).
+- C5 DONE (in v2 header/companion/sources lines): rea.md + plan4.1/plan4.2
+  annotated unlocatable with register pointer; `patterns_plan.md` recorded
+  advisory-only (not edited — not a normative record).
+- C6 DONE (part 1): `AGENTS_GUIDELINES.md` §6.4 Technology Boundary dependencies
+  added (docs-only, surgical). C6 part 2 (§2.3 MiniappSpec wording) explicitly
+  left to its own authorized fix per v2 plan (out of TB9 scope).
+- C2/C3/C8: owned by TB2/TB11/TB6 respectively (done, see their logs).
+- C7: owned by TB10 (ci.yml toolchain alignment).
+
+## Verification
+
+- `diff` legacy v1 vs v2: 40 changed lines, all within the listed items.
+- Legacy `plans/app_category_guidelines.md`: zero modifications (git clean).
+- All cross-referenced new docs exist (6/6 paths verified above).
+- Doc-link audit: no new dangling refs introduced (every new pointer target
+  verified present; dangling legacy refs annotated, not replicated).

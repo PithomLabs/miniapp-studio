@@ -69,7 +69,11 @@ func provision(ctx context.Context, f provisionFlags) error {
 	if err != nil {
 		return fmt.Errorf("provision: %w", err)
 	}
-	pool, err := store.NewPool(ctx, dsn, 0)
+	pol, err := ownerPolicy()
+	if err != nil {
+		return fmt.Errorf("provision: %w", err)
+	}
+	pool, err := store.NewPoolChecked(ctx, dsn, 0, pol)
 	if err != nil {
 		return redactDSN(fmt.Errorf("provision: connect: %w", err), dsn)
 	}

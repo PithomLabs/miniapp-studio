@@ -1,1 +1,1 @@
-{"id":"fail-receipt-mutate","owner":"t","workflows":[{"id":"tick","class":"B","files":["*.go"]}],"allow_modules":[]}
+{"id":"fail-receipt-mutate","owner":"t","workflows":[{"id":"tick","class":"A","substrate":"go","database":"neon","files":["*.go"]}],"allow_modules":[]}

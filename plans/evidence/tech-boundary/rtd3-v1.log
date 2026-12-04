@@ -1,0 +1,69 @@
+# RTD3 evidence log v1 — recovery/fencing/isolation proofs
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-04 UTC.
+
+## Delivered (durable/recovery_test.go, 13 proofs, all -race clean)
+
+- Restart recovery: RestartCompletesWithoutReplay (kill -9 sim: drop
+  Runtime, reboot over surviving stores; s1 once/s2 twice totals),
+  RestartWhileWaiting (park → kill → signal → complete).
+- Fencing: ConcurrentResumeRunsOnce (8-racer barrier; exactly-once
+  execution; ok+busy covers all racers; ≥1 Busy proven).
+- Cancel: CheckpointRefusalStandsDown (cancel between step.Run and
+  Checkpoint records nothing, stays canceled) + completion/
+  exhaustion/hold CAS ErrTerminal→nil stand-downs (see Fixes).
+- Sweep: GraceBackstopHealsLostEnqueue (fresh signal not due; stale
+  signal surfaces + completes); DueWakeups conformance gains
+  mixed-tenant case (system-wide sweep pinned, binds pg too).
+- Evidence: Receipts_RecordedPerStep (key shape, evidence, deterministic
+  digest); ReceiptFailureFailsTurn (outage fails turn; heal reconciles
+  with the step's UpdatedAt); AuditBestEffort (R25 pin: narrative never
+  halts execution); BackfillsGap (crafted crash gap healed);
+  ToleratesDuplicate (real ErrDuplicateReceipt via blind List reads
+  as healed; write-once holds).
+- Effects: EffectKeyStable (attempt-independent; separates steps and
+  tenants); UnknownAfterFireSkipsRefire + UnknownBeforeFireAdoptsAndFires
+  (full UNKNOWN matrix: query-vs-adopt, exactly-once provider fires).
+- Host contract: ResumeWorker documents River MaxAttempts > durable
+  MaxAttempts (delivery must outlast terminal failure).
+
+## R25 — evidence-plane split (doctrine)
+
+- K8 receipts fail closed (reconciliation safety): completeStep errors
+  on append failure; reconcile prologue heals gaps every turn (after
+  claim, before attempt burn); dup-tolerant blind append (Receipt
+  carries no attempt, so List cannot address — no TOCTOU).
+- K4 audit best-effort (narrative): fail-closed audit would orphan
+  Create rows and couple availability to the trail; gaps
+  cross-detectable via receipts. Pinned; revisit needs doctrine decision.
+- Attempt-claim Complete/Fail advisory: terminal short-circuit
+  dominates (documented at both sites).
+
+## TDD cycles (RED observed, then GREEN)
+
+- Cancel-mid-step guard RED: completion CAS leaked ErrTerminal on
+  canceled rows (would burn a River attempt). Fixed at all three CAS
+  sites (completion/exhaustion/hold) → stand down silently.
+- ReceiptFailure + BackfillsGap RED (swallowed append; no reconcile).
+- Dup-intolerance RED across multi-turn suite (reconcile re-appended
+  live receipts) → tolerance added as its own RED→GREEN step.
+
+## Verification (observed)
+
+- `go test ./durable/ -count=1 -race` → ok (24 runtime/recovery
+  tests + 10 conformance; 2 live SKIP).
+- `go test ./river/ ./policy/...` → ok; `go build ./...` clean.
+- `task policy:check` → gates passed.
+- Admit converges at exactly baseline-7 (diff empty).
+- Mandate §4 hermetic coverage: restart ✓ no-replay ✓ timer/signal ✓
+  (incl. grace backstop) cancel+fencing ✓ tenant isolation ✓ effect
+  idempotency+UNKNOWN ✓. Memory/Neon consistency is structural (same
+  suite both backends); execution is RTD5.
+
+## Deferred with reason (not silent)
+
+- Live legs (kill -9 on Neon, pg SignalRace, pg reconcile paths):
+  RTD5 runbook; hermetic proofs above are the design, not the proof.
+- Lease-pause overlap (step longer than ClaimTTL): same class as RT2's
+  renewal hook — TTL obligation documented, no detector built.
+- Reconcile-every-turn cost (K dup appends): MVP-accepted, commented.

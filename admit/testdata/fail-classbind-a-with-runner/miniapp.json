@@ -1,1 +1,1 @@
-{"id":"fail-classbind-a-with-runner","owner":"t","workflows":[{"id":"run","class":"A","files":["*.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-kernel","github.com/jackc","golang.org/x"]}
+{"id":"fail-classbind-a-with-runner","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-kernel","github.com/jackc","golang.org/x"]}

@@ -1,1 +1,1 @@
-{"id":"pass-transport-justified","owner":"t","workflows":[{"id":"tick","class":"B","files":["*.go"]}],"allow_modules":[]}
+{"id":"pass-transport-justified","owner":"t","workflows":[{"id":"tick","class":"A","substrate":"go","database":"neon","files":["*.go"]}],"allow_modules":[]}

@@ -1,0 +1,53 @@
+name: policy
+
+# Technology Boundary gate (TB10). Runs hermetically (no credentials, no
+# network): dependency patterns, inventory drift, package boundary, endpoint
+# lint, and the policy package suite. Canonical local entry:
+# `task policy:check` (commands below mirror it; keep them in sync).
+# NOTE: the admit/ suite is NOT run here (7 pre-existing env reds, R14);
+# it stays in ci.yml where its baseline stands.
+# Separate workflow (not a ci.yml job) so path filters + schedule stay scoped.
+
+on:
+  push:
+    paths:
+      - "go.mod"
+      - "go.sum"
+      - "kernel/go.mod"
+      - "kernel/go.sum"
+      - "policy/**"
+      - "admit/**"
+      - "dbenv/**"
+      - "server/**"
+      - "store/**"
+      - "cmd/studio/app*"
+      - "Taskfile.policy.yml"
+  pull_request:
+    paths:
+      - "go.mod"
+      - "go.sum"
+      - "kernel/go.mod"
+      - "kernel/go.sum"
+      - "policy/**"
+      - "admit/**"
+      - "dbenv/**"
+      - "server/**"
+      - "store/**"
+      - "cmd/studio/app*"
+      - "Taskfile.policy.yml"
+  schedule:
+    - cron: "17 3 * * 1"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+      - run: test -z "$(gofmt -l policy/ admit/ cmd/studio/ store/)"
+      - run: go vet ./policy/... ./admit/
+      - run: go test ./policy/... -count=1
+      - run: go run ./policy/cmd/check --root .

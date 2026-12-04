@@ -31,13 +31,14 @@ func TestSummarizePinsRows(t *testing.T) {
 	if len(s.Approvals) != 1 || !strings.Contains(s.Approvals[0], "durable workflow flow") {
 		t.Fatalf("approvals = %v", s.Approvals)
 	}
-	if len(s.Modules) != 1 || s.Modules[0] != "stdlib only" {
+	// The D+pgnative marker import is a real (stub-resolved) module edge.
+	if len(s.Modules) != 1 || s.Modules[0] != "github.com/PithomLabs/miniapp-studio" {
 		t.Fatalf("modules = %v", s.Modules)
 	}
 	var buf bytes.Buffer
 	RenderSummary(&buf, s)
 	for _, want := range []string{"Go Miniapp: fail-determinism", "Class D", "2 files", "1 crash-test files",
-		"Dependencies: stdlib only", "owner approval before activation"} {
+		"Dependencies: github.com/PithomLabs/miniapp-studio", "owner approval before activation"} {
 		if !strings.Contains(buf.String(), want) {
 			t.Fatalf("rendered card missing %q:\n%s", want, buf.String())
 		}

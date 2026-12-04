@@ -1,0 +1,31 @@
+# RT4 evidence log v1 — admission flip B+river pending → markers
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-04 UTC. Method: TDD (RED observed, then GREEN).
+
+## Flip (substrate.go)
+
+- B+river and C+river manifest legs: pending → accept (adapter implemented).
+  D+pgnative pending retained (RTD4 owns that flip).
+- Code leg (classbind.go): B/C+river workflows now REQUIRE river-delivery
+  markers (riverqueue/* or studio-river imports, allowLines-honored) alongside
+  Tick/RunBatch. M10 TODO consumed by this change (deleted with implementation).
+
+## Fixture + test updates (all truthful, verified individually)
+
+- pass-classbind-b: gains riverqueue import + allow_modules entry (B+river now
+  provably complete: Tick + delivery markers).
+- fail-classbind-b-no-runner: unchanged code (no Tick, no markers) → now emits
+  exactly 2× class/runtime-mismatch (Tick + markers), asserted with message
+  checks; pending gone.
+- TestSubstrate_FrameworkPassStudioFail → TestSubstrate_FrameworkStudioAgreeOnRiver:
+  TB11 divergence dissolved by the flip; repurposed as a both-sides-accept
+  convergence proof (either side changing breaks loudly).
+- withoutPending narrowed to D-only (comment updated); D fixtures untouched.
+
+## Verification
+
+- New/changed tests RED-observed before GREEN (marker requirement failed on
+  Tick-only code; flip test failed on pending).
+- Full admit suite ≡ baseline-7 exactly (both-directions diff).
+- river (17 tests) + policy suites green; `task policy:check` green;
+  full `go build ./...` green (re-verified at RT4 close).

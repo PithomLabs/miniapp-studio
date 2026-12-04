@@ -61,6 +61,15 @@ type WorkflowDecl struct {
 	Class      string   `json:"class"`
 	Files      []string `json:"files"`
 	CrashTests []string `json:"crash_tests"`
+	// Substrate declares the execution substrate (go|river|dbos|pgnative).
+	// ADRRef points (submission-relative) at the DBOS evaluation record;
+	// required when Substrate is dbos. Both added by TB6 (Technology
+	// Boundary); empty values fail closed for classified workflows.
+	Substrate string `json:"substrate,omitempty"`
+	ADRRef    string `json:"adr_ref,omitempty"`
+	// Database declares the database substrate; "neon" is the only
+	// supported value (TB6).
+	Database string `json:"database,omitempty"`
 }
 
 // Finding is one rails violation with its fix.
@@ -85,16 +94,27 @@ func (f Finding) String() string {
 const studioModule = "github.com/PithomLabs/miniapp-studio"
 
 // studioContractPkgs is the pinned allow-list for Studio imports in
-// Miniapp files: the spec contract language ONLY (exact package
-// paths — a new spec/sub package fails the completeness test until
-// explicitly classified). Everything else under miniapp-studio/ is
-// denied (M13 default-deny inversion — the boundary fails closed for
-// new packages). allow_modules never overrides this: self-service
+// Miniapp files: the spec contract language plus the durable T1
+// userland library (exact package paths — a new pinned-area
+// subpackage fails the completeness test until explicitly
+// classified). Everything else under miniapp-studio/ is denied (M13
+// default-deny inversion — the boundary fails closed for new
+// packages). allow_modules never overrides this: self-service
 // listing cannot grant handoff authority (only a justified
 // admit:allow escapes, line by line).
+//
+// durable/ is pinned (decision1.md WU-RTD) because minis author Class
+// D steps in Go against its types (Define/Step/StepCtx/EffectKey);
+// denying it would make the runtime unusable by its own users. The
+// pin is import-path-only and grants no resources: host power inside
+// durable/ (PGStore, MigrateUp, DueWakeups sweep) needs a pool the
+// handler surface never provides (RU-A8), and an in-memory runtime
+// a handler could build is confined to its own memory. Symbol-level
+// fencing rides RTD4 if live evidence demands it.
 var studioContractPkgs = map[string]bool{
 	studioModule + "/spec":     true,
 	studioModule + "/genbuild": true,
+	studioModule + "/durable":  true,
 }
 
 // isStudioPath reports whether an import path belongs to the Studio
@@ -216,6 +236,9 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 		}
 		out = append(out, bindings...)
 	}
+	// Manifest↔source code consistency runs unconditionally (TB6/R18):
+	// it needs no spec document, and production validate never passes one.
+	out = append(out, checkRunnerUsage(m, srcDir, files)...)
 	// Coverage runs only on an otherwise-clean verdict: precise
 	// rule findings preempt the closure enumeration (a workspace
 	// that already fails admission needs fixes first), while a
@@ -235,6 +258,13 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 		}
 		out = append(out, verifyCrashProof(m, srcDir, files, live, o.Crash, o.EnforceGrade)...)
 	}
+	// Substrate runs last by design (TB6/R16; placement revisited at
+	// RTD4 when pending disappeared): transition findings no longer exist
+	// — every remaining substrate finding is precise — but admission
+	// verdicts are binary (any finding rejects), so placement no longer
+	// affects outcomes, only finding order. Kept last deliberately:
+	// moving it would churn exact-assertion tests for zero verdict change.
+	out = append(out, checkSubstrate(m, srcDir)...)
 	return out, nil
 }
 

@@ -73,6 +73,13 @@ func runMCP(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	pol, err := ownerPolicy()
+	if err != nil {
+		return fmt.Errorf("studio mcp: %w", err)
+	}
+	if err := checkServerDSNs(cfg, pol); err != nil {
+		return fmt.Errorf("studio mcp: %w", err)
+	}
 	srv, err := server.New(ctx, cfg, server.Options{})
 	if err != nil {
 		return err

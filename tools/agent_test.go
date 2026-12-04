@@ -66,7 +66,8 @@ func agentClaim(t *testing.T, h harness, agent, key, cred string) map[string]any
 
 func TestAgentClaimRound(t *testing.T) {
 	h := setupFakes(t)
-	conv, buildID := createBuild(t, h, createConversation(t, h, "ac-c", toolCredA), "ac-b", toolCredA)
+	conv := createConversation(t, h, "ac-c", toolCredA)
+	buildID, _ := createBuild(t, h, conv, "ac-b", toolCredA)
 	got := agentClaim(t, h, "w-1", "ac-k", toolCredA)
 	if got["assigned"] != true || got["build_id"] != buildID || got["conversation_id"] != conv {
 		t.Fatalf("claim = %v", got)
@@ -320,12 +321,30 @@ func TestAgentProgressRound(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "denied") {
 		t.Fatalf("wrong-gen progress err = %v", err)
 	}
-	// Oversize body refused before any write.
+	// Oversize body refused before any write. The boundary schema
+	// enforces the same 8192 bound as the code check, so the schema
+	// error surfaces (the code check remains as defense in depth
+	// for non-schema callers).
+	var progressBefore int
+	if err := h.owner.QueryRow(context.Background(),
+		`SELECT count(*) FROM studio.events WHERE tenant_id = $1 AND build_id = $2 AND type = 'agent.progress'`,
+		toolTenantA, buildID).Scan(&progressBefore); err != nil {
+		t.Fatal(err)
+	}
 	err = invokeErr(t, h, ToolAgentReportProgress, mustJSON(t, map[string]any{
 		"agent_id": "w-1", "build_id": buildID, "generation": gen,
 		"body": strings.Repeat("x", AgentMaxProgressBytes+1)}), "pr-p5", toolCredA)
-	if err == nil || !strings.Contains(err.Error(), "invalid arguments") {
+	if err == nil || !strings.Contains(err.Error(), "invalid-input") {
 		t.Fatalf("oversize progress err = %v", err)
+	}
+	var progressAfter int
+	if err := h.owner.QueryRow(context.Background(),
+		`SELECT count(*) FROM studio.events WHERE tenant_id = $1 AND build_id = $2 AND type = 'agent.progress'`,
+		toolTenantA, buildID).Scan(&progressAfter); err != nil {
+		t.Fatal(err)
+	}
+	if progressAfter != progressBefore {
+		t.Fatalf("oversize progress wrote %d events, want 0 new", progressAfter-progressBefore)
 	}
 	// Secret spans are scrubbed at the write path, never persisted raw.
 	span := "AKIAIOSFODNN7EXAMPLE"
@@ -583,7 +602,7 @@ func TestAgentSubmitDenials(t *testing.T) {
 		"digest":  AgentAssignmentDigest(toolTenantA, build2, "w-1", gen2),
 		"outcome": "completed", "summary": strings.Repeat("s", AgentMaxSummaryBytes+1)}
 	err = invokeErr(t, h, ToolAgentSubmitResult, mustJSON(t, bad), "sd-o", toolCredA)
-	if err == nil || !strings.Contains(err.Error(), "invalid arguments") {
+	if err == nil || !strings.Contains(err.Error(), "invalid-input") {
 		t.Fatalf("oversize-summary err = %v", err)
 	}
 	// Artifact manifest overflow refused.
@@ -594,15 +613,25 @@ func TestAgentSubmitDenials(t *testing.T) {
 	bad["summary"] = "ok"
 	bad["artifacts"] = arts
 	err = invokeErr(t, h, ToolAgentSubmitResult, mustJSON(t, bad), "sd-m", toolCredA)
-	if err == nil || !strings.Contains(err.Error(), "invalid arguments") {
+	if err == nil || !strings.Contains(err.Error(), "invalid-input") {
 		t.Fatalf("artifact-overflow err = %v", err)
 	}
-	// Unknown outcome refused.
-	bad["artifacts"] = nil
+	// Unknown outcome refused (no schema enum — the code check owns it).
+	// Omit artifacts entirely: explicit null would fail schema type
+	// validation before the outcome check (boundary order).
+	delete(bad, "artifacts")
 	bad["outcome"] = "merged"
 	err = invokeErr(t, h, ToolAgentSubmitResult, mustJSON(t, bad), "sd-u", toolCredA)
 	if err == nil || !strings.Contains(err.Error(), "invalid arguments") {
 		t.Fatalf("bad-outcome err = %v", err)
+	}
+	// All prior refusals left no partial state: a valid submit still succeeds.
+	ok := map[string]any{
+		"agent_id": "w-1", "build_id": build2, "generation": gen2,
+		"digest":  AgentAssignmentDigest(toolTenantA, build2, "w-1", gen2),
+		"outcome": "completed", "summary": "ok"}
+	if _, err := tryInvoke(t, h, ToolAgentSubmitResult, ok, "sd-ok", toolCredA); err != nil {
+		t.Fatalf("valid submit after refusals err = %v", err)
 	}
 }
 

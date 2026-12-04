@@ -76,6 +76,13 @@ func runServe(args []string) error {
 
 // serve runs the HTTP server until ctx ends.
 func serve(ctx context.Context, cfg server.Config) error {
+	pol, err := ownerPolicy()
+	if err != nil {
+		return err
+	}
+	if err := checkServerDSNs(cfg, pol); err != nil {
+		return err
+	}
 	ln, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {
 		return fmt.Errorf("studio: listen: %w", err)

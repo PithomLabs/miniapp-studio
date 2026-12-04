@@ -1,0 +1,25 @@
+# Deferred minors v1 — final-review polish items (TB3–TB11)
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-03 UTC. Source: fresh-reviewer findings re-graded Minor.
+# Rule: intentionally unfixed per one-pass discipline; each is cosmetic or
+# documentation-only with zero behavior impact. Fix on request, all or any.
+
+- M1: tb6-v1.log fixture count says 10 re-declared B→A; truth is 14
+  (11 + C1's 3). Evidence erratum only.
+- M2: admit/admit_test.go TestClassBindSkippedWithoutSpec comment ("without
+  SpecRaw the new gate does not run") is stale post-R18; behavior correct.
+- M3: .github/workflows/policy.yml header claims "admission fixture suites"
+  run; the job deliberately runs policy suite + gate only.
+- M6: server.New trusts cfg without a caller-must-validate doc note
+  (R11 allowlist justification lives in policy/endpoint.go + tb7 log).
+- M7: tb7-v1.log coverage table omits the w1pilot-bootstrap path row
+  (verified clean: pools-as-params, no raw DSN dial — unrecorded).
+- M8: allow-asymmetry undocumented (admit:allow honored on engine-import
+  lines but not the minirun-import line; fail-closed either way).
+- M9: R16 cost note wording muddled (finding-set order vs identical verdict).
+- M10: B-row River-marker requirement TODO unrecorded for RT landing
+  (code leg checks Tick + DBOS absence only, by design until RT).
+- M11: serve/mcp/gateway NEON_* hard-fail behavior change unlisted in tb7
+  (intended per D2; missing from the evidence narrative).
+- I4-docstring: TestClassBindPass "zero findings" docstring stale (test
+  red on pre-existing env cause; pending filtered by harness).

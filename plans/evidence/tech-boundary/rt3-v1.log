@@ -1,0 +1,34 @@
+# RT3 evidence log v1 — River conformance (hermetic) + live deferrals
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-04 UTC.
+
+## Hermetic conformance (15 tests, all green, GOPROXY=off where applicable)
+
+- Fencing state machine: constructor validation, missing/forged tenant
+  cancel (no run), infra-error retry (non-cancel), held-run-complete with
+  tenant ctx + completion marker, decided-skip, live-lease snooze.
+- Cross-tenant isolation: same job ID across tenants executes independently;
+  one's decision never skips the other (key space partitioned by tenant).
+- No context leakage across sequential invocations (inner sees own tenant;
+  caller ctx stays clean).
+- TenantActive: active/inactive/blank/infra-error quadrants (fake querier).
+- Adapter: construction validation, middleware wiring (exactly fencing),
+  queues + periodic passthrough, enqueue rejection order incl. nil-client
+  proofs (reject before any client touch).
+- MigrationVersions: non-empty embedded set, v1 first, ascending (lazy pool,
+  no dial — proves introspection needs no database).
+
+## Deferred to RT5 live legs (require Neon; cannot run hermetically)
+
+- Enqueue/InsertTx success paths (real insert + row visibility).
+- Start/Stop lifecycle (fetch loops, graceful drain under load).
+- MigrateUp execution (real DDL + version tracking + idempotent re-run).
+- WorkerMiddleware end-to-end through a live client (rivertest harness
+  against a real database, incl. RequireInserted assertions).
+- Periodic scheduling firing on schedule.
+
+## Admit convergence
+
+- Full admit suite re-verified: exactly the 7 pre-existing baseline
+  failures (modules/unverified env cause), zero new. M13 green with
+  river/ present (registry entry now satisfied).

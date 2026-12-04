@@ -1,0 +1,51 @@
+# TB7 evidence log v1 — endpoint coverage audit + DSN routing + lint
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-03 UTC. Method: audit reads + TDD (RED observed, then GREEN).
+
+## Coverage table (production DSN-construction sites; tests excluded per R9)
+
+| Site | Before | After | Proof |
+|---|---|---|---|
+| cmd/studio/provision.go pool | store.NewPool, unvalidated | store.NewPoolChecked + ownerPolicy() | this unit; hermetic tests unaffected (operators-only suite green) |
+| cmd/studio/workload.go pool | store.NewPool, unvalidated | store.NewPoolChecked + ownerPolicy() | usage test green |
+| cmd/studio/gateway.go owner pool (:192) | store.NewPool, unvalidated | store.NewPoolChecked + ownerPolicy() | gateway usage tests green; RoundTrip needs Neon env (NOT RUN here) |
+| server boot via serve() (main.go) | unvalidated cfg DSNs | checkServerDSNs(cfg, pol) before Listen | hermetic helper tests; serveOn tests untouched by design |
+| server boot via mcp serve | unvalidated | checkServerDSNs before server.New | mcp usage tests unaffected (fail before boot) |
+| server boot via gateway provision/upgrade | unvalidated | checkServerDSNs before server.New | gateway tests green-or-env-gated (see below) |
+| store/migrate.go migrateTo | already via dbenv.PoolConfig | unchanged (verified) | code read |
+| dbenv/provision.go ApplyFrameworkBaseline | already via PoolConfig | unchanged (verified) | code read |
+| migratedb/driver.go Open | ConnConfig from validated callers | unchanged (verified both callers) | code read |
+| kernel/pgstore Store open | caller-provided DSN, no Studio prod callers | unchanged by design (stdlib+pgx-only); Miniapp-boot rule recorded (R-TB7-1) | code read + caller search |
+| server.New internals | direct NewWithConfig | unchanged; lint-allowlisted with CLI-boundary justification | code read |
+
+## Commands + exits
+
+1. `go test ./store/ -run TestNewPoolChecked` → FAIL (RED, correct: stub nil),
+   then PASS x2 after implementation (hermetic, unroutable fixture hosts).
+2. `go test ./cmd/studio/ -run TestCheckServerDSNs` → FAIL (RED, correct:
+   stub nil), then PASS x2 after implementation.
+3. `gofmt -l` clean; `go vet ./cmd/studio/ ./store/ ./policy/...` exit 0
+   (after removing 4 same-package-unused dbenv imports — helpers live in
+   dsncheck.go, callers need no new import).
+4. Hermetic subset green: policy/... (full), store NewPoolChecked,
+   cmd/studio dsncheck + workload-usage + gateway-usage + operators suites.
+5. `go build ./...` (GOPROXY=off) exit 0, no output.
+
+## Addendum 2026-12-03 (minors polish; original bytes above preserved)
+
+- M7: coverage-table row omitted in v1 writing — w1pilot bootstrap path:
+  takes pools as params / `DataSource` from pool; no raw DSN dial. VERIFIED
+  CLEAN (code read), now recorded.
+- M11: behavior change listing omitted in v1 writing — `serve`, `mcp serve`,
+  gateway provision/upgrade, provision, workload-bind, and gateway-command
+  pool paths now hard-fail without NEON_* branch binding even with otherwise
+  valid DSNs (intended per D2; fail-closed with setup instructions).
+
+## NOT RUN (reason each; owner-terminal with Neon env required)
+
+- gateway RoundTrip/provision-live, server boot suites, store integration,
+  migratedb live legs: require TEST_DATABASE_URL + NEON_* (absent here).
+  Justification for safety without them: migrated paths execute identically
+  when env present (testdb.RunDSN already requires PolicyFromEnv success or
+  the test skips first — verified code read), so no suite can reach the new
+  code without a matching policy. Live re-run belongs to TB8 evidence slots.

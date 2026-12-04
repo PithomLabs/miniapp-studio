@@ -1,0 +1,183 @@
+# Review remediation evidence v1 — prompt.md (adv_review 20261204-044146)
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e + worktree
+# Date: 2026-12-04 UTC. Verdict addressed: NEEDS-REWORK (2 MAJOR + 11 MINOR).
+
+## F1 — overlapping-turn corruption: durable fence (MAJOR, fixed)
+
+Root cause as reviewed: K6 claim/adopt elects a candidate, but nothing
+bound durable writes to the winner; Checkpoint overwrote blindly.
+Renew-before-write was specified, then correctly rejected by the owner
+as check-then-act (lease can lapse between Renew success and the write).
+
+Fix (owner-amended): durable-side fencing generation.
+- `durable_workflows.fence_generation` (migration 000003, default 0).
+- `InstallFence` is the linearization point for durable-write
+  ownership: `SET fence = $g WHERE fence <= $g` (idempotent same-gen
+  reinstall for lost-response retry; older never overwrites newer;
+  concurrent installs converge on max — all three proven by test).
+  The turn performs zero business execution or mutation before it.
+- Every turn mutation (Checkpoint, ParkWait, CAS, IncrementAttempts)
+  verifies the installed generation atomically in-store (same
+  statement/transaction, pg; same mutex hold, Memory); mismatch fails
+  new `ErrStaleTurn`, mapped to retryable `BusyError` — never silent
+  success (silent stand-down would complete the River job while
+  non-terminal, stranding the workflow).
+- Checkpoint is additionally conditional on the expected prior
+  `next_step` (no repeat/regress/skip).
+- Renewal retained for liveness only (per-step, fast-fail on
+  `ErrFenced`/`ErrAlreadyDecided`); safety never depends on it.
+- Operator paths (Cancel, hold) pass `FenceSupervisory` (-1): skip the
+  match, leave the fence untouched. A supervisory BUMP was implemented
+  first, then reverted when `TestRuntime_VersionMismatchHolds` proved
+  it desyncs the fence from K6 generations (a live leaseholder fails
+  installation after an unrelated operator action). Cancel propagates
+  via the atomic terminal guards every mutation keeps; hold narrows
+  status, which turns re-check per iteration. Mid-flight+hold version
+  skew is unchanged pre-existing behavior (out of F1's ownership
+  scope), not a regression.
+- `Config.Claims` documented: one shared K6 authority per deployment
+  (split-brain claims stores admit colliding generations).
+- Test seam `beforeInstallFence` (kernel `beforeDecide` precedent)
+  pauses between K6 adopt and fence install.
+
+RED observed (all pre-fix): stale turn succeeded silently (nil);
+older install regressed fence 2→1; concurrent installs last-wrote
+(fence 1); stale Checkpoint/CAS/ParkWait/Increment all succeeded and
+mutated. Renew block temporarily neutered to evidence its RED
+(fast-fail + extension tests failed), then restored.
+GREEN: 6 runtime fence tests (incl. renew-succeeds-then-ownership-
+changes rejection, adopt/install pause with K6-at-2/durable-at-1
+split, install-loss BurnsNothing) + 3 conformance subtests, 20×
+race-clean; pg leg via the shared suite on Neon (see live section).
+
+## F2 — attempt budgets + recovery sweep (MAJOR, fixed)
+
+- `river.Config.MaxAttempts` (0 → `DefaultClientMaxAttempts` = 2 ×
+  durable default = 50), wired in `buildRiverConfig`. Derivation
+  documented in code: error turns burn 1:1 (bounded by the durable
+  budget) plus River-only burns (reconcile failures, pre-increment
+  infra errors, fencing pre-work failures, crashes, shutdowns); the
+  sweep backstop makes the exact value non-fatal. Headroom inequality
+  pinned by test (durable default rise fails loudly).
+- Recovery sweep in `river/` (D1: detection+enqueue on the delivery
+  side; `durable/` gains no scheduler): `StuckWorkflows` listing
+  (RUNNING + stale, new Store method both backends + conformance),
+  per-row driver check (`riverJobStateFor` direct SQL on river_job,
+  newest resume job by tenant+workflow id), redrive iff no live
+  driver. `needsDriver` matrix: available/pending/running/retryable/
+  scheduled skip (scheduled covers snoozed); missing/discarded/
+  cancelled/completed redrive (completed defensive: unreachable
+  through Resume nil paths, safe by idempotence).
+- Crash between detect and enqueue re-detects next pass; concurrent
+  sweeps may double-enqueue (fencing → single execution, proven by a
+  real-runtime hermetic test driving both resumes to exactly-once).
+- E2E leg 3 on Neon proves the full loop with the real driver check.
+- First incident found live: stacked snoozes (durable ~26s + middleware
+  ~40s) pushed availability +66s past a 60s poll (forensics: attempt-0
+  job, scheduled_at in river_job). Test-only fix (35s pre-sweep sleep
+  outlasts the 30s park lease → first-try adopt). Production note:
+  size retry/snooze budgets for STACKED backoffs (durable TTL +
+  middleware TTL), recorded here as the runbook amendment.
+
+## Minors (all fixed at root cause unless noted)
+
+1. EffectKey framing: length-prefix (`len:wf/len:step`); NUL-delimited
+   rejected (Key.Validate forbids NUL). Compat verified: zero external
+   consumers (repo grep), zero live DBs ever ran durable (only deleted
+   ephemeral branches) → no migration; new≠legacy direction pinned
+   (a forgotten legacy row could only re-fire, never false-skip).
+   RED: separator collision aliased pre-fix.
+2. pg deadline truncation in Go before bind/compare (pg timestamptz
+   rounds; contract is truncate). Conformance d4 nanos chosen at
+   .789µs to distinguish rounding from truncation.
+3. Non-destructive timer arrival: ParkWait leaves the stored deadline;
+   Checkpoint retires waits atomically. Crash-then-retry completes on
+   the ORIGINAL deadline (new runtime test; was re-parking later).
+   Asymmetric with signal consume (destructive dequeue + RTD6
+   redelivery) by necessity, documented.
+4. ADR ref: `EvalSymlinks` + prefix confinement on both sides,
+   1MiB bounded read via LimitReader (allocation before check was the
+   hole). RED: escaping intermediate symlink + oversized record both
+   passed pre-fix. Residual TOCTOU (swap between check and read)
+   matches pre-existing posture; full confinement needs openat2.
+5. `MigrateDown` mirroring Up (advisory lock, per-file tx coupling
+   down-SQL + version-row delete, pre-read of all downs before
+   running any, 42P01-missing-table → clean). up→down→up cycle
+   proven on Neon (new live test). Down-version listing tested.
+6. Dot-import runner detection: bare `Tick()`/`RunBatch()` calls count
+   under `import . minirun`, allow-line aware; symmetric
+   over-approximation with the existing selector arm, documented.
+7. DBOS positive markers for C/D+dbos symmetric with
+   river/pgnative legs; over-declaration arms already existed
+   (verified, not duplicated).
+8. Worker misconfiguration (nil deps, unfenced ctx) → JobCancel;
+   transients unchanged. Table test over both workers.
+9. Audit attribution: zero consumers (repo-wide grep) → narrowed the
+   guarantee instead of persisting: R25 clarified — K8 cross-detection
+   covers STEP-COMPLETION events only; lifecycle events (incl. cancel
+   actor/reason) are narrative-only, silently lost on outage by
+   design. Cancel-under-outage guard added. (rtd3-v1.log is frozen;
+   this section is the correction record.)
+10. AdoptVersion compatibility gate: target must equal the registered
+    def version, pointer in range, every completed step name present
+    in the new def; else `ErrVersionIncompatible`, row stays held.
+    Reorder-across-versions stays human-reviewed (step rows carry no
+    index) per the "reviewed version" contract. RED: all three
+    violations stamped silently pre-fix.
+11. ADR header: NOT REPRODUCIBLE. Verified header reads `**Status:**
+    Ratified (v6, 2026-12-03; ...)` and the file contains zero
+    occurrences of PROPOSED (case-insensitive grep). No change made.
+
+## Fixture strategy (RTD4 triage superseded)
+
+The DBOS positive requirement broke de-substrated D+dbos fixtures, and
+tolerance filters cannot serve crashproof tests (modules findings
+preempt the crashproof stage). Resolution: per-fixture `.stubs/`
+module doubles (dot-dirs are invisible to all scanners; in-fixture
+satisfies Digest's no-outside-replaces rule; nested go.mods stay out
+of every `go list`). Marker imports resolve hermetically; every
+affected test asserts exact finding sets; the `withoutModulesEnv`
+filter was deleted entirely. Rejected: shared sibling stubs (Digest
+forbids outside replaces), vendor/ (breaks `go list -m all`),
+fixture go.sum surgery (fragile, owner-item territory). Victim .go
+sources verified byte-pristine vs HEAD before re-marking.
+
+## Gates (hermetic, observed this session)
+
+- `go build ./...`, `go vet` on touched trees: clean.
+- `go test ./durable/ ./river/ -race`: green.
+- Admit suite: converges exactly at baseline-7 (new tests green;
+  one truthful expectation update where the DBOS arm correctly joins
+  an existing mismatch).
+- `task policy:check`: green. No `kernel/`/`w1pilot/` changes
+  (verified via status). No framework fork (framework repo clean).
+
+## Live legs (Neon, PG 18 — completed 2026-12-04 UTC)
+
+Second consolidated battery on a fresh branch (first-branch logs lost
+to premature `rm -rf`; first DSN destroyed, first branch deleted).
+Sanitized output: `review-fixes-live-v1.txt` (same dir; exit codes
++ all top-level PASS lines + both `ok` lines; no credential material
+in go-test output — sed redaction pass over the full combined log was
+clean before the /tmp dir was destroyed with the DSN).
+Command: `task live:decision1` equiv —
+`go test ./durable/ -run 'TestLive|TestStoreConformancePG|TestMigrate_FreshApply'`
+then `go test ./river/ -run 'TestLive'`, serial, separate run DBs.
+
+- durable: `ok .../durable 368.599s`, exit 0. Includes
+  TestStoreConformancePG (154.63s, 15 subtests incl. InstallFence,
+  InstallFenceConverges, FenceEnforced), TestLiveRuntime_* x7
+  (Completes, RestartRecovery, SignalWake, TimerSweepWakes,
+  CancelAndFence, TenantIsolation, UnknownReconciles),
+  TestMigrate_* (incl. FreshApplyAndRerun 41.47s, UpDownUpCycle).
+- river: `ok .../river 370.010s`, exit 0. TestLiveMigrateUpIdempotent,
+  TestLiveEnqueueVisibility, TestLiveStartStopDrain,
+  TestLiveMiddlewareEndToEnd (162.10s), TestLiveDurableResumeEndToEnd
+  (137.46s).
+- Zero FAIL/panic lines; 33 PASS lines total (18 top-level, incl.
+  15-name conformance subtests) across both packages.
+- PG 16 leg: NOT RUN (no PG16 project exists; both projects PG 18).
+
+First-run live-found issues (fixed with hermetic RED->GREEN before
+this battery): pg CAS terminal-guard gap, microsecond truncation
+divergence, e2e poll budget exhaustion. None recurred.

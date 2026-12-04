@@ -275,6 +275,20 @@ For shared, long-lived Builder services:
 - If a source cannot be fetched or pinned, mark claims that depend on it as unverified rather than silently claiming verification.
 - Do not assume an upstream CLI option, exit code, event format, or session behavior from a comment or a mutable documentation page. Test the pinned version.
 
+### 6.4 Technology Boundary dependencies (TB9)
+
+- Framework dependencies stay inside the approved substrate: Go, Neon PostgreSQL
+  via pgx, River/DBOS per the Class A–D matrix (`docs/architecture/technology-boundary-policy-v1.md`).
+  No alternative database, queue, workflow engine, or infrastructure provider
+  becomes a framework dependency without explicit Owner approval in a new policy
+  version. Run `task policy:check` before adding or changing any dependency.
+- Provider SDKs belong in Miniapp application packages only — never in framework
+  core (`kernel`, `server`, `store`, `admit`, `approve`, `dbenv`, `secrets`,
+  `broker`). The package-boundary gate enforces this; SDK-in-app remains allowed.
+- Direct engine imports (`dbos-inc/*`, `riverqueue/*`) belong only in centralized
+  adapter packages, never in business logic. DBOS use additionally requires an
+  approved ADR-001 evaluation record (`docs/adr/0003-*`).
+
 ---
 
 ## 7. Agent-friendly implementation instructions

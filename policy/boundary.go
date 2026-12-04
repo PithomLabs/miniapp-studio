@@ -1,0 +1,139 @@
+package policy
+
+import (
+	"fmt"
+	"strings"
+)
+
+// PackageImports is one repo package with its non-test imports.
+//
+// NOTE (residual, TB4): test-file imports are out of scope for v1. A core
+// package's _test.go importing a banned segment is not flagged here; module
+// presence is still governed by the TB3 dependency gate. Extending this scan
+// to TestImports is future work, not a silent pass — this comment is the record.
+type PackageImports struct {
+	Dir     string
+	Imports []string
+}
+
+// BoundaryConfig tunes the package-boundary gate.
+type BoundaryConfig struct {
+	// CorePrefixes are repo-relative dirs constituting framework core.
+	CorePrefixes []string
+	// AdapterDirs may hold direct engine imports (centralized adapters).
+	AdapterDirs []string
+	// SDKPrefixes are provider-SDK module prefixes banned from core.
+	SDKPrefixes []string
+	// DriverSegments reuses dep deny segments for non-pgx drivers in core.
+	DriverSegments []string
+}
+
+// DefaultBoundaryConfig carries the v1 core registry. Sprites/MCP transport
+// SDKs are deliberately absent from SDKPrefixes: transport is not a provider
+// integration.
+func DefaultBoundaryConfig() BoundaryConfig {
+	return BoundaryConfig{
+		CorePrefixes: []string{
+			"kernel", "server", "store", "admit", "approve",
+			"dbenv", "secrets", "broker", "river", "durable",
+		},
+		// w1pilot is the grandfathered DBOS adapter (bounded W1 pilot +
+		// sunset obligation per plan §5-B). river/ is the approved River
+		// adapter (decision1.md RT track): engine imports allowed here and
+		// only here (plus w1pilot for DBOS). durable/ is core but NOT an
+		// adapter (decision1.md WU-RTD): the one-way ruling (river imports
+		// durable, never the reverse) is enforced by rule (b) below.
+		AdapterDirs: []string{"w1pilot", "river"},
+		SDKPrefixes: []string{
+			"github.com/slack-go/",
+			"github.com/google/go-github/",
+			"github.com/stripe/stripe-go",
+			"github.com/twilio/twilio-go/",
+			"github.com/sendgrid/sendgrid-go/",
+			"github.com/resend/resend-go/",
+			"github.com/box/box-go-sdk",
+			"github.com/intercom/intercom-go/",
+			"github.com/hubspot/hubspot-api-go/",
+		},
+		DriverSegments: []string{
+			"sqlite", "sqlite3", "mysql", "mariadb", "pq", "mssql",
+			"godror", "clickhouse", "mongo-driver",
+		},
+	}
+}
+
+func underDir(dir string, prefixes []string) bool {
+	for _, p := range prefixes {
+		if dir == p || strings.HasPrefix(dir, p+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+func hasPathPrefix(path string, prefixes []string) bool {
+	for _, p := range prefixes {
+		if strings.HasPrefix(path, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasSegment(path string, segments []string) string {
+	for _, seg := range strings.Split(strings.ToLower(path), "/") {
+		for _, s := range segments {
+			if seg == s {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+// CheckBoundary enforces: (a) no provider SDKs in core packages; (b) direct
+// engine imports (dbos-inc, riverqueue) only in adapter dirs, repo-wide;
+// (c) no non-pgx drivers in core. Application packages may use SDKs freely.
+func CheckBoundary(pkgs []PackageImports, cfg BoundaryConfig) []Finding {
+	var out []Finding
+	for _, p := range pkgs {
+		core := underDir(p.Dir, cfg.CorePrefixes)
+		adapter := underDir(p.Dir, cfg.AdapterDirs)
+		for _, imp := range p.Imports {
+			if core && hasPathPrefix(imp, cfg.SDKPrefixes) {
+				out = append(out, Finding{
+					Rule:   "boundary/sdk-in-core",
+					Module: p.Dir + ":" + imp,
+					Message: fmt.Sprintf("Technology Boundary violation: provider SDK %q imported by core package %q; "+
+						"provider integrations belong in application packages (see %s)", imp, p.Dir, policyDoc),
+				})
+			}
+			if !adapter && isDirectEngineImport(imp) {
+				out = append(out, Finding{
+					Rule:   "boundary/engine-direct",
+					Module: p.Dir + ":" + imp,
+					Message: fmt.Sprintf("Technology Boundary violation: direct engine import %q outside centralized "+
+						"adapters; depend on framework contracts, not engine SDKs (see %s)", imp, policyDoc),
+				})
+			}
+			if core && !adapter {
+				if hit := hasSegment(imp, cfg.DriverSegments); hit != "" {
+					out = append(out, Finding{
+						Rule:   "boundary/driver",
+						Module: p.Dir + ":" + imp,
+						Message: fmt.Sprintf("Technology Boundary violation: non-pgx driver %q in core package %q "+
+							"(see %s)", imp, p.Dir, policyDoc),
+					})
+				}
+			}
+		}
+	}
+	return out
+}
+
+// isDirectEngineImport matches engine SDK paths. Framework contract paths
+// (PithomLabs/miniapp/...) are the blessed route and never match here.
+func isDirectEngineImport(imp string) bool {
+	return strings.HasPrefix(imp, "github.com/dbos-inc/") ||
+		strings.HasPrefix(imp, "github.com/riverqueue/")
+}

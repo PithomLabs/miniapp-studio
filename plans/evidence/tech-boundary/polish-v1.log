@@ -1,0 +1,28 @@
+# Minors polish evidence log v1 (M1–M3/M6–M11/I4-docstring)
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-03 UTC. All items docs/comments only; zero behavior change.
+
+## Fixed in tree
+
+- M2: admit_test.go SkippedWithoutSpec comment corrected (spec↔manifest leg
+  gated; manifest↔source leg unconditional since R18).
+- M3: policy.yml header corrected (policy suite, not admission fixtures) +
+  note explaining why admit/ stays out (R14 reds).
+- M6: server.New doc comment gains caller-must-validate note (R11).
+- M8: allow-asymmetry documented at classbind.go import loop.
+- M10: RT TODO placed at the B rule in classbind.go.
+- I4-docstring: TestClassBindPass docstring corrected (zero non-pending).
+
+## Recorded here (homes frozen/append-only, not rewritten)
+
+- M1 erratum: tb6-v1.log says "10 re-declared B→A"; truth is 14 (11 in the
+  main pass + C1's 3). tb6 log bytes preserved; this entry corrects it.
+- M9 reword (applies to retired tracker R16, frozen): "Ordering changes only
+  finding-set ORDER (coverage/crash stages evaluate before substrate
+  findings append); the fail verdict for violating workspaces is identical.
+  Revisit placement when substrate/pending disappears at RT/WU-RTD."
+
+## Verification
+
+- gofmt clean; `go build ./...` green; `task policy:check` green; admit
+  suite re-converged exactly-baseline-7 (see Closeout activity line).

@@ -1,0 +1,85 @@
+# RTD2 evidence log v1 — durable runtime implementation + migrations
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-04 UTC.
+
+## Delivered
+
+- durable/types.go — Status/Workflow/StepRecord/SignalRecord/Store/errors
+  (Store.ParkWait documents due-timer + stored-deadline-wins + terminal
+  refusal; normative for both backends).
+- durable/memory.go — mutex-guarded Store (NewMemoryStoreWithClock for
+  shared fake clocks).
+- durable/runtime.go — NewRuntime/Define/Register/Create/Resume/Signal/
+  Cancel/AdoptVersion/DueWakeups + BusyError + Clock injection.
+- durable/migrations/000001_durable_core.up.sql (+down, dev-only) —
+  durable_workflows/steps/signals in the APPLICATION database; tenant
+  predicates (no RLS); sweep/consume/stale indexes.
+- durable/migrate.go — MigrateUp (advisory lock 5524848869777039046,
+  durable_schema_migrations tracking, per-file tx) + MigrationVersions.
+- durable/pgstore.go — full pgx Store (FOR UPDATE lock order
+  workflows→signals; SKIP LOCKED consume; db-time due checks;
+  classify-no-redecide CAS/Adopt; var _ Store seam).
+- durable/pgstore_live_test.go — TestMigrate_FreshApplyAndRerun +
+  TestStoreConformancePG via testdb.RunDSN (skip-verified, RTD5 runs).
+- durable/migrate_test.go — hermetic set/shape pins (no RLS assertion).
+- durable/runtime_test.go (11 tests) + store_conformance_test.go (10
+  subtests, incl. ParkWaitDueTimer, ParkWaitTerminal, SignalRace).
+- river/resume.go — DurableRuntime seam + ResumeWorker/SweepWorker/
+  SweepArgsFor/SweepPeriodic (one-way: river imports durable only).
+- river/resume_test.go — 9 hermetic glue tests (real runtime turn).
+- policy/boundary.go — durable/ registered core (non-adapter: rule (b)
+  enforces the one-way engine ruling) + red-proof test.
+- admit/admit.go + admit_test.go — M13: durable/ contract-pinned
+  (minis author steps in Go; host power fenced by pool unreachability).
+
+## TDD cycles (RED observed, then GREEN)
+
+- Runtime clock: multi-turn tests got BusyError after rig.advance —
+  Resume read leases on the wall clock while claims ran the fake one.
+  Fix: Config.Clock (nil→time.Now; production unchanged); rig shares
+  one clock across store/claims/runtime. Honest gap, not test-papering:
+  deterministic expiry was the RED design (file header).
+- Due-timer arrival (REAL BUG): ParkWait never returned arrived for
+  timers — wake turns re-parked forever (RED showed WaitTimer EXTENDED
+  to T0+3h on the wake turn: relative-sleep infinite defer). Fix:
+  due→arrived with empty payload; STORED deadline wins over passed
+  (first deadline fires; spurious wakes never extend). Specified on
+  the interface; conformance binds pg identically.
+- Park-after-cancel resurrection (REAL RACE): cancel landing between
+  the turn's status check and ParkWait flipped canceled→waiting (RED
+  at both store and runtime levels). Fix: ParkWait refuses terminal
+  rows (ErrTerminal); Resume stands down silently. RTD3 hammers it.
+- DefineValidates sloppiness (mine): dup-case passed vacuously via
+  nil-Run; fixed with real Run funcs + explicit nil-Run/negative cases.
+- M13 fail-closed: new durable/ area red until contract-pinned (see
+  Delivered for the deny-vs-pin analysis; spec has no workflow DSL
+  that would let authors avoid the import).
+
+## Verification (observed)
+
+- `go test ./durable/ -count=1 -race` → ok (11 runtime + 10
+  conformance incl. 500ms stored-deadline case; 2 live SKIP without env).
+- `go test ./river/ ./durable/` → ok (9 glue incl. real-turn drive).
+- `go test ./policy/...` → ok (incl. durable-core red-proof + inventory
+  unchanged: no new external modules this unit).
+- `task policy:check` → "policy: deps+boundary+endpoint gates passed".
+- `go build ./...` → clean.
+- Admit: M13 green; full suite converges at exactly baseline-7
+  (diff vs /tmp/admit-baseline-names.txt empty after duration strip).
+- Forbidden grep (docker/testcontainers/localhost/DSN) over new files:
+  empty. kernel/ + w1pilot/ untouched (git status clean); tools/ and
+  prompt74/todo.md modifications are the concurrent actor's, not mine.
+- gofmt/vet clean on durable/, river/, policy/, admit/.
+
+## Deferred with reason (not silent)
+
+- pgstore behavior + fresh-apply/re-run: compile-verified only; the
+  SAME conformance suite binds pg owner-terminal (RTD5 runbook).
+- classbind.go durable→D mapping: RTD4's flip (markers), not M13 area
+  classification; left untouched deliberately.
+- Symbol-level fencing of durable host power in handlers: import pin
+  grants no resources (pools unreachable, RU-A8); RTD4 adds rules only
+  if live evidence demands.
+- Signal-before-park true race test: SignalRace (exact-once, 50
+  signals, -race clean) is the RTD2 proof; RTD3 adds kill -9/fencing
+  hammers.

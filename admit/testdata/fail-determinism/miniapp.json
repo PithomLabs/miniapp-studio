@@ -1,1 +1,1 @@
-{"id":"fail-determinism","owner":"t","workflows":[{"id":"flow","class":"D","files":["*.go"],"crash_tests":["*_test.go"]}],"allow_modules":[]}
+{"id":"fail-determinism","owner":"t","workflows":[{"id":"flow","class":"D","substrate":"pgnative","database":"neon","files":["*.go"],"crash_tests":["*_test.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-studio"]}

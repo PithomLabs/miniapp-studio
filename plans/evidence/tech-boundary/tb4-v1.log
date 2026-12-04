@@ -1,0 +1,34 @@
+# TB4 evidence log v1 — package-boundary registry + lint
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-03 UTC. Method: TDD (RED observed, then GREEN).
+
+## Commands + exits
+
+1. `go test ./policy/ -run TestCheckBoundary` → FAIL (RED, correct): 3 boundary
+   tests failed on zero-value stub (SDK-in-core output truncated by tail but
+   failing; engine + driver failures quoted).
+2. `go test ./policy/...` after boundary.go → policy package PASS (unit GREEN).
+3. `go test ./policy/...` after cmd boundary test added → FAIL (RED, correct):
+   TestRun_BoundaryViolationFails (wiring absent); unit tests still green.
+4. `gofmt -l policy/` → flagged boundary.go (continuation indent); `gofmt -w`
+   fixed; re-run green. `go vet ./policy/...` clean.
+5. `task policy:check` on real tree → exit 0: suite green +
+   "policy: deps+boundary gates passed" (zero-findings acceptance).
+6. Fixture red proof inherited from TB3 log (deps); boundary red proof =
+   TestRun_BoundaryViolationFails RED run above + `boundary/sdk-in-core` output
+   assertion in the passing suite.
+
+## Files added/changed by TB4
+
+- policy/boundary.go (registry + CheckBoundary + isDirectEngineImport)
+- policy/boundary_test.go (4 tests)
+- policy/cmd/check/main.go (lister via `go list -e`, boundary step)
+- policy/cmd/check/main_test.go (+1 wiring test)
+
+## Design record (see tracker R9-R10)
+
+- Core set: kernel, server, store, admit, approve, dbenv, secrets, broker
+  (all dirs verified present). AdapterDirs: w1pilot (grandfathered, sunset owed).
+- Test-file imports out of scope v1 (recorded residual in code comment).
+- `go list -e` keeps reporting parseable imports offline (GOPROXY=off in cmd
+  env); total exec failure fails closed (exit 2).

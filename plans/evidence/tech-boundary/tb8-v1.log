@@ -1,0 +1,47 @@
+# TB8 evidence log v1 — test/CI topology migration (Neon-only, D2)
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-03 UTC.
+
+## Decision record
+
+- Pivotal question (can Neon provide PG16-vs-18 legs?): YES, evidenced —
+  official Neon docs state PG 14–19 supported with the major selected per
+  project (https://neon.com/docs/reference/compatibility, fetched 2026-12-03).
+  Therefore NO exception request is filed: both legs migrate (D2 compliant).
+- Kernel migrations/tests need no superuser-only statements (grep-verified:
+  no extensions, event triggers, tablespaces, unlogged, fdw/cron) —
+  `neon_superuser`-membership roles suffice.
+- CI service container: NOT rebuilt here. Owned by the ADR-007 Fly-native CI
+  track; the decision record exists at
+  `docs/architecture/decisions/007-ci-controller.md` (Proposed 2026-11-27).
+  Linkage recorded; `ci.yml` R302 self-notation left intact.
+
+## Changes (Taskfile.kernel.yml only)
+
+- Retired: `db:up`/`db:down` (Docker PG16/18), docker/psql from `env`.
+  Historical references (evidence docs, prompt67_plan) left intact as archive.
+- New: `db:check` (fail-closed presence gate for KERNEL_PG16/18_TEST_URL).
+- Rewired: `test:db` consumes `$KERNEL_PG16_TEST_URL`/`$KERNEL_PG18_TEST_URL`
+  via `KERNEL_TEST_DATABASE_URL`, deps on `db:check`, `-race` preserved.
+- Prereqs doc gained a Kernel T2 legs section (projects, env vars, commands).
+
+## Verification
+
+- `task --list` parses (kernel:check/db:check/env/test/test:db listed).
+- `task kernel:db:check` without env → fails closed with runbook pointer
+  (exit 201 wrapper; observed message quoted verbatim in run output).
+- Live legs NOT RUN (no Neon credentials/branches in this session — same
+  standing constraint as prior WUs; owner-terminal below).
+
+## Owner-terminal runbook (versioned evidence slots reserved)
+
+```sh
+# 1. Provision: one Neon PG16 project + branch, one PG18 project + branch.
+#    Compose DSNs with ?sslmode=verify-full (0600 files or env, never flags).
+export KERNEL_PG16_TEST_URL='postgres://USER:PASS@EP-16/.../db?sslmode=verify-full'
+export KERNEL_PG18_TEST_URL='postgres://USER:PASS@EP-18/.../db?sslmode=verify-full'
+# 2. Gate + legs (record full output to plans/evidence/tech-boundary/tb8-t2-v1.log)
+task kernel:db:check
+task kernel:test:db
+# Expected: both pgstore legs green with -race; any red is a TB8 defect.
+```

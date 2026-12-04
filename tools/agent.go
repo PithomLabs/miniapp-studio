@@ -448,12 +448,17 @@ func (d Deps) agentSubmitResult(ctx context.Context, call registry.ToolCall) (js
 	if err := checkEventID(in.EventID); err != nil {
 		return nil, err
 	}
-	if in.Digest == "" || in.Digest != AgentAssignmentDigest(tenant, in.BuildID, in.AgentID, in.Generation) {
-		return nil, errDenied()
-	}
+	// Existence before authorization detail (no-existence-oracle):
+	// the tenant-scoped lookup runs first so foreign-or-missing
+	// builds report not-found regardless of digest validity. A bad
+	// digest on the caller's OWN visible build still denies below.
+	// Lock order unchanged (build row, then lease row).
 	b, err := requireBuild(ctx, call.Tx, tenant, in.BuildID, true)
 	if err != nil {
 		return nil, err
+	}
+	if in.Digest == "" || in.Digest != AgentAssignmentDigest(tenant, in.BuildID, in.AgentID, in.Generation) {
+		return nil, errDenied()
 	}
 	lease, err := leaseOf(ctx, call.Tx, tenant, in.BuildID, in.AgentID)
 	if err != nil {

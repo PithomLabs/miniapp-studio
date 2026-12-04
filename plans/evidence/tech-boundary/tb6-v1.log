@@ -1,0 +1,76 @@
+# TB6 evidence log v1 — Class×Substrate×ADR admission binding
+# Target SHA: 2b5ce5f16bec925d11b13d2e9980573e70c9406e
+# Date: 2026-12-03 UTC. Method: TDD per slice (RED observed, then GREEN).
+
+## Entry-gate evidence (REQUIRED before implementation; v2 TB6 constraint)
+
+(a) River contract: UNVERIFIABLE — no `riverqueue` dependency, no `river/`
+    adapter, no framework River executor in tree or module cache. Per the entry
+    gate, River-marker checks are implemented as explicit pending failures
+    ("River adapter not implemented (RT track)"), never assumed. No composition
+    behavior is claimed.
+(b) Framework override call path (traced, not assumed):
+    `registry.Register(manifest, impl, env)` [registry/registry.go:121]
+      → `MiniappManifest.Validate()` [contract/manifest.go:303]
+        → `ToolManifest.validate()` → `checkSubstrate()` [manifest.go:168,215]
+    Runs at miniapp BOOT/registration (e.g. w1pilot NewVersion → reg.Register).
+    Studio admission (`admit.CheckEx` via `studio app validate` → appreivew.go)
+    runs PRE-DEPLOY. Precedence is therefore structural phase ordering: a Studio
+    FAIL blocks deployment, so a framework boot-PASS can never resurrect it.
+    Conversely the framework D→dbos-only rule would fail a PG-native-D miniapp
+    AT BOOT — hence Studio admission fails such declarations first (D+pgnative
+    pending diagnostic), keeping both layers consistent. BNoRunner + pending
+    fixtures prove the Studio side; no override is claimed beyond phase ordering.
+
+## Implementation
+
+- admit/admit.go: WorkflowDecl += Substrate/ADRRef/Database (omitempty);
+  checkSubstrate wired LAST in CheckEx (R16).
+- admit/substrate.go (new): matrix/presence/unknown/pending/ADR-record checks.
+- admit/classbind.go: checkRunnerUsage += engine markers (dbos/river imports,
+  allowLines-honored) + dual rule + D handling; split out of checkClassBinding
+  to run unconditionally (R18); doc comments updated.
+- Fixtures: 36 workflows given truthful declarations; 10 class-incidental
+  fixtures re-declared B→A+go (R19); M13 deniedTop += policy.
+- Tests: substrate_test.go (7), runnerengines_test.go (6),
+  withoutPending harness filter + TODO (R15), BNoRunner dual assertion.
+
+## Verification
+
+- RED runs observed for substrate unit tests (5 fail), engine-marker tests
+  (4 fail after de-vacuuming the batch-rule overlap), cmd wiring (1 fail).
+- Full admit suite converges EXACTLY to the 7 baseline failures (verified via
+  pristine-HEAD worktree diff both directions; worktree removed afterwards).
+- Baseline 7 (pre-existing, modules/unverified env cause, untouched):
+  TestAdmitMinirunUse, TestAdmitRawStores, TestClassBindAWithRunner,
+  TestClassBindPass, TestClassBindSkippedWithoutSpec, TestClassBindSpecMismatch,
+  TestCoverageKernelProbe.
+- gofmt/vet clean on admit/.
+
+## Deferred with reason (not silent)
+
+- R13: per-class operational attestations (no manifest schema designed).
+- R17: review-card substrate display (needs spec↔manifest join design).
+- PG-native D markers + River marker verification (no runtimes; WU-RTD/RT).
+
+## Slice 2 record (code leg, R18)
+
+- Extended `checkRunnerUsage` (classbind.go): engine-marker detection
+  (dbos-inc/riverqueue import prefixes, allowLines-honored) + dual rule
+  (subsumes per-marker mismatch) + D handling (consistency only, no runner
+  requirements). 6 unit tests (runnerengines_test.go), RED-observed (one test
+  fixed mid-cycle for vacuity: batch overlap).
+- Split: `checkRunnerUsage` runs unconditionally in CheckEx (was SpecRaw-gated
+  inside checkClassBinding); `goCheckOptions` never passes SpecRaw in
+  production (verified), so gating code-consistency on spec would disable it.
+- Fixtures: 10 class-incidental B fixtures re-declared A+go (R19);
+  `withoutPending` harness filter (R15); M13 deniedTop += policy; BNoRunner
+  asserts mismatch+pending end-to-end.
+- Convergence: full admit suite ≡ baseline-7 exactly (both directions diffed
+  against pristine-HEAD worktree, since removed). Baseline 7 are pre-existing
+  modules/unverified env failures; one tidy attempt worsened them and was fully
+  reverted; one stray go.sum from a download experiment was removed + state
+  re-verified.
+- Ordering (R16): checkSubstrate runs LAST so transition findings never preempt
+  coverage/crash-proof stages (proven necessary by empty-findings failures
+  mid-landing); revisit when pending disappears.

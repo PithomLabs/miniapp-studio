@@ -4,7 +4,7 @@ Target: `main` @ `0a2edca`. Single live tracker per
 `plans/prompt74/todo_plan.md`. A box checks only when its evidence
 pointer exists on disk.
 
-## M3 — real local-agent loop. Verdict: PARTIAL
+## M3 — real local-agent loop. Verdict: COMPLETE
 
 - [x] [agent] MCP2 T1 green — `plans/evidence/wu-mcp2/t1-mcp-v1.log`,
   `t1-tools-v1.log` (51 + 49 pass, `-race`)
@@ -18,11 +18,11 @@ pointer exists on disk.
 - [x] [owner+agent] T3 full cycle green —
   `plans/evidence/wu-mcp2/t3-agent-run-v5.log` (7 steps, zero
   errors, zero cost)
-- [ ] [owner] T2 legs green — IN PROGRESS (`t2-tools-v1.log`
-  started 15:29 UTC, owner terminal); then the t2-mcp leg.
-  Command: `task mcp:t2`
-- [ ] [agent] File T2 evidence + record M3 verdict (on transcript
-  arrival)
+- [x] [owner] T2 legs green — `t2-tools-v3.log` (25/0) +
+  `t2-mcp-v1.log` (4/4, 0 skips) via `task mcp:t2`, owner terminal
+- [x] [agent] T2 evidence filed + M3 verdict recorded —
+  `plans/evidence/wu-mcp2/m3-closeout.md` (M3 COMPLETE; header-
+  staleness note + follow-ups inside)
 
 ## M5 — B/C runtime. Verdict: COMPLETE
 
@@ -62,11 +62,14 @@ pointer exists on disk.
 
 - [x] [agent] Roadmap reconciliation appended —
   `plans/roadmap8.3_status.md` (verified present, history intact)
-- [ ] [owner] Worktree retention: remove or keep the two retained
-  isolated worktrees under `.muse/worktrees/`?
-- [ ] [agent] `t2-run.sh` UX follow-up: stream redacted output to the
-  terminal during legs (after T2 completes — never edit a running
-  script)
+- [x] [owner+agent] Worktree retention: owner decided remove —
+  both retained isolated worktrees deleted via `git worktree
+  remove --force` + `prune` (2026-12-04); `.muse/worktrees/` empty,
+  only `main` worktree remains.
+- [x] [agent] `t2-run.sh` UX follow-up: stream redacted output to the
+  terminal during legs — line-streamed `mcp_redact`, stderr tee
+  (stdout stays machine-clean), fail-closed redactor canary;
+  streaming/canary/exit-propagation proven, scripts suite green
 
 ## Activity log (append-only, one line each)
 
@@ -135,3 +138,21 @@ pointer exists on disk.
   subtest, same-arm proof); T1/T2/check green; F2/F4 docs applied,
   F3 verified no-op. M5 restored COMPLETE. Evidence:
   `plans/evidence/wu-bc/f1-completion.md` + `f1-{t1,db}-v1.log`.
+- 2026-12-03: T2 leg 1 triaged from `t2-tools-v1.log` (3 first-run
+  findings, no regressions): claim-round swapped test locals (test
+  fix), progress/submit oversize schema-vs-code error channel
+  (test expectations + no-write proofs), submit cross-tenant
+  denied-vs-not-found (impl reorder: existence before authz
+  detail). T1 + tools unit green. Awaiting owner `task mcp:t2`
+  re-run (both legs) for live proof.
+- 2026-12-03: T2 leg 1 v2 triaged (2/3 fixed green): one deeper
+  schema-first landmine behind the Fatalf (nil artifacts → explicit
+  JSON null rejected before the outcome check; test now omits the
+  key). T1 + tools unit green. Awaiting owner `task mcp:t2` re-run
+  (leg 1 verify + leg 2 first run).
+- 2026-12-04: T2 COMPLETE both legs (tools v3: 25/0; mcp: 4/4, 0
+  skips) → M3 filed COMPLETE (`m3-closeout.md`; header note
+  corrected after timezone verification). `t2-run.sh` streaming
+  follow-up done (line-streamed redact + stderr tee + canary,
+  all proven). Only prompt74 item left: owner worktree-retention
+  decision.
