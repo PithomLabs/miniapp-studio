@@ -1,0 +1,20 @@
+# V0 state verification — v1
+date-utc: 2026-12-05T03:09:25Z
+command: git state + origin refs + PR3 (read-only)
+exit: 0
+
+## Local
+testing-overhaul-p7
+fb9bbb6 docs: prompt77/78 plans, evidence, memory
+--- status:
+ M plans/prompt77/todo.md
+?? plans/evidence/v0.1-closeout/
+?? plans/prompt77/prompt8.md
+?? version.txt
+
+## Origin refs
+9278e646affb6dcd640dae52e91676469971c9cd	refs/heads/main
+fb9bbb6e14c5d59ec8ec16aee3dd433f60fe64b9	refs/heads/testing-overhaul-p7
+
+## PR3
+{"base":"main","draft":true,"head":"testing-overhaul-p7","state":"OPEN"}

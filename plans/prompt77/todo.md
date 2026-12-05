@@ -1,9 +1,13 @@
 # Prompt77 todo — live checklist
 
-Target: `main` @ `9278e64` (clean; sole delta is this mandate dir).
 Single live tracker per `plans/prompt77/todo_plan.md`. A box checks
-only when its evidence pointer exists on disk. PLAN-ONLY track: no
-code, fixes, commits, tags, or deploys.
+only when its evidence pointer exists on disk.
+Baseline history: P0–P6 were PLAN-ONLY against `main` @
+`9278e64` (no code/fixes/commits/tags/deploys). E/R/S/P7
+tracks executed against the dirty tree; C1–C7 published
+them as `testing-overhaul-p7` @ `fb9bbb6` (PR #3 draft).
+V-track (prompt8) baseline: `release-v0.1.0-closeout` off
+`fb9bbb6` — see the V0-track scope section below.
 
 ## P0 Baseline inventory. Verdict: COMPLETE
 
@@ -509,6 +513,172 @@ without transcripts.
   in-stage with regression coverage — proven by §11 of
   the §P7-6 report above
 
+## V0-track scope (prompt8 release closure)
+
+Mandate: `plans/prompt77/prompt8.md` (frozen at execution;
+untracked until the first closeout-branch commit, which
+commits it with this tracker). Base: `testing-overhaul-p7`
+@ `fb9bbb6` (origin-verified 2026-12-05; PR #3 OPEN draft
+→ main; `main` @ `9278e64` untouched). Branch:
+`release-v0.1.0-closeout` (created at GO off the verified
+head; never main; never rewrite PR #3's 7 commits).
+Evidence: `plans/evidence/v0.1-closeout/` (kernel hosted
+re-runs continue `sb5-r10-kernel-vN.log` at v5+ via the
+existing k18 script). Frozen per §3: K1–K8, T1 catalogue,
+PG18, verify-full, Docker-first P7 architecture,
+River/K5–K8/Class-D authorities. Verdict scope:
+RELEASE-READY (awaiting explicit owner authorization) or
+BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
+
+## V0 Closeout setup. Verdict: NOT RUN
+
+- [ ] [agent] V0-STATE: re-verify branch/HEAD/worktree/
+  remotes/PR #3 state per §2; record actual heads or
+  newer owner-approved head — proven by
+  `plans/evidence/v0.1-closeout/v0-state-v1.log`
+- [ ] [agent] V0-BRANCH: create `release-v0.1.0-closeout`
+  off the verified head; commit frozen mandate + this
+  tracker as commit 0 — branch ref + hash in the §V0
+  log above
+- [ ] [agent] V0-READ: read canonical tracker, R10
+  activity/evidence, p76 report, SetVersion spec,
+  T2 runbook + existing T2 evidence — reading list +
+  open-obligation table in the §V0 log above
+
+## VA Kernel hosted-timing (Workstream A). Verdict: NOT RUN
+
+- [ ] [agent] VA-INV: reconstruct the 3 deterministic
+  k18 failures (TestTickRedrivePostgres/renewal-keeps-
+  alive, TestDoEffectFencesPostgres single-charge pair,
+  TestBatchRedrivePostgres/concurrent-drivers) from
+  sb5-r10-kernel-v1..v4; name the invariant behind
+  each test; determine mechanism (orchestration vs
+  product vs infra) — proven by
+  `plans/evidence/v0.1-closeout/va-inv-v1.log`
+- [ ] [agent] VA-FIX: root-cause fix (barriers/cancel/
+  arbitration, never timeout inflation, fake DB
+  clocks, mocks, or weakened fencing/single-effect
+  assertions); local proof: dev:check, dev:test,
+  kernel tests, race, fresh-process reps — proven by
+  `plans/evidence/v0.1-closeout/va-fix-v1.log`
+- [ ] [owner] VA-HOST: hosted re-proof on the approved
+  k18 binding — run `task kernel:test:db:neon`, paste
+  the transcript path; agent files the verdict per
+  §A.5 failure classes (product/orchestration/infra/
+  bounded-wait/assertion)
+- [ ] [agent] VA-FILE: repeatable-evidence decision
+  (cold/warm measured, endpoint identity verified) —
+  proven by `plans/evidence/v0.1-closeout/va-host-v1.log`
+
+## VB SetVersion production fix (Workstream B). Verdict: NOT RUN
+
+- [ ] [agent] VB-INV: driver/tx semantics (BeginTx
+  propagation, post-cancel connection fate, commit
+  interruption, poisoned behavior, marker schema,
+  concurrent callers); establish the soundness
+  condition for absent-marker reads — proven by
+  `plans/evidence/v0.1-closeout/vb-inv-v1.log`
+- [ ] [agent] VB-FIX: bounded commit incl. deadline,
+  ambiguous-tx connection poison (never reuse),
+  fresh-connection reconcile, committed / not-
+  committed / UNKNOWN-only-when-justified, no blind
+  retry, serialized concurrent callers; migration if
+  needed (local-only, rollout order documented, never
+  applied to production) — proven by diff hunks +
+  `plans/evidence/v0.1-closeout/vb-fix-v1.log`
+- [ ] [agent] VB-ADV: §B.3 battery on real Docker PG18
+  (proxy/blackhole fault injection for lost acks and
+  transport cuts, never mocked errors; still-running-
+  tx race; poisoned-reuse; deadline cleanup) —
+  proven by `plans/evidence/v0.1-closeout/vb-adv-v1.log`
+- [ ] [agent] VB-PROOF: normal-commit unchanged, retry-
+  after-non-commit, migration fresh+upgrade compat —
+  proven by the §VB logs above; separately reviewable
+  commit per §B.5
+
+## VC MCP T2 + R10 closure (Workstream C). Verdict: NOT RUN
+
+- [ ] [agent] VC-SCOPE: inventory T2 evidence
+  (t2-tools-v3 25 PASS, t2-mcp-v1 4 PASS) and prove
+  staleness vs closeout source (T1 extraction +
+  gateway changes); establish exact T2 contract from
+  task defs + runbook + R10 — proven by
+  `plans/evidence/v0.1-closeout/vc-scope-v1.log`
+- [ ] [agent] VC-LOCAL: §C.2 prerequisites (dev:check,
+  dev:test, MCP/race/gateway/integration, build+
+  policy gates, local Docker PG18) — proven by
+  `plans/evidence/v0.1-closeout/vc-local-v1.log`
+- [ ] [owner] VC-T2: both live legs on approved
+  bindings — run `task mcp:t2`, paste transcript
+  paths; no substitute credentials/scopes, no
+  weakened auth, no silent skips; agent files per-
+  assertion results
+- [ ] [agent] VC-R10: close R10 tracker boxes from
+  actual evidence only (history preserved; old
+  timeouts never rewritten as passed; new proofs
+  cited by fingerprint) — proven by
+  `plans/evidence/v0.1-closeout/vc-r10-v1.log`
+
+## V4 Integration + release verification. Verdict: NOT RUN
+
+- [ ] [agent] V4-FLAKES: reproduce + root-cause + fix
+  the 2 publication flakes (gateway TestAdapterStatus
+  TempDir race, cmd/gateway TestCheckAgentSpawnIdentity
+  pipe race) — owner-confirmed in scope 2026-12-05;
+  proven by `plans/evidence/v0.1-closeout/v4-flakes-v1.log`
+- [ ] [agent] V4-GATES: full §8 sequence on the exact
+  candidate HEAD (dev:check, dev:test, race gates,
+  release:gates, catalogue-lock, MCP T2, kernel
+  hosted, SetVersion acceptance, CI parity + CI
+  result on the pushed branch, migration compat,
+  policy) with source-bound proofs; stale proofs
+  re-run after every material change — proven by
+  `plans/evidence/v0.1-closeout/v4-gates-v1.log`
+- [ ] [agent] V4-ADV: one focused adversarial review
+  (§9 standard: invariant → root cause → mechanism
+  fix → regression + negative controls → real-
+  substrate proof → reps → evidence); structural
+  blockers fixed, no cosmetic loops — proven by
+  `plans/evidence/v0.1-closeout/v4-adv-v1.log`
+- [ ] [agent] V4-LEDGER: §8 release ledger (9 rows,
+  PASS/FAIL/UNPROVEN/UNRUN/BLOCKED/N-A only, no
+  inferred passes) — table in final-report-v1.md §ledger
+
+## V5 Branch, PR, final report. Verdict: NOT RUN
+
+- [ ] [agent] V5-COMMITS: §11 separation (kernel,
+  SetVersion+migrations, MCP T2, integration/docs;
+  more if needed, each reviewable; per-commit tests
+  + fmt/vet + source-bound evidence; no amend-over-
+  red; PR #3's 7 commits byte-identical) — hashes in
+  `plans/evidence/v0.1-closeout/v5-push-v1.log`
+- [ ] [agent] V5-PUSH: push `release-v0.1.0-closeout`
+  only (never main; no tags); on push-protection
+  stop, report file+line, owner dismisses confirmed
+  synthetic fixtures only — remote ref in the §V5
+  log above
+- [ ] [agent] V5-PR: draft PR closeout →
+  testing-overhaul-p7 with ledger + evidence refs
+  (mandate §10/§11 authorization, confirmed by plan
+  GO); both PRs left unmerged — PR URL in the §V5
+  log above
+- [ ] [agent] V5-REPORT: `plans/evidence/v0.1-closeout/
+  final-report-v1.md` (all 16 §12 items + verdict:
+  RELEASE-READY awaiting authorization, or BLOCKED
+  with exact evidence + remaining action) — file on
+  disk is the proof
+
+## V6 Closeout. Verdict: NOT RUN
+
+- [ ] [agent] V6-FLIP: flip R10-LIVE + S5 boxes from
+  prompt8 evidence (or record BLOCKED with runbook);
+  close the V-track; activity log complete — this
+  tracker is the proof
+- [ ] [owner] V6-DECIDE: release authorization is
+  OUT OF SCOPE for prompt8 (verdict only). No
+  command — owner decides GO/N-GO separately after
+  reading final-report-v1.md.
+
 ## Activity log (append-only, one line each)
 
 - 2026-12-04: prompt77 tracker created (todo.md + todo_plan.md per
@@ -720,3 +890,15 @@ without transcripts.
   entries inventoried, secrets audit clean (fixtures
   flagged for push-protection), 7-commit plan, 1
   exclusion. NO commit/push — awaiting manifest approval.
+- 2026-12-05: C1–C7 applied, verified per-commit in
+  isolation, pushed as testing-overhaul-p7 (fb9bbb6);
+  PR #3 OPEN draft → main; main untouched;
+  version.txt excluded. Final gates 12/12 + 960/0/19.
+- 2026-12-05: prompt8 V-track plan appended (V0–V6,
+  all NOT RUN); grounded on verified origin heads,
+  PR #3 draft state, SetVersion spec, R10 residuals,
+  T2 evidence (stale-tree re-proof required), and
+  the 3 named kernel timing failures. ONE scope
+  question open (V4-FLAKES: fix the 2 publication
+  flakes in closeout vs defer as hygiene). No code,
+  branch, or commits — awaiting GO.
