@@ -1,0 +1,79 @@
+# R2 B2 remediation (UNKNOWN reconciliation) — v1
+date-utc: 2026-12-04
+
+## Finding
+B2: ambiguous provider failures recorded terminal FAILED though
+the provider may have accepted the effect; no UNKNOWN path, no
+reconcile caller anywhere (traced: runIssue ("","",err) mapping;
+zero StateUnknown/Resolve/Reconcile references in estimator).
+
+## Root cause
+Two stacked gaps: (1) providerkit.Error had no ambiguity
+dimension — transport timeouts, resets, and mid-response
+failures were indistinguishable from definite rejections;
+(2) the app mapped every send error to FAILED-terminal, and no
+reconcile path existed, so redelivery replayed failure and the
+operator's only recourse was manual double-send outside the
+system.
+
+## Correction
+1. T1 providerkit: Error.Ambiguous + classifyTransport
+   (definite ONLY on positive pre-dispatch proof: DNS fail,
+   ECONNREFUSED, marshal/parse errors, non-2xx responses;
+   everything else ambiguous by conservative design) +
+   Ambiguous() fail-safe helper (unknown shapes → true) +
+   unified Sender contract (Issue with idempotency key +
+   Query) + DeliveryState. Invariant: Ambiguous ⟹ !Retryable.
+2. Approval issuance: keyed Issue sends; ambiguous →
+   StateUnknown + PARK on reconcile channel (never fail);
+   ref read from journal (fixes latent replay ref-loss);
+   ReconcileIssuance (confirm/fail/held/none/in-progress)
+   via DoResolve + wake signal.
+3. Followup (same invariant, "entire effect lifecycle"):
+   identical mapping + ReconcileSend + usecase op; both
+   slices share the one providerkit.Sender contract
+   (aliases, codebase precedent).
+4. simSender: keyed sent-log with provider-side dedup
+   replay + Query; stub senders scriptable per class.
+
+## Files changed
+- t1/providerkit/{providerkit.go,providerkit_test.go}
+- estimator/approval/{approval.go,b2_test.go,live_b2_test.go,
+  approval_test.go(stub+definite-mode)}
+- estimator/followup/{followup.go,followup_test.go}
+- estimator/{wire.go,usecase/usecase.go + tests,server/
+  worker/main test stubs}, docs/v0.1/golden-path.md
+
+## RED evidence
+- providerkit ambiguity test vs missing Ambiguous: build fail.
+- B2 suite vs reverted mapping: 6/8 FAIL (UNKNOWN park,
+  crash-reconcile, fail-confirm, held, duplicate-resume,
+  opaque fail-safe); classifier-integration + key-stability
+  pin supporting behavior (PASS). Transcript: /tmp/b2-red.log.
+
+## GREEN evidence
+- providerkit 6/6 (5 old + ambiguity incl. real timeout/reset
+  servers); estimator 10/10 -race (task mompop:test);
+  t1 15/15 -race (task t1:test); policy:check green.
+- Neon legs NOT RUN (owner R3-NEON): full-PG-stack UNKNOWN
+  restart + definite-terminal live tests.
+
+## Broader gates
+- converge + server + worker + usecase suites green with the
+  unified sender contract (stubs extended, dead Send methods
+  removed — no H1 residue).
+- Kernel untouched (frozen K5–K8 APIs only: DoEffect UNKNOWN
+  return, DoResolve, journal Lookup/Attempts).
+
+## Remaining limitations
+- Reconcile entry points are ops/API-level (no UI button in
+  v0.1.0; runbook documents the path).
+- sim Query isadev in-memory log (restart → held; honest
+  degradation; real adapters query provider APIs).
+- UNKNOWN parking consumes no durable attempts (park, not
+  failure) — held workflows wait for reconcile or cancel.
+
+## Disposition
+BLOCKER CLOSED agent-side; PG durability proofs pending owner
+R3-NEON transcript. Invariant holds: ambiguous outcomes journal
+UNKNOWN and park; nothing ambiguous is FAILED or blind-retried.

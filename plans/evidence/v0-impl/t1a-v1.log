@@ -1,0 +1,58 @@
+# E1 WU-T1PKG observe/identity/config evidence — v1
+target: 9278e64 (main) + worktree
+date-utc: 2026-12-04
+method: red-green per package (tests-first; red = undefined API).
+
+## observe (OTel facade)
+- Deps pinned: otel/{otel,sdk,log,metric,trace,
+  exporters/stdout/*,sdk/log,sdk/metric} v1.48.0 (+auto/sdk,
+  x/sys) in t1/go.mod. Policy gate: OTel modules pass the
+  denylist (gate green below).
+- API: Config{Service,Stdout,SampleRatio}, Setup→Shutdown
+  (idempotent), Start/end spans (correlation attach),
+  Emit logs, Counter/Add, With/FromCorrelationID,
+  Inject/Extract map carriers, S/I attrs.
+- Sanitization (exact, documented): denylist of 10 lowercased
+  keys (token/secret/password/passwd/authorization/cookie/
+  sessionid/session_id/credential/private_key); 256-char value
+  truncation (cardinality guard). Substring matching rejected
+  (would eat legitimate keys) — recorded.
+- Failure semantics: all helpers nil-safe pre-Setup; exporter
+  errors swallowed (SDK default); shutdown errors returned once.
+- Tests (5, all green): stdout stream contents, sanitization +
+  truncation, nil-safety, correlation round-trip + empty,
+  broken-exporter-keeps-business-green (failing writer +
+  independent business assertion).
+
+## identity
+- API: Identity{Tenant,Principal,Workload,ExecutionID,
+  Delegated,DelegatedBy} + Validate; With/FromContext;
+  Inject/Extract (t1_* carrier keys); RequireTenant;
+  Delegate (child preserves tenant/chain, records delegator).
+- Tests (5, green): ctx round-trip + absent, Validate rules,
+  carrier round-trip + empty, RequireTenant ±, Delegate ±.
+
+## config
+- API: Field{Name,Default,Required,Secret,Desc}; Load(prefix,
+  fields, lookup) with joined missing-required errors
+  (fail-fast complete report); LoadEnv; Snapshot.Get;
+  Redacted (masked copy, keys kept); Spec (serializable copy).
+- Tests (6, green): missing-required naming, values+defaults,
+  joined multi-missing, redaction + key-presence + snapshot
+  immutability, spec shape, LoadEnv via t.Setenv.
+
+## Gates (observed)
+- `cd t1 && go build/vet/test -race ./...`: 3 ok, 0 FAIL.
+- `gofmt -l policy/ t1/`: clean.
+- `task policy:check`: deps+boundary+endpoint gates passed
+  (incl. new t1 scanning + Copy-B audited entry below).
+
+## Endpoint-gate note (Copy-B follow-up, in-scope)
+- Import tripped `endpoint/unvalidated-pool` on the estimator's
+  single pgxpool.New. Audited (env-only required DSN, never
+  printed, single call site) and registered in
+  policy/endpoint.go Audited with justification + E4
+  supersession note (T1 config adoption). Rejected alternatives:
+  dbenv routing (wrong layer — Miniapp independence), blanket
+  miniapps/ exclusion (blind spot), immediate rewrite (E4 owns
+  Golden Path reshaping; import stays byte-identical).

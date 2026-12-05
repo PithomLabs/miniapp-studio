@@ -1,0 +1,94 @@
+# P1 design-authority study v1
+# Authority: plans/interface_consolidated.md (392 lines, sha256 643ddc15…)
+# Date: 2026-12-04 UTC. Verdict on mandate §1: EXTRACTED (flaw list below).
+
+## Section map (line refs into the authority)
+
+- L1–9: prompt frame (maximal engine / minimal interface).
+- L10–80 (§1): Claude-vs-Z decision table (9 rows) + 3 rejected Z
+  problems: (1) Class A external effects, (2) UNKNOWN exposed to
+  developer, (3) Class D replay-unsafe app DB writes. Plus: no
+  infra knobs in Spec; Go cannot dynamic-select handler param type
+  → separate Query/Command registration forms.
+- L82–190 (§2): target interface. 4 classes / 5 registration forms;
+  illustrative `miniapp.New` + Query/Command/Job/Batch/Flow listing
+  (L114–187); explicit "illustrative, not implemented" caveat L189.
+- L191–217: `Spec[I]` — Permission, LogicalKey, KeyedBy, Uses,
+  Version. LogicalKey ≠ idempotency key (engine composes internal
+  identities); engine generates all IDs, app cannot override.
+- L219–305 (§3): 5 verbs (Load/Tx/Effect/Wait/Sleep) + context
+  availability matrix (Reader/Writer: none; Task/Item: Load+Tx+
+  Effect; Run: all five); sealed-Stepper direction; Start/Deliver
+  over current Writer; generic Capability[Req,Resp] with
+  Call/Reconcile/Classify; engine-owned UNKNOWN (park/reconcile/
+  resume or hold for intervention).
+- L307–333 (§4): removal table (12 engine-owned rows: retries,
+  leases, workers, pools, journals, cursors, signals/timers,
+  identity, telemetry, migrations, conformance) + 2 preserved
+  exceptions (business identity, business properties as tests).
+- L334–364 (§5): maximal-engine test (17 Q/A rows) + Go sandbox
+  limit (typed contexts + admission + restricted DB roles +
+  deployment controls; small API alone proves nothing).
+- L366–391 (§6): final recommendation — Claude architecture, small
+  contract; 6 preserved choices; facade-over-locked-K1–K8/T1
+  boundary; Class D stays PG-native.
+
+## Extracted target design (mandate §1 decisions preserved)
+
+1. Classes: A = Query (read-only) + Command (transactional, no
+   external effects, may atomically Start); B = Job (independently
+   retryable; River delivers); C = Batch (durable resumable
+   per-record; source + Item handler); D = Flow (steps, effects,
+   waits, signals, timers, cancellation, versioned recovery).
+2. Spec[I]: exactly Permission, LogicalKey, KeyedBy, Uses,
+   Version(D-only). No execution plumbing.
+3. Contexts: Reader, Writer, Task, Item, Run — compiler-enforced
+   capability boundaries where Go permits.
+4. Verbs: Load, Tx, Effect, Wait, Sleep with the §3 matrix.
+5. Continuations: Start (launch B/C/D) + Deliver (resolve wait),
+   both over the current Writer, same-tx atomic.
+6. Capabilities: typed provider adapters; engine owns UNKNOWN
+   classification, reconciliation, quarantine, evidence, resumption.
+7. Minimality: §4 removal table; §5 responsibility split; Go-limits
+   doctrine (admission + roles + deployment).
+
+## Genuine flaws / gaps (mandate §1: evidence + correction, no redesign)
+
+F-D1 (genuine, illustrative-level): `Uses: []miniapp.Capability{…}`
+  (L144, L176) uses bare `Capability`, but L277 declares
+  `type Capability[Request, Response any] interface` — a generic
+  interface is not usable as a bare element type. Correction: keep
+  a NON-generic registration face (e.g. `Name() string` + sealed
+  marker) with a generic implementation constructor, or type-erase
+  at registration (`Uses []Capability[any, any]` + typed wrappers).
+  The plan must pick one; the semantic (typed adapters, engine
+  lifecycle) is unaffected.
+F-D2 (gap, plan must specify): `Tx` return shape. L159–163 uses
+  `_, err := miniapp.Tx(ctx, "upsert", func(w Writer) error …)` —
+  Tx must be generic over the transaction result or error-only;
+  the plan's §D contract must fix the signature.
+F-D3 (gap, plan must specify): `Sleep(ctx, duration)` carries no
+  site name (L229) unlike the other four verbs — replay/timer
+  identity derivation must be defined (compiler call-site? sequence
+  counter?); P4 §d resolves against the Class D engine.
+F-D4 (gap, plan must specify): `Wait(ctx, "site", signal)` — the
+  `signal` value's type/addressing (name? typed channel? payload
+  schema?) and its relation to `Deliver(writer, flow, signal,
+  value)` addressing (`flow` = LogicalKey? execution ID?) are
+  undefined in the authority; P4 §tx/§d must define both ends.
+F-D5 (gap, plan must specify): `Start(writer, site, operation,
+  input)` — `operation`'s type (registration ref? name string?)
+  and input typing/serialization are undefined; P4 §tx resolves.
+F-D6 (gap, plan must specify): no error/outcome taxonomy, no
+  cancellation API surface for D, no Version compatibility rules
+  beyond "Version: 1"; mandate §D requires all three in the plan.
+F-D7 (tension, preserved not fixed): `ctx.DB()` hands business
+  code a raw database handle (L123, L136, L161) — replay-safety
+  inside Tx callbacks and least-privilege both rest on admission
+  + restricted roles per §5, not on the type system. The plan
+  must carry this as an explicit non-guarantee with the §G
+  admission/conformance design that compensates.
+
+No silent redesign: all corrections/gaps above stay inside the
+authority's maximal-engine direction; F-D1 is the only
+must-change, and it is presentation-level.

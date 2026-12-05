@@ -1,0 +1,34 @@
+# P0 prompt76 carryover + patterns authority — v1
+target: 9278e64 (main)
+date-utc: 2026-12-04
+method: reads of plans/prompt76/{todo.md,adv_review2.md},
+patterns_plan2.md §§4/9/10/LOCKED-T1. No execution.
+
+## prompt76 closeout state (carried, not re-verified)
+- Verdicts COMPLETE except: TB8 live legs (owner item OPEN),
+  TB11 maintainer response (OPEN, zero comments), 7 pre-existing
+  admit reds (owner item: fixture go.mod/go.sum gaps), DB-backed
+  suite re-runs (owner item: never ran in agent sessions),
+  optional CI dry-run (owner item, simulated green only).
+- adv_review2: NEEDS-REWORK on ONE MINOR doc item
+  (pending-first-drive unverified status unreported) — grep
+  today: ZERO mentions repo-wide → STILL OPEN, carried as a
+  v0.1.0 doc residual (P5), plus 3 OBS notes (timer truncation,
+  pending-needsDriver, AdoptVersion fencing).
+- decision1 RT (river/) + WU-RTD (durable/) delivered with live
+  Neon proof (rt5-live, rtd5-live, review-fixes live battery
+  33 PASS/0 FAIL; PG16 NOT RUN — carried as NOT RUN, never implied).
+
+## patterns_plan2.md authority extracted
+- LOCKED T1 catalogue (:1348–1380): 12 core + 7 capability (names
+  as in mandate §3); change-control rule (explicit ADR + need +
+  reuse justification; no casual expansion).
+- §9 MVP (:736–778): Mom-n-Pop Golden Path, A–D, AI-disabled
+  business tests, Class D deliberately limited (sequential steps,
+  checkpoints, waits, signals, timers, recovery, cancellation,
+  immutable versions; NO parallel graphs/compensation/migration).
+- §10 principle (:779+): framework executes / T1 mechanics /
+  Kernel safety / Miniapp meaning / Studio delivers.
+- Twelve-Factor (:1091+, §4 :1197+): config-in-env (Factor III),
+  responsibility split across Studio/framework/T1/platform (NOT
+  twelve packages); independence/deployability objective.

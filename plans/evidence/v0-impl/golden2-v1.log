@@ -1,0 +1,45 @@
+== golden2: UI + converge + indep ==
+date: 2026-12-04T08:52:08Z
+head: 9278e64
+
+--- task mompop:test (hermetic, -race) ---
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator	1.052s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/approval	1.045s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/contacts	1.234s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/followup	1.022s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/lead	1.024s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/persist	1.726s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/pricing	1.027s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/server	1.052s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/usecase	1.035s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/worker	1.027s
+
+--- persist DB suite on scratch PG16 ---
+note: SQL verified on scratch; Neon proof is owner-terminal (task mompop:test:db)
+--- PASS: TestLoadRateCard (0.00s)
+--- PASS: TestParseRequestStrict (0.00s)
+--- PASS: TestSubmitRoundTrip (0.03s)
+--- PASS: TestSubmitDuplicate (0.01s)
+--- PASS: TestSubmitConcurrentDuplicate (0.02s)
+--- PASS: TestSubmitInvalidLeavesNothing (0.01s)
+--- PASS: TestKillRestartRecovery (2.66s)
+--- PASS: TestSecretHygiene (0.64s)
+--- PASS: TestListEstimates (0.02s)
+--- PASS: TestInboxRecordList (0.01s)
+--- PASS: TestPGLeadStoreConformance (0.01s)
+--- PASS: TestPGContactSinkConformance (0.01s)
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/persist	3.438s
+
+--- independence criteria ---
+1 standalone build: task mompop:build + clean-env build OK
+2 owned config: env-only DSN (ESTIMATOR_DATABASE_URL), never logged (TestSecretHygiene)
+3 kill-studio probe: scripts/mompop/indep-probe.sh + task mompop:indep:probe (OWNER-TERMINAL: loopback serve unreachable from agent sandbox)
+4 zero Studio imports: TestNoStudioImports recursive + go list -deps closure = 0 Studio refs
+5 provider swap: TestProviderSwap (sim default, unknown fails closed, identical outcomes)
+6 same contracts: lead/sink conformance green on Memory + PG; kernel untouched
+
+--- observations ---
+DIR collision: Taskfile global vars collide across includes (miniapp1 DIR won randomly); mompop uses ESTDIR + warning comment
+river transient: one 'driver pool is closed' producer error on first detached serve; clean on foreground + 25s detached reruns; watch on Neon legs
+memory-only (documented): approvals decisions, evidence receipts (single-process reference scope; PG ports = backlog)
+policy registry: Copy-B audited-file entry moved store.go -> persist/store.go (same constructor, re-audited)

@@ -1,0 +1,427 @@
+== R10-LIVE kernel PG16+PG18 leg ==
+date: 20261204T191033Z
+pg16: host=ep-summer-heart-bb5ylz53.c-15.us-east-1.aws.neon.tech db=neondb
+pg18: host=ep-summer-heart-bb5ylz53.c-15.us-east-1.aws.neon.tech db=neondb
+=== RUN   TestPauseBetweenVerifyAndDecide
+--- PASS: TestPauseBetweenVerifyAndDecide (31.42s)
+=== RUN   TestBundleHookErrorRollsBack
+--- PASS: TestBundleHookErrorRollsBack (20.17s)
+=== RUN   TestDownThenMigrateConverges
+--- PASS: TestDownThenMigrateConverges (24.27s)
+=== RUN   TestK4AuditPostgres
+--- PASS: TestK4AuditPostgres (9.25s)
+=== RUN   TestK6IdempotencyPostgres
+--- PASS: TestK6IdempotencyPostgres (16.99s)
+=== RUN   TestMigrateIdempotent
+--- PASS: TestMigrateIdempotent (8.98s)
+=== RUN   TestK6FencesPostgres
+--- PASS: TestK6FencesPostgres (18.69s)
+=== RUN   TestAdoptSQLUsesDBTime
+--- PASS: TestAdoptSQLUsesDBTime (0.00s)
+=== RUN   TestMigrateConcurrentFirstBoot
+--- PASS: TestMigrateConcurrentFirstBoot (37.49s)
+=== RUN   TestK5JournalPostgres
+--- PASS: TestK5JournalPostgres (52.59s)
+=== RUN   TestK8ReceiptsPostgres
+--- PASS: TestK8ReceiptsPostgres (9.40s)
+=== RUN   TestTickPostgres
+=== RUN   TestTickPostgres/fenced-handler-stands-down
+--- PASS: TestTickPostgres (73.82s)
+    --- PASS: TestTickPostgres/fenced-handler-stands-down (9.06s)
+=== RUN   TestBatchPostgres
+=== RUN   TestBatchPostgres/fenced-handler-conflicts
+=== RUN   TestBatchPostgres/in-progress-handler-conflicts
+=== RUN   TestBatchPostgres/outer-cancel-records-plain-outcome
+=== RUN   TestBatchPostgres/outer-cancel-fenced-handler-conflicts
+=== RUN   TestBatchPostgres/outer-cancel-stops-before-next-item
+--- PASS: TestBatchPostgres (72.29s)
+    --- PASS: TestBatchPostgres/fenced-handler-conflicts (8.50s)
+    --- PASS: TestBatchPostgres/in-progress-handler-conflicts (2.07s)
+    --- PASS: TestBatchPostgres/outer-cancel-records-plain-outcome (4.99s)
+    --- PASS: TestBatchPostgres/outer-cancel-fenced-handler-conflicts (2.02s)
+    --- PASS: TestBatchPostgres/outer-cancel-stops-before-next-item (3.91s)
+=== RUN   TestDoEffectPostgres
+--- PASS: TestDoEffectPostgres (56.73s)
+=== RUN   TestTickRedrivePostgres
+=== RUN   TestTickRedrivePostgres/crash-adopt
+=== RUN   TestTickRedrivePostgres/decided-replay
+=== RUN   TestTickRedrivePostgres/renewal-keeps-alive
+    fences.go:313: pg: slow tick: kernel: idempotency generation fenced
+=== RUN   TestTickRedrivePostgres/renewal-stand-down
+=== RUN   TestTickRedrivePostgres/audit-failure
+=== RUN   TestTickRedrivePostgres/empty-actor
+=== RUN   TestTickRedrivePostgres/pause-before-check
+--- FAIL: TestTickRedrivePostgres (55.81s)
+    --- PASS: TestTickRedrivePostgres/crash-adopt (9.42s)
+    --- PASS: TestTickRedrivePostgres/decided-replay (5.94s)
+    --- FAIL: TestTickRedrivePostgres/renewal-keeps-alive (4.64s)
+    --- PASS: TestTickRedrivePostgres/renewal-stand-down (10.71s)
+    --- PASS: TestTickRedrivePostgres/audit-failure (7.35s)
+    --- PASS: TestTickRedrivePostgres/empty-actor (0.33s)
+    --- PASS: TestTickRedrivePostgres/pause-before-check (9.52s)
+=== RUN   TestDoEffectFencesPostgres
+=== RUN   TestDoEffectFencesPostgres/joined-keys
+=== RUN   TestDoEffectFencesPostgres/key-honoring-single-charge
+    fences.go:598: pg: winner charges = 0
+=== RUN   TestDoEffectFencesPostgres/keyless-unknown-zero-refire
+    fences.go:656: pg: winner charges = 0
+=== RUN   TestDoEffectFencesPostgres/pre-claim-validation
+=== RUN   TestDoEffectFencesPostgres/ancestor-cancel-stands-down
+--- FAIL: TestDoEffectFencesPostgres (48.13s)
+    --- PASS: TestDoEffectFencesPostgres/joined-keys (14.85s)
+    --- FAIL: TestDoEffectFencesPostgres/key-honoring-single-charge (5.63s)
+    --- FAIL: TestDoEffectFencesPostgres/keyless-unknown-zero-refire (4.64s)
+    --- PASS: TestDoEffectFencesPostgres/pre-claim-validation (3.04s)
+    --- PASS: TestDoEffectFencesPostgres/ancestor-cancel-stands-down (12.19s)
+=== RUN   TestCursorPostgres
+--- PASS: TestCursorPostgres (11.56s)
+=== RUN   TestBatchRedrivePostgres
+=== RUN   TestBatchRedrivePostgres/concurrent-drivers
+panic: test timed out after 10m0s
+	running tests:
+		TestBatchRedrivePostgres (52s)
+		TestBatchRedrivePostgres/concurrent-drivers (44s)
+
+goroutine 1308 [running]:
+testing.(*M).startAlarm.func1()
+	/usr/local/go/src/testing/testing.go:2961 +0x605
+created by time.goFunc
+	/usr/local/go/src/time/sleep.go:182 +0x45
+
+goroutine 1 [chan receive, 1 minutes]:
+testing.(*T).Run(0xc0001fe248, {0xdd05b9, 0x18}, 0x14ada38)
+	/usr/local/go/src/testing/testing.go:2268 +0xb3e
+testing.runTests.func1(0xc0001fe248)
+	/usr/local/go/src/testing/testing.go:2744 +0x85
+testing.tRunner(0xc0001fe248, 0xc000205a40)
+	/usr/local/go/src/testing/testing.go:2195 +0x21d
+testing.runTests({0xddc02f, 0x24}, {0xde294d, 0x2c}, 0xc0001a8180, {0x153bca0, 0x2e, 0x2e}, {0xc2bce28091401b00, 0x8bb2db4d1e, ...})
+	/usr/local/go/src/testing/testing.go:2742 +0x9ea
+testing.(*M).Run(0xc000198500)
+	/usr/local/go/src/testing/testing.go:2602 +0xf45
+main.main()
+	_testmain.go:136 +0x165
+
+goroutine 1234 [chan receive, 1 minutes]:
+testing.(*T).Run(0xc000178248, {0xdcbde6, 0x12}, 0xc00056ea00)
+	/usr/local/go/src/testing/testing.go:2268 +0xb3e
+github.com/PithomLabs/miniapp-kernel/kerneltest.CheckBatchRedrive(0xc000178248, {0xdc301d, 0x2}, 0xc000382eb0)
+	/home/chaschel/Documents/go/miniapp-studio/kernel/kerneltest/redrive.go:144 +0x2a5
+github.com/PithomLabs/miniapp-kernel/pgstore.TestBatchRedrivePostgres(0xc000178248)
+	/home/chaschel/Documents/go/miniapp-studio/kernel/pgstore/pgstore_test.go:312 +0xbc
+testing.tRunner(0xc000178248, 0x14ada38)
+	/usr/local/go/src/testing/testing.go:2195 +0x21d
+created by testing.(*T).Run in goroutine 1
+	/usr/local/go/src/testing/testing.go:2260 +0xb13
+
+goroutine 1250 [IO wait]:
+internal/poll.runtime_pollWait(0x7f93c553da00, 0x72)
+	/usr/local/go/src/runtime/netpoll.go:351 +0x85
+internal/poll.(*pollDesc).wait(0xc00056e8a0, 0x72, 0x0)
+	/usr/local/go/src/internal/poll/fd_poll_runtime.go:84 +0xb1
+internal/poll.(*pollDesc).waitRead(...)
+	/usr/local/go/src/internal/poll/fd_poll_runtime.go:89
+internal/poll.(*FD).Read(0xc00056e880, {0xc000130c80, 0x1980, 0x1980})
+	/usr/local/go/src/internal/poll/fd_unix.go:170 +0x499
+net.(*netFD).Read(0xc00056e880, {0xc000130c80, 0x1980, 0x1980})
+	/usr/local/go/src/net/fd_posix.go:68 +0x4b
+net.(*conn).Read(0xc000788088, {0xc000130c80, 0x1980, 0x1980})
+	/usr/local/go/src/net/net.go:196 +0xad
+crypto/tls.(*Conn).readFromUntil(0xc0001a4c08, {0x14a73d0, 0xc000788088}, 0x5)
+	/usr/local/go/src/crypto/tls/conn.go:820 +0x299
+crypto/tls.(*Conn).readRecordOrCCS(0xc0001a4c08, 0x0)
+	/usr/local/go/src/crypto/tls/conn.go:626 +0x337
+crypto/tls.(*Conn).readRecord(...)
+	/usr/local/go/src/crypto/tls/conn.go:588
+crypto/tls.(*Conn).Read(0xc0001a4c08, {0xc0000e0000, 0x2000, 0xc0006481c0?})
+	/usr/local/go/src/crypto/tls/conn.go:1392 +0x2d0
+github.com/jackc/pgx/v5/pgconn/internal/bgreader.(*BGReader).Read(0xc0002d2480, {0xc0000e0000, 0x2000, 0x2000})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/internal/bgreader/bgreader.go:117 +0x2cf
+io.ReadAtLeast({0x14a4810, 0xc0002d2480}, {0xc0000e0000, 0x2000, 0x2000}, 0x5)
+	/usr/local/go/src/io/io.go:335 +0xc7
+github.com/jackc/pgx/v5/pgproto3.(*chunkReader).Next(0xc0001448d0, 0x5)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgproto3/chunkreader.go:80 +0x82f
+github.com/jackc/pgx/v5/pgproto3.(*Frontend).Receive(0xc000462488)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgproto3/frontend.go:313 +0x85
+github.com/jackc/pgx/v5/pgconn.(*PgConn).peekMessage(0xc0001ae008)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:699 +0x1f8
+github.com/jackc/pgx/v5/pgconn.(*PgConn).receiveMessage(0xc0001ae008)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:725 +0x165
+github.com/jackc/pgx/v5/pgconn.(*ResultReader).receiveMessage(0xc0001ae0c0)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1988 +0x95
+github.com/jackc/pgx/v5/pgconn.(*ResultReader).readUntilRowDescription(0xc0001ae0c0, 0xc00003bd60, {0xc0001483b0, 0x0, 0x8})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1955 +0x85
+github.com/jackc/pgx/v5/pgconn.(*PgConn).execExtendedSuffix(0xc0001ae008, 0xc0001ae0c0, 0xc00003bd60, {0xc0001483b0, 0x0, 0x8})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1455 +0x3cc
+github.com/jackc/pgx/v5/pgconn.(*PgConn).ExecStatement(0xc0001ae008, {0x14ab6c8, 0xc000483730}, 0xc00003bd60, {0xc0001ce300, 0x8, 0x10}, {0xc0001d5020, 0x8, 0x10}, ...)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1395 +0x267
+github.com/jackc/pgx/v5.(*Conn).execPrepared(0xc0001143c0, {0x14ab6c8, 0xc000483730}, 0xc00003bd60, {0xc00056e180, 0x8, 0x8})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:622 +0x231
+github.com/jackc/pgx/v5.(*Conn).exec(0xc0001143c0, {0x14ab6c8, 0xc000483730}, {0xdf40fb, 0x11c}, {0xc00056e180, 0x8, 0x8})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:559 +0x99d
+github.com/jackc/pgx/v5.(*Conn).Exec(0xc0001143c0, {0x14ab6c8, 0xc000483730}, {0xdf40fb, 0x11c}, {0xc00056e180, 0x8, 0x8})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:490 +0x278
+github.com/jackc/pgx/v5/pgxpool.(*Conn).Exec(0xc0000f7908, {0x14ab6c8, 0xc000483730}, {0xdf40fb, 0x11c}, {0xc00056e180, 0x8, 0x8})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/conn.go:86 +0x112
+github.com/jackc/pgx/v5/pgxpool.(*Pool).Exec(0xc000486000, {0x14ab6c8, 0xc000483730}, {0xdf40fb, 0x11c}, {0xc00056e180, 0x8, 0x8})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:788 +0x14a
+github.com/PithomLabs/miniapp-kernel/pgstore.(*CursorStore).Save(0xc0000061c0, {0x14ab6c8, 0xc000483730}, {{0xdfddb0, 0x1}, {0xc000619e26, 0xa}, {0xdc38dd, 0x4}}, {0x4, ...})
+	/home/chaschel/Documents/go/miniapp-studio/kernel/pgstore/cursors.go:77 +0xb74
+github.com/PithomLabs/miniapp-kernel/minirun.RunBatch.func1({0xdc5d6d, 0x9})
+	/home/chaschel/Documents/go/miniapp-studio/kernel/minirun/batch.go:328 +0x423
+github.com/PithomLabs/miniapp-kernel/minirun.RunBatch({0x14ab540, 0x15656c0}, 0xc00016e900, {0xdfddb0, 0x1}, {0xc000619e26, 0xa}, {0xdc38dd, 0x4}, {0xc0002f06e0, ...}, ...)
+	/home/chaschel/Documents/go/miniapp-studio/kernel/minirun/batch.go:504 +0x6a3b
+github.com/PithomLabs/miniapp-kernel/kerneltest.CheckBatchRedrive.func2.2(0x7)
+	/home/chaschel/Documents/go/miniapp-studio/kernel/kerneltest/redrive.go:161 +0x3e5
+created by github.com/PithomLabs/miniapp-kernel/kerneltest.CheckBatchRedrive.func2 in goroutine 1242
+	/home/chaschel/Documents/go/miniapp-studio/kernel/kerneltest/redrive.go:159 +0x23e
+
+goroutine 1246 [IO wait]:
+internal/poll.runtime_pollWait(0x7f936f543c00, 0x72)
+	/usr/local/go/src/runtime/netpoll.go:351 +0x85
+internal/poll.(*pollDesc).wait(0xc00039e520, 0x72, 0x0)
+	/usr/local/go/src/internal/poll/fd_poll_runtime.go:84 +0xb1
+internal/poll.(*pollDesc).waitRead(...)
+	/usr/local/go/src/internal/poll/fd_poll_runtime.go:89
+internal/poll.(*FD).Read(0xc00039e500, {0xc000573980, 0x1980, 0x1980})
+	/usr/local/go/src/internal/poll/fd_unix.go:170 +0x499
+net.(*netFD).Read(0xc00039e500, {0xc000573980, 0x1980, 0x1980})
+	/usr/local/go/src/net/fd_posix.go:68 +0x4b
+net.(*conn).Read(0xc000176078, {0xc000573980, 0x1980, 0x1980})
+	/usr/local/go/src/net/net.go:196 +0xad
+crypto/tls.(*Conn).readFromUntil(0xc0001a5408, {0x14a73d0, 0xc000176078}, 0x5)
+	/usr/local/go/src/crypto/tls/conn.go:820 +0x299
+crypto/tls.(*Conn).readRecordOrCCS(0xc0001a5408, 0x0)
+	/usr/local/go/src/crypto/tls/conn.go:626 +0x337
+crypto/tls.(*Conn).readRecord(...)
+	/usr/local/go/src/crypto/tls/conn.go:588
+crypto/tls.(*Conn).Read(0xc0001a5408, {0xc0002a2000, 0x2000, 0x24?})
+	/usr/local/go/src/crypto/tls/conn.go:1392 +0x2d0
+github.com/jackc/pgx/v5/pgconn/internal/bgreader.(*BGReader).Read(0xc00068e740, {0xc0002a2000, 0x2000, 0x2000})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/internal/bgreader/bgreader.go:117 +0x2cf
+io.ReadAtLeast({0x14a4810, 0xc00068e740}, {0xc0002a2000, 0x2000, 0x2000}, 0x5)
+	/usr/local/go/src/io/io.go:335 +0xc7
+github.com/jackc/pgx/v5/pgproto3.(*chunkReader).Next(0xc000123110, 0x5)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgproto3/chunkreader.go:80 +0x82f
+github.com/jackc/pgx/v5/pgproto3.(*Frontend).Receive(0xc000004d88)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgproto3/frontend.go:313 +0x85
+github.com/jackc/pgx/v5/pgconn.(*PgConn).peekMessage(0xc0001ae588)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:699 +0x1f8
+github.com/jackc/pgx/v5/pgconn.(*MultiResultReader).NextResult(0xc0001ae6c0)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1705 +0x95
+github.com/jackc/pgx/v5.(*Conn).execSimpleProtocol(0xc000512000, {0x14ab540, 0x15656c0}, {0xdc56f9, 0x8}, {0x0, 0x0, 0x0})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:598 +0x151
+github.com/jackc/pgx/v5.(*Conn).exec(0xc000512000, {0x14ab540, 0x15656c0}, {0xdc56f9, 0x8}, {0x0, 0x0, 0x0})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:583 +0xccc
+github.com/jackc/pgx/v5.(*Conn).Exec(0xc000512000, {0x14ab540, 0x15656c0}, {0xdc56f9, 0x8}, {0x0, 0x0, 0x0})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:490 +0x278
+github.com/jackc/pgx/v5.(*dbTx).Rollback(0xc000123890, {0x14ab540, 0x15656c0})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/tx.go:252 +0x8c
+github.com/jackc/pgx/v5/pgxpool.(*Tx).Rollback(0xc0004bab88, {0x14ab540, 0x15656c0})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/tx.go:38 +0x56
+github.com/PithomLabs/miniapp-kernel/pgstore.(*Store).AdoptItemGated.func1()
+	/home/chaschel/Documents/go/miniapp-studio/kernel/pgstore/lifecycle.go:826 +0x59
+github.com/PithomLabs/miniapp-kernel/pgstore.(*Store).AdoptItemGated(0xc000006190, {0x14ab540, 0x15656c0}, {{0xdfddb0, 0x1}, {0xc000619e26, 0xa}, {0xdc38dd, 0x4}}, {{0xdfddb0, ...}, ...}, ...)
+	/home/chaschel/Documents/go/miniapp-studio/kernel/pgstore/lifecycle.go:866 +0xdcc
+github.com/PithomLabs/miniapp-kernel/minirun.acquireItem({0x14ab540, 0x15656c0}, 0xc00016e900, {0x14ad430, _}, {{0xdfddb0, 0x1}, {0xc000619e26, 0xa}, {0xdc38dd, ...}}, ...)
+	/home/chaschel/Documents/go/miniapp-studio/kernel/minirun/batch.go:567 +0x382
+github.com/PithomLabs/miniapp-kernel/minirun.RunBatch({0x14ab540, 0x15656c0}, 0xc00016e900, {0xdfddb0, 0x1}, {0xc000619e26, 0xa}, {0xdc38dd, 0x4}, {0xc00024e000, ...}, ...)
+	/home/chaschel/Documents/go/miniapp-studio/kernel/minirun/batch.go:401 +0x4045
+github.com/PithomLabs/miniapp-kernel/kerneltest.CheckBatchRedrive.func2.2(0x3)
+	/home/chaschel/Documents/go/miniapp-studio/kernel/kerneltest/redrive.go:161 +0x3e5
+created by github.com/PithomLabs/miniapp-kernel/kerneltest.CheckBatchRedrive.func2 in goroutine 1242
+	/home/chaschel/Documents/go/miniapp-studio/kernel/kerneltest/redrive.go:159 +0x23e
+
+goroutine 1242 [sync.WaitGroup.Wait, 1 minutes]:
+sync.runtime_SemacquireWaitGroup(0x492cff?, 0xd0?)
+	/usr/local/go/src/runtime/sema.go:114 +0x2e
+sync.(*WaitGroup).Wait(0xc000619e80)
+	/usr/local/go/src/sync/waitgroup.go:206 +0xc5
+github.com/PithomLabs/miniapp-kernel/kerneltest.CheckBatchRedrive.func2(0xc000178908)
+	/home/chaschel/Documents/go/miniapp-studio/kernel/kerneltest/redrive.go:164 +0x5bf
+testing.tRunner(0xc000178908, 0xc00056ea00)
+	/usr/local/go/src/testing/testing.go:2195 +0x21d
+created by testing.(*T).Run in goroutine 1234
+	/usr/local/go/src/testing/testing.go:2260 +0xb13
+
+goroutine 1248 [IO wait]:
+internal/poll.runtime_pollWait(0x7f936d9c1800, 0x72)
+	/usr/local/go/src/runtime/netpoll.go:351 +0x85
+internal/poll.(*pollDesc).wait(0xc00056e4a0, 0x72, 0x0)
+	/usr/local/go/src/internal/poll/fd_poll_runtime.go:84 +0xb1
+internal/poll.(*pollDesc).waitRead(...)
+	/usr/local/go/src/internal/poll/fd_poll_runtime.go:89
+internal/poll.(*FD).Read(0xc00056e480, {0xc000567980, 0x1980, 0x1980})
+	/usr/local/go/src/internal/poll/fd_unix.go:170 +0x499
+net.(*netFD).Read(0xc00056e480, {0xc000567980, 0x1980, 0x1980})
+	/usr/local/go/src/net/fd_posix.go:68 +0x4b
+net.(*conn).Read(0xc000176070, {0xc000567980, 0x1980, 0x1980})
+	/usr/local/go/src/net/net.go:196 +0xad
+crypto/tls.(*Conn).readFromUntil(0xc0001a5008, {0x14a73d0, 0xc000176070}, 0x5)
+	/usr/local/go/src/crypto/tls/conn.go:820 +0x299
+crypto/tls.(*Conn).readRecordOrCCS(0xc0001a5008, 0x0)
+	/usr/local/go/src/crypto/tls/conn.go:626 +0x337
+crypto/tls.(*Conn).readRecord(...)
+	/usr/local/go/src/crypto/tls/conn.go:588
+crypto/tls.(*Conn).Read(0xc0001a5008, {0xc000288000, 0x2000, 0xc0000f2420?})
+	/usr/local/go/src/crypto/tls/conn.go:1392 +0x2d0
+github.com/jackc/pgx/v5/pgconn/internal/bgreader.(*BGReader).Read(0xc00068e600, {0xc000288000, 0x2000, 0x2000})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/internal/bgreader/bgreader.go:117 +0x2cf
+io.ReadAtLeast({0x14a4810, 0xc00068e600}, {0xc000288000, 0x2000, 0x2000}, 0x5)
+	/usr/local/go/src/io/io.go:335 +0xc7
+github.com/jackc/pgx/v5/pgproto3.(*chunkReader).Next(0xc000123020, 0x5)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgproto3/chunkreader.go:80 +0x82f
+github.com/jackc/pgx/v5/pgproto3.(*Frontend).Receive(0xc000004908)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgproto3/frontend.go:313 +0x85
+github.com/jackc/pgx/v5/pgconn.(*PgConn).peekMessage(0xc00021e008)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:699 +0x1f8
+github.com/jackc/pgx/v5/pgconn.(*PgConn).receiveMessage(0xc00021e008)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:725 +0x165
+github.com/jackc/pgx/v5/pgconn.(*ResultReader).receiveMessage(0xc00021e0c0)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1988 +0x95
+github.com/jackc/pgx/v5/pgconn.(*ResultReader).readUntilRowDescription(0xc00021e0c0, 0xc000384c30, {0xc0001481a0, 0x1, 0x8})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1955 +0x85
+github.com/jackc/pgx/v5/pgconn.(*PgConn).execExtendedSuffix(0xc00021e008, 0xc00021e0c0, 0xc000384c30, {0xc0001481a0, 0x1, 0x8})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1455 +0x3cc
+github.com/jackc/pgx/v5/pgconn.(*PgConn).ExecStatement(0xc00021e008, {0x14ab6c8, 0xc0005b2070}, 0xc000384c30, {0xc000612000, 0x7, 0x10}, {0xc0002d0460, 0x7, 0x10}, ...)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1395 +0x267
+github.com/jackc/pgx/v5.(*Conn).Query(0xc00043c000, {0x14ab6c8, 0xc0005b2070}, {0xdf35d0, 0xd7}, {0xc0001f21c0, 0x7, 0x7})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:857 +0x20f6
+github.com/jackc/pgx/v5.(*Conn).QueryRow(...)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:941
+github.com/jackc/pgx/v5/pgxpool.(*Conn).QueryRow(0xc0000f6c18, {0x14ab6c8, 0xc0005b2070}, {0xdf35d0, 0xd7}, {0xc0001f21c0, 0x7, 0x7})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/conn.go:94 +0x107
+github.com/jackc/pgx/v5/pgxpool.(*Pool).QueryRow(0xc000486000, {0x14ab6c8, 0xc0005b2070}, {0xdf35d0, 0xd7}, {0xc0001f21c0, 0x7, 0x7})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:834 +0xd0
+github.com/PithomLabs/miniapp-kernel/pgstore.(*CursorStore).Save(0xc0000061c0, {0x14ab6c8, 0xc0005b2070}, {{0xdfddb0, 0x1}, {0xc000619e26, 0xa}, {0xdc38dd, 0x4}}, {0x4, ...})
+	/home/chaschel/Documents/go/miniapp-studio/kernel/pgstore/cursors.go:63 +0x5cc
+github.com/PithomLabs/miniapp-kernel/minirun.RunBatch.func1({0xdc5d6d, 0x9})
+	/home/chaschel/Documents/go/miniapp-studio/kernel/minirun/batch.go:328 +0x423
+github.com/PithomLabs/miniapp-kernel/minirun.RunBatch({0x14ab540, 0x15656c0}, 0xc00016e900, {0xdfddb0, 0x1}, {0xc000619e26, 0xa}, {0xdc38dd, 0x4}, {0xc000414000, ...}, ...)
+	/home/chaschel/Documents/go/miniapp-studio/kernel/minirun/batch.go:504 +0x6a3b
+github.com/PithomLabs/miniapp-kernel/kerneltest.CheckBatchRedrive.func2.2(0x5)
+	/home/chaschel/Documents/go/miniapp-studio/kernel/kerneltest/redrive.go:161 +0x3e5
+created by github.com/PithomLabs/miniapp-kernel/kerneltest.CheckBatchRedrive.func2 in goroutine 1242
+	/home/chaschel/Documents/go/miniapp-studio/kernel/kerneltest/redrive.go:159 +0x23e
+
+goroutine 1235 [select, 1 minutes]:
+github.com/jackc/pgx/v5/pgxpool.(*Pool).backgroundHealthCheck(0xc000486000)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:523 +0x1cc
+github.com/jackc/pgx/v5/pgxpool.NewWithConfig.func5()
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:350 +0xc8
+created by github.com/jackc/pgx/v5/pgxpool.NewWithConfig in goroutine 1234
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:347 +0xc1d
+FAIL	github.com/PithomLabs/miniapp-kernel/pgstore	600.024s
+FAIL
+--- FAIL: TestTickRedrivePostgres (56.47s)
+    --- FAIL: TestTickRedrivePostgres/renewal-keeps-alive (4.71s)
+        fences.go:313: pg: slow tick: kernel: idempotency generation fenced
+--- FAIL: TestDoEffectFencesPostgres (43.53s)
+    --- FAIL: TestDoEffectFencesPostgres/key-honoring-single-charge (4.91s)
+        fences.go:598: pg: winner charges = 0
+    --- FAIL: TestDoEffectFencesPostgres/keyless-unknown-zero-refire (4.84s)
+        fences.go:656: pg: winner charges = 0
+panic: test timed out after 10m0s
+	running tests:
+		TestBatchRedrivePostgres (57s)
+		TestBatchRedrivePostgres/crash-adopt (9s)
+
+goroutine 1347 [running]:
+testing.(*M).startAlarm.func1()
+	/usr/local/go/src/testing/testing.go:2961 +0x605
+created by time.goFunc
+	/usr/local/go/src/time/sleep.go:182 +0x45
+
+goroutine 1 [chan receive, 1 minutes]:
+testing.(*T).Run(0xc0001b4248, {0xdd05b9, 0x18}, 0x14ada38)
+	/usr/local/go/src/testing/testing.go:2268 +0xb3e
+testing.runTests.func1(0xc0001b4248)
+	/usr/local/go/src/testing/testing.go:2744 +0x85
+testing.tRunner(0xc0001b4248, 0xc0001afa40)
+	/usr/local/go/src/testing/testing.go:2195 +0x21d
+testing.runTests({0xddc02f, 0x24}, {0xde294d, 0x2c}, 0xc000016198, {0x153bca0, 0x2e, 0x2e}, {0xc2bce316b07539ec, 0x8bb2dbadb1, ...})
+	/usr/local/go/src/testing/testing.go:2742 +0x9ea
+testing.(*M).Run(0xc0000e85a0)
+	/usr/local/go/src/testing/testing.go:2602 +0xf45
+main.main()
+	_testmain.go:136 +0x165
+
+goroutine 1255 [chan receive]:
+testing.(*T).Run(0xc0001b4b48, {0xdc757c, 0xb}, 0xc000794200)
+	/usr/local/go/src/testing/testing.go:2268 +0xb3e
+github.com/PithomLabs/miniapp-kernel/kerneltest.CheckBatchRedrive(0xc0001b4b48, {0xdc301d, 0x2}, 0xc000052da0)
+	/home/chaschel/Documents/go/miniapp-studio/kernel/kerneltest/redrive.go:213 +0x451
+github.com/PithomLabs/miniapp-kernel/pgstore.TestBatchRedrivePostgres(0xc0001b4b48)
+	/home/chaschel/Documents/go/miniapp-studio/kernel/pgstore/pgstore_test.go:312 +0xbc
+testing.tRunner(0xc0001b4b48, 0x14ada38)
+	/usr/local/go/src/testing/testing.go:2195 +0x21d
+created by testing.(*T).Run in goroutine 1
+	/usr/local/go/src/testing/testing.go:2260 +0xb13
+
+goroutine 1256 [select, 1 minutes]:
+github.com/jackc/pgx/v5/pgxpool.(*Pool).backgroundHealthCheck(0xc00036e1c0)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:523 +0x1cc
+github.com/jackc/pgx/v5/pgxpool.NewWithConfig.func5()
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:350 +0xc8
+created by github.com/jackc/pgx/v5/pgxpool.NewWithConfig in goroutine 1255
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:347 +0xc1d
+
+goroutine 719 [IO wait]:
+internal/poll.runtime_pollWait(0x7b7f98270400, 0x72)
+	/usr/local/go/src/runtime/netpoll.go:351 +0x85
+internal/poll.(*pollDesc).wait(0xc0006b03a0, 0x72, 0x0)
+	/usr/local/go/src/internal/poll/fd_poll_runtime.go:84 +0xb1
+internal/poll.(*pollDesc).waitRead(...)
+	/usr/local/go/src/internal/poll/fd_poll_runtime.go:89
+internal/poll.(*FD).Read(0xc0006b0380, {0xc00048e600, 0x1980, 0x1980})
+	/usr/local/go/src/internal/poll/fd_unix.go:170 +0x499
+net.(*netFD).Read(0xc0006b0380, {0xc00048e600, 0x1980, 0x1980})
+	/usr/local/go/src/net/fd_posix.go:68 +0x4b
+net.(*conn).Read(0xc000102070, {0xc00048e600, 0x1980, 0x1980})
+	/usr/local/go/src/net/net.go:196 +0xad
+crypto/tls.(*Conn).readFromUntil(0xc000254c08, {0x14a73d0, 0xc000102070}, 0x5)
+	/usr/local/go/src/crypto/tls/conn.go:820 +0x299
+crypto/tls.(*Conn).readRecordOrCCS(0xc000254c08, 0x0)
+	/usr/local/go/src/crypto/tls/conn.go:626 +0x337
+crypto/tls.(*Conn).readRecord(...)
+	/usr/local/go/src/crypto/tls/conn.go:588
+crypto/tls.(*Conn).Read(0xc000254c08, {0xc0007ba000, 0x2000, 0xc000709f10?})
+	/usr/local/go/src/crypto/tls/conn.go:1392 +0x2d0
+github.com/jackc/pgx/v5/pgconn/internal/bgreader.(*BGReader).Read(0xc00039e100, {0xc0007ba000, 0x2000, 0x2000})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/internal/bgreader/bgreader.go:117 +0x2cf
+io.ReadAtLeast({0x14a4810, 0xc00039e100}, {0xc0007ba000, 0x2000, 0x2000}, 0x5)
+	/usr/local/go/src/io/io.go:335 +0xc7
+github.com/jackc/pgx/v5/pgproto3.(*chunkReader).Next(0xc000422060, 0x5)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgproto3/chunkreader.go:80 +0x82f
+github.com/jackc/pgx/v5/pgproto3.(*Frontend).Receive(0xc000258488)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgproto3/frontend.go:313 +0x85
+github.com/jackc/pgx/v5/pgconn.(*PgConn).peekMessage(0xc0006c8008)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:699 +0x1f8
+github.com/jackc/pgx/v5/pgconn.(*PgConn).receiveMessage(0xc0006c8008)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:725 +0x165
+github.com/jackc/pgx/v5/pgconn.(*PgConn).Prepare(0xc0006c8008, {0x14ab6c8, 0xc000409a40}, {0xc0005880c0, 0x3a}, {0xdf40fb, 0x11c}, {0x0, 0x0, 0x0})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1055 +0x907
+github.com/jackc/pgx/v5.(*Conn).Prepare(0xc0002ae000, {0x14ab6c8, 0xc000409a40}, {0xc0005880c0, 0x3a}, {0xdf40fb, 0x11c})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:359 +0x7d3
+github.com/jackc/pgx/v5.(*Conn).exec(0xc0002ae000, {0x14ab6c8, 0xc000409a40}, {0xdf40fb, 0x11c}, {0xc000496100, 0x8, 0x8})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:552 +0x916
+github.com/jackc/pgx/v5.(*Conn).Exec(0xc0002ae000, {0x14ab6c8, 0xc000409a40}, {0xdf40fb, 0x11c}, {0xc000496100, 0x8, 0x8})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:490 +0x278
+github.com/jackc/pgx/v5/pgxpool.(*Conn).Exec(0xc000258fa8, {0x14ab6c8, 0xc000409a40}, {0xdf40fb, 0x11c}, {0xc000496100, 0x8, 0x8})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/conn.go:86 +0x112
+github.com/jackc/pgx/v5/pgxpool.(*Pool).Exec(0xc00036e1c0, {0x14ab6c8, 0xc000409a40}, {0xdf40fb, 0x11c}, {0xc000496100, 0x8, 0x8})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:788 +0x14a
+github.com/PithomLabs/miniapp-kernel/pgstore.(*CursorStore).Save(0xc000710398, {0x14ab6c8, 0xc000409a40}, {{0xdfddb0, 0x1}, {0xc0003803a6, 0xa}, {0xdc3ff6, 0x5}}, {0x2, ...})
+	/home/chaschel/Documents/go/miniapp-studio/kernel/pgstore/cursors.go:77 +0xb74
+github.com/PithomLabs/miniapp-kernel/minirun.RunBatch.func1({0xdc5d6d, 0x9})
+	/home/chaschel/Documents/go/miniapp-studio/kernel/minirun/batch.go:328 +0x423
+github.com/PithomLabs/miniapp-kernel/minirun.RunBatch({0x14ab540, 0x15656c0}, 0xc00025a090, {0xdfddb0, 0x1}, {0xc0003803a6, 0xa}, {0xdc3ff6, 0x5}, {0xc00070bdd8, ...}, ...)
+	/home/chaschel/Documents/go/miniapp-studio/kernel/minirun/batch.go:504 +0x6a3b
+github.com/PithomLabs/miniapp-kernel/kerneltest.CheckBatchRedrive.func3(0xc0003fe248)
+	/home/chaschel/Documents/go/miniapp-studio/kernel/kerneltest/redrive.go:221 +0x530
+testing.tRunner(0xc0003fe248, 0xc000794200)
+	/usr/local/go/src/testing/testing.go:2195 +0x21d
+created by testing.(*T).Run in goroutine 1255
+	/usr/local/go/src/testing/testing.go:2260 +0xb13
+FAIL	github.com/PithomLabs/miniapp-kernel/pgstore	600.024s
+FAIL

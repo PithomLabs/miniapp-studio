@@ -1,0 +1,28 @@
+# E1 WU-T1HOME evidence — v1
+target: 9278e64 (main) + worktree (see files below)
+date-utc: 2026-12-04
+
+## Delivered
+- `t1/go.mod`: module github.com/PithomLabs/miniapp-t1, go 1.27.3,
+  require miniapp-kernel (replace => ../kernel). go.sum via tidy.
+- 13 package dirs + root doc: t1/{doc,config,identity,policy,
+  evidence,observe,lifecycle,resilience,providerkit,httpbound,
+  runlib,evalkit,webauth,approvals}/doc.go — locked contracts,
+  no speculative API. NO t1/minirun (slot = frozen
+  kernel/minirun, documented in t1/doc.go). river/durable move
+  in E2 (git history preserved via mv, not copy).
+- Policy gate extended: t1/ nested-module package scan +
+  t1/go.mod direct+replace checks (mirrors I7 kernel blocks);
+  `t1` added to CorePrefixes (SDK/driver bans apply).
+- Gate fixture tests: TestRun_T1NestedModuleScanned,
+  TestRun_T1GoModScanned, TestRun_T1ReplaceAllowed (mirror
+  kernel tests incl. the non-empty-dir requirement).
+
+## Verification (observed)
+- `cd t1 && go build ./... && go vet ./... && go test ./...`:
+  GREEN (14 pkgs, no-test-files ok).
+- `gofmt -l policy/ t1/`: clean.
+- `go test ./policy/...`: ok (both packages).
+- `task policy:check`: "deps+boundary+endpoint gates passed".
+- No root go.mod change (no T1 consumer yet — require+replace
+  lands with the first importer; avoids stale-allow trip).

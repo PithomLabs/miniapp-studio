@@ -1,0 +1,59 @@
+# P5 future-work pipeline + residual verification — v1
+target: 9278e64 (main)
+date-utc: 2026-12-04
+
+## Residual verification (prior findings: fixed/documented/
+## accepted/blocking)
+- F1/G-01 (AGENTS_GUIDELINES.md:95): still OPEN as documented —
+  consequential business writes stay disabled. BLOCKING for any
+  v0.1.0 scope that needs them; Golden Path v0.1.0 must not
+  (simulated/controlled provider only). No change without owner
+  decision.
+- adv_review2 MINOR (pending-first-drive doc): grep today = zero
+  mentions repo-wide (excl. the review itself) → STILL OPEN.
+  Five-minute doc fix; BLOCKING for v0.1.0 docs-complete gate
+  (evidence wording discipline), assigned in canonical plan.
+- adv_review2 OBS (timer truncation, pending-needsDriver,
+  AdoptVersion fencing): documented accepted limitations; carry
+  as backlog FW-OBS with promotion conditions below.
+- F1-plan R1–R3 (entry-gate edge sequences): R1/R3 open (no
+  entry gates observed in code — verified batch.go has ONLY the
+  two C4 in-run gates at :311/:364); R2 (gate-vs-acquire window)
+  inherent. All error-shape-only, zero state delta → pipeline
+  as FW-R2 (promotion: any state-divergence repro).
+- F1-plan R4 (op orphan on item timeout), R5 (stand-down audit
+  silence), R6 (Row-18 laundering): open by design → pipeline.
+- prompt76 owner items still open: TB8 live legs, TB11 response,
+  7 admit reds, DB-suite re-runs, CI dry-run → each becomes a
+  v0.1.0 gate item or a pipelined FW item in the canonical plan
+  (no silent drops; checked individually there).
+- PG16 legs: NOT RUN everywhere (no authorized project) —
+  carried as NOT RUN per mandate §8; never implied by PG18.
+
+## Future-work pipeline (IDs stable; severities: S0 data-loss/
+## security/correctness (never pipeline-blocking-date games),
+## S1 degraded/limited, S2 enhancement)
+- FW-AI1 (S2): aillib bounded model/tool capabilities. Promotes
+  on: first AI-enabled Miniapp scheduled.
+- FW-AI2 (S2): toolbound agent invocation + security. Promotes
+  with FW-AI1.
+- FW-DOC1 (S2): blobkit file/document ingestion. Promotes on:
+  first document-ingesting Miniapp.
+- FW-WF1 (S2): parallel workflow graphs. Promotes on: concrete
+  Miniapp need + ADR (Class D MVP forbids).
+- FW-WF2 (S2): automatic compensation. Same promotion bar.
+- FW-WF3 (S2): workflow migration tooling. Same promotion bar.
+- FW-OBS (S1): adv_review2 OBS trio resolution. Promotes to
+  blocking on: any prod-visible divergence repro.
+- FW-R2 (S1): entry-gate edge parity (R1–R3). Promotes on: any
+  state-divergence repro (none today — error-shape only).
+- FW-R4 (S1): op-orphan-on-timeout lifecycle decision. Promotes
+  on: Golden Path needing Continue+timeout+op-adopt semantics.
+- FW-R5 (S2): stand-down audit event vocabulary. Promotes on:
+  operator observability requirement.
+- FW-R6 (S1): Row-18 fenced-error laundering fix. Promotes on:
+  any swallowed-fenced repro in Golden Path testing.
+- FW-PERF (S2): performance work without demonstrated release
+  impact. Promotes on: gate failure or measured SLO miss.
+- FW-PROV (S2): additional providers/integrations. Promotes on:
+  scheduled Miniapp need.

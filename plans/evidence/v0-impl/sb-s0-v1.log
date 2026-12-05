@@ -1,0 +1,63 @@
+# S0 baseline + Docker readiness — v1
+date-utc: 2026-12-04
+
+## Baseline
+- HEAD 9278e64 (prompt76), branch main, 161 dirty
+  worktree entries, no stashes. Concurrent changes
+  preserved; nothing reset/cleaned/stashed.
+- Evidence carried: rem-* (prompt3), gates-20261204T111549Z
+  (12/12 umbrella), export standalone proof.
+- Entry points: task mompop:test / test:db / indep:probe /
+  export; task release:gates; task kernel:test:db.
+
+## Inherited environment (names only, no values)
+- No Neon/DATABASE/DSN/Postgres URL vars inherited.
+  (Only match was GPG_AGENT_INFO — unrelated.)
+- Docker 29.5.2, daemon up. Local images:
+  postgres:16-alpine, postgres:18-alpine.
+
+## PostgreSQL version decision: BOTH PG16 and PG18
+- CI service image is digest-pinned with no major
+  recorded and is flagged for replacement (T1 NOTICE)
+  — not the version authority.
+- Repository test contracts require both: kernel T2
+  adapter conformance runs PG16+PG18
+  (Taskfile.kernel.yml:27, AGENTS.md:136,152); PG18
+  is the gate per ADR-004; prior phase ran both
+  green; gates.md owner legs name PG18 (+PG16).
+- S3/S4 will run disposable Docker PG16 AND PG18.
+  Neon remains untouched until the Docker gate passes.
+
+## River semantics (pinned river v0.51.2, module source)
+- client.go:1118-1129: Start "starts the client's job
+  fetching and working loops... the client will run
+  in a background goroutine until stopped." Returns
+  nil once started — NOT a lifetime signal.
+- client.go:1332-1347: Stop(ctx) graceful (drains
+  fetched/in-progress jobs); StopAndCancel hard.
+- Stopped() channel closes when fully stopped.
+- t1/river/adapter.go:107,110: runner.Start/Stop
+  delegate directly to the client (same semantics).
+
+## Serve lifecycle map (main.go:162-222, wire.go:149-216)
+1. AppConfig load → openApp (tokens, PG pool,
+   migrate, river MigrateUp, workers+sweep, server).
+2. observe.Setup; deferred shutdown (5s bound).
+3. signal.NotifyContext (SIGINT/SIGTERM).
+4. BUG: `go runErr <- Start(ctx)` + select treats
+   nil Start return as exitOK → process exits 0,
+   port unbound, "serving on" already printed.
+5. serve goroutine: ListenAndServe(TLS) — blocking,
+   correct shape; bind failure currently surfaces
+   only via srvErr (message already printed).
+6. ctx.Done branch: runner.Stop only — HTTP server
+   never gracefully shut down (httpbound has Close
+   but no Shutdown; abrupt only).
+7. app.Close releases PG handles (deferred? verify
+   in S1 — no explicit Close call seen in runServe).
+
+## S1 shape (planned, not yet implemented)
+- Call Start synchronously (fail fast); block on
+  srvErr + ctx.Done; graceful Shutdown for HTTP
+  (needs httpbound.Shutdown — same-package T1
+  improvement) then runner.Stop; close handles.

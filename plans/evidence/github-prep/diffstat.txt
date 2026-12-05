@@ -1,0 +1,135 @@
+ .agents/skills/studio-ops/SKILL.md                 |   6 +-
+ .github/workflows/ci.yml                           |  37 +++
+ .github/workflows/policy.yml                       |  12 +-
+ .gitignore                                         |   3 +
+ AGENTS.md                                          |  10 +-
+ AGENTS_ZERO_CLI.md                                 |  16 ++
+ README.md                                          |  36 ++-
+ Taskfile.dev.yml                                   |  34 ++-
+ Taskfile.kernel.yml                                |  20 +-
+ Taskfile.live.yml                                  |   2 +
+ Taskfile.miniapp1.yml                              |   2 +-
+ Taskfile.yml                                       |   3 +
+ admit/admit.go                                     | 140 ++++++------
+ admit/admit_test.go                                |  33 ++-
+ admit/classbind.go                                 |   4 +-
+ admit/crashproof_test.go                           |  13 --
+ admit/runnerengines_test.go                        |   8 +-
+ admit/summary_test.go                              |   5 +-
+ admit/testdata/fail-classbind-a-with-runner/go.mod |   7 +
+ admit/testdata/fail-classbind-b-no-runner/go.mod   |   2 -
+ .../testdata/fail-classbind-b-with-durable/go.mod  |   4 +
+ .../testdata/fail-classbind-b-with-durable/main.go |   2 +-
+ .../fail-classbind-b-with-durable/miniapp.json     |   2 +-
+ admit/testdata/fail-classbind-d-dbos-mixed/go.mod  |   4 +
+ admit/testdata/fail-classbind-d-dbos-mixed/main.go |   2 +-
+ .../fail-classbind-d-dbos-mixed/miniapp.json       |   2 +-
+ admit/testdata/fail-classbind-d-no-durable/go.mod  |   2 -
+ admit/testdata/fail-coverage-kernel/go.mod         |   7 +
+ admit/testdata/fail-crash-nontest/flow.go          |   4 +-
+ admit/testdata/fail-crash-nontest/go.mod           |   4 +
+ admit/testdata/fail-crash-nontest/miniapp.json     |   2 +-
+ admit/testdata/fail-crash/go.mod                   |   4 +
+ admit/testdata/fail-crash/main.go                  |   4 +-
+ admit/testdata/fail-crash/miniapp.json             |   2 +-
+ admit/testdata/fail-cryptorand/flow.go             |   2 +-
+ admit/testdata/fail-cryptorand/go.mod              |   4 +
+ admit/testdata/fail-cryptorand/miniapp.json        |   2 +-
+ admit/testdata/fail-determinism/flow.go            |   2 +-
+ admit/testdata/fail-determinism/go.mod             |   4 +
+ admit/testdata/fail-determinism/miniapp.json       |   2 +-
+ admit/testdata/fail-dotimport/flow.go              |   2 +-
+ admit/testdata/fail-dotimport/go.mod               |   4 +
+ admit/testdata/fail-dotimport/miniapp.json         |   2 +-
+ .../testdata/fail-globstar-nested/flow/sub/flow.go |   2 +-
+ admit/testdata/fail-globstar-nested/go.mod         |   4 +
+ admit/testdata/fail-globstar-nested/miniapp.json   |   2 +-
+ admit/testdata/fail-module-boundary/go.mod         |   2 +-
+ admit/testdata/fail-module-boundary/main.go        |   6 +
+ admit/testdata/fail-rand-method/flow.go            |   2 +-
+ admit/testdata/fail-rand-method/go.mod             |   4 +
+ admit/testdata/fail-rand-method/miniapp.json       |   2 +-
+ admit/testdata/fail-raw-stores/go.mod              |   7 +
+ admit/testdata/pass-classbind-b/go.mod             |  20 +-
+ admit/testdata/pass-classbind-b/miniapp.json       |   2 +-
+ admit/testdata/pass-classbind-d/go.mod             |   4 +
+ admit/testdata/pass-classbind-d/main.go            |   2 +-
+ admit/testdata/pass-classbind-d/miniapp.json       |   2 +-
+ admit/testdata/pass-coverage-multiclass/flow/wf.go |   4 +-
+ admit/testdata/pass-coverage-multiclass/go.mod     |   4 +
+ .../testdata/pass-coverage-multiclass/miniapp.json |   2 +-
+ admit/testdata/pass-crashproof/flow.go             |   4 +-
+ admit/testdata/pass-crashproof/go.mod              |   4 +
+ admit/testdata/pass-crashproof/miniapp.json        |   2 +-
+ admit/testdata/pass-minirun-use/go.mod             |   7 +
+ attest/db_test.go                                  |   2 +-
+ broker/db_test.go                                  |   5 +-
+ cmd/studio/appreview_test.go                       |  25 ++-
+ cmd/studio/dev.go                                  |  50 ++---
+ cmd/studio/dev_test.go                             |   7 +
+ cmd/studio/devsecrets_sync_test.go                 |   5 +
+ cmd/studio/dsncheck.go                             |   3 +
+ cmd/studio/dsncheck_test.go                        |  43 ++++
+ cmd/studio/gateway_test.go                         |  14 ++
+ cmd/studio/migrate.go                              |   4 +
+ cmd/studio/studio_test.go                          |   2 +
+ dbenv/binding.go                                   |  16 +-
+ dbenv/neon.go                                      | 103 ++++++++-
+ deploy/bundle_h1_test.go                           |   2 +-
+ gateway/deliver_client.go                          |  26 ---
+ gateway/server.go                                  |  12 +-
+ go.mod                                             |  12 -
+ go.sum                                             |  21 --
+ intake/worker_test.go                              |  17 ++
+ invite/db_test.go                                  |   5 +-
+ kernel/README.md                                   |   2 +-
+ kernel/minirun/minirun.go                          |   9 -
+ mcp/agent.go                                       |  22 --
+ mcp/integration_test.go                            |   7 +-
+ .../mom_n_pop/plans/mom_n_pop_primitives_plan.md   |   2 +-
+ plans/security.md                                  | 227 ++++++++++++++++++-
+ policy/boundary.go                                 |  32 ++-
+ policy/boundary_test.go                            |  38 +++-
+ policy/cmd/check/main.go                           |  28 +++
+ policy/cmd/check/main_test.go                      |  58 +++++
+ policy/endpoint.go                                 |   9 +
+ policy/testdata/inventory-v1.json                  |   2 +-
+ scripts/bootstrap.sh                               |  19 +-
+ server/server_test.go                              |   6 +-
+ store/migrate.go                                   |   5 +
+ store/pool.go                                      |   3 +
+ store/pool_test.go                                 |  14 ++
+ store/provision_guard_test.go                      | 248 ++++++++++++++++++++-
+ store/set_repair_test.go                           |  12 +
+ {durable => t1/durable}/memory.go                  |   0
+ {durable => t1/durable}/migrate.go                 |   3 +
+ {durable => t1/durable}/migrate_test.go            |   0
+ .../migrations/000001_durable_core.down.sql        |   0
+ .../durable}/migrations/000001_durable_core.up.sql |   0
+ .../migrations/000002_consume_step.down.sql        |   0
+ .../durable}/migrations/000002_consume_step.up.sql |   0
+ .../durable}/migrations/000003_fence_gen.down.sql  |   0
+ .../durable}/migrations/000003_fence_gen.up.sql    |   0
+ {durable => t1/durable}/pgstore.go                 |  28 ++-
+ {durable => t1/durable}/pgstore_live_test.go       |  74 ++++++
+ {durable => t1/durable}/recovery_test.go           |   0
+ {durable => t1/durable}/runtime.go                 |   0
+ {durable => t1/durable}/runtime_live_test.go       |   0
+ {durable => t1/durable}/runtime_test.go            |   0
+ {durable => t1/durable}/store_conformance_test.go  |   0
+ {durable => t1/durable}/types.go                   |   0
+ {river => t1/river}/adapter.go                     |   2 +-
+ {river => t1/river}/adapter_test.go                |   2 +-
+ {river => t1/river}/live_test.go                   |   2 +-
+ {river => t1/river}/migrate.go                     |   0
+ {river => t1/river}/migrate_test.go                |   0
+ {river => t1/river}/resume.go                      |   2 +-
+ {river => t1/river}/resume_test.go                 |   2 +-
+ {river => t1/river}/tenant.go                      |   0
+ {river => t1/river}/tenant_test.go                 |   0
+ testdb/testdb.go                                   |  68 +++++-
+ testdb/testdb_test.go                              |  12 +-
+ testrun/crash_test.go                              |  16 +-
+ tools/dispatch_contract_test.go                    |  10 +-
+ tools/tools_test.go                                |   7 +-
+ 134 files changed, 1516 insertions(+), 379 deletions(-)

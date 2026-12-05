@@ -1,0 +1,50 @@
+# P0 baseline + non-interference inventory v1
+# Target SHA: 9278e646affb6dcd640dae52e91676469971c9cd (branch: main)
+# Date: 2026-12-04 UTC. Track: prompt78 (PLAN-ONLY).
+
+## Worktree state (preserved, never cleaned)
+
+- `git status --porcelain`: 163 entries at first count (75 M, 1 D,
+  18 R, 8 RM, 61 untracked-dir/file entries); full listing snapshotted
+  in `worktree-9278e64.txt` (same dir; 164 lines incl. this new dir).
+- Dirty areas (observed, not modified): root Taskfiles, admit/ tree +
+  fixtures (.stubs doubles, go.sum additions), gateway/server.go,
+  kernel/minirun, mcp, policy/, scripts/, go.mod/go.sum, river/ +
+  durable/ relocated to t1/ (R/RM renames), t1/ scaffold + packages,
+  miniapps/mom_n_pop/ Copy-B import, docs/v0.1/, plans/evidence/
+  v0-plan + v0-impl, version.txt.
+- Sole deletion: `gateway/deliver_client.go` (pre-existing D entry).
+
+## Non-interference confirmations (all read-only checks)
+
+- `api/` does NOT exist at root (`ls api/` → No such file or directory).
+  Nothing to preserve; the deliverable will create it.
+- `plans/prompt77/` is fully untracked (`??` single entry) — prompt77
+  tracker/remediation untouched by this track; will stay so.
+- SB1/SB2 areas (t1/httpbound/, gateway/, mompop serve/probe paths):
+  inventoried above as pre-existing dirty/new; no writes planned.
+- Release evidence (`plans/evidence/v0-plan/`, `v0-impl/`) and
+  historical reviews: read-only for this track.
+- Sanctioned writes for prompt78 ONLY: `api/IMPLEMENTATION_PLAN.md`
+  (+ `api/README.md` iff needed), `plans/prompt78/todo.md`,
+  `plans/evidence/api-plan/`, `plans/prompt78/prompt_adv.md`.
+
+## Design authority
+
+- `plans/interface_consolidated.md`: 392 lines, sha256
+  643ddc15405a5633cf14681465060d6e77917303229e5fe606cccf64d1dcff53.
+  Read in full; FROZEN (never edit). Section map in design-v1.log.
+- Sibling inputs (provenance, read-only): `plans/interface_claude.md`
+  (sha256 6e7c3d08…), `plans/interface_z.md` (sha256 e66ffa3c…).
+
+## Go module structure (observed; feeds P3)
+
+- Root: `github.com/PithomLabs/miniapp-studio` (go 1.27.3),
+  `replace miniapp-kernel => ./kernel`.
+- `kernel/go.mod`: `github.com/PithomLabs/miniapp-kernel` (own module).
+- `t1/go.mod`: `github.com/PithomLabs/miniapp-t1` (own module),
+  `replace miniapp-kernel => ../kernel` (relative).
+- `miniapps/mom_n_pop/go.mod`: own module, `replace miniapp-studio`
+  with an ABSOLUTE path to this checkout (export-independence gap
+  noted for P3/P4-export discussion).
+- No `go.work` at root.

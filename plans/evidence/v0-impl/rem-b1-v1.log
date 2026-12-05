@@ -1,0 +1,72 @@
+# R1 B1 remediation (decision/signal atomicity) — v1
+date-utc: 2026-12-04
+
+## Finding
+B1: Decide commits the approval then signals the workflow; a
+failure/restart between the two permanently orphans the workflow
+(traced: approval.go Decide; no resend API; memory stores).
+
+## Root cause
+Two independent mutations (approval row, signal row) with no
+atomicity and no idempotent repair: re-Decide was refused as
+terminal, Resume re-parked, and the sweep never sees a workflow
+with no signal row. Memory wiring made restart doubly fatal
+(decision record itself vanished).
+
+## Correction
+1. T1 approvals PGStore (same package, cross-Miniapp) + exported
+   Conformance (Memory passes; PG proves on Neon).
+2. T1 tx primitives: approvals.DecideTx + durable.InsertSignalTx
+   over pgx.Tx (identical SQL via querier seam).
+3. Estimator Committer seam: pgCommitter (one tx: decision +
+   signal) in prod wiring; memoryCommitter for hermetic tests;
+   scriptCommitter fault double (evalkit.Failer) for tests.
+4. Decide resend contract: same verdict repeats succeed and
+   ensure the signal; conflicting verdicts refused with the
+   committed state named. Duplicate signal rows are inert
+   (pointer-scoped wait consumption + K5 issuance).
+5. wire.go: approvals.MigrateUp + PGStore + pgCommitter (memory
+   approvals purged from prod).
+
+## Files changed
+- t1/approvals/approvals.go (Conformance), pgstore.go,
+  migrate.go, migrations/000001_approvals.{up,down}.sql,
+  pgstore_live_test.go (4 Neon tests)
+- t1/durable/pgstore.go (InsertSignalTx), pgstore_live_test.go
+- miniapps/.../approval/{approval.go,commit.go,b1_test.go,
+  live_b1_test.go}, converge_test.go (resend expectation),
+  wire.go, Taskfile.{mompop,t1}.yml (live legs)
+
+## RED evidence
+- approvals.Conformance undefined (build fail) → GREEN 7/7.
+- B1 suite vs reverted Decide: 7/9 FAIL (heal/resend/conflict/
+  concurrent/duplicate); 2 pin pre-existing behavior (PASS).
+  Transcript: /tmp/b1-red.log (captured 2026-12-04; code
+  restored immediately after).
+
+## GREEN evidence
+- t1 approvals+durable hermetic + -race green (PG legs SKIP).
+- estimator 10/10 green (18 approval tests incl. 9 B1).
+- task policy:check green.
+
+## Broader gates
+- converge_test updated to resend contract (same→nil,
+  conflict→refused); full module green.
+- Neon legs NOT RUN (owner R3-NEON): PGStore conformance,
+  expiry transition, DecideTx rollback, concurrent decide,
+  fresh-connection restart, shared-tx atomic.
+
+## Remaining limitations
+- Memory committer keeps the sequential window (test-only by
+  construction; prod always pgCommitter — R3 purges the last
+  Memory uses and asserts wiring).
+- Start-side Submit→Create crash orphans a pending approval
+  (unlisted, never signaled); TTL bounds it — linked to R7-m4
+  (supports implementing durable expiry over non-expiring).
+
+## Disposition
+BLOCKER CLOSED agent-side; PG persistence proofs pending
+owner R3-NEON transcript. Invariant holds by construction +
+tests: a committed decision is durably associated with a
+signal that will eventually be delivered or safely redriven
+(resend heals; sweep + wake consume; duplicates inert).

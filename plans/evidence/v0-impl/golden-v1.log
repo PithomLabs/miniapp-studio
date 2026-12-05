@@ -1,0 +1,19 @@
+== golden slices A-D ==
+date: 2026-12-04T08:23:20Z
+head: 9278e64
+cmd: cd miniapps/mom_n_pop/estimator && gofmt -l . && go vet ./... && go test ./... -race -count=1
+
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator	1.486s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/approval	1.029s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/contacts	1.226s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/followup	1.019s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/lead	1.016s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/pricing	1.019s
+
+== approval red-green ==
+red: BusyError on back-to-back turns (drive loop fought the K6 lease doctrine)
+green: lease-honest Start/Decide/Resume + fake-clock rigs, 6/6 PASS -race
+
+== slice D mandate pins (appended same day) ==
+9 tests: + double-decide refused, journal evidence (CONFIRMED + 1 attempt + ref), cancel + late-decide refused
+timer/version/fencing: NOT re-proven at app level — owned by t1/durable conformance (E2, relocated with history); slice D proves restart + fencing-composition via lease-adopt wake turns

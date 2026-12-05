@@ -1,0 +1,59 @@
+# E2 WU-T1PKG mechanics evidence — v1
+target: 9278e64 (main) + worktree
+date-utc: 2026-12-04
+method: red-green per package (tests-first; red = undefined API).
+
+## lifecycle (5 tests green)
+Manager: ordered OnStart (fail stops chain), Ready gating,
+Claim admission (refused pre-Start/post-Drain), sequential
+Drain under bound with joined hook errors. Contract: hooks
+MUST observe ctx.Done (loud stuck drain over silent
+abandonment — pinned by DrainBounded; own test caught a
+contract-violating slow op during development, fixed in test).
+
+## resilience (4 tests green, -race)
+Closed/open/half-open Breaker (single-probe rule) + Do;
+Bulkhead capacity + ctx-cancel fail; Run deadline passthrough;
+NoRetryAuthority fence (each helper runs op exactly once).
+
+## providerkit (5 tests green)
+GetJSON/PostJSON with headers; *Error normalization
+(status+retryable+code, bodies never leak); timeout + 413-style
+oversize refusal; HMAC-SHA256 webhook verify (constant-time,
+malformed fails closed); config panics fail-fast. NewClient
+panics on non-positive Timeout/MaxBodyBytes (validated-by-
+construction, pinned by httpbound's twin test shape).
+
+## httpbound (4 tests green)
+ServeMux routing + security headers; ContentLength oversize →
+413 + MaxBytesReader defense-in-depth; panic → 500 without
+detail leak; invalid config panics.
+
+## runlib (5 tests green, -race)
+First (winner-cancels-siblings, no leaks — sibling ctx
+observance is contractual, pinned); All (input-order results,
+limit-bounded, parent-cancel fails pending slots);
+Backoff (pure exponential, capped, deterministic).
+
+## policy (5 tests green)
+Generic Rule[F]/Policy[F]: evaluate-all aggregation, deny-wins,
+first-allow, default-deny, order stability. Bug caught pre-
+green: Deny("") equaled Skip() — fixed via decided marker +
+EmptyReasonDenyIsNotSkip regression test.
+
+## evidence (5 tests green)
+Record/Filter/Store/Memory + sha256 digest + Verify; exact
+layer fencing (telemetry never satisfies audit); fail-closed
+validation (tenant/key/layer, filter tenant); Conformance(t,
+factory) suite green on Memory (apps run it on PG adapters).
+
+## evalkit (4 tests green, -race)
+ManualClock (Advance, negative panics) + SystemClock; scripted
+Failer (sequence, exhaustion, fail-open past end, call count,
+concurrent-safe); 21-entry deterministic adversarial corpus
+(empty/unicode/null/traversal/SQLi/oversize classes asserted).
+
+## Gates (observed, t1 module)
+`gofmt -l t1/`: clean. `go vet ./...`: clean.
+`go test ./... -count=1 -race`: all 11 pkgs + root ok, 0 FAIL.
+Otel v1.48.0 pinned (t1/go.mod); policy gate green (t1 scan).

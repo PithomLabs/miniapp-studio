@@ -1,0 +1,62 @@
+{
+  "at_utc": "2026-12-05T00:11:10Z",
+  "git_head": "9278e646affb6dcd640dae52e91676469971c9cd",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "740e44f65f6e5fc1b945baad44161385354f4b0aa6d9a08e81fdbeded4601499",
+  "pg_image": "postgres:18-alpine",
+  "pg_image_id": "0115267ab5a5",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "35133",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 ./broker/... ./invite/... ./attest/..."
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/broker",
+      "pass": true,
+      "duration_s": 1.5819999999999999,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/invite",
+      "pass": true,
+      "duration_s": 1.794,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/attest",
+      "pass": true,
+      "duration_s": 1.009,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 45,
+    "fail": 0,
+    "skip": 0
+  },
+  "skips": null,
+  "slowest_tests": null,
+  "first_error": "",
+  "exit_code": 0,
+  "started_utc": "2026-12-05T00:11:01Z",
+  "ended_utc": "2026-12-05T00:11:10Z",
+  "duration_s": 8.837222348
+}

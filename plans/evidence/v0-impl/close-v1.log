@@ -1,0 +1,19 @@
+== E6 docs + gates + freeze ==
+date: 2026-12-04T09:35:02Z
+head: 9278e64
+
+--- WU-DOCS ---
+docs/v0.1/: t1-catalogue, golden-path, boundary, ops, gates, release-notes (all new)
+README currency (T1 + Miniapp rows, v0.1.0 capabilities, Class-D correction, layout, docs index)
+estimator README rewritten (mompop tasks, serve, config table, layout, boundary)
+
+--- WU-GATES ---
+Taskfile.release.yml (gates, gates:ci-parity, catalogue-lock) + Taskfile.t1.yml (test, test:db); root includes
+umbrella transcript: plans/evidence/v0-impl/gates-20261204T093316Z.log (11 PASS, 1 FAIL=2 store guards)
+CI: modules job (kernel/t1/mompop/mcp hermetic); policy.yml admit note retired + filters extended; ci-parity green
+gap fixes in scope: 8 cmd/studio manifests, dbTestPackages nested-module exclusion, testrun crash fixture (all green)
+
+--- WU-FREEZE ---
+catalogue lock 15/15 intact; version.txt v0.1.0; maintenance rules in release notes
+verdict: CONDITIONAL GO (2 store guards blocked on remediation plan; owner-terminal legs pending)
+freeze holds: no commits/tags made here (owner authorization required)

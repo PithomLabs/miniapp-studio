@@ -1,0 +1,2 @@
+task: [mompop:test] test -z "$(gofmt -l .)"
+task: Failed to run task "mompop:test": exit status 1

@@ -1,0 +1,71 @@
+# P7-0 baseline + inventory — v1 (READ-ONLY; running leg untouched)
+date-utc: 2026-12-04
+
+## Repository state
+- HEAD 9278e646affb6dcd640dae52e91676469971c9cd, branch main.
+- Worktree: 180 dirty entries (86M, 18R, 8RM, 1D, 67 untracked),
+  zero commits, zero stashes. Nothing reset/cleaned/touched.
+
+## Running R10 dev:test leg (observed, never interfered)
+- PIDs 1877992/1878034 (`go run ./cmd/studio dev test --db-only
+  ...`), child 1878046 (`go test -p 1 -count 1 -timeout 30m`
+  over the 19 pinned packages), ~40m elapsed at capture.
+- Progress (`devtest2.log`, 2093 lines): store FAIL 1800.012s
+  (timeout again); server/tools/... still queued. No action
+  taken; no shared infra used (no docker run, no tests started,
+  no Neon touched by this stage).
+
+## Current dev:test behavior + durations (filed logs)
+- Path: `task dev:test` → `studio dev test --db-only` →
+  `runDevTest` (`cmd/studio/dev.go:818`) → `go test -p 1
+  -count 1 -timeout 30m <dbTestPackages>` (default 30m from
+  `effectiveTimeout`, `:769`; user-overridable via `--`).
+- Package list: `dbTestPackages` (`dev.go:801`), 19 entries,
+  pinned by testdb import + a completeness unit test (list
+  rotted once before; the guard forbids recurrence).
+- devtest.log (aborted run): store FAIL 30m (migrate-commit
+  wedge), tools FAIL 30m (LockEntity wait; victim 28s in),
+  testdb ok 34s, runner ok 60s, spike ok 98s, zero assertion
+  failures, zero truncate errors (fix verified).
+- devtest2.log (live): store FAIL 1800s again (timeout
+  mechanism reproduced post-truncate-fix, as predicted).
+
+## DB-vs-hermetic split (static: test files referencing
+testdb/TEST_DATABASE_URL/KERNEL|ESTIMATOR_TEST_URL/pgxpool/dbenv)
+- store 11/18, server 6/12, tools 2/20, testdb 1/2, runner 1/6,
+  spike 1/1, sandbox 1/5, cmd/studio 6/34, broker 2/3, invite
+  1/2, capability 1/2, attest 2/2, automation 1/2,
+  availability 1/2, w1pilot 2/3, orch 1/5, intake 4/15,
+  mcp 1/4, grants 1/1. (File-level heuristic for P7-1 to
+  refine per-test; hermetic files inside DB packages are the
+  T0 extraction candidates.)
+
+## Timing-sensitive inventory (sleep/Eventually/time.After in tests)
+- 23 files repo-wide; in dev:test scope: server/sender_test.go,
+  tools/provision_f7_test.go, cmd/studio/studio_test.go,
+  cmd/studio/devsecrets_sync_test.go, w1pilot/db_test.go,
+  w1pilot/drill_test.go, orch/logic_test.go,
+  intake/logic_test.go. Kernel/T1/miniapps hold the rest
+  (fencing/renewal/redrive/conformance — P7-1 classifies the
+  kernel-owned timing proofs separately from Studio's).
+
+## Task/policy dependency map
+- `task dev:test` (Taskfile.dev.yml) requires bind files
+  (`dev-neon.json` + `dev.dsn`), delegates to `studio dev`.
+- `dbenv`: Neon-only (loopback refused outright),
+  `WantPGMajor = 18`, verify-full; `testdb` provisions
+  per-process `studio_test_run_*` DBs + framework baseline +
+  role mirrors. Policy change is P7-2's highest-blast item.
+- No `dev:check`, `dev:test:focused`, `dev:test:neon`,
+  `dev:test:release` targets exist yet.
+
+## Docker availability (read-only probe)
+- Docker 29.5.2, daemon up. Only image: postgres:18-alpine
+  (0115267ab5a5); only container: kernel-pg18. PG16 images
+  and containers already recycled per the PG18 retirement.
+
+## NOT-MEASURABLE at this stage (needs P7-2 instrumentation)
+- Per-test durations (no `-json` event stream in current runner).
+- Provisioning-vs-test time split inside package times.
+- Exact per-package pass counts for timed-out packages (dumps
+  name only the running test at alarm time).

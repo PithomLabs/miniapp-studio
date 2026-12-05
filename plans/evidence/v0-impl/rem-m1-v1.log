@@ -1,0 +1,61 @@
+# R4 M1 remediation (handoff independence) — v1
+date-utc: 2026-12-04
+
+## Finding
+M1: the independence battery never executed (zero
+indep-probe-*.json artifacts), and relative replaces into
+../../../t1 + ../../../kernel make "standalone build" true only
+inside the original checkout — post-handoff builds break with no
+publish-or-vendor story.
+
+## Root cause
+Two stacked gaps: (1) no release packaging existed — the module
+graph bottomed out at sibling directories; (2) the probe only
+targeted the checkout tree, so operational independence after
+handoff was untestable by construction.
+
+## Correction
+1. `task mompop:export` (scripts/mompop/export.sh): copies the
+   estimator module out, vendors ALL dependencies (T1 + kernel
+   sources included), writes PROVENANCE.md (head SHA, date,
+   toolchain, full modules.txt) + LICENSE.studio, then proves
+   the export: offline (GOPROXY=off) build + vet + full
+   hermetic suite with no siblings and no network.
+2. Vendor hygiene: built in-checkout (where replaces resolve),
+   copied over, checkout ALWAYS cleaned via trap; .gitignore
+   guards estimator/vendor/ (dev keeps live replaces).
+3. indep-probe.sh takes ESTIMATOR_DIR (default: checkout
+   tree) + records estdir in evidence; evidence dir resolves
+   from the repo root regardless of probe target.
+4. No publication assumed or required (mandate §5.4 honored).
+
+## Agent-side proof (this log)
+- `task mompop:export` → /tmp/mompop-export: offline build +
+  vet + 10/10 hermetic suite green, checkout left clean.
+- Vendor audit: miniapp-kernel + miniapp-t1 vendored with
+  replace provenance in modules.txt; miniapp-studio ABSENT
+  (test-only dep correctly excluded); 7.1M.
+- DST-vs-DIR: export task param renamed (global Taskfile
+  DIR collision misdirected the first run — same class as
+  the E4 ESTDIR fix, recorded here).
+
+## Owner-terminal (NOT RUN — R4-PROBE open)
+- `task mompop:export` (rebuild at release head) then
+  `ESTIMATOR_DATABASE_URL=<miniapp-neon-dsn>
+  ESTIMATOR_DIR=/tmp/mompop-export task mompop:indep:probe`.
+- No independence claim until indep-probe-*.json artifacts
+  exist against the EXPORT directory.
+
+## Files changed
+- scripts/mompop/export.sh (new), Taskfile.mompop.yml
+  (export target), scripts/mompop/indep-probe.sh
+  (ESTIMATOR_DIR + estdir evidence), .gitignore (vendor guard).
+
+## Remaining limitations
+- Export is per-release manual (no CI publishing; matches the
+  no-publication constraint).
+- Loopback serve + Neon runtime legs need the owner terminal.
+
+## Disposition
+MAJOR CLOSED agent-side; operational proof pending owner
+R4-PROBE transcript against the exported artifact.

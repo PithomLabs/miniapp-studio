@@ -1,0 +1,63 @@
+# R0 baseline verification — v1
+date-utc: 2026-12-04
+mandate: plans/prompt77/prompt3.md
+method: read-only inspection (git, grep, targeted reads). No edits.
+
+## Baseline
+- HEAD: 9278e64 (prompt76), branch main, single worktree (repo root).
+- Worktree: 72 modified, 20 renamed, 6 renamed+modified, 1 deleted,
+  52 untracked paths. All v0.1.0 work preserved; nothing
+  committed, reset, or cleaned by this track.
+- Prior verdicts carried as hypotheses; every finding below was
+  re-traced to implementation (no trust in prose claims).
+
+## Frozen authorities: INTACT
+- kernel/: only H1 mustJSON removal (9 deletions, private func,
+  zero refs, suite-green). No K1–K8 contract change.
+- w1pilot/: zero diffs.
+- D1: no kernel→river/durable imports (grep-clean).
+- sslmode: no verify-full violation in non-test code.
+- T1 catalogue lock: 15/15 intact (scripts/release/catalogue-lock.sh).
+- No AI dependency in Golden Path (hermetic suites green offline).
+
+## Finding trace (review claim → file:line)
+- B1 CONFIRMED: approval.go:236-237 Decide commits then Signals;
+  no Resignal API (Flow methods: Start/Decide/Resume/Cancel/
+  StatusOf/DueWakeups/StuckWorkflows/IssuanceKey); re-Decide
+  refused (approvals.go terminal rule); memory approvals in
+  prod (wire.go:114) make restart doubly fatal.
+- B2 CONFIRMED: runIssue maps send errors to ("","",err)
+  (approval.go:418-420); zero StateUnknown/DoResolve/
+  DoReconcile callers in estimator (grep-clean); frozen K5
+  APIs present (journal.StateUnknown, Memory.Resolve,
+  Bundle.DoResolve/DoReconcile) — app-side fix viable.
+- M1 CONFIRMED: zero indep-probe-*.json artifacts repo-wide;
+  estimator/go.mod replaces t1+kernel via ../../../ (lines
+  28,30); handoff = static checks only.
+- M2 CONFIRMED: gates.sh run_gate echoes FAIL, accumulates
+  nothing, script ends in echo (exit 0). Text-honest,
+  exit-dishonest.
+- M3 CONFIRMED shape: miniapps/mom_n_pop/specbuild/main.go:22
+  imports miniapp-studio/spec; offender-set reproduction is
+  R6 work (needs clean-baseline checkout comparison).
+- M4 CONFIRMED: wire.go:112-115 NewMemory evidence+approvals
+  in prod; TestRecoveryAcrossRuntimes (approval_test.go:296)
+  rebuilds Flow over the SAME memory stores (runs/store/
+  appr/ev shared) — vacuous restart.
+- m1 CONFIRMED: Decide checks tenant match only
+  (approval.go:216-218); issuance Perm.Subject = starter
+  actor (approval.go:408); no eligibility rule anywhere.
+- m2 CONFIRMED: gates.md:55 "Independence proven" box
+  checked with loopback leg unrun; memory-only scope
+  absent from gate checklist.
+- m3 CONFIRMED (prior evidence): TestPrefixSimulation flaked
+  1/4 full runs; passes isolated. Root cause still open.
+- m4 CONFIRMED: approvals.Submit called with zero TTL
+  (approval.go Start: no TTL field set); StateExpired +
+  expiry branch exist but are unreachable in prod wiring.
+
+## Standing verification notes
+- Neon/loopback/CI legs: NOT RUN (owner-terminal by policy).
+- No Docker/local-PG fallback per mandate §11: PG-backed
+  agent-side proofs must be hermetic (fake stores/clocks/
+  injected faults); Neon transcripts come from owner runs.

@@ -1,0 +1,55 @@
+# P7-3 template provisioning — v1 COMPLETE
+date-utc: 2026-12-04
+
+## Measurement first (directive 1)
+Full green gate (001855Z): 120s total; migrate-phase lines sum
+18.3s (store 5.8 incl. genuine migration tests, server 2.6,
+~0.7 ×17 baseline replays). Test execution dominates (studio
+25s, tools 20s, w1pilot 17s). Template target: the ~11s of pure
+reprovision replays — recorded BEFORE building, so the design
+never promised what it couldn't deliver.
+
+## Implementation
+- `dbenv.MigrationFingerprint(dir)`: content hash over sorted
+  migration names+contents (unit-tested: stable, mutation- and
+  addition-sensitive, empty/missing refused).
+- Runner `buildTemplate`: fresh run-pattern DB → real framework
+  baseline → cluster roles → real Studio migrate → verify (PG
+  major, studio v54 + framework v6 at FILE-derived maxima via
+  maxMigrationVersion, both roles exist, extensions recorded)
+  → session drain. No hardcoded versions; 5- and 6-digit
+  prefixes both handled (found live: framework uses 6).
+- `testdb` clone path: fingerprint recompute + existence + PG18
+  verification, all fail-closed; per-package run DBs via
+  `CREATE DATABASE ... TEMPLATE`. Existing MigrateOnce/
+  FrameworkBaseline calls become cheap converge-checks that
+  double as drift detectors (no call-site changes).
+- Fresh path preserved: scratchDB creates bare DBs (verified);
+  migrate_down/cycle/round-trip untouched + retention-pin test
+  (`TestMigrationTestsStayFresh`) forbids template references.
+- Static confinement extended to the new env vars.
+
+## Refusal proofs (directive 5)
+- Garbage fingerprint → live loud refusal naming want/got
+  ("re-run the gate"), no fallback, no reuse (grants run).
+- Missing FP env → unit refusal. Missing template DB → live
+  refusal (0.06s, runs in every local gate).
+- Ordering lesson found live: roles must precede Studio
+  migrate (migrate gate requires live role) — same order as
+  provisionRunDB+MigrateOnce, now encoded + commented.
+
+## Measurements (directive 6)
+- Migrate-phase: 18.3s → 7.4s (template build 0.9s; remainder
+  is genuine migration tests + converge checks, by design).
+- Full gate: 120s → 122s (945→950 pass with new tests, 0 fail,
+  16 skip). Total flat: test execution dominates and the R10
+  Neon leg ran concurrently (confounder recorded, not hidden).
+- Conclusion honestly stated: template removes the reprovision
+  replays (~11s) as designed; the remaining budget is test
+  execution (sleeps, timing windows) — P7-4's territory.
+
+## Scope kept (directive 7)
+Docker PG18 only (kernel-pg18 reuse + runner containers); zero
+Neon packets (loopback DSNs + stripped env); no Kernel/T1/frozen
+changes (testdb/store-test/cmd-studio-runner only); no release
+evidence touched (new test-overhaul/ area); no commits.

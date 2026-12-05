@@ -1,0 +1,42 @@
+# P1 T1 core assessment (12 packages) — v1
+target: 9278e64 (main)
+date-utc: 2026-12-04
+method: existence + package-doc + owner analysis; mandate §3 +
+patterns §§4/7/LOCKED as contract sources. No code changes.
+
+## Placement + versioning ruling (structural, applies to all)
+- No `t1/` home exists; root-level bare names are BLOCKED
+  (`policy/` is taken by the Studio TB gate — verified
+  policy/deps.go:1). Therefore: new `t1/` directory, packages
+  imported as `t1/<name>` with bare package names (call sites
+  read `config.X`, matching the locked catalogue).
+- Versioning: own `t1/go.mod` mirroring the kernel precedent
+  (root `go.mod:65` uses `replace miniapp-kernel => ./kernel`).
+  Single module versioned as a unit via tags; consumed via
+  replace in-repo. Per-package "controlled versioning" = API
+  review + conformance suite per package, not per-package
+  modules (mandate: avoid fragmentation).
+- `health`/`ministd` (patterns narrative only, NOT locked):
+  health→`lifecycle` (readiness/drain), ministd→`runlib`
+  (safe helpers), per mandate §3. No new packages.
+
+## Per-package matrix
+| pkg | status | contract (narrow) | reuse source | conformance/tests/docs |
+|---|---|---|---|---|
+| config | MISSING — build | Typed env-driven deploy config (Factor III); validation; fail-fast startup; secret REFS + redaction (not a manager); machine-readable spec; immutable snapshots | secrets/reference.go + dotenv.go as reference (Studio-side; do not import — app boundary) | unit (parse/validate/defaults/redact) + Golden Path deploy-validation leg |
+| identity | MISSING — build | workload/principal/tenant/delegation/execution context; propagation across ingress+worker; no K1–K3 replacement | kernel/identity (K1) as the frozen anchor; context-plumbing is new | propagation tests incl. River + durable resume legs |
+| policy | MISSING — build (name free under t1/) | deterministic decision mechanics + verdict aggregation; meaning app-owned; no second authority | none in-tree (root policy/ is unrelated) | determinism + aggregation unit tests |
+| evidence | MISSING — build | run/decision/refusal records; K4 vs K8 layering preserved; telemetry≠evidence | kernel audit/receipts contracts as anchors | layering tests (a diagnostic event must not satisfy an audit query) |
+| observe | MISSING — build FIRST (patterns priority 1) | OTel logs/metrics/traces/correlation; HTTP/ops/River/D/class-D/DB/provider spans; no high-cardinality/sensitive labels; telemetry failure never changes outcomes | none in-tree | stdout event-stream test, failure-injection (broken exporter → business green) |
+| lifecycle | MISSING — build (+absorb health) | startup/init, readiness, drain (stop claim, bounded in-flight), telemetry flush; NOT a supervisor | apps/lifecycle.go is Studio-side identity — NOT reusable (verified) | kill/restart drain tests with budgets |
+| resilience | MISSING — build | deadlines/timeouts/breakers/bulkheads/shedding/backpressure; NO retry ownership (K7+River own retries — fence test required) | retry/ package (Studio-side, check API at build time) | breaker/bulkhead unit + no-retry-authority conformance |
+| providerkit | MISSING — build | outbound HTTP boundary: error normalization, response validation, timeouts, webhook verify; integrations app-owned | minirun attemptHTTP as the instrumented-call reference (do not fork semantics) | normalization matrix + webhook negative tests |
+| httpbound | MISSING — build | ingress: routing/validation/middleware/limits/secure server; zero business logic | none in-tree | limit/adversarial-input tests |
+| runlib | MISSING — build (+absorb ministd) | bounded execution helpers, shared runtime conventions | none in-tree (ministd never existed) | helper unit tests |
+| minirun | PRESENT via kernel/minirun (13 files, M5-proven) — NO new code | slot satisfied directly by frozen kernel/minirun; document the mapping + callable surface for apps | kernel/minirun + kerneltest | existing M5 suites (no duplicate authority) |
+| evalkit | MISSING — build | conformance/fault-injection/adversarial/reliability harness for apps | kerneltest as the PATTERN reference (cannot import: kernel-module-internal + kernel-scoped) | self-hosting: evalkit's own conformance proving the harness |
+
+## Docs per package (v0.1.0 minimum)
+Contract doc (responsibility, non-goals, Kernel-touching rules),
+usage with Golden Path call sites, and the conformance list above.
+No package ships without all three.
