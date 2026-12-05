@@ -194,6 +194,21 @@ func (w *renewFailStore) Renew(ctx context.Context, k idempotency.Key, gen int64
 	return w.Store.Renew(ctx, k, gen, ttl)
 }
 
+// renewCountStore counts successful Renew calls (keep-alive
+// engagement proof: a passing slow-tick must show renewals ran).
+type renewCountStore struct {
+	idempotency.Store
+	count atomic.Int64
+}
+
+func (w *renewCountStore) Renew(ctx context.Context, k idempotency.Key, gen int64, ttl time.Duration) error {
+	if err := w.Store.Renew(ctx, k, gen, ttl); err != nil {
+		return err
+	}
+	w.count.Add(1)
+	return nil
+}
+
 // adoptGateLifecycle gates AdoptTickGated behind a channel
 // (deterministic pause-before-Check choreography). entered closes on
 // first entry. Adoption flows through the lifecycle bundle (gated
@@ -295,17 +310,25 @@ func CheckTickRedrive(t *testing.T, name string, newStores func() *minirun.Store
 		}
 	})
 
-	// Renewal-keeps-alive: a slow fn under a short lease still
-	// finishes gen-1 (renewal outruns expiry; nobody steals).
+	// Renewal-keeps-alive: a slow fn under a lease shorter than the
+	// handler still finishes gen-1 (renewal outruns expiry; nobody
+	// steals). The lease must satisfy ttl/3 >> renewal RTT:
+	// startRenewal caps each renewal RPC at ttl/3, so the old 150ms
+	// lease (50ms RPC budget) self-fenced on any substrate slower
+	// than ~50ms. 15s leases a 5s budget (10-50x healthy-Neon RTT);
+	// production uses minute-scale leases (same rule).
 	t.Run("renewal-keeps-alive", func(t *testing.T) {
 		s := newStores()
+		counted := &renewCountStore{Store: s.Idempotency}
+		s.Idempotency = counted
+		const keepLease = 15 * time.Second
 		_, _, err := minirun.Tick(ctx, s, "t", ns, "slow-1", "op",
-			minirun.TickPolicy{Await: time.Second, Lease: 150 * time.Millisecond, MaxDuration: time.Minute},
+			minirun.TickPolicy{Await: time.Second, Lease: keepLease, MaxDuration: time.Minute},
 			func(h minirun.HandlerCtx) ([]byte, error) {
 				select {
 				case <-h.Done():
 					return nil, h.Err()
-				case <-time.After(400 * time.Millisecond):
+				case <-time.After(keepLease + 2*time.Second):
 					return []byte("slow-v"), nil
 				}
 			})
@@ -315,6 +338,9 @@ func CheckTickRedrive(t *testing.T, name string, newStores func() *minirun.Store
 		got, err := s.Idempotency.Lookup(ctx, idempotency.Key{Tenant: "t", Namespace: ns, Key: "slow-1"})
 		if err != nil || got.Generation != 1 || !got.Completed {
 			t.Fatalf("%s: slow claim = %+v %v", name, got, err)
+		}
+		if n := counted.count.Load(); n < 1 {
+			t.Fatalf("%s: renewals engaged = %d, want >= 1 (keep-alive unproven)", name, n)
 		}
 	})
 
@@ -557,15 +583,23 @@ func CheckDoEffectFences(t *testing.T, name string, newStores func() *minirun.St
 
 	// Key-honoring recovery: a fenced winner stands down without
 	// deciding; the adopter re-fires under the same key; the
-	// provider charges exactly once.
+	// provider charges exactly once. Barrier-choreographed: the
+	// fence engages only after the first charge is observed, so no
+	// wall-clock race decides whether the winner fired. The 15s
+	// lease keeps renewals (ttl/3 = 5s RPC budget) alive across
+	// slow-substrate setup (the old 300ms lease expired during
+	// Neon setup, fencing before the first fire).
 	t.Run("key-honoring-single-charge", func(t *testing.T) {
 		s := newStores()
 		wrapped := &renewFailStore{Store: s.Idempotency}
-		wrapped.SetFail(true)
+		wrapped.SetFail(false) // healthy until the first charge lands (barrier below)
 		s.Idempotency = wrapped
 		prov := newMockProvider(true)
 		defer prov.Close()
-		spec := specFor("t", "chg-1")
+		spec := minirun.EffectSpec{
+			Op:   minirun.Key{Tenant: "t", Namespace: ns, Key: "chg-1"},
+			Perm: perm, Actor: "op", Lease: 15 * time.Second,
+		}
 		entered := make(chan struct{})
 		var once sync.Once
 		winnerDone := make(chan struct{})
@@ -586,7 +620,17 @@ func CheckDoEffectFences(t *testing.T, name string, newStores func() *minirun.St
 			})
 		}()
 		<-entered
-		<-winnerDone // renewal died → cancel → fenced, no Decide
+		// Barrier: engage the fence only after the first charge is
+		// observed — the winner provably fired before fence-loss.
+		chargeDeadline := time.Now().Add(60 * time.Second)
+		for prov.totalCharges() == 0 {
+			if time.Now().After(chargeDeadline) {
+				t.Fatalf("%s: first charge never landed", name)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		wrapped.SetFail(true) // NOW the renewal dies → cancel → fenced, no Decide
+		<-winnerDone
 		if !errors.Is(winnerErr, idempotency.ErrFenced) {
 			t.Fatalf("%s: winner err = %v", name, winnerErr)
 		}
@@ -628,14 +672,19 @@ func CheckDoEffectFences(t *testing.T, name string, newStores func() *minirun.St
 	// Keyless quarantine: the adopter's keyless-aware adapter sees
 	// the open prior attempt and returns UNKNOWN WITHOUT firing —
 	// zero re-calls, quarantine preserved for the owner path.
+	// Barrier-choreographed like key-honoring above (fence only
+	// after the observed first charge; 15s lease for slow setup).
 	t.Run("keyless-unknown-zero-refire", func(t *testing.T) {
 		s := newStores()
 		wrapped := &renewFailStore{Store: s.Idempotency}
-		wrapped.SetFail(true)
+		wrapped.SetFail(false) // healthy until the first charge lands (barrier below)
 		s.Idempotency = wrapped
 		prov := newMockProvider(false)
 		defer prov.Close()
-		spec := specFor("t", "amb-1")
+		spec := minirun.EffectSpec{
+			Op:   minirun.Key{Tenant: "t", Namespace: ns, Key: "amb-1"},
+			Perm: perm, Actor: "op", Lease: 15 * time.Second,
+		}
 		entered := make(chan struct{})
 		var once sync.Once
 		winnerDone := make(chan struct{})
@@ -651,6 +700,16 @@ func CheckDoEffectFences(t *testing.T, name string, newStores func() *minirun.St
 			})
 		}()
 		<-entered
+		// Barrier: engage the fence only after the first charge is
+		// observed — the winner provably fired before fence-loss.
+		chargeDeadline := time.Now().Add(60 * time.Second)
+		for prov.totalCharges() == 0 {
+			if time.Now().After(chargeDeadline) {
+				t.Fatalf("%s: first charge never landed", name)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		wrapped.SetFail(true) // NOW the renewal dies → cancel → fenced, no Decide
 		<-winnerDone
 		if n := prov.totalCharges(); n != 1 {
 			t.Fatalf("%s: winner charges = %d", name, n)

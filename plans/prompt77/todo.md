@@ -545,9 +545,9 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   T2 runbook + existing T2 evidence — reading list +
   open-obligation table in the §V0 log above
 
-## VA Kernel hosted-timing (Workstream A). Verdict: NOT RUN
+## VA Kernel hosted-timing (Workstream A). Verdict: AGENT-COMPLETE (VA-HOST pending)
 
-- [ ] [agent] VA-INV: reconstruct the 3 deterministic
+- [x] [agent] VA-INV: reconstruct the 3 deterministic
   k18 failures (TestTickRedrivePostgres/renewal-keeps-
   alive, TestDoEffectFencesPostgres single-charge pair,
   TestBatchRedrivePostgres/concurrent-drivers) from
@@ -555,7 +555,7 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   each test; determine mechanism (orchestration vs
   product vs infra) — proven by
   `plans/evidence/v0.1-closeout/va-inv-v1.log`
-- [ ] [agent] VA-FIX: root-cause fix (barriers/cancel/
+- [x] [agent] VA-FIX: root-cause fix (barriers/cancel/
   arbitration, never timeout inflation, fake DB
   clocks, mocks, or weakened fencing/single-effect
   assertions); local proof: dev:check, dev:test,
@@ -907,3 +907,11 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   heads verified, closeout branch @ be32665 (commit
   0: mandate + tracker + v0-state), header fixed,
   reading list filed. VA starting.
+- 2026-12-05: VA-INV done (F1/F2 = 150–300ms leases vs
+  ttl/3 renewal cap vs Neon RTT — test defects; F3 =
+  unbounded acquireItem (product) + discarded HandlerCtx
+  (test); tick path verified bounded). VA-FIX done:
+  P1 recordCtx claims, T1–T4 + keyless threading,
+  wedged-claim RED→GREEN (100s hang → 32.06s),
+  mem+race+pg-Docker-race green, root 960/0/19.
+  VA-HOST owner run outstanding.

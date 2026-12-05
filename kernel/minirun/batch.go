@@ -398,7 +398,13 @@ func RunBatch(ctx context.Context, s *Stores, tenant, namespace, batchKey string
 		// separator-bearing IDs would alias distinct items onto one
 		// claim and silently skip work).
 		ikey := idempotency.Key{Tenant: tenant, Namespace: namespace, Key: idempotency.Join(batchKey, it.ID)}
-		gen, decided, err := acquireItem(ctx, s, lc, ck, ikey, pol.Lease)
+		// Claims run on the record bound (F1 parity with cursor/
+		// records): a wedged store fails the run loudly instead of
+		// hanging past every deadline. Caller cancel is already
+		// gated above (withdrawal check), so detaching here loses
+		// no cancel semantics; a claim completing past a mid-claim
+		// cancel is adopted by redrive, never lost.
+		gen, decided, err := acquireItem(recordCtx, s, lc, ck, ikey, pol.Lease)
 		if err != nil {
 			var dc *DriverConflictError
 			if errors.As(err, &dc) {

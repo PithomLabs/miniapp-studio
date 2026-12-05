@@ -86,6 +86,15 @@ func opClaimKey(op Key) idempotency.Key {
 // same accepted scope as the entry check; only durable cancellation
 // demands in-tx authorization, and it is STOPPED — see
 // plans/evidence/wu-bc/k3-tx-gap.md).
+//
+// Deadline ownership, stated plainly: the CALLER's ctx bounds every
+// wait below (claim, attempt, decide, receipt). DoEffect imposes no
+// timeout of its own — a caller passing Background gets unbounded
+// waits, which wedge the run on a sick store instead of failing it.
+// Batch/tick handlers must thread the provided HandlerCtx (it carries
+// the item/tick bound); standalone callers must supply their own
+// deadline. Tested by wedged-claim-bounded (batch claim bound) and
+// the keyless-redrive handler threading (item bound honored).
 func DoEffect(ctx context.Context, s *Stores, spec EffectSpec, attempt AttemptFunc) error {
 	if attempt == nil {
 		return fmt.Errorf("kernel: effect attempt func required")

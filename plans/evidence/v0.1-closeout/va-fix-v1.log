@@ -1,0 +1,51 @@
+# VA-FIX kernel remediation + local proof — v1
+date-utc: 2026-12-05T03:35:00Z
+investigation: va-inv-v1.log (F1/F2 test-orchestration defects;
+F3 = 1 product defect + 1 test defect; see correction appendix)
+
+## Code changes (kernel module only; K1–K8 contracts untouched)
+P1. kernel/minirun/batch.go: acquireItem(ctx) → acquireItem(recordCtx)
+    (F1 parity; withdrawal gate above preserves cancel semantics).
+D1. kernel/minirun/effect.go: DoEffect doc — caller-deadline
+    ownership rule stated (no behavior change).
+T1. kernel/kerneltest/fences.go renewal-keeps-alive: lease 15s,
+    handler 17s, renewCountStore (new) asserting ≥1 renewal.
+T2/T3. key-honoring-single-charge + keyless-unknown-zero-refire:
+    inline 15s-lease specs (shared specFor untouched); barrier
+    (charge observed → SetFail(true) → fence provably-after-fire).
+T-keyless. kernel/kerneltest/redrive.go keyless handler threads
+    HandlerCtx into DoEffect + Journal.Attempts (was Background).
+T4. NEW wedged-claim-bounded conformance subtest + wedgeClaimLifecycle
+    (MaxDuration 2s; DeadlineExceeded + [2s,100s-watchdog] pins).
+
+## RED → GREEN
+- T4 RED (pre-P1, mem): `run hung past 100s` FAIL (would hang
+  forever; watchdog caught it). GREEN (post-P1): PASS 32.06s
+  (= 2s MaxDuration + 30s record margin, exact).
+- F1/F2 RED = sb5-r10-kernel-v4.log on disk (deterministic x4).
+  GREEN-Docker: all fixed subtests pass mem + pg-Docker (below).
+  GREEN-hosted: pending VA-HOST (owner k18 run).
+
+## Local proofs (all on disk / observed this session)
+- dev:check: gofmt clean, vet clean, build clean.
+- dev:test: 960 pass / 0 fail / 19 skip, 19 pkgs, exit 0 —
+  proof localgate-20261205T033314Z-p2269674/proof.json
+  (PG 18.7 Docker; identical to accepted baseline).
+- kernel mem: `go test ./...` green (kerneltest 86.0s).
+- kernel race: `go test ./kerneltest/ -race` green (87.3s,
+  zero data races).
+- pg-Docker (disposable postgres:18-alpine 18.7, va-pg18):
+  focused 6/6 (keep-alive 17.0s, barriers 15.0s each,
+  wedged 32.1s, keyless 0.1s, concurrent-drivers 0.1s);
+  full `go test ./pgstore/ -race` green (91.7s, zero races).
+- Fresh-process repetition: every fixed subtest passed in ≥2
+  fresh `go test` processes (focused + full suite; wedged also
+  mem RED + mem GREEN + pg focused + pg suite = 4).
+- Untouched neighbors re-verified green on pg-Docker full suite
+  (renewal-stand-down, audit-failure, ancestor-cancel, K6 store
+  leases, abort-path 150ms policies, concurrent-drivers).
+
+## Hosted proof outstanding
+VA-HOST: `task kernel:test:db:neon` (owner terminal, k18 binding).
+Expected: 3 failures → green; suite total ≈ v4 shape minus FAILs.
+va-pg18 container retained (disposable, also usable for VB).
