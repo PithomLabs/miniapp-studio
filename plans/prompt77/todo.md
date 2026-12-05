@@ -784,6 +784,18 @@ evidence, no timeout inflation, no weakened assertions.
   H5a/H5b run one commit past H4's 2330c78 — the delta adds only
   per-shard `dur=` to the tally (H5-HEADROOM needs in-window
   timings); kernel/ is byte-identical (verified via diff at commit).
+  H5a (v14) = RED: S1 11/11 dur=1041s, S2 4/4 dur=24s, S3 2/2
+  dur=127s, S4 exit=1 27/29 — TestTickTimeoutPostgres/
+  effects-keep-outcomes + ONE UNKNOWN suite (name scrolled out;
+  excerpt caught the wrong side). §A.5: UNPROVEN-mechanism,
+  hosted-only (local Docker PG18: focused x5 GREEN, full S4 x2
+  GREEN, throttled-subset GREEN — same code, same -race).
+  S1's 1041s = cold -race compile on shared-cpu-1x (outside the
+  10m go-timeout, which covers the run phase only). Cleanup
+  verified (zero machines/secrets). Harness now fixed (failure
+  names+diagnostics print post-tally; per-poll timeout 60s guards
+  the 45min ceiling) — next owner run is a DIAGNOSTIC re-run
+  (H5a'), not H5b; repeatability counting restarts at green.
 - [ ] [agent] H5-HEADROOM: T_healthy from the 3 runs (max; p95
   needs N the mandate won't fund — state the substitution);
   verify every shard < 10m with margin; record the 3x

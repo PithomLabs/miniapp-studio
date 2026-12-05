@@ -81,7 +81,9 @@ hr_machine_wait() {
   local poll="${HR_WAIT_POLL_SECS:-10}"
   start=$(date +%s)
   while :; do
-    st="$(fly machine status "$id" -a "$app" --json 2>/dev/null | jq -r '.state // empty')"
+    # Per-poll timeout (preventive): the 45min ceiling is checked between
+    # polls, so a hung status call would suspend it indefinitely.
+    st="$(timeout 60 fly machine status "$id" -a "$app" --json 2>/dev/null | jq -r '.state // empty')"
     case "$st" in
       stopped|suspended|destroyed|failed) return 0 ;; # terminal; caller validates via exit marker
       "") bad=$((bad + 1)); [ "$bad" -ge 6 ] && return 1 ;; # persistent unreadable ≈ gone (v11: one blip killed a healthy run)

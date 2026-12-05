@@ -40,7 +40,7 @@ code=0
 kernel_shards_run "$KDIR" "$LOG" || code=$?
 rmdir "$KDIR"
 fail=0
-want() { if grep -qF "$1" "$LOG"; then echo "TALLY-TEST PASS: $2"; else echo "TALLY-TEST FAIL: $2 (missing: $1)"; fail=1; fi; }
+want() { if grep -qF -- "$1" "$LOG"; then echo "TALLY-TEST PASS: $2"; else echo "TALLY-TEST FAIL: $2 (missing: $1)"; fail=1; fi; }
 [ "$code" = 1 ] && echo "TALLY-TEST PASS: combined exit 1" || { echo "TALLY-TEST FAIL: combined exit (want 1 got $code)"; fail=1; }
 want "S1: exit=0 pass=2 fail=0" "S1 tallied green with 2 suites"
 want "S2: exit=1 pass=1 fail=1" "S2 tallied red with fail count"
@@ -49,6 +49,8 @@ want "S3: exit=0" "S3 tallied green"
 want "S4: exit=0" "S4 tallied green"
 want "tally: combined=1" "combined tally line"
 want "canned boom" "failure excerpt in tally window"
+want "S2 failed: TestShard2B" "failed-suite names line"
+want "--- context TestShard2B:" "per-failure context header"
 want "shard S2: exit=1" "per-shard exit line"
 want "panic=0 dur=0s suites=" "dur field in tally (stub runs <1s)"
 [ "$fail" = 0 ] && echo "TALLY-TEST: all green"

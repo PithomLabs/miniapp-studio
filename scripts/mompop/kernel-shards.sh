@@ -54,15 +54,24 @@ kernel_shards_run() {
     echo "=== SHARD TALLY ==="
     for shard in 1 2 3 4; do
       s_pass="$(grep -c '^--- PASS: ' "$tmp/s$shard.log")"
-      s_fail="$(grep -c '^--- FAIL' "$tmp/s$shard.log")"
+      s_fail="$(grep -c '^--- FAIL: ' "$tmp/s$shard.log")"
       s_race="$(grep -c 'WARNING: DATA RACE' "$tmp/s$shard.log")"
       s_panic="$(grep -c '^panic:' "$tmp/s$shard.log")"
       s_names="$(grep '^--- PASS: ' "$tmp/s$shard.log" | sed 's/^--- PASS: //; s/ (.*//' | tr '\n' ' ')"
       case "$shard" in 1) s_exit="$t1"; s_dur="$d1";; 2) s_exit="$t2"; s_dur="$d2";; 3) s_exit="$t3"; s_dur="$d3";; 4) s_exit="$t4"; s_dur="$d4";; esac
       echo "S$shard: exit=$s_exit pass=$s_pass fail=$s_fail race=$s_race panic=$s_panic dur=${s_dur}s suites=$s_names"
-      if [ "$s_fail" -gt 0 ] || [ "$s_exit" -ne 0 ]; then
-        echo "S$shard failures (first 25 lines):"
-        grep -A25 '^--- FAIL\|^panic:\|WARNING: DATA RACE' "$tmp/s$shard.log" | head -25
+    done
+    # Failure contexts AFTER all summaries (verdict never pushed out
+    # of the tail window), diagnostics BEFORE the FAIL line (v14's -A
+    # excerpt caught the wrong side and lost both the assertion text
+    # and the second failure's name).
+    for shard in 1 2 3 4; do
+      if grep -q '^--- FAIL: \|^panic:' "$tmp/s$shard.log"; then
+        echo "S$shard failed: $(grep '^--- FAIL: ' "$tmp/s$shard.log" | sed 's/^--- FAIL: //; s/ (.*//' | tr '\n' ' ')"
+        grep '^--- FAIL: ' "$tmp/s$shard.log" | sed 's/^--- FAIL: //; s/ (.*//' | sort -u | head -3 | while IFS= read -r fn; do
+          echo "--- context $fn:"
+          grep -m1 -B12 -A3 -- "--- FAIL: $fn (" "$tmp/s$shard.log" | head -16
+        done
       fi
     done
     echo "tally: combined=$code"
