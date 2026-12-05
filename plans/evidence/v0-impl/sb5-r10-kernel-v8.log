@@ -1,0 +1,3 @@
+task: [kernel:test:db:neon] LOCAL='' ./scripts/hosted-runner/dispatch.sh
+transcript: /home/chaschel/Documents/go/miniapp-studio/plans/evidence/v0-impl/sb5-r10-kernel-v9.log (exit 3)
+task: Failed to run task "kernel:test:db:neon": exit status 3

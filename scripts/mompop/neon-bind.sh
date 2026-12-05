@@ -26,6 +26,9 @@ case "$DSN" in
   postgres://*|postgresql://*) ;;
   *) neon_err "refusing: not a postgres DSN (must start postgres://)"; exit 2 ;;
 esac
+case "$DSN" in
+  *-pooler.*) neon_err "refusing: pooler endpoint (transaction pooling breaks K6 advisory locks); in the Neon dashboard connection dialog turn OFF pooled connection and paste the DIRECT endpoint DSN"; exit 2 ;;
+esac
 # Enforce verify-full (dev-bind parity): rewrite ONLY the query part
 # via URL parsing (never string-surgery across userinfo).
 command -v python3 >/dev/null 2>&1 || { neon_err "python3 missing (DSN normalize)"; exit 2; }
