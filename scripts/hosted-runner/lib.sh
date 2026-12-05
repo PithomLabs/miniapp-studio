@@ -96,3 +96,56 @@ hr_machine_wait() {
 hr_machine_logs() {
   fly logs -a "$1" -m "$2" --no-tail 2>/dev/null
 }
+
+# hr_run_job — full ephemeral-machine lifecycle with exit propagation:
+# launch (no --rm: explicit control), wait for terminal state, fetch
+# logs, parse our RUNNER_EXITCODE marker, destroy, verify gone.
+# Usage: hr_run_job <app> <name> <region> <image> <size> <mem> <timeout_s> <logfile> -- <cmd...>
+# Extra machine env arrives via HR_RUN_ENV (space-separated -e pairs;
+# values must not contain literal spaces — DSNs never do).
+# Prints the remote exit code on stdout; returns nonzero on any
+# infrastructure failure (launch/wait/fetch/destroy/marker).
+hr_run_job() {
+  local app="$1" name="$2" region="$3" image="$4" size="$5" mem="$6" timeout_s="$7" log="$8"
+  shift 8
+  [ "${1:-}" = "--" ] && shift
+  # shellcheck disable=SC2086
+  if ! fly machine run "$image" -a "$app" -r "$region" --name "$name" \
+    --vm-size "$size" --vm-memory "$mem" --restart no ${HR_RUN_ENV:-} \
+    -- "$@" >>"$log" 2>&1; then
+    echo "job $name: launch failed" >>"$log"
+    return 1
+  fi
+  local mid
+  mid="$(hr_machine_id "$app" "$name")"
+  if [ -z "$mid" ]; then
+    echo "job $name: launched machine not found" >>"$log"
+    return 1
+  fi
+  local digest
+  if digest="$(hr_machine_image "$app" "$mid" 2>/dev/null)" && [ -n "$digest" ]; then
+    echo "job $name: image $digest" >>"$log"
+  fi
+  local wcode=0
+  hr_machine_wait "$app" "$mid" "$timeout_s" || wcode=$?
+  echo "--- remote output ($name) ---" >>"$log"
+  hr_machine_logs "$app" "$mid" 2>/dev/null | sed -r 's/\x1b\[[0-9;]*m//g' >>"$log" || true
+  echo "--- end remote output ---" >>"$log"
+  fly machine destroy "$mid" -a "$app" --force >/dev/null 2>&1 || true
+  if ! hr_machine_gone "$app" "$name"; then
+    echo "job $name: machine NOT destroyed" >>"$log"
+    return 1
+  fi
+  if [ "$wcode" -ne 0 ]; then
+    echo "job $name: wait failed ($wcode)" >>"$log"
+    return 1
+  fi
+  local marked
+  marked="$(grep -oE "RUNNER_EXITCODE=[0-9]+" "$log" | tail -1 | cut -d= -f2)"
+  if [ -z "$marked" ]; then
+    echo "job $name: NO EXIT MARKER" >>"$log"
+    return 1
+  fi
+  echo "$marked"
+  return 0
+}

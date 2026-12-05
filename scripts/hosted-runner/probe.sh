@@ -41,7 +41,7 @@ query_loop() {
 
 summarize() { # <tag> <phaseAB> <logfile>
   local tag="$1" phase="$2" log="$3"
-  grep -E "^$tag $phase" "$log" | grep -oE '[0-9]+\.[0-9]+ ?ms' | grep -oE '[0-9.]+' | sort -n | awk '
+  grep -E "$tag $phase" "$log" | grep -oE '[0-9]+\.[0-9]+ ?ms' | grep -oE '[0-9.]+' | sort -n | awk '
     { v[NR] = $1 }
     END {
       if (NR == 0) { print "none"; exit 1 }
@@ -59,6 +59,12 @@ case "$mode" in
     summarize "$2" "$3" "$4"
     ;;
   fromenv)
+    [ -n "${PROBE_DSN:-}" ] || { echo "probe: PROBE_DSN unset" >&2; exit 2; }
+    query_loop "$2"
+    ;;
+  fromenvexit)
+    # Remote entry with exit marker (bootstrap trap cleared pre-exec).
+    trap 'echo RUNNER_EXITCODE=$?' EXIT
     [ -n "${PROBE_DSN:-}" ] || { echo "probe: PROBE_DSN unset" >&2; exit 2; }
     query_loop "$2"
     ;;
@@ -94,15 +100,22 @@ case "$mode" in
     trap cleanup EXIT INT TERM
     hr_secret_import "$APP" "$SECRET_KEY" "$DSN_FILE" >/dev/null 2>&1 || { echo "probe: secret import failed" >&2; exit 1; }
     IMPORTED=1
-    timeout 600 fly machine run "$IMAGE" -a "$APP" -r "$REGION" --name "$NAME" \
-      --vm-size shared-cpu-1x --vm-memory 512 --rm \
-      -- sh -c "set -e
+    PLOG="$(mktemp)"
+    export HR_RUN_ENV=""
+    if marked="$(hr_run_job "$APP" "$NAME" "$REGION" "$IMAGE" shared-cpu-1x 512 600 "$PLOG" -- sh -c "trap 'echo RUNNER_EXITCODE=\$?' EXIT; set -e
         export DEBIAN_FRONTEND=noninteractive
         if ! command -v git >/dev/null || ! command -v psql >/dev/null; then apt-get update -qq && apt-get install -y -qq git postgresql-client >/dev/null 2>&1; fi
         rm -rf /src && git clone -q --no-checkout https://github.com/PithomLabs/miniapp-studio.git /src
         cd /src && git checkout -q $COMMIT
         test \"\$(git rev-parse HEAD)\" = \"$COMMIT\"
-        exec scripts/hosted-runner/probe.sh fromenv $TAG"
+        trap - EXIT
+        exec scripts/hosted-runner/probe.sh fromenvexit $TAG")"; then
+      grep -E "$TAG (A|B)" "$PLOG"
+      rm -f "$PLOG"
+      exit "$marked"
+    fi
+    rm -f "$PLOG"
+    exit 1
     ;;
   *)
     echo "usage: probe.sh {local|remote|fromenv|summarize} ..." >&2

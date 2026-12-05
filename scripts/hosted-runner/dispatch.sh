@@ -113,48 +113,15 @@ if ! fly machine run "$IMAGE" -a "$APP" -r "$REGION" \
   echo "dispatch: machine launch failed (see log tail)" | tee -a "$LOG"
   exit 1
 fi
-MID="$(hr_machine_id "$APP" "$NAME")"
-[ -n "$MID" ] || { echo "dispatch: launched machine not found" | tee -a "$LOG"; exit 1; }
-echo "runner: machine $MID launched" >>"$LOG"
-if digest="$(hr_machine_image "$APP" "$MID" 2>/dev/null)" && [ -n "$digest" ]; then
-  echo "runner-image-digest: $digest" >>"$LOG"
+export HR_RUN_ENV="-e EXPECTED_COMMIT=$COMMIT"
+if marked="$(hr_run_job "$APP" "$NAME" "$REGION" "$IMAGE" "$VM_SIZE" "$VM_MEM" "$CEILING_SECS" "$LOG" -- sh -c "$BOOTSTRAP")"; then
+  code="$marked"
+  echo "runner: remote exit code $code" >>"$LOG"
 else
-  echo "runner-image-digest: UNRECORDED" >>"$LOG"
-fi
-code=1
-if hr_machine_wait "$APP" "$MID" "$CEILING_SECS"; then
-  echo "--- remote output ---" >>"$LOG"
-  hr_machine_logs "$APP" "$MID" 2>/dev/null | sed -r 's/\x1b\[[0-9;]*m//g' >>"$LOG" || true
-  echo "--- end remote output ---" >>"$LOG"
-  marked="$(grep -E "^RUNNER_EXITCODE=[0-9]+$" "$LOG" | tail -1 | cut -d= -f2)"
-  # NOTE: fly log lines carry timestamp/source prefixes, so match the
-  # marker loosely as a fallback (strict match preferred).
-  if [ -z "$marked" ]; then
-    marked="$(grep -oE "RUNNER_EXITCODE=[0-9]+" "$LOG" | tail -1 | cut -d= -f2)"
-  fi
-  if [ -n "$marked" ]; then
-    code="$marked"
-    echo "runner: remote exit code $code" >>"$LOG"
-  else
-    echo "runner: NO EXIT MARKER (killed? OOM?) — failing loud" | tee -a "$LOG"
-    code=1
-  fi
-else
-  wc=$?
-  if [ "$wc" -eq 124 ]; then
-    echo "dispatch: 45min ceiling hit; destroying the runaway machine now" | tee -a "$LOG"
-  else
-    echo "dispatch: machine wait failed ($wc)" | tee -a "$LOG"
-  fi
+  echo "dispatch: runner job failed (see log)" | tee -a "$LOG"
   code=1
 fi
-fly machine destroy "$MID" -a "$APP" --force >/dev/null 2>&1 || true
-if hr_machine_gone "$APP" "$NAME"; then
-  echo "runner: machine destroyed (verified)" >>"$LOG"
-else
-  echo "runner: machine NOT destroyed (verify manually)" | tee -a "$LOG"
-  code=1
-fi
+unset HR_RUN_ENV
 neon_leak_check "$LOG" "$DSN18" || exit 4
 echo "transcript: $LOG (exit $code)"
 exit "$code"
