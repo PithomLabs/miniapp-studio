@@ -809,6 +809,18 @@ evidence, no timeout inflation, no weakened assertions.
   and throttle lottery) — green proves sizing, red proves product
   race. AWAITING owner spend approval; size knob
   (HOSTED_RUNNER_VM/MEM) to be threaded zero-CLI on approval.
+  v16 (perf-2x, agent-run under owner GO) = GREEN 46/46:
+  S1 11/11 dur=42s, S2 4/4 dur=5s, S3 2/2 dur=112s, S4 29/29
+  dur=46s; both v14/v15 failures green; wall ~5min (vs ~30min
+  shared). §A.5 VERDICT: INFRA-SIZING-PROVEN — shared-cpu-1x
+  throttle starvation, not a product race (S1 1041-1205s→42s is
+  the mechanism made visible). Qualified size = performance-2x
+  (dedicated cores kill the throttle lottery; shared-2x/4x deliberately
+  untested — shared CPUs keep the nondeterminism poison). H5
+  repeatability REBASED on perf-2x (mixed-size counting rejected):
+  v16 = baseline #1; two more perf-2x runs = H5 close. Headroom
+  (v16): every shard ≪10m (margins 5-120x); T_healthy pending
+  the 3-run set. Cleanup verified zero/zero.
 - [ ] [agent] H5-HEADROOM: T_healthy from the 3 runs (max; p95
   needs N the mandate won't fund — state the substitution);
   verify every shard < 10m with margin; record the 3x
