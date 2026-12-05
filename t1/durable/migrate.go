@@ -17,6 +17,9 @@ var migrationFS embed.FS
 
 // migrateLockKey serializes durable first boot: first 8 bytes of
 // sha256("miniapp-studio/durable/migrate/v1") as big-endian int64.
+// Derivation string predates the t1/ relocation (WU-DURABLE-MOVE)
+// and is frozen: the constant's value is the lock identity, and
+// changing it would fork serialization domains mid-fleet.
 // Fixed forever — every host process contends on the same key.
 const migrateLockKey int64 = 5524848869777039046
 

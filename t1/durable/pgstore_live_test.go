@@ -6,7 +6,9 @@ package durable
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -113,5 +115,77 @@ func TestMigrate_UpDownUpCycle(t *testing.T) {
 		if !tableExists(table) {
 			t.Errorf("table %s missing after re-up", table)
 		}
+	}
+}
+
+func TestInsertSignalTxRollbackCommit(t *testing.T) {
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, liveEnsureMigrated(t))
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	s, err := NewPGStore(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wid := "sigtx-" + time.Now().UTC().Format("150405.000000000")
+	if err := s.CreateWorkflow(ctx, Workflow{Tenant: "c", ID: wid,
+		Kind: "k", Version: "v1", Status: StatusWaiting}); err != nil {
+		t.Fatal(err)
+	}
+	rec := SignalRecord{WorkflowID: wid, Channel: "ch", Payload: []byte("p")}
+	countSignals := func() int {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(ctx,
+			`SELECT count(*) FROM durable_signals WHERE tenant_id = 'c' AND workflow_id = $1`, wid).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// Rollback erases.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := InsertSignalTx(ctx, tx, "c", rec); err != nil {
+		_ = tx.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := countSignals(); n != 0 {
+		t.Fatalf("rolled-back signal visible: %d rows", n)
+	}
+	// Commit persists.
+	tx2, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := InsertSignalTx(ctx, tx2, "c", rec); err != nil {
+		_ = tx2.Rollback(ctx)
+		t.Fatal(err)
+	}
+	if err := tx2.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := countSignals(); n != 1 {
+		t.Fatalf("committed signals = %d, want 1", n)
+	}
+	// Unknown workflow fails (fail-closed parity with pool path).
+	if err := InsertSignalTx(ctx, nil, "c", rec); err == nil {
+		t.Fatal("nil tx accepted")
+	}
+	tx3, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx3.Rollback(ctx) }()
+	bad := rec
+	bad.WorkflowID = "no-such-workflow"
+	if err := InsertSignalTx(ctx, tx3, "c", bad); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown workflow = %v, want ErrNotFound", err)
 	}
 }

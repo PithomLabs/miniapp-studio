@@ -289,10 +289,32 @@ ORDER BY id DESC LIMIT 1`, tenant, id, channel).Scan(&payload, &step)
 }
 
 func (s *PGStore) InsertSignal(ctx context.Context, tenant string, rec SignalRecord) error {
+	return insertSignal(ctx, s.pool, tenant, rec)
+}
+
+// InsertSignalTx records a signal inside an existing transaction
+// (atomic composition, e.g. an approval decision + its wake signal
+// in one commit). The caller owns begin/commit/rollback.
+func InsertSignalTx(ctx context.Context, tx pgx.Tx, tenant string, rec SignalRecord) error {
+	if tx == nil {
+		return fmt.Errorf("durable: tx required")
+	}
+	return insertSignal(ctx, tx, tenant, rec)
+}
+
+// querier is the minimal surface shared by *pgxpool.Pool and pgx.Tx,
+// so pool operations and tx-scoped compositions run identical SQL.
+type querier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+func insertSignal(ctx context.Context, q querier, tenant string, rec SignalRecord) error {
 	// Existence is monotonic (workflows are never deleted), so a
-	// pre-check without a lock is exact, not racy.
+	// pre-check without a lock is exact, not racy. Inside a tx the
+	// check sees the tx's own writes (same-tx workflow creation).
 	var one int
-	err := s.pool.QueryRow(ctx,
+	err := q.QueryRow(ctx,
 		`SELECT 1 FROM durable_workflows WHERE tenant_id = $1 AND id = $2`,
 		tenant, rec.WorkflowID).Scan(&one)
 	if err != nil {
@@ -301,7 +323,7 @@ func (s *PGStore) InsertSignal(ctx context.Context, tenant string, rec SignalRec
 		}
 		return fmt.Errorf("durable: pg signal check: %w", err)
 	}
-	if _, err := s.pool.Exec(ctx, `
+	if _, err := q.Exec(ctx, `
 INSERT INTO durable_signals (tenant_id, workflow_id, channel, payload)
 VALUES ($1, $2, $3, $4)`,
 		tenant, rec.WorkflowID, rec.Channel, nonNil(rec.Payload)); err != nil {
