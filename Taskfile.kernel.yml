@@ -35,9 +35,9 @@ tasks:
       - ./scripts/mompop/neon-bind.sh '{{.TARGET}}'
 
   test:db:neon:
-    desc: R10-LIVE kernel PG18 leg on the same-region Fly runner (default; DSN from neon:bind file; versioned transcript) — OWNER TERMINAL ONLY. LOCAL=1 runs locally instead (stamped LOCAL-ONLY, never VA-HOST-qualifying)
+    desc: R10-LIVE kernel PG18 leg on the same-region Fly runner (default; DSN from neon:bind file; versioned transcript) — OWNER TERMINAL ONLY. LOCAL=1 runs locally instead (stamped LOCAL-ONLY, never VA-HOST-qualifying). VM=performance-2x MEM=4096 selects a larger ephemeral machine (default shared-cpu-1x/1024MB; billed per-second to the owner org)
     cmds:
-      - LOCAL='{{.LOCAL}}' ./scripts/hosted-runner/dispatch.sh
+      - HOSTED_RUNNER_VM='{{.VM}}' HOSTED_RUNNER_MEM='{{.MEM}}' LOCAL='{{.LOCAL}}' ./scripts/hosted-runner/dispatch.sh
 
   hosted:probe:
     desc: H1 RTT comparison probe (owner terminal vs iad micro-machine; timings only, never the DSN)
