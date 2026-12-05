@@ -21,8 +21,14 @@ query_loop() {
   local tag="$1" i s e ms
   export PGCONNECT_TIMEOUT=10
   # System roots for verify-full (same trust basis as the Go pgx path;
-  # psql otherwise demands ~/.postgresql/root.crt). Verification stays on.
-  export PGSSLROOTCERT=system
+  # psql otherwise demands ~/.postgresql/root.crt). Explicit bundle
+  # first: psql <16 does not accept the `system` value. Verification
+  # stays on in all cases.
+  if [ -f /etc/ssl/certs/ca-certificates.crt ]; then
+    export PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt
+  else
+    export PGSSLROOTCERT=system
+  fi
   psql "$PROBE_DSN" -X -qAt -c 'SELECT 1' >/dev/null || { echo "$tag: warm query failed" >&2; return 1; }
   echo "== $tag phaseA connect+query x$N =="
   for i in $(seq 1 $N); do
@@ -111,9 +117,15 @@ case "$mode" in
         trap - EXIT
         exec scripts/hosted-runner/probe.sh fromenvexit $TAG")"; then
       grep -E "$TAG (A|B)" "$PLOG"
+      if [ "$marked" != "0" ]; then
+        echo "probe: remote failed (exit $marked); remote log tail:" >&2
+        tail -25 "$PLOG" >&2
+      fi
       rm -f "$PLOG"
       exit "$marked"
     fi
+    echo "probe: remote job failed; last log lines:" >&2
+    tail -15 "$PLOG" >&2
     rm -f "$PLOG"
     exit 1
     ;;
