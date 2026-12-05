@@ -20,6 +20,9 @@ N=20
 query_loop() {
   local tag="$1" i s e ms
   export PGCONNECT_TIMEOUT=10
+  # System roots for verify-full (same trust basis as the Go pgx path;
+  # psql otherwise demands ~/.postgresql/root.crt). Verification stays on.
+  export PGSSLROOTCERT=system
   psql "$PROBE_DSN" -X -qAt -c 'SELECT 1' >/dev/null || { echo "$tag: warm query failed" >&2; return 1; }
   echo "== $tag phaseA connect+query x$N =="
   for i in $(seq 1 $N); do
