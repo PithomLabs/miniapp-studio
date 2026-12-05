@@ -621,7 +621,7 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
 
 ## V4 Integration + release verification. Verdict: NOT RUN
 
-- [ ] [agent] V4-FLAKES: reproduce + root-cause + fix
+- [x] [agent] V4-FLAKES: reproduce + root-cause + fix
   the 2 publication flakes (gateway TestAdapterStatus
   TempDir race, cmd/gateway TestCheckAgentSpawnIdentity
   pipe race) — owner-confirmed in scope 2026-12-05;
@@ -634,7 +634,7 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   policy) with source-bound proofs; stale proofs
   re-run after every material change — proven by
   `plans/evidence/v0.1-closeout/v4-gates-v1.log`
-- [ ] [agent] V4-ADV: one focused adversarial review
+- [x] [agent] V4-ADV: one focused adversarial review
   (§9 standard: invariant → root cause → mechanism
   fix → regression + negative controls → real-
   substrate proof → reps → evidence); structural
@@ -926,3 +926,9 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   mcp/tools/gateway -race green; policy caught the reconcile
   pool site live — justified registry entry, gate re-green).
   Starting V4-FLAKES (agent-side; owner legs batch after).
+- 2026-12-05: V4-FLAKES done (F1 drain-join; F2 replay buffer +
+  ReadCloser contract + post-exit regression red-green; 2 parallel
+  ./... runs zero-fail). V4-ADV done (2 structural findings fixed:
+  pool-drain leak, claim-ctx correction + tick await bounds +
+  2 tests; residuals documented). All agent-side work COMPLETE;
+  VA-HOST + VC-T2 owner transcripts outstanding.

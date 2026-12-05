@@ -230,7 +230,9 @@ func TestCheckAgentSpawnIdentity(t *testing.T) {
 		if err != nil {
 			return "", err
 		}
-		raw, rerr := io.ReadAll(p.Stdout())
+		out := p.Stdout()
+		raw, rerr := io.ReadAll(out)
+		_ = out.Close()
 		_, werr := p.Wait()
 		if rerr != nil {
 			return "", rerr

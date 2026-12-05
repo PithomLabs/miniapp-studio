@@ -68,7 +68,7 @@ func (s *ScriptedRunner) Start(_ context.Context, id, dir, name string, args []s
 	return p, nil
 }
 
-func (p *scriptedProc) Stdout() io.Reader { return p.out }
+func (p *scriptedProc) Stdout() io.ReadCloser { return io.NopCloser(p.out) }
 
 func (p *scriptedProc) Stderr() io.Reader { return strings.NewReader("") }
 

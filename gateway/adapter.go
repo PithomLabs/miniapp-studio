@@ -69,7 +69,11 @@ type AgentEvent struct {
 // Proc is one running agent process, real or scripted. The supervisor's
 // *Process satisfies this; scripted doubles drive adapter tests.
 type Proc interface {
-	Stdout() io.Reader
+	// Stdout streams the child's standard output; EOF arrives on
+	// child exit. The supervisor NEVER closes it (an eager close
+	// destroys buffered output for readers starting after exit);
+	// the caller MUST Close when done (HTTP-body pattern).
+	Stdout() io.ReadCloser
 	Stderr() io.Reader
 	Wait() (exitCode int, err error)
 	Signal(sig os.Signal) error
