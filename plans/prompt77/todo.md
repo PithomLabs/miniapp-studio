@@ -756,9 +756,9 @@ evidence, no timeout inflation, no weakened assertions.
   assertions/race/watchdogs byte-identical to the unsharded leg —
   proven by `plans/evidence/v0.1-closeout/h3-guard-v1.log`
 
-## H4 Same-region hosted suite. Verdict: NOT RUN (v7 FIXED; v9 pooler→bind refuses; v10 toolchain→auto; v11 blip-kill→tolerant wait; v12 exit-0 BUT tail-window cut S1-S3→end-loaded SHARD TALLY; re-run pending)
+## H4 Same-region hosted suite. Verdict: GREEN (v13)
 
-- [ ] [owner] H4-RUN: run `task kernel:test:db:neon` (now
+- [x] [owner] H4-RUN: run `task kernel:test:db:neon` (now
   runner-dispatched; same bare command); expect ~8m healthy;
   paste the transcript path. Fulfills VA-HOST on green.
   v7 postmortem: dispatch.sh carried BOTH the stale H0 inline
@@ -769,16 +769,21 @@ evidence, no timeout inflation, no weakened assertions.
   the single-launch invariant (11/11 green; pre-fix dispatch
   fails it). Honest gap: the H0 dry-run exercises lib.sh only,
   never dispatch.sh wiring — the real H4 re-run is the proof.
-- [ ] [agent] H4-FILE: verify all 4 shards green, the 3 fixed
-  suites EXECUTED (names present, not just exit 0), fingerprint
-  matches the candidate commit, machine destroyed; file verdict
-  per §A.5 classes — proven by
-  `plans/evidence/v0.1-closeout/h4-run-v1.log`
+- [x] [agent] H4-FILE: v13 TALLY — S1 exit=0 11/11, S2 exit=0 4/4,
+  S3 exit=0 2/2 (TestTickRedrivePostgres, TestDoEffectFencesPostgres),
+  S4 exit=0 29/29 (incl. TestBatchRedrivePostgres); 46 pass, 0 fail,
+  0 race, 0 panic; fingerprint 2330c78 (origin-verified + tally-format
+  self-proof + EXPECTED_COMMIT gate); machine destroyed, secret removed
+  (live-verified); zero FAIL lines — proven by
+  `plans/evidence/v0-impl/sb5-r10-kernel-v13.log`
 
 ## H5 Repeatability + headroom. Verdict: NOT RUN
 
 - [ ] [owner] H5-BASE: repeat `task kernel:test:db:neon` twice
-  more (3 total runs); paste both transcript paths
+  more (3 total runs); paste both transcript paths. DISCLOSURE:
+  H5a/H5b run one commit past H4's 2330c78 — the delta adds only
+  per-shard `dur=` to the tally (H5-HEADROOM needs in-window
+  timings); kernel/ is byte-identical (verified via diff at commit).
 - [ ] [agent] H5-HEADROOM: T_healthy from the 3 runs (max; p95
   needs N the mandate won't fund — state the substitution);
   verify every shard < 10m with margin; record the 3x
