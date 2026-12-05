@@ -1,0 +1,38 @@
+# VA-HOST v5 verdict + sharding response — v1
+date-utc: 2026-12-05T09:30:00Z
+transcript: plans/evidence/v0-impl/sb5-r10-kernel-v5.log (owner run)
+
+## v5 verdict: INFRASTRUCTURE (not product), fixed suites UNRUN
+- 12/12 tests that executed PASSED (zero assertion failures).
+- Suite died at the 10m go-test default budget during
+  TestBatchPostgres (cumulative 493s before it + 106s in).
+- Pace vs v4 is uniformly ~1.7x slower (K4 9→18s, K6Fences
+  18→30s, K5Journal 51→88s, Tick 71→92s) ⟹ sick endpoint.
+- Stuck stack: routine cursor read mid-flight (RecordItemStep →
+  loadCursorTx), 15s into its subtest — slowness-death, not a
+  wedge; no frames in VA claim/gate code.
+- The 3 fixed suites (TickRedrive, DoEffectFences, BatchRedrive)
+  never executed: UNRUN, never green, never red.
+- v4 ALSO never completed (died in BatchRedrive at 600s) ⟹ the
+  33→46-test suite fundamentally exceeds one 10m budget on Neon
+  at either pace. Batching is required regardless of endpoint
+  health — this is orchestration, not timeout inflation (no
+  test's own budget changed; per-shard budget stays 10m pinned).
+
+## Response: 4-shard leg (same owner command)
+- scripts/mompop/neon-kernel.sh runs 4 sequential -run shards +
+  a coverage guard (every pgstore test matches exactly one shard;
+  renames/additions fail loud). One transcript, per-shard markers,
+  combined exit code, existing leak check.
+- Balance at v5-measured pace: S1 ~6.7m (foundation 11),
+  S2 ~5.3m (runners 4), S3 ~4.2m (redrive+fences 2),
+  S4 ~7.5m (tail 29). Rebalance trigger documented: any shard >8m.
+- Validated agent-side on Docker PG18.7 via temp DSN override:
+  4/4 green, 46/46 pass (kernel-shard-docker-v1.log, renamed to
+  preserve the sb5-r10-kernel-vN sequence for owner runs).
+- Guard caught a real omission during authoring (14 tests missing
+  from the first draft — head-truncated list) ⟹ guard proven.
+
+## Next: owner re-run (same bare command) → v6 transcript
+`task kernel:test:db:neon` (≈20m at v5-pace, ≈8m healthy;
+sequential with VC-T2). VA-HOST box stays OPEN until a green v6+.

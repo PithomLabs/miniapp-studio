@@ -932,3 +932,8 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   pool-drain leak, claim-ctx correction + tick await bounds +
   2 tests; residuals documented). All agent-side work COMPLETE;
   VA-HOST + VC-T2 owner transcripts outstanding.
+- 2026-12-05: VA-HOST v5 filed: INFRA verdict (12/12 pass, 1.7x
+  endpoint slowdown, died on cumulative 10m; fixed suites UNRUN).
+  Sharded the kernel leg 4-way (guard-verified 46/46, Docker-
+  validated green); same owner command re-runs to v6. VA-HOST
+  stays OPEN pending green.
