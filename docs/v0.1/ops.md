@@ -5,7 +5,7 @@
 - Go 1.27+, `task` 3.x, `psql`, `docker` (scratch PG only),
   `curl`, `openssl`, `jq` (evidence inspection).
 - Studio Neon project (owner-provisioned; branch metadata via
-  `dev-neon.json`, DSN via `~/.config/miniapp-studio/dev.dsn`
+  `~/.config/miniapp-studio/dev-neon.json`, DSN via `~/.config/miniapp-studio/dev.dsn`
   — never on the command line).
 - Miniapp-owned Postgres 16+ (Neon for proof; local/docker
   for development). Never the Studio database.

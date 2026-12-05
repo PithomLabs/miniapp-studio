@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # neon-t1.sh — R3-NEON T1 live leg (owner terminal).
 # Derives TEST_DATABASE_URL + NEON_* policy from the dev:bind files
-# (./dev-neon.json + ~/.config/.../dev.dsn); versioned transcript.
+# ($HOME/.config/miniapp-studio/dev-neon.json + dev.dsn); versioned transcript.
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=neon-lib.sh
 . "$ROOT/scripts/mompop/neon-lib.sh"
 
-METADATA="${DEV_METADATA_FILE:-$ROOT/dev-neon.json}"
+METADATA="${DEV_METADATA_FILE:-$HOME/.config/miniapp-studio/dev-neon.json}"
 DEV_DSN_FILE="${DEV_DSN_FILE:-$HOME/.config/miniapp-studio/dev.dsn}"
 [ -f "$METADATA" ] || { neon_err "missing $METADATA (run task dev:bind first)"; exit 2; }
 DSN="$(neon_read_dsn "$DEV_DSN_FILE")" || { neon_err "run task dev:bind first"; exit 2; }

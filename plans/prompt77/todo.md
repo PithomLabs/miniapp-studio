@@ -784,6 +784,63 @@ evidence, no timeout inflation, no weakened assertions.
   separately authorized — proven by
   `plans/evidence/v0.1-closeout/h5-gen-v1.log`
 
+## N0-track scope (Neon hygiene + JSON relocation; unblocks H4)
+
+Owner directive 2026-12-05: restart Neon state from scratch; relocate
+all root JSON files to `$HOME/.config/miniapp-studio`; standardize on
+ONE Neon project (agent picks). Pick: `miniapp-studio-dev`
+(purpose-named; hosts the working bindings + measured endpoint;
+defaults already match; k18-named project confuses a binding name
+with a purpose). "Restart" covers Neon projects/branches/bindings +
+local binding files ONLY — code, evidence, tracker, and branches are
+preserved. Evidence: `plans/evidence/v0.1-closeout/n-*-v1.log`.
+Sequence: N1 relocate (agent) → N2 owner reset+rebind → N3 re-verify
+→ H4 unblocks. Prior gate proofs invalidate on N1 (source changes);
+V4-GATES re-runs everything on the final HEAD regardless.
+
+## N0 Reset decisions. Verdict: NOT RUN
+
+- [ ] [owner] N0-RESET: in the Neon dashboard: (0) name the third
+  project / confirm it disposable; (1) confirm nothing of value
+  outside miniapp-studio-dev (test-run DBs only); (2) delete (or
+  archive) the other two projects; (3) in miniapp-studio-dev drop
+  and recreate a clean `dev` branch (kills stale endpoints +
+  residue); reply with the resulting project/branch inventory.
+  No CLI — dashboard only. Blocks N2.
+
+## N1 JSON relocation. Verdict: MOVE-COMPLETE (CLEAN pending N2)
+
+- [x] [agent] N1-MOVE: move dev-neon.json, dev-serve.json,
+  dev-diag-roles.json, dev-parity.local.json defaults to
+  `$HOME/.config/miniapp-studio/` (Taskfile vars, cmd/studio
+  flag defaults, scripts, docs); dir auto-created; env overrides
+  preserved; no old-path fallback (clean break); update all
+  affected tests — proven by `plans/evidence/v0.1-closeout/
+  n1-move-v1.log` + green affected suites
+- [ ] [agent] N1-CLEAN: after N2 rebinds land (new location
+  verified working), delete the root JSON copies (gitignored
+  regenerable bindings; current dev binding IDs already recorded:
+  shiny-morning-29404035 / br-wild-darkness-bbzeld6q) — proven by
+  `ls` + the §N1 log above
+
+## N2 Rebind. Verdict: NOT RUN
+
+- [ ] [owner] N2-REBIND: `FORCE=1 task kernel:neon:bind TARGET=k18`
+  (paste the NEW dev-branch DSN when prompted, hidden); then `rm
+  ~/.config/miniapp-studio/dev.dsn` (explicit delete required by
+  design) + `task dev:bind` (defaults already miniapp-studio-dev
+  + dev; needs `neon` CLI as before); paste both success lines
+  (transcripts only — never DSN values)
+
+## N3 Re-verification. Verdict: NOT RUN
+
+- [ ] [agent] N3-GATES: dev:check + dev:test + release:gates +
+  race legs on the post-N1 tree with fresh bindings (Docker legs
+  agent-side; hosted legs via the established owner boxes) —
+  proven by `plans/evidence/v0.1-closeout/n3-gates-v1.log`
+- [ ] [agent] N3-H4: H4/H5/T2 proceed per H-track on the clean
+  state (existing boxes; no duplication)
+
 ## Activity log (append-only, one line each)
 
 - 2026-12-04: prompt77 tracker created (todo.md + todo_plan.md per
@@ -1090,3 +1147,7 @@ evidence, no timeout inflation, no weakened assertions.
   suspect (need CU-over-time in H2). Found: kernel pgstore path
   never checks/logs server_version (dbenv has WantPGMajor=18).
   Proposed: runner-preflight version gate (fail if ≠ 18).
+- 2026-12-05: N1-MOVE done (4 JSONs default to ~/.config;
+  writers mkdir; docs + regression test; suites green; clean
+  break proven, no fallback). Pick filed: miniapp-studio-dev.
+  Blocked on owner N0 reset + N2 rebind, then N1-CLEAN + N3.

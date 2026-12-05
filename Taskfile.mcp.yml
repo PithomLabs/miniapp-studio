@@ -4,13 +4,13 @@
 version: "3"
 
 vars:
-  METADATA_FILE: ./dev-neon.json
+  METADATA_FILE: $HOME/.config/miniapp-studio/dev-neon.json
   DSN_FILE: $HOME/.config/miniapp-studio/dev.dsn
   DEV_OPERATORS_FILE: $HOME/.config/miniapp-studio/operators.json
   DEV_KEYS_FILE: $HOME/.config/miniapp-studio/miniapp-keys.json
   DEV_GRANTS_FILE: $HOME/.config/miniapp-studio/miniapp-grants.json
   DEV_APP_PASSWORD_FILE: $HOME/.config/miniapp-studio/app-role.pw
-  DEV_MARKER_FILE: ./dev-serve.json
+  DEV_MARKER_FILE: $HOME/.config/miniapp-studio/dev-serve.json
 
 tasks:
   test:

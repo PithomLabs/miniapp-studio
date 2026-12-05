@@ -12,7 +12,7 @@ version: "3"
 vars:
   STUDIO: go run ./cmd/studio
   # Overridable per run, e.g. task dev:setup DSN_FILE=/elsewhere/dev.dsn
-  METADATA_FILE: ./dev-neon.json
+  METADATA_FILE: $HOME/.config/miniapp-studio/dev-neon.json
   DSN_FILE: $HOME/.config/miniapp-studio/dev.dsn
   NEON_PROJECT: miniapp-studio-dev
   NEON_BRANCH: dev
@@ -24,7 +24,7 @@ vars:
   SERVE_GRANTS_FILE: $HOME/.config/miniapp-studio/miniapp-grants.json
   SERVE_APP_PASSWORD_FILE: $HOME/.config/miniapp-studio/app-role.pw
   SERVE_TOKEN_FILE: $HOME/.config/miniapp-studio/dev-login-token.txt
-  SERVE_MARKER_FILE: ./dev-serve.json
+  SERVE_MARKER_FILE: $HOME/.config/miniapp-studio/dev-serve.json
   # Broker KEK (all overridable per run). TENANT/PROVIDER/REFRESH_FILE
   # have no defaults: broker verbs refuse to guess them.
   KEK_FILE: $HOME/.config/miniapp-studio/broker-kek
@@ -268,14 +268,14 @@ tasks:
       - "{{.STUDIO}} dev setup --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}}"
 
   diag-roles:
-    desc: Record studio_lookup capability booleans to ./dev-diag-roles.json (secret-free diagnostic)
+    desc: Record studio_lookup capability booleans to ~/.config/miniapp-studio/dev-diag-roles.json (secret-free diagnostic)
     preconditions:
       - sh: test -f "{{.METADATA_FILE}}"
         msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
       - sh: test -f "{{.DSN_FILE}}"
         msg: "Run task dev:bind first (missing {{.DSN_FILE}})"
     cmds:
-      - "{{.STUDIO}} dev diag-roles --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} > ./dev-diag-roles.json"
+      - "mkdir -p $HOME/.config/miniapp-studio && {{.STUDIO}} dev diag-roles --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} > $HOME/.config/miniapp-studio/dev-diag-roles.json"
 
   doctor:
     desc: Diagnose toolchain, endpoint, database, and migrations (fails loudly on any violated invariant)
@@ -303,14 +303,14 @@ tasks:
       - "{{.STUDIO}} dev fingerprint --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}}"
 
   parity-capture:
-    desc: Capture the fingerprint to ./dev-parity.local.json (gitignored) for cross-environment comparison
+    desc: Capture the fingerprint to ~/.config/miniapp-studio/dev-parity.local.json for cross-environment comparison
     preconditions:
       - sh: test -f "{{.METADATA_FILE}}"
         msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
       - sh: test -f "{{.DSN_FILE}}"
         msg: "Run task dev:bind first (missing {{.DSN_FILE}})"
     cmds:
-      - "{{.STUDIO}} dev fingerprint --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} > ./dev-parity.local.json"
+      - "mkdir -p $HOME/.config/miniapp-studio && {{.STUDIO}} dev fingerprint --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} > $HOME/.config/miniapp-studio/dev-parity.local.json"
 
   init:
     desc: Ensure the shared dev database (idempotent; explicit --db-name provisions scratch instead)

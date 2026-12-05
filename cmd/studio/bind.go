@@ -33,7 +33,7 @@ func runDevBind(args []string) error {
 	project := fs.String("project", "", "Neon project NAME (exact match)")
 	branch := fs.String("branch", "", "Neon branch NAME (exact match; must already exist)")
 	dbName := fs.String("database-name", "neondb", "database for the base DSN (maintenance target)")
-	metaFile := fs.String("metadata-file", "", "where to write the branch binding JSON (repo-local, gitignored)")
+	metaFile := fs.String("metadata-file", "", "where to write the branch binding JSON ($HOME/.config/miniapp-studio)")
 	dsnFile := fs.String("dsn-file", "", "where to write the DSN (outside the repo, created mode-0600, never overwritten)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -122,6 +122,9 @@ func runDevBind(args []string) error {
 		return err
 	}
 	reportRebind(*metaFile, binding)
+	if err := os.MkdirAll(dirOf(*metaFile), 0o700); err != nil {
+		return fmt.Errorf("dev bind: mkdir for binding: %v", err)
+	}
 	if err := os.WriteFile(*metaFile, append(raw, '\n'), 0o600); err != nil {
 		return fmt.Errorf("dev bind: write binding: %v", err)
 	}

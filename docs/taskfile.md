@@ -12,7 +12,7 @@ Related contracts: [dev-contract](dev-contract.md) (database lifecycle rules),
 ## Concepts
 
 **File handoff, never transcription.** `dev:bind` writes two files: the branch
-binding (`./dev-neon.json`, repo-local, gitignored, identities only) and the
+binding (`~/.config/miniapp-studio/dev-neon.json`, identities only) and the
 DSN (`~/.config/miniapp-studio/dev.dsn`, outside the repo, mode 0600).
 Every other task consumes both by path. Credentials never appear in task
 output, logs, or chat.
@@ -25,12 +25,12 @@ task dev:setup DSN_FILE=/elsewhere/dev.dsn
 
 | Var | Default | Purpose |
 |---|---|---|
-| `METADATA_FILE` | `./dev-neon.json` | Branch binding from `dev:bind` |
+| `METADATA_FILE` | `~/.config/miniapp-studio/dev-neon.json` | Branch binding from `dev:bind` |
 | `DSN_FILE` | `$HOME/.config/miniapp-studio/dev.dsn` | Owner database URL (0600) |
 | `NEON_PROJECT` / `NEON_BRANCH` | `miniapp-studio-dev` / `dev` | Bind targets |
 | `SERVE_LISTEN` | `127.0.0.1:8080` | Local UI listen address |
 | `SERVE_OPERATORS_FILE` … `SERVE_TOKEN_FILE` | `$HOME/.config/miniapp-studio/…` | Serve credential files |
-| `SERVE_MARKER_FILE` | `./dev-serve.json` | Init-done record (gitignored) |
+| `SERVE_MARKER_FILE` | `~/.config/miniapp-studio/dev-serve.json` | Init-done record |
 
 **Production guard.** Every `dev:*` command refuses platform-protected
 branches and `production`/`prod` names before touching Neon; bindings
@@ -65,7 +65,7 @@ Fails loudly with causes, never silently.
 
 ### `task dev:diag-roles`
 Records `studio_lookup` capability booleans (member/set/admin/inherit) to
-`./dev-diag-roles.json`. Secret-free; used to diagnose 42501-class
+`~/.config/miniapp-studio/dev-diag-roles.json`. Secret-free; used to diagnose 42501-class
 permission failures with evidence instead of guesses.
 
 ## Database tasks
@@ -126,7 +126,7 @@ Prints the machine-readable environment record (JSON, R312 fields: toolchain,
 project/branch identity, TLS posture, migration versions). No credentials.
 
 ### `task dev:parity-capture`
-Captures the fingerprint to `./dev-parity.local.json` (gitignored) for
+Captures the fingerprint to `~/.config/miniapp-studio/dev-parity.local.json` for
 cross-environment comparison (local vs Sprite vs CI).
 
 ## Secrets tasks
@@ -233,7 +233,7 @@ resolves the app-role password through an explicit matrix (generates
 stop unless re-run with `-- --rotate-app-password`, which rotates
 loudly), provisions the dev operator, writes keys/grants in tested
 shapes (verifying — never editing — existing files), and records the
-`./dev-serve.json` marker. Prints the login-token **path** (never the
+`~/.config/miniapp-studio/dev-serve.json` marker. Prints the login-token **path** (never the
 value) and the next command. Idempotent: safe to re-run.
 
 ### `task dev:serve`
@@ -271,4 +271,4 @@ run databases are suspected.
 | `neon connection-string: exit status 1: …` | Neon CLI/API-side failure | The sanitized CLI diagnostic follows the colon; fix that cause and re-run |
 | `role exists but password file is missing` | App role predates filed credentials | Re-run `serve-init` with `-- --rotate-app-password` |
 | Serve boots but Deploy says "not configured" | Expected | Fly credentials are unset by design for local review |
-| `missing ./dev-serve.json` | Serve without init | Run `task dev:serve-init` first |
+| `missing ~/.config/miniapp-studio/dev-serve.json` | Serve without init | Run `task dev:serve-init` first |
