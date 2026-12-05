@@ -1155,3 +1155,5 @@ V4-GATES re-runs everything on the final HEAD regardless.
   nothing of value outside miniapp-studio-dev (confirmed).
   Still open: miniapp-studio-k18 project disposition +
   drop/recreate dev in the keeper + inventory reply.
+- 2026-12-05: N0: miniapp-studio-k18 deleted by owner. One item
+  left: drop/recreate dev in miniapp-studio-dev + inventory.
