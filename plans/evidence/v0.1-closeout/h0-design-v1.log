@@ -82,3 +82,15 @@ documented in code):
 - go1.27.4 on image meets the 1.27.3 floor (no toolchain fetch).
 Residual: log retention after destroy untested (logs always fetched
 pre-destroy, so never load-bearing).
+
+## Rebind-readiness hardening (pre-N2 findings)
+- neon-bind.sh now enforces sslmode=verify-full at bind time via URL
+  parsing (dev-bind parity; never string-surgery across userinfo).
+  Unit-proven on 4 fake-DSN shapes (encoded password preserved,
+  require replaced, other params kept, idempotent).
+- remote-run.sh preflight now also refuses pooler endpoints (K6
+  advisory locks need session affinity; transaction pooling would
+  break them) and non-verify-full DSNs. Extraction proven on 3
+  fake shapes (pooler host, port strip, mode values).
+- Rationale: kernel legs never enforced TLS mode or topology
+  (v1-v5 silent); findings surfaced while writing the N2 runbook.

@@ -26,6 +26,10 @@ case "$DSN" in
   postgres://*|postgresql://*) ;;
   *) neon_err "refusing: not a postgres DSN (must start postgres://)"; exit 2 ;;
 esac
+# Enforce verify-full (dev-bind parity): rewrite ONLY the query part
+# via URL parsing (never string-surgery across userinfo).
+command -v python3 >/dev/null 2>&1 || { neon_err "python3 missing (DSN normalize)"; exit 2; }
+DSN="$(printf '%s' "$DSN" | python3 -c 'import sys,urllib.parse as u; p=u.urlsplit(sys.stdin.read().strip()); q=[(k,v) for k,v in u.parse_qsl(p.query) if k.lower()!="sslmode"]; q.append(("sslmode","verify-full")); print(u.urlunsplit((p.scheme,p.netloc,p.path,u.urlencode(q),p.fragment)))')" || { neon_err "DSN normalize failed"; exit 2; }
 mkdir -p "$(dirname "$FILE")"
 umask 077
 printf '%s' "$DSN" >"$FILE"

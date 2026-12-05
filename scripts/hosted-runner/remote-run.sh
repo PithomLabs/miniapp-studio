@@ -12,12 +12,23 @@ if [ -n "${EXPECTED_COMMIT:-}" ] && [ "$(git rev-parse HEAD)" != "$EXPECTED_COMM
   echo "runner: fingerprint mismatch (have $(git rev-parse HEAD), want $EXPECTED_COMMIT)" >&2
   exit 3
 fi
-# Version gate: the kernel leg never verified the server major (v1-v5
-# prove nothing about version). Fail unless PostgreSQL 18. The check
-# program is generated here (never committed: keeps policy/build scans
-# clean); endpoint printed host-only (password stripped).
-EP_HOST="$(printf '%s' "$KERNEL_TEST_DATABASE_URL" | sed -E 's|.*://[^@]*@||; s|/.*||')"
+# Preflight gates (the kernel leg never enforced these; v1-v5 silent).
+# Endpoint printed host-only (password stripped via userinfo cut).
+EP_HOST="$(printf '%s' "$KERNEL_TEST_DATABASE_URL" | sed -E 's|.*://[^@]*@||; s|/.*||; s|:.*||')"
 echo "runner: endpoint $EP_HOST"
+case "$EP_HOST" in
+  *-pooler.*)
+    echo "runner: REFUSED (pooler endpoint: transaction pooling breaks K6 advisory locks; rebind the direct endpoint)" >&2
+    exit 3
+    ;;
+esac
+case "$KERNEL_TEST_DATABASE_URL" in *\?*) QRY="${KERNEL_TEST_DATABASE_URL#*\?}";; *) QRY="";; esac
+MODE="$(printf '%s' "$QRY" | tr '&' '\n' | grep -i '^sslmode=' | tail -1 | cut -d= -f2- | tr 'A-Z' 'a-z')"
+if [ "$MODE" != "verify-full" ]; then
+  echo "runner: REFUSED (DSN sslmode=$MODE, want verify-full)" >&2
+  exit 3
+fi
+echo "runner: tls verify-full confirmed"
 cat > /tmp/vercheck.go <<'GOEOF'
 package main
 

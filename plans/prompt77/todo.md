@@ -1166,3 +1166,6 @@ V4-GATES re-runs everything on the final HEAD regardless.
   H2 rescoped: owner checks survivor graphs for a Dec-5-09:11
   spike (present = metrics exist; absent = confirmed gone).
   Awaiting: survivor branch list + disposability + spike check.
+- 2026-12-05: rebind-readiness: bind enforces verify-full;
+  runner preflight refuses pooler + non-verify-full DSNs
+  (kernel never enforced either). Unit-proven on fake DSNs.
