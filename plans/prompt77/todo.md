@@ -679,6 +679,110 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   command — owner decides GO/N-GO separately after
   reading final-report-v1.md.
 
+## H0-track scope (rpt_review: co-located hosted runner)
+
+Mandate: `plans/prompt77/rpt_review.md` (architect review of rpt.md;
+extends prompt8 scope per its §7 — no competing plan). Problem: the
+46-test kernel Neon leg pays trans-Pacific RTT per sequential round
+trip from this owner terminal (+08:00 → us-east-1), amplified to
+~21m at v5-pace; 1.3–2.7x endpoint variance decides budgets. Fix:
+accept 4-shard batching (done) + move execution to an ephemeral
+same-region (iad) Fly Machine; keep the public command, assertions,
+race cover, watchdogs, sequential rule, and evidence contract
+unchanged. Evidence: `plans/evidence/v0.1-closeout/h-*-v1.log`.
+H4-RUN fulfills the VA-HOST box (same command + stronger placement);
+VC-T2 follows H5 per review §7.6 (existing box, not duplicated).
+Frozen: K1–K8, T1 catalogue, PG18, verify-full, Docker-first P7,
+Neon project/region (no move), no compute resize without H2
+evidence, no timeout inflation, no weakened assertions.
+
+## H0 Authorization + runner design. Verdict: NOT RUN
+
+- [x] [owner] H0-AUTH: authorize (a) metered Fly spend for micro
+  ephemeral runs (~30m/run + probes, shared-cpu-1x, per-second
+  billing on the chosen org), (b) org/app selection (agent
+  recommends org `pithomlabs` + new machine-host-only app,
+  e.g. `studio-hosted-runner`; existing apps are personal), (c)
+  DSN-via-ephemeral-machine-env design (script-read from the
+  existing 0600 k18 file, never typed/pasted; redacted
+  transcripts; destroyed on all paths — same ps-exposure class
+  as existing scripts). No command — reply with the three
+  decisions. Blocks all H-work touching Fly.
+- [ ] [agent] H0-APP: resolve/create the runner app (machine host
+  only, never deployed); record org/app/region/pinned image +
+  resolved digest — proven by
+  `plans/evidence/v0.1-closeout/h0-app-v1.log`
+- [ ] [agent] H0-DESIGN: runner contract (fingerprint proof:
+  clone + `git rev-parse HEAD` must equal the passed commit or
+  fail pre-test; secret handling per H0-AUTH(c); exit-code
+  propagation; destroy guarantees incl. failure/cancel paths:
+  trap + `--rm` + destroy-by-recorded-ID fallback + orphan
+  sweep; local-vs-remote dispatch behind the unchanged public
+  command with a documented local fallback) + dry-run proof
+  (trivial command: exit code, logs, destroy verified) —
+  proven by `plans/evidence/v0.1-closeout/h0-design-v1.log`
+
+## H1 Diagnosis validation. Verdict: NOT RUN
+
+- [ ] [agent] H1-REGION: record endpoint-region evidence
+  (hostname us-east-1 + owner one-line dashboard confirm of the
+  Neon project region; no Neon API keys handled agent-side) —
+  proven by `plans/evidence/v0.1-closeout/h1-diag-v1.log`
+- [ ] [agent] H1-RTT: same warm reused-connection trivial query,
+  N=20 sequential, owner terminal vs iad micro-runner (H0 probe
+  mode); report median/p95 connect + query times both sides —
+  proven by the §H1 log above (numbers decide the geography
+  thesis; no code changes)
+
+## H2 Neon metrics inspection. Verdict: NOT RUN
+
+- [ ] [owner] H2-METRICS: dashboard-only (no CLI): open the Neon
+  console → the k18 test branch/compute → window 2026-12-05
+  09:11–09:21 UTC; record CU/CPU, RAM, active/idle connections,
+  pooler waits, cache hit rate, query-perf table; paste back the
+  filled table (or screenshots if export is unavailable)
+- [ ] [agent] H2-RULE: apply the review §3 decision rule to the
+  filed metrics (saturated → resize-for-test-period; pooler →
+  pooling config; cache → working set; healthy → latency thesis
+  stands; inconclusive → change nothing) — proven by
+  `plans/evidence/v0.1-closeout/h2-metrics-v1.log`
+
+## H3 Shard hardening. Verdict: NOT RUN
+
+- [ ] [agent] H3-GUARD: formally prove the guard exhaustive AND
+  disjoint (46/46 match exactly one shard; demonstrate a planted
+  omission + a planted duplicate both fail loud); confirm
+  assertions/race/watchdogs byte-identical to the unsharded leg —
+  proven by `plans/evidence/v0.1-closeout/h3-guard-v1.log`
+
+## H4 Same-region hosted suite. Verdict: NOT RUN
+
+- [ ] [owner] H4-RUN: run `task kernel:test:db:neon` (now
+  runner-dispatched; same bare command); expect ~8m healthy;
+  paste the transcript path. Fulfills VA-HOST on green.
+- [ ] [agent] H4-FILE: verify all 4 shards green, the 3 fixed
+  suites EXECUTED (names present, not just exit 0), fingerprint
+  matches the candidate commit, machine destroyed; file verdict
+  per §A.5 classes — proven by
+  `plans/evidence/v0.1-closeout/h4-run-v1.log`
+
+## H5 Repeatability + headroom. Verdict: NOT RUN
+
+- [ ] [owner] H5-BASE: repeat `task kernel:test:db:neon` twice
+  more (3 total runs); paste both transcript paths
+- [ ] [agent] H5-HEADROOM: T_healthy from the 3 runs (max; p95
+  needs N the mandate won't fund — state the substitution);
+  verify every shard < 10m with margin; record the 3x
+  orchestration budget and what it explicitly does NOT cover
+  (assertions, watchdogs, fencing, tx correctness, per-test
+  cancel) — proven by
+  `plans/evidence/v0.1-closeout/h5-headroom-v1.log`
+- [ ] [agent] H5-GEN: generalize the runner to reusable hosted-
+  gate shape (task/payload params, not kernel-hardcoded) + usage
+  doc; T2 stays owner-terminal-executed until runner dispatch is
+  separately authorized — proven by
+  `plans/evidence/v0.1-closeout/h5-gen-v1.log`
+
 ## Activity log (append-only, one line each)
 
 - 2026-12-04: prompt77 tracker created (todo.md + todo_plan.md per
@@ -937,3 +1041,15 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   Sharded the kernel leg 4-way (guard-verified 46/46, Docker-
   validated green); same owner command re-runs to v6. VA-HOST
   stays OPEN pending green.
+- 2026-12-05: architect rpt_review received (move runner to iad,
+  inspect metrics, harden guard, 3x headroom, v6 next). H-track
+  plan appended (H0–H5, all NOT RUN); grounded on flyctl v0.5.26
+  (authed), orgs personal+pithomlabs, --rm machines, PUBLIC repo,
+  Go 1.27.3. No implementation — awaiting GO.
+- 2026-12-05: GO on H-track with H0-AUTH resolved (bounded Fly
+  spend one-micro-at-a-time; org pithomlabs + dedicated app;
+  DSN via Fly Secrets only, removed + verified after; 45m
+  ceiling; 10m/shard kept; no silent local fallback; size+cost
+  reported pre-billable). BLOCKER: Fly account risk-flagged
+  (app creation refused) — owner unlock required before ANY
+  Fly work. Proceeding agent-side: H0 scripts + H3 proof.
