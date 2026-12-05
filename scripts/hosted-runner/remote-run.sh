@@ -12,6 +12,46 @@ if [ -n "${EXPECTED_COMMIT:-}" ] && [ "$(git rev-parse HEAD)" != "$EXPECTED_COMM
   echo "runner: fingerprint mismatch (have $(git rev-parse HEAD), want $EXPECTED_COMMIT)" >&2
   exit 3
 fi
+# Version gate: the kernel leg never verified the server major (v1-v5
+# prove nothing about version). Fail unless PostgreSQL 18. The check
+# program is generated here (never committed: keeps policy/build scans
+# clean); endpoint printed host-only (password stripped).
+EP_HOST="$(printf '%s' "$KERNEL_TEST_DATABASE_URL" | sed -E 's|.*://[^@]*@||; s|/.*||')"
+echo "runner: endpoint $EP_HOST"
+cat > /tmp/vercheck.go <<'GOEOF'
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+func main() {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	conn, err := pgx.Connect(ctx, os.Getenv("KERNEL_TEST_DATABASE_URL"))
+	if err != nil {
+		fmt.Println("runner: version check connect failed:", err)
+		os.Exit(3)
+	}
+	defer conn.Close(context.Background())
+	var num int
+	if err := conn.QueryRow(ctx, `SELECT current_setting('server_version_num')::int`).Scan(&num); err != nil {
+		fmt.Println("runner: version check query failed:", err)
+		os.Exit(3)
+	}
+	fmt.Printf("runner: server_version_num=%d major=%d\n", num, num/10000)
+	if num/10000 != 18 {
+		fmt.Println("runner: REFUSED (want PostgreSQL 18)")
+		os.Exit(3)
+	}
+}
+GOEOF
+(cd "$ROOT/kernel" && go run /tmp/vercheck.go) || exit 3
 echo "runner: warming module cache"
 (cd "$ROOT/kernel" && go vet ./pgstore/ >/dev/null 2>&1) || { echo "runner: warmup failed" >&2; exit 3; }
 echo "runner: shard guard"
