@@ -54,6 +54,11 @@ tasks:
     cmds:
       - ./scripts/hosted-runner/wait-test.sh
 
+  hosted:tally-test:
+    desc: Stub-go regression for the shard tally (regresses v12 tail-window unverifiability; no Docker/Neon/Fly)
+    cmds:
+      - ./scripts/mompop/shard-tally-test.sh
+
   check:
     desc: Static gate (format + vet + module boundary)
     dir: kernel

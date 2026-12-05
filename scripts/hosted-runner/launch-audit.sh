@@ -23,4 +23,11 @@ for f in dispatch.sh dryrun.sh lib.sh probe.sh remote-run.sh launch-audit.sh wai
     echo "AUDIT FAIL: bash -n $f"; fail=1
   fi
 done
+for f in kernel-shards.sh shard-tally-test.sh neon-kernel.sh neon-bind.sh; do
+  if bash -n "$ROOT/scripts/mompop/$f"; then
+    echo "AUDIT PASS: bash -n mompop/$f"
+  else
+    echo "AUDIT FAIL: bash -n mompop/$f"; fail=1
+  fi
+done
 exit "$fail"

@@ -756,7 +756,7 @@ evidence, no timeout inflation, no weakened assertions.
   assertions/race/watchdogs byte-identical to the unsharded leg —
   proven by `plans/evidence/v0.1-closeout/h3-guard-v1.log`
 
-## H4 Same-region hosted suite. Verdict: NOT RUN (v7 FIXED; v9 pooler→bind refuses; v10 toolchain→auto-1.27.3; v11 BLIP-KILL→tolerant wait + failed-fast; re-run pending)
+## H4 Same-region hosted suite. Verdict: NOT RUN (v7 FIXED; v9 pooler→bind refuses; v10 toolchain→auto; v11 blip-kill→tolerant wait; v12 exit-0 BUT tail-window cut S1-S3→end-loaded SHARD TALLY; re-run pending)
 
 - [ ] [owner] H4-RUN: run `task kernel:test:db:neon` (now
   runner-dispatched; same bare command); expect ~8m healthy;

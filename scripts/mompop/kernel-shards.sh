@@ -29,15 +29,43 @@ kernel_shards_guard() {
 # Run the four shards sequentially, appending to $log. KERNEL_TEST_
 # DATABASE_URL must already be exported by the caller. Returns combined
 # exit code (nonzero if any shard failed). Caller owns leak checks.
+# Each shard streams live (tee) AND is captured, so the end-loaded
+# SHARD TALLY below always lands inside Fly's tail-window transcript
+# (v12 proved exit-0 alone is unverifiable: S1-S3 had scrolled out).
 kernel_shards_run() {
   local kdir="$1" log="$2" pat shard=0 code=0
+  local tmp s_exit s_pass s_fail s_race s_panic s_names t1 t2 t3 t4
+  tmp="$(mktemp -d)" || return 2
+  t1=9; t2=9; t3=9; t4=9
   for pat in "$KSH_S1" "$KSH_S2" "$KSH_S3" "$KSH_S4"; do
     shard=$((shard + 1))
     echo "--- shard S$shard ($(date -u +%Y%m%dT%H%M%SZ)) ---" >>"$log"
-    if ! (cd "$kdir" && go test ./pgstore/ -race -count=1 -timeout 10m -v -run "$pat" >>"$log" 2>&1); then
-      code=1
+    if (set -o pipefail; cd "$kdir" && go test ./pgstore/ -race -count=1 -timeout 10m -v -run "$pat" 2>&1 | tee "$tmp/s$shard.log" >>"$log"); then
+      s_exit=0
+    else
+      s_exit=1; code=1
     fi
+    echo "shard S$shard: exit=$s_exit" >>"$log"
+    case "$shard" in 1) t1="$s_exit";; 2) t2="$s_exit";; 3) t3="$s_exit";; 4) t4="$s_exit";; esac
   done
+  {
+    echo "=== SHARD TALLY ==="
+    for shard in 1 2 3 4; do
+      s_pass="$(grep -c '^--- PASS: ' "$tmp/s$shard.log")"
+      s_fail="$(grep -c '^--- FAIL' "$tmp/s$shard.log")"
+      s_race="$(grep -c 'WARNING: DATA RACE' "$tmp/s$shard.log")"
+      s_panic="$(grep -c '^panic:' "$tmp/s$shard.log")"
+      s_names="$(grep '^--- PASS: ' "$tmp/s$shard.log" | sed 's/^--- PASS: //; s/ (.*//' | tr '\n' ' ')"
+      case "$shard" in 1) s_exit="$t1";; 2) s_exit="$t2";; 3) s_exit="$t3";; 4) s_exit="$t4";; esac
+      echo "S$shard: exit=$s_exit pass=$s_pass fail=$s_fail race=$s_race panic=$s_panic suites=$s_names"
+      if [ "$s_fail" -gt 0 ] || [ "$s_exit" -ne 0 ]; then
+        echo "S$shard failures (first 25 lines):"
+        grep -A25 '^--- FAIL\|^panic:\|WARNING: DATA RACE' "$tmp/s$shard.log" | head -25
+      fi
+    done
+    echo "tally: combined=$code"
+  } >>"$log"
+  rm -rf "$tmp"
   return "$code"
 }
 
