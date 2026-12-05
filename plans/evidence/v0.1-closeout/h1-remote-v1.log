@@ -1,0 +1,40 @@
+2026-12-05T10:53:21Z app[8ed5d29c706958] iad [info]remote A q1: 108.7ms
+2026-12-05T10:53:21Z app[8ed5d29c706958] iad [info]remote A q2: 108.4ms
+2026-12-05T10:53:21Z app[8ed5d29c706958] iad [info]remote A q3: 108.5ms
+2026-12-05T10:53:22Z app[8ed5d29c706958] iad [info]remote A q4: 99.1ms
+2026-12-05T10:53:22Z app[8ed5d29c706958] iad [info]remote A q5: 101.5ms
+2026-12-05T10:53:22Z app[8ed5d29c706958] iad [info]remote A q6: 98.5ms
+2026-12-05T10:53:22Z app[8ed5d29c706958] iad [info]remote A q7: 100.9ms
+2026-12-05T10:53:22Z app[8ed5d29c706958] iad [info]remote A q8: 105.0ms
+2026-12-05T10:53:22Z app[8ed5d29c706958] iad [info]remote A q9: 96.9ms
+2026-12-05T10:53:22Z app[8ed5d29c706958] iad [info]remote A q10: 97.2ms
+2026-12-05T10:53:22Z app[8ed5d29c706958] iad [info]remote A q11: 99.3ms
+2026-12-05T10:53:22Z app[8ed5d29c706958] iad [info]remote A q12: 103.6ms
+2026-12-05T10:53:22Z app[8ed5d29c706958] iad [info]remote A q13: 98.4ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote A q14: 99.7ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote A q15: 98.8ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote A q16: 96.0ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote A q17: 102.0ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote A q18: 100.0ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote A q19: 95.4ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote A q20: 98.5ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.480 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.345 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.255 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.295 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.330 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.448 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.257 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.248 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.322 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.252 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.261 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.616 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.997 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.413 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.346 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.325 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.303 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.322 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.334 ms
+2026-12-05T10:53:23Z app[8ed5d29c706958] iad [info]remote B: Time: 2.346 ms

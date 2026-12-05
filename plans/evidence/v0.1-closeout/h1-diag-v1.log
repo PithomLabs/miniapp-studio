@@ -1,0 +1,36 @@
+# H1 diagnosis validation — RTT comparison — v1
+date-utc: 2026-12-05T11:00:00Z
+method: identical probe code both legs (scripts/hosted-runner/probe.sh
+via clone @ pushed HEAD); N=20 sequential; verify-full TLS both legs
+(psql+system roots locally, explicit bundle remotely — same trust);
+warm query first (excluded); secrets never printed (leak-checked).
+
+## Region evidence (H1-REGION, agent half)
+- k18 endpoint hostname: ep-summer-heart-bb5ylz53.c-15.us-east-1.aws
+  .neon.tech (AWS us-east-1 by authority of the name).
+- Owner terminal geolocation: UTC+08:00 (trans-Pacific to us-east-1).
+- Remote leg resolved Neon to 34.194.137.112 vs owner-side
+  52.73.140.245 (distinct anycast/GeoDNS answers — consistent with
+  region-local routing from iad).
+- Owner one-line dashboard confirm of the Neon project region:
+  OUTSTANDING (batched in handoff).
+
+## RTT numbers (H1-RTT)
+Owner terminal (+08:00 → us-east-1):
+- Phase A connect+query: n=20 median=1794.6ms p95=1925.2ms
+  (includes ~30ms psql spawn constant + TCP+TLS+SCRAM handshake).
+- Phase B warm query: n=20 median=236.9ms p95=408.8ms
+  min=227.1ms max=634.8ms.
+iad micro-runner (same region):
+- Phase A connect+query: n=20 median=99.3ms p95=108.5ms (18x).
+- Phase B warm query: n=20 median=2.3ms p95=2.6ms (103x).
+
+## Verdict: geography thesis PROVEN
+Warm-query RTT drops 236.9ms → 2.3ms on identical queries — pure
+network distance, no code involved. K4's 18s Neon leg ≈ 76 sequential
+round trips × ~237ms (matches). The B-phase spread owner-side
+(227→635ms, p95 409ms) independently explains v4↔v5 variance: path
+jitter, not product. Endpoint-compute contribution still open pending
+H2 metrics (throttling would add on top of RTT).
+Raw transcripts: h1-owner-v1.log, h1-remote-v1.log (same dir;
+leak-checked clean).

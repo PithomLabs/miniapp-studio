@@ -729,7 +729,7 @@ evidence, no timeout inflation, no weakened assertions.
   (hostname us-east-1 + owner one-line dashboard confirm of the
   Neon project region; no Neon API keys handled agent-side) —
   proven by `plans/evidence/v0.1-closeout/h1-diag-v1.log`
-- [ ] [agent] H1-RTT: same warm reused-connection trivial query,
+- [x] [agent] H1-RTT: same warm reused-connection trivial query,
   N=20 sequential, owner terminal vs iad micro-runner (H0 probe
   mode); report median/p95 connect + query times both sides —
   proven by the §H1 log above (numbers decide the geography
@@ -1067,3 +1067,8 @@ evidence, no timeout inflation, no weakened assertions.
   dispatch/remote/probe/lib scripts; dry-run 10/10 green;
   image go1.27.4 + digest pinned; cost basis filed). Early push
   next (remote execution requires origin state).
+- 2026-12-05: H1-RTT done: owner 236.9ms vs iad 2.3ms warm-query
+  median (103x) — geography thesis proven with numbers; probe
+  scripts hardened along the way (explicit machine lifecycle,
+  exit markers, state-verified secrets, psql<16 roots).
+  H1-REGION awaits the owner one-liner; H2/H4/H5 are owner legs.
