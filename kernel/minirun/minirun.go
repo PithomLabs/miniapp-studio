@@ -20,7 +20,6 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -359,12 +358,4 @@ func emitFull(ctx context.Context, s *Stores, tenant, actor, action, outcome str
 		return fmt.Errorf("audit: %w", err)
 	}
 	return nil
-}
-
-func mustJSON(v any) []byte {
-	raw, _ := json.Marshal(v)
-	if raw == nil {
-		return []byte("{}")
-	}
-	return raw
 }

@@ -39,6 +39,16 @@ func listPackages(root string) ([]policy.PackageImports, error) {
 		}
 		out = append(out, kpkgs...)
 	}
+	// Nested t1 module: same blindness rule as kernel/ (v0.1.0
+	// T1HOME). Explicit, same fixture-module rationale.
+	t1Dir := filepath.Join(abs, "t1")
+	if st, serr := os.Stat(filepath.Join(t1Dir, "go.mod")); serr == nil && !st.IsDir() {
+		tpkgs, terr := listPackagesIn(t1Dir, t1Dir, "t1/")
+		if terr != nil {
+			return nil, terr
+		}
+		out = append(out, tpkgs...)
+	}
 	return out, nil
 }
 
@@ -132,6 +142,24 @@ func run(root string, out io.Writer) int {
 		}
 		for _, f := range policy.CheckDirect(kmods, cfg) {
 			f.Module = "kernel/go.mod:" + f.Module
+			findings = append(findings, f)
+		}
+	}
+	// Nested t1 module (v0.1.0 T1HOME): same denylist + replace
+	// rules as root, attributed findings. t1's kernel replace is
+	// covered by the existing kernel allow entry.
+	if traw, terr := os.ReadFile(filepath.Join(root, "t1", "go.mod")); terr == nil {
+		tmods, terr := policy.ParseRequires(traw)
+		if terr != nil {
+			fmt.Fprintf(out, "policy: t1/go.mod: %v\n", terr)
+			return 2
+		}
+		for _, f := range policy.CheckDirect(tmods, cfg) {
+			f.Module = "t1/go.mod:" + f.Module
+			findings = append(findings, f)
+		}
+		for _, f := range policy.CheckReplace(traw, cfg) {
+			f.Module = "t1/go.mod:" + f.Module
 			findings = append(findings, f)
 		}
 	}

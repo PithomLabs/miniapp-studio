@@ -133,7 +133,7 @@ commands; they never reimplement application logic.
 | Need | Command |
 |---|---|
 | Kernel T1 (format+vet+full `-race`, no DB) | `task kernel:test` |
-| Kernel T2 (Neon PG16+PG18 branches) | `task kernel:db:check`, `task kernel:test:db` |
+| Kernel T2 (Neon PG18 branch; PG16 retired 2026-12-04) | `task kernel:db:check`, `task kernel:test:db` |
 | Kernel static gate (format+vet+module boundary) | `task kernel:check` |
 | MCP/tool unit suites (live legs skip w/o DB) | `task mcp:test` |
 | MCP T2 live Neon legs (**owner terminal only**) | `task mcp:t2` (`t2:tools`, `t2:mcp`) |
@@ -149,8 +149,9 @@ verification follows [docs/dev-contract.md](docs/dev-contract.md):
 Neon-first, PG18 gate, disposable run databases, production
 refused. Note: this supersedes the PG19/`127.0.0.1:5434` baseline
 in `AGENTS_GUIDELINES.md` §8.3 per the amended ADR-004 owner
-decision; kernel adapter tests use owner-managed Neon PG16/PG18
-branches (the Docker flow is retired per TB8).
+decision; kernel adapter tests use an owner-managed Neon PG18
+branch (the Docker flow is retired per TB8; Neon PG16 retired
+2026-12-04 per owner decision).
 
 ## 6. Autonomy rules
 

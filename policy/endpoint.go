@@ -201,5 +201,14 @@ func DefaultEndpointConfig() EndpointConfig {
 		"server/server.go":          "audited: DSNs validated at CLI boundary before server.New (TB7)",
 		"kernel/pgstore/pgstore.go": "by design caller-validates: kernel cannot import dbenv (stdlib+pgx-only); Studio callers validate; Miniapp boot must validate (template rule)",
 		"migratedb/driver.go":       "takes validated ConnConfig; callers store/migrate.go + dbenv/provision.go route via PoolConfig",
+		// v0.1.0 Copy-B: Golden Path example app (NOT Studio
+		// framework). Audited 2026-12-04: single pgxpool.New in
+		// Open(ctx, dsn); DSN from ESTIMATOR_DATABASE_URL env only,
+		// required, never printed (prints are domain JSON; errors
+		// wrap without DSN). E4 moved store.go to persist/store.go
+		// (same constructor, re-audited: TestSecretHygiene green);
+		// Miniapp independence forbids dbenv routing (zero Studio
+		// imports), so the audited-file entry is the correct scope.
+		"miniapps/mom_n_pop/estimator/persist/store.go": "Copy-B audited: Miniapp-owned env DSN, never logged (E4 persist move)",
 	}}
 }

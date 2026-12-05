@@ -48,6 +48,8 @@ has application workspaces. Serving an application involves:
 | **Miniapp Studio** (this repo) | Tenant conversations, requirements, builds, approvals, artifacts, deployments, audit |
 | **Miniapp framework** | Application framework, MiniappSpec interpretation, tool invocation, policy, audit boundaries |
 | **Execution kernel** (`kernel/`, own Go module) | Primitives K1–K8: identity, tenancy, authz, audit, journal, idempotency, retry, receipts |
+| **T1 support** (`t1/`, own Go module) | Miniapp mechanics: HTTP ingress, sessions, approvals, durable workflows, River adapter, config, telemetry ([catalogue](docs/v0.1/t1-catalogue.md)) |
+| **Reference Miniapp** (`miniapps/mom_n_pop/estimator/`) | Mom-n-Pop estimator proving Classes A–D, six-screen UI, Studio independence ([guide](docs/v0.1/golden-path.md)) |
 | **Builder Sprite** | One dedicated, long-lived development workspace per application; builds, tests, Agent Gateway |
 | **Runtime Sprite** | Runs the approved Miniapp artifact only — no agent, no Gateway, no dev tools |
 | **Agent Gateway** | Signed command handling, agent supervision, session bookkeeping, event translation, callback outbox |
@@ -79,16 +81,22 @@ Per current trackers and evidence (see `plans/`):
   [docs/gateway-phase-a-evidence.md](docs/gateway-phase-a-evidence.md).
 - **B/C runtime** (M5): the K1–K8 kernel with durable tick/batch
   cancellation, fencing, and redrive — 26/26 acceptance rows with
-  Memory/PG16/PG18 race-enabled proof
+  Memory/PG18 race-enabled proof (M5 originally proved PG16+PG18;
+  Neon PG16 retired 2026-12-04)
   ([evidence](plans/evidence/wu-bc/rows-6-19-11-23-reverify.md)).
 - **Real local agent loop** (M3): MCP/tool unit suites, live Neon
   agent-cycle legs, and a real local coding-agent loop
   ([evidence](plans/evidence/wu-mcp2/m3-closeout.md)).
+- **v0.1.0 platform** (this release): locked T1 catalogue,
+  Class A–D Golden Path reference Miniapp (AI-disabled),
+  eight-stage lifecycle acceptance, independence battery,
+  and release gates ([evidence](plans/evidence/v0-impl/)).
 
 ## Limitations
 
-- Class D durable execution (WU-RTD) is separately gated and not
-  implemented.
+- Class D durable execution runs in `t1/durable` + the
+  reference Miniapp; DBOS-backed D remains a separately gated
+  option, not the reference path.
 - Operator session issuance (F1) and stale-`PENDING` ownership
   (G-01) remain open; consequential Miniapp business writes stay
   disabled until G-01 is fixed and accepted.
@@ -117,17 +125,18 @@ task --list            # every documented entry point
 go build ./...         # root module
 task kernel:test       # kernel T1: format + vet + full -race suite (no DB)
 task mcp:test          # MCP/tool unit suites (live legs skip without a DB binding)
+task mompop:test       # reference Miniapp: format + vet + full -race suite (DB legs skip)
 
 # Database-backed work (needs the owner-provisioned Neon binding):
 task dev:setup         # preflight: metadata, endpoint, TLS, live version
 task dev:doctor        # diagnose toolchain, endpoint, database, migrations
 task dev:init          # ensure the shared dev database (idempotent)
-task dev:test          # database-touching test packages, serially
 ```
-
-`task kernel:test:db` runs the PG16/PG18 adapter legs against
-owner-managed Neon branches (see `task kernel:db:check` and
-[neon-branch-prerequisites](docs/architecture/neon-branch-prerequisites-v1.md)).
+task dev:test          # database-touching test packages, serially
+`task kernel:test:db` runs the PG18 adapter leg against an
+owner-managed Neon branch (see `task kernel:db:check` and
+[neon-branch-prerequisites](docs/architecture/neon-branch-prerequisites-v2.md);
+Neon PG16 retired 2026-12-04).
 Run `task policy:check` before adding or changing any dependency.
 
 ## Repository layout
@@ -136,6 +145,8 @@ Run `task policy:check` before adding or changing any dependency.
 |---|---|
 | `cmd/studio/` | The `studio` CLI (`serve`, `migrate`, `gateway`, `dev`, `app`, `mcp`, …) |
 | `kernel/` | Separate Go module: K1–K8 execution kernel + canonical Postgres adapter (`pgstore/`) + conformance suites (`kerneltest/`) |
+| `t1/` | Separate Go module: Miniapp application-support catalogue (15 packages, locked) |
+| `miniapps/mom_n_pop/estimator/` | Reference Miniapp (own module): Classes A–D, UI, workers, independence battery |
 | `mcp/`, `tools/` | Studio MCP server and agent tool implementations |
 | `gateway/` | Agent Gateway (Sprite-side command handling, supervision, outbox) |
 | `server/`, `store/` | Control-plane services and persistence |
@@ -148,6 +159,12 @@ Run `task policy:check` before adding or changing any dependency.
 
 ## Docs index
 
+- [docs/v0.1/t1-catalogue.md](docs/v0.1/t1-catalogue.md) — T1 package catalogue (locked)
+- [docs/v0.1/golden-path.md](docs/v0.1/golden-path.md) — reference Miniapp guide
+- [docs/v0.1/boundary.md](docs/v0.1/boundary.md) — Studio-vs-Miniapp boundary explainer
+- [docs/v0.1/ops.md](docs/v0.1/ops.md) — prerequisites, build/test/release/migration/recovery
+- [docs/v0.1/gates.md](docs/v0.1/gates.md) — release gates + go/no-go pack
+- [docs/v0.1/release-notes.md](docs/v0.1/release-notes.md) — v0.1.0 notes + maintenance rules
 - [docs/architecture/technology-boundary-policy-v1.md](docs/architecture/technology-boundary-policy-v1.md) — approved substrate (Go, Neon/pgx, River/DBOS matrix)
 - [docs/dev-contract.md](docs/dev-contract.md) — database-backed development contract
 - [docs/adr/](docs/adr/) — architecture decision records (incl. `kernel/0001-txpolicy-cancel-authz.md`)

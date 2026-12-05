@@ -111,6 +111,13 @@ func TestDbTestPackagesExist(t *testing.T) {
 		if rel == "e2e" || strings.HasPrefix(rel, ".") {
 			return filepath.SkipDir
 		}
+		// Nested modules (kernel/, t1/, miniapps/*/) run their DB
+		// legs through their own module gates (e.g. task t1:test:db),
+		// never through root dev:test — the root toolchain cannot
+		// address nested-module packages.
+		if _, err := os.Stat(filepath.Join(path, "go.mod")); err == nil {
+			return filepath.SkipDir
+		}
 		tests, _ := filepath.Glob(filepath.Join(path, "*_test.go"))
 		for _, tf := range tests {
 			raw, err := os.ReadFile(tf)
