@@ -53,8 +53,7 @@ const gatePollInterval = 100 * time.Millisecond
 // short-lived CLI processes; tests FIN through the proxy and assert
 // full cleanup).
 func (d *Driver) reconcileCommit(version int, dirty bool, retryAlready bool) error {
-	d.abandonConn()
-	d.drainPoolAsync(version)
+	d.abandonConn(version)
 	d.cfg.Sink(Event{Version: version, Phase: "set_version_ambiguous", Deadline: d.cfg.OpTimeout, Err: context.DeadlineExceeded, Reusable: false})
 	unknown := func(reason string) error {
 		return &VersionUnknownError{Version: version, Dirty: dirty, Reason: reason}

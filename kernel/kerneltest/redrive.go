@@ -223,7 +223,7 @@ func CheckBatchRedrive(t *testing.T, name string, newStores func() *minirun.Stor
 	})
 
 	// Wedged-claim bound: a claim that never answers fails the
-	// run bounded (record bound), never hangs it (v1
+	// run bounded (30s claimCtx), never hangs it (v1
 	// concurrent-drivers wedge: acquireItem on unbounded ctx).
 	t.Run("wedged-claim-bounded", func(t *testing.T) {
 		s := newStores()

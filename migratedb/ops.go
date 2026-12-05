@@ -77,12 +77,12 @@ func (d *Driver) setVersionTx(ctx context.Context, version int, dirty bool, retr
 	}
 	query := `TRUNCATE ` + quoteIdentifier(d.schema) + `.` + quoteIdentifier(d.table)
 	if _, err := tx.ExecContext(ctx, query); err != nil {
-		return d.rollbackJoin(ctx, tx, &database.Error{OrigErr: err, Query: []byte(query)})
+		return d.rollbackJoin(ctx, tx, version, &database.Error{OrigErr: err, Query: []byte(query)})
 	}
 	if version >= 0 || (version == database.NilVersion && dirty) {
 		query = `INSERT INTO ` + quoteIdentifier(d.schema) + `.` + quoteIdentifier(d.table) + ` (version, dirty) VALUES ($1, $2)`
 		if _, err := tx.ExecContext(ctx, query, version, dirty); err != nil {
-			return d.rollbackJoin(ctx, tx, &database.Error{OrigErr: err, Query: []byte(query)})
+			return d.rollbackJoin(ctx, tx, version, &database.Error{OrigErr: err, Query: []byte(query)})
 		}
 	}
 	commitDone := make(chan error, 1)
@@ -112,33 +112,35 @@ func (d *Driver) setVersionTx(ctx context.Context, version int, dirty bool, retr
 // stands (the marker is definitively unchanged). A ctx-expired
 // rollback error also abandons (pgx may have destroyed the conn
 // under cancel; never trust it again).
-func (d *Driver) rollbackJoin(ctx context.Context, tx *sql.Tx, err error) error {
+func (d *Driver) rollbackJoin(ctx context.Context, tx *sql.Tx, version int, err error) error {
 	done := make(chan error, 1)
 	go func() { done <- tx.Rollback() }()
 	select {
 	case rerr := <-done:
 		if rerr != nil && ctx.Err() != nil {
-			d.abandonConn()
+			d.abandonConn(version)
 		}
 		if rerr != nil {
 			return errors.Join(err, rerr)
 		}
 		return err
 	case <-ctx.Done():
-		d.abandonConn()
+		d.abandonConn(version)
 		return errors.Join(err, ctx.Err())
 	}
 }
 
 // abandonConn tears down the dedicated connection after a wedged
-// operation (conn teardown releases in-flight driver waits) and
-// marks the driver unusable. The session-held advisory lock dies
-// with the session.
-func (d *Driver) abandonConn() {
+// operation (conn teardown releases in-flight driver waits),
+// detaches the pool for background drain (its cleaner must not leak
+// — see drainPoolAsync), and marks the driver unusable. The
+// session-held advisory lock dies with the session.
+func (d *Driver) abandonConn(version int) {
 	if d.conn != nil {
 		_ = d.conn.Close()
 		d.conn = nil
 	}
+	d.drainPoolAsync(version)
 	d.locked.Store(false)
 	d.poisoned.Store(true)
 }
