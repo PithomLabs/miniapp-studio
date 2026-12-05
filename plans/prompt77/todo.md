@@ -821,6 +821,29 @@ evidence, no timeout inflation, no weakened assertions.
   v16 = baseline #1; two more perf-2x runs = H5 close. Headroom
   (v16): every shard ≪10m (margins 5-120x); T_healthy pending
   the 3-run set. Cleanup verified zero/zero.
+  CORRECTION — v16's INFRA-SIZING-PROVEN verdict was premature:
+  v17 (perf-2x) RED with the SAME two failures+shapes (ATTEMPTING/v2,
+  charges=0) at FAST shard times (S1 42s — no starvation); v18
+  (perf-2x) green. Score: 3/6 hosted green across sizes, local
+  always green. Agent-side proxy experiment PROVES the mechanism:
+  +15/+5/+2ms RTT inflation reproduces both shapes locally 10/10
+  (X=2 gradient: 5x no-row, 4x PENDING/v1, 1x ATTEMPTING/v2 —
+  the deadline aborts Open/Begin/Decide at every phase).
+  Shape A (quarantine): PRODUCT — DoEffect's recordDecision runs
+  under the tick's deadline ctx, so a 150ms MaxDuration aborts the
+  in-flight DecideAtomic TX; violates effect.go's own "known
+  outcomes recorded" promise. Fix (NOT H-track — needs VA-follow-up
+  mandate): detach the decide (mirror tick.go recordCtx
+  WithoutCancel+30s); NO test-side fix exists (op wedges till
+  1min lease expiry, test does no redrive). Shape B (charges=0):
+  TEST-CONTRACT — kernel correctly refuses the POST once fenced
+  (never charge while fenced); renewFailStore fails from t=0 so
+  the T+50ms renewal check races the POST with no kernel ordering
+  promise. Fix: barrier-gate the fault (fail renewals only after
+  the charge lands) — VA-philosophy, no production change — also
+  needs the follow-up mandate (kernel suite change). Release stays
+  BLOCKED. Proxy+logs kept at /tmp/pgdelay.py, /tmp/proxy*.log
+  for follow-up re-runs.
 - [ ] [agent] H5-HEADROOM: T_healthy from the 3 runs (max; p95
   needs N the mandate won't fund — state the substitution);
   verify every shard < 10m with margin; record the 3x
