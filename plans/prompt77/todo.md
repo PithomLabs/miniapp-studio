@@ -530,17 +530,17 @@ River/K5–K8/Class-D authorities. Verdict scope:
 RELEASE-READY (awaiting explicit owner authorization) or
 BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
 
-## V0 Closeout setup. Verdict: NOT RUN
+## V0 Closeout setup. Verdict: COMPLETE
 
-- [ ] [agent] V0-STATE: re-verify branch/HEAD/worktree/
+- [x] [agent] V0-STATE: re-verify branch/HEAD/worktree/
   remotes/PR #3 state per §2; record actual heads or
   newer owner-approved head — proven by
   `plans/evidence/v0.1-closeout/v0-state-v1.log`
-- [ ] [agent] V0-BRANCH: create `release-v0.1.0-closeout`
+- [x] [agent] V0-BRANCH: create `release-v0.1.0-closeout`
   off the verified head; commit frozen mandate + this
   tracker as commit 0 — branch ref + hash in the §V0
   log above
-- [ ] [agent] V0-READ: read canonical tracker, R10
+- [x] [agent] V0-READ: read canonical tracker, R10
   activity/evidence, p76 report, SetVersion spec,
   T2 runbook + existing T2 evidence — reading list +
   open-obligation table in the §V0 log above
@@ -902,3 +902,8 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   question open (V4-FLAKES: fix the 2 publication
   flakes in closeout vs defer as hygiene). No code,
   branch, or commits — awaiting GO.
+- 2026-12-05: GO received (V0–V6 incl. V4-FLAKES;
+  header housekeeping ordered). V0 done: origin
+  heads verified, closeout branch @ be32665 (commit
+  0: mandate + tracker + v0-state), header fixed,
+  reading list filed. VA starting.
