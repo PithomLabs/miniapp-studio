@@ -263,3 +263,46 @@ Here's how:
 We will still use Docker on our local machine for everyday testing. Fly.io is only for tests that must prove the application works against the real hosted Neon database.
 
 **The bigger idea:** Instead of weakening our tests because the internet connection is slow, we move the testing computer closer to the database. We preserve the strength of our tests while making their execution faster and more reliable.
+
+I would stick with a Fly Machine for this particular test runner. A Fly Sprite could execute the tests, but I don't see a demonstrated performance advantage—and there is one important limitation.
+The decisive difference is regional placement
+Both Fly Machines and Sprites use the same underlying Firecracker microVM technology. They have the same hardware-isolation boundary. A Sprite is not inherently a faster computer. 
+
+Learn+1
+
+However:
+- Fly Machine: You can explicitly select iad (Ashburn, Virginia), close to the Neon US East database. Fly documents this as supported regional placement. 
+  
+  Fly Docs
+- Fly Sprite: Fly support stated in September 2026 that Sprites are automatically placed near their creator, and users cannot choose or move their region. 
+  
+  Fly.io
+That matters because the Sprite might be placed closer to its creator in the Philippines rather than near Neon.
+
+There is a small documentation ambiguity: the Go SDK exposes a Region field in SpriteConfig, but the current public Sprite creation API does not document that field as a supported placement option. I would require an actual placement test before relying on it. 
+
+Go Packages+1
+
+Which is better for this workload?
+Consideration	Fly Machine	Fly Sprite
+Explicit US East placement	Supported	Unverified
+Test execution	Excellent	Suitable
+Disposable execution	Native fit	Possible
+Persistent filesystem	Optional volume	Built in
+Checkpoint/restore	Not its primary model	Built in
+Agent sandboxing	Hardware isolated	Hardware isolated, egress controls
+Main advantage here	Predictable geography	Reusable agent workspace
+
+Sources: 
+
+Fly Docs+2
+
+My recommendation
+Choose Fly Machine for H-track
+Use the explicitly regional iad Machine, run all four shards sequentially, collect the evidence and destroy the Machine.
+
+Reserve Sprites for Miniapp Studio's coding-agent environments, where persistent workspaces, filesystem checkpoints and sandboxing are genuinely valuable.
+
+One possible future improvement: Run a small Sprite placement experiment. If Fly provides verified US East placement, benchmark it against the Machine using identical source, database branch and query workload. Only consider switching if it demonstrates equivalent or better latency and reliability.
+
+The principle is simple: for this release gate, predictable proximity to Neon matters more than sandbox convenience.

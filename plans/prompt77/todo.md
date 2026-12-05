@@ -1173,3 +1173,8 @@ V4-GATES re-runs everything on the final HEAD regardless.
   + fresh dev; bindings verified; root JSONs deleted; dev:check
   + dev:test 961/0/19 x2 + release:gates 12/12 green; one
   w1pilot load flake observed and filed). H4 CLEARED.
+- 2026-12-05: H4 first attempt correctly REFUSED (dirty tree:
+  owner-deleted patterns.txt chat-export + studio binary +
+  rpt_review.md append). Verified both deletions safe
+  (unreferenced) + gitignored; filed v6 refusal log as the
+  fail-closed proof. Re-running H4 next.
