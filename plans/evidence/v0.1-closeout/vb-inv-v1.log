@@ -1,0 +1,108 @@
+# VB-INV SetVersion driver semantics — investigation v1
+date-utc: 2026-12-05T03:55:00Z
+spec: p74-setversion-item-v1.md (defect proven live: 7+ min inside
+Tx.Commit with a 60s OpTimeout that could not fire).
+
+## Actual semantics (code-read, not assumed)
+- Single dedicated *sql.Conn (d.conn) for the whole lifecycle; migrate
+  calls Run/Version/SetVersion/Lock/Unlock SEQUENTIALLY (contract).
+- withDeadline: child ctx (base + bound), phase events, poison on
+  timeout/conn-failure. Poison is sticky fail-fast; conn NOT closed
+  (closed only by Close or Open-failure release()).
+- Server backstops EXIST: statement_timeout=2xOp, lock_timeout=Op
+  (driver.go:69-70). The S5 hang survived them ⟹ network-level stall
+  (deaf client), which no server timeout rescues. Only conn
+  abandonment + fresh-conn reconcile works. Confirms spec shape.
+- BeginTx(ctx) bounded ✓. tx.Commit() NO ctx (database/sql API) —
+  THE defect (ops.go:68). Rollback likewise (only on pre-commit
+  failures; a wedged Rollback after failed Exec is equally unbound —
+  same fix family: bound it, poison on timeout... note: Rollback
+  ambiguity is HARMLESS (nothing committed — rollback only aborts;
+  worst case the tx stays open server-side until EOF-abort; poison +
+  close suffices, no reconcile needed. Include in fix.)
+- d.version cache stored only on nil error (ops.go:73-75) — keep.
+- Callers: store/migrate.go + dbenv/provision.go → migrate lib
+  (sequential). Cross-process serialized by advisory lock (held for
+  whole run). diagnoseMigrateErr safe under poison + new error
+  shapes (Version() fail-fast tolerated; errors.As guards).
+- Test harness exists: pgStub (blackhole/error) + openDriver manual
+  wiring + 300ms testConfig + goroutine-leak accounting pattern.
+  But marker-read reconcile needs REAL PG ⟹ VB-ADV adds a TCP
+  proxy harness over Docker PG18 (pass / hold-acks / drop-commit /
+  blackhole, per-conn state, FIN propagation switch).
+
+## Soundness design v2 (mandate §B.1 condition; evolved during
+implementation — a lock-holding zombie blocks marker reads, so
+passive read-first order can never resolve; see vb-fix log)
+Death BEFORE reads: the original backend is TERMINATED via one
+atomic conditional statement (pid + backend_start + user + app —
+a reused pid cannot match, so an innocent backend can never be
+signaled) and confirmed dead via the poll; then ONE marker read
+decides (death precedes the read, so nothing can apply after — no
+re-read needed). Present ⟹ COMMITTED (definitive: serialization
+forbids concurrent writers); absent after death ⟹ NOT COMMITTED
+(airtight). Active termination is a liveness requirement, not an
+optimization: passive waiting leaves the version table (TRUNCATE
+takes AccessExclusive) and advisory lock held until keepalive
+death, wedging all future migrators. Same-user terminate needs no
+special grants; failure degrades honestly (passive poll, UNKNOWN).
+Poll gone-condition: no row, reused start, or backend idle (an open
+tx always shows an in-transaction state); NULL/other states count
+as alive (fail toward UNKNOWN). Gate timeout / unreadable ⟹ UNKNOWN.
+TRUNCATE-only edge (NilVersion,clean): committed-empty and
+never-ran are state-identical ⟹ vacuous COMMITTED (documented).
+pid==0 (manual test wiring only; Open fails without it): present ⟹
+COMMITTED (gate-independent); absent ⟹ UNKNOWN (no gate).
+pg_stat_activity pid/start/state visible to all roles ✓.
+Supersedes the v1 read-first + re-read order (kept in git history
+of this uncommitted draft only).
+
+## Required behavior mapping (§B.2 → design)
+1. Commit in goroutine + select on withDeadline ctx (remainder of
+   the shared unit budget — "bounded as a unit" made true).
+2. Immediate Commit errors return today's shape (no behavior drift).
+3. Ambiguity → poison + Close conn (never reuse) + reconcile.
+4. Reconcile on a dedicated one-shot pool (guaranteed-new TCP
+   conn — database/sql offers no conn-destroy and a closed conn may
+   be reissued, so the abandoned pool is NEVER reused; it drains in
+   the background; adopted on definitive outcomes).
+5. Committed / not-committed / UNKNOWN per the gate above.
+6. UNKNOWN = bare *VersionUnknownError (NOT database.Error-wrapped:
+   database.Error lacks Unwrap and would hide errors.As). Never
+   "rolled back". classify() gains "unknown".
+7. No retry until definitive-not-committed (terminate + death
+   poll first, then the decisive single read).
+8. Single internal retry on adopted fresh conn (retryAlready flag —
+   second ambiguity → UNKNOWN, no recursion).
+9. Same-process: new opMu mutex around SetVersion body (uncontended
+   fast path; makes contract-violating concurrency safe-serial).
+   Cross-process: existing advisory lock (verify held — migrate
+   holds for whole run; assert locked in SetVersion? NO — SetVersion
+   is also called... only by migrate (locked). Hmm: d.Lock() is
+   called by MIGRATE lib, not by us per-op. If some caller drives
+   SetVersion without Lock... only migrate calls it (grep-verified
+   2 sites, both migrate-wrapped). Document the assumption; do NOT
+   assert (avoid breaking unknown-but-valid flows... actually an
+   assert would be honest-fail-closed. DECISION: no assert — the
+   mutex + docs; advisory-held is migrate's documented flow.)
+10. Every sub-wait bounded with its own diagnostic event
+    (commit wait, fresh-conn, marker reads, backend gate, retry);
+    new phases: set_version_commit, set_version_reconcile,
+    set_version_gate, set_version_retry (names TBD at impl).
+
+## Migration needed? NO
+No new tables (pg_stat_activity gate + existing marker table). §B.4
+vacuous beyond this sentence. Rollout = code deploy only.
+Production application of anything: none (no DDL).
+
+## Adversarial battery plan (§B.3 → harness)
+Real Docker PG18 + TCP proxy (new pgproxy_test.go): normal commit;
+pre-persistence failure; applied-then-ack-lost → COMMITTED (+server
+marker proof); commit-never-sent → NOT-COMMITTED → retry → nil
+(COMMIT-count==2 proves single retry); reconcile-unreadable →
+UNKNOWN + poisoned + applied-marker-present (no-rollback-lie
+proof); tx-still-running (zombie switch) → UNKNOWN via gate
+timeout; concurrent callers (same-version + ambiguous, -race);
+retry-after-non-commit; no-poisoned-reuse (Version fail-fast);
+deadline/cancel cleanup + goroutine accounting; crash-equivalence
+(fresh Driver reads consistent marker ∈ {old, attempted}).

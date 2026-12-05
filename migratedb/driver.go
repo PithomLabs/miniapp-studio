@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -38,6 +39,17 @@ type Driver struct {
 	poisoned atomic.Bool
 	closed   atomic.Bool
 	version  atomic.Int64
+
+	// opMu serializes SetVersion bodies (including ambiguity
+	// reconcile and the single internal retry): concurrent
+	// marker writes must never interleave or cross-read.
+	opMu sync.Mutex
+	// pid/backendStart identify our server backend for the
+	// ambiguity death-gate (a dead backend cannot commit later).
+	// Zero when unknown (manual test wiring): the gate degrades
+	// to UNKNOWN rather than guessing.
+	pid          int32
+	backendStart time.Time
 }
 
 // OpenURL satisfies database.Driver for scheme-resolved construction,
@@ -91,6 +103,16 @@ func Open(ctx context.Context, cfg Config) (*Driver, error) {
 			release()
 			return err
 		}
+		// Own-backend identity for the ambiguity death-gate (a
+		// migrator that cannot gate its own backend cannot
+		// reconcile — fail fast rather than degrade silently).
+		var pid int32
+		var started time.Time
+		if err := conn.QueryRowContext(ctx, `SELECT pg_backend_pid(), backend_start FROM pg_stat_activity WHERE pid = pg_backend_pid()`).Scan(&pid, &started); err != nil {
+			release()
+			return err
+		}
+		d.pid, d.backendStart = pid, started
 		var schema string
 		if err := conn.QueryRowContext(ctx, `SELECT CURRENT_SCHEMA()`).Scan(&schema); err != nil {
 			release()
@@ -251,8 +273,12 @@ func (d *Driver) closeOnce(parent context.Context) error {
 			err = cerr
 		}
 	}
-	if cerr := d.db.Close(); cerr != nil && err == nil {
-		err = cerr
+	// d.db is nil after reconcile detached the abandoned pool (its
+	// background drain owns it); adopt installs the replacement.
+	if d.db != nil {
+		if cerr := d.db.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
 	}
 	d.poisoned.Store(true)
 	d.cfg.Sink(Event{Version: int(d.version.Load()), Phase: "close",

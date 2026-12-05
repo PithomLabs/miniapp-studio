@@ -42,33 +42,24 @@ func readWholeBody(r io.Reader) ([]byte, error) {
 
 // SetVersion records version+dirty in a single transaction sharing ONE
 // child context for Begin, statements, and Commit/Rollback, so the
-// whole marker write is bounded as a unit (the original hang was an
-// unbounded BeginTx here). Same TRUNCATE+INSERT protocol as stock,
-// including the issue-330 nil-version rewrite rule.
+// whole marker write is bounded as a unit. database/sql Commit and
+// Rollback take no context, so both race the unit deadline in a
+// goroutine: a late commit reconciles over a fresh connection
+// (committed / definitively-not-committed-then-retried-once /
+// UNKNOWN — never a rollback claim), and a late rollback abandons
+// the connection (aborting never applies, so no ambiguity). Same
+// TRUNCATE+INSERT protocol as stock, including the issue-330
+// nil-version rewrite rule. Serialized by opMu (concurrent marker
+// writes must never interleave or cross-read reconciliation).
 func (d *Driver) SetVersion(version int, dirty bool) error {
+	d.opMu.Lock()
+	defer d.opMu.Unlock()
 	phase := "mark_clean"
 	if dirty {
 		phase = "mark_dirty"
 	}
 	err := d.withDeadline(phase, version, d.cfg.OpTimeout, func(ctx context.Context) error {
-		tx, err := d.conn.BeginTx(ctx, nil)
-		if err != nil {
-			return &database.Error{OrigErr: err, Err: "transaction start failed"}
-		}
-		query := `TRUNCATE ` + quoteIdentifier(d.schema) + `.` + quoteIdentifier(d.table)
-		if _, err := tx.ExecContext(ctx, query); err != nil {
-			return rollbackJoin(tx, &database.Error{OrigErr: err, Query: []byte(query)})
-		}
-		if version >= 0 || (version == database.NilVersion && dirty) {
-			query = `INSERT INTO ` + quoteIdentifier(d.schema) + `.` + quoteIdentifier(d.table) + ` (version, dirty) VALUES ($1, $2)`
-			if _, err := tx.ExecContext(ctx, query, version, dirty); err != nil {
-				return rollbackJoin(tx, &database.Error{OrigErr: err, Query: []byte(query)})
-			}
-		}
-		if err := tx.Commit(); err != nil {
-			return &database.Error{OrigErr: err, Err: "transaction commit failed"}
-		}
-		return nil
+		return d.setVersionTx(ctx, version, dirty, false)
 	})
 	if err == nil {
 		d.version.Store(int64(version))
@@ -76,11 +67,80 @@ func (d *Driver) SetVersion(version int, dirty bool) error {
 	return err
 }
 
-func rollbackJoin(tx *sql.Tx, err error) error {
-	if rerr := tx.Rollback(); rerr != nil {
-		return errors.Join(err, rerr)
+// setVersionTx runs one marker-write attempt under ctx. retryAlready
+// guards the single internal retry: a second ambiguity reports
+// UNKNOWN instead of recursing.
+func (d *Driver) setVersionTx(ctx context.Context, version int, dirty bool, retryAlready bool) error {
+	tx, err := d.conn.BeginTx(ctx, nil)
+	if err != nil {
+		return &database.Error{OrigErr: err, Err: "transaction start failed"}
 	}
-	return err
+	query := `TRUNCATE ` + quoteIdentifier(d.schema) + `.` + quoteIdentifier(d.table)
+	if _, err := tx.ExecContext(ctx, query); err != nil {
+		return d.rollbackJoin(ctx, tx, &database.Error{OrigErr: err, Query: []byte(query)})
+	}
+	if version >= 0 || (version == database.NilVersion && dirty) {
+		query = `INSERT INTO ` + quoteIdentifier(d.schema) + `.` + quoteIdentifier(d.table) + ` (version, dirty) VALUES ($1, $2)`
+		if _, err := tx.ExecContext(ctx, query, version, dirty); err != nil {
+			return d.rollbackJoin(ctx, tx, &database.Error{OrigErr: err, Query: []byte(query)})
+		}
+	}
+	commitDone := make(chan error, 1)
+	go func() { commitDone <- tx.Commit() }()
+	select {
+	case err := <-commitDone:
+		if err == nil {
+			return nil
+		}
+		// pgx aborts the commit RPC itself when the tx context
+		// expires ("conn closed") — but the server may have applied
+		// first, so a ctx-expired commit error is AMBIGUOUS (the
+		// Done branch below would reconcile it too; the race is
+		// benign). Only a live-ctx error is definite.
+		if ctx.Err() != nil {
+			return d.reconcileCommit(version, dirty, retryAlready)
+		}
+		return &database.Error{OrigErr: err, Err: "transaction commit failed"}
+	case <-ctx.Done():
+		return d.reconcileCommit(version, dirty, retryAlready)
+	}
+}
+
+// rollbackJoin aborts tx under the unit bound. Rollback has no
+// ambiguity (aborting never applies): on timeout the connection is
+// abandoned — the server aborts on EOF — and the ORIGINAL error
+// stands (the marker is definitively unchanged). A ctx-expired
+// rollback error also abandons (pgx may have destroyed the conn
+// under cancel; never trust it again).
+func (d *Driver) rollbackJoin(ctx context.Context, tx *sql.Tx, err error) error {
+	done := make(chan error, 1)
+	go func() { done <- tx.Rollback() }()
+	select {
+	case rerr := <-done:
+		if rerr != nil && ctx.Err() != nil {
+			d.abandonConn()
+		}
+		if rerr != nil {
+			return errors.Join(err, rerr)
+		}
+		return err
+	case <-ctx.Done():
+		d.abandonConn()
+		return errors.Join(err, ctx.Err())
+	}
+}
+
+// abandonConn tears down the dedicated connection after a wedged
+// operation (conn teardown releases in-flight driver waits) and
+// marks the driver unusable. The session-held advisory lock dies
+// with the session.
+func (d *Driver) abandonConn() {
+	if d.conn != nil {
+		_ = d.conn.Close()
+		d.conn = nil
+	}
+	d.locked.Store(false)
+	d.poisoned.Store(true)
 }
 
 // Version reads the current version marker. Nil-version and

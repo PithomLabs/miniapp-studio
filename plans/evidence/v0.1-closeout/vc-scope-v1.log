@@ -1,0 +1,42 @@
+# VC-SCOPE MCP T2 contract + staleness — v1
+date-utc: 2026-12-05T04:20:00Z
+
+## Existing T2 evidence (prompt74-era, M3 COMPLETE)
+- t2-tools-v3.log (2026-12-04T00:12Z, target 2b5ce5f "M5 complete"):
+  25 PASS, 0 FAIL via `task mcp:t2` (t2-tools leg).
+- t2-mcp-v1.log (2026-12-04T00:32Z, same target): 4 PASS (t2-mcp).
+- t2-blocked-v1.log: pre-binding SKIP record (superseded by v3/v1).
+
+## Contract (unchanged in shape)
+- Leg 1 (t2:tools): `TestAgent` pattern via scripts/mcp/t2-run.sh →
+  `studio dev test --db-only --run TestAgent` on disposable Neon DBs.
+  Today matches 25 tests: tools/ 17 + mcp/ 3 + cmd/studio/ 5.
+- Leg 2 (t2:mcp): `TestLive` pattern, same runner. 4 tests:
+  TestLiveAgentCycle, TestLiveAgentTenantIsolation,
+  TestLiveReadDelegation, TestLiveTenantIsolation.
+- Both legs use testdb.RunDSN (Docker locally, Neon when bound);
+  redacted versioned evidence; owner-terminal only.
+
+## Staleness proof (re-proof REQUIRED, not optional)
+Target 2b5ce5f is 12 commits behind the closeout head; since it:
+- P7 REPLACED the `studio dev test` runner t2-run.sh invokes
+  (Neon monolith → Docker-first + proof gate);
+- scripts/mcp/t2-run.sh itself changed (11+1);
+- t1/ module extracted (agent code moved: river/durable/tools);
+- gateway/server.go ctx threading (C5, 12 lines);
+- mcp/agent.go dead-code removal (C5, -22);
+- tools/agent.go + tools/agent_test.go changed (11/43);
+- cmd/studio T2 tests live under the rewritten dev runner.
+Test SET is identical (25+4, verified by diff); every dependency
+under it moved. The v3/v1 transcripts prove the OLD tree only.
+
+## Local vs hosted split
+- All 25+4 run on Docker in dev:test (RunDSN) — behavior proven
+  locally; T2 adds the hosted substrate + real bindings proof.
+- Nothing in T2 is locally-unprovable logic; no new T2-only
+  assertions are invented (mandate §C: no substitute tests).
+
+## VC-T2 execution (owner terminal, existing bindings)
+`task mcp:t2` (both legs, self-capturing redacted transcripts).
+Agent files per-assertion results from transcripts; no PASS claim
+without them. t2-run.sh + dev:bind prerequisites unchanged.

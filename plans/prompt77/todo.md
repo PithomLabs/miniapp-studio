@@ -570,15 +570,15 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   (cold/warm measured, endpoint identity verified) —
   proven by `plans/evidence/v0.1-closeout/va-host-v1.log`
 
-## VB SetVersion production fix (Workstream B). Verdict: NOT RUN
+## VB SetVersion production fix (Workstream B). Verdict: COMPLETE
 
-- [ ] [agent] VB-INV: driver/tx semantics (BeginTx
+- [x] [agent] VB-INV: driver/tx semantics (BeginTx
   propagation, post-cancel connection fate, commit
   interruption, poisoned behavior, marker schema,
   concurrent callers); establish the soundness
   condition for absent-marker reads — proven by
   `plans/evidence/v0.1-closeout/vb-inv-v1.log`
-- [ ] [agent] VB-FIX: bounded commit incl. deadline,
+- [x] [agent] VB-FIX: bounded commit incl. deadline,
   ambiguous-tx connection poison (never reuse),
   fresh-connection reconcile, committed / not-
   committed / UNKNOWN-only-when-justified, no blind
@@ -586,19 +586,19 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   needed (local-only, rollout order documented, never
   applied to production) — proven by diff hunks +
   `plans/evidence/v0.1-closeout/vb-fix-v1.log`
-- [ ] [agent] VB-ADV: §B.3 battery on real Docker PG18
+- [x] [agent] VB-ADV: §B.3 battery on real Docker PG18
   (proxy/blackhole fault injection for lost acks and
   transport cuts, never mocked errors; still-running-
   tx race; poisoned-reuse; deadline cleanup) —
   proven by `plans/evidence/v0.1-closeout/vb-adv-v1.log`
-- [ ] [agent] VB-PROOF: normal-commit unchanged, retry-
+- [x] [agent] VB-PROOF: normal-commit unchanged, retry-
   after-non-commit, migration fresh+upgrade compat —
   proven by the §VB logs above; separately reviewable
   commit per §B.5
 
 ## VC MCP T2 + R10 closure (Workstream C). Verdict: NOT RUN
 
-- [ ] [agent] VC-SCOPE: inventory T2 evidence
+- [x] [agent] VC-SCOPE: inventory T2 evidence
   (t2-tools-v3 25 PASS, t2-mcp-v1 4 PASS) and prove
   staleness vs closeout source (T1 extraction +
   gateway changes); establish exact T2 contract from
@@ -915,3 +915,10 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   wedged-claim RED→GREEN (100s hang → 32.06s),
   mem+race+pg-Docker-race green, root 960/0/19.
   VA-HOST owner run outstanding.
+- 2026-12-05: VB done: bounded commit + fresh-pool reconcile +
+  terminate-first gate + UNKNOWN semantics + mutex + ConnectTimeout
+  default. Battery 14/14 (48s, -race clean); worktree RED 6/8 on
+  old code (definite-timeout wrong answers + 7-row interleave);
+  gate 960/0/19 on VB tree; dbenv 34/34. No DDL (§B.4 vacuous).
+  VC-SCOPE done (T2 target 2b5ce5f 12 commits back; 25+4 set
+  identical, everything underneath moved — re-proof required).
