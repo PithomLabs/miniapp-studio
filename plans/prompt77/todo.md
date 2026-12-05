@@ -857,6 +857,59 @@ evidence, no timeout inflation, no weakened assertions.
   separately authorized — proven by
   `plans/evidence/v0.1-closeout/h5-gen-v1.log`
 
+## VA-FOLLOWUP bug tracker (owner GO 2026-12-05; release BLOCKED till green)
+
+- BUG-A (PRODUCT, OPEN): tick 150ms MaxDuration aborts in-flight
+  DoEffect outcome bookkeeping (Open/Begin/Decide run under the
+  handler's deadline ctx) — UNKNOWN outcome lost, op wedges at
+  ATTEMPTING/v2 (or earlier). Violates effect.go "known outcomes
+  recorded". Fix: detached bounded record ctx (mirror tick.go
+  recordCtx). No test-side fix exists.
+- BUG-B (TEST-CONTRACT, OPEN): CheckItemSingleCharge fails renewals
+  from t=0, so the T+50ms renewal check races the provider POST
+  with no kernel ordering promise — kernel correctly refuses POST
+  once fenced, test wrongly demands exactly-1. Fix: barrier-gate
+  the fault (fail only after charge lands); prove BOTH interleavings.
+- BUG-C (PRODUCT, OPEN, PRE-EXISTING — discovered by VF-B, not
+  caused by it): PENDING journal row (or missing row) + expired K6
+  has NO adopt path — doEffectUnheld reports EffectInProgressError
+  forever ("duplicate in flight" though nobody flies). Crash (or
+  fence-loss) between Open-commit and Begin wedges the op
+  permanently (proven: PENDING/v1 + gen-1-expired rows + infinite
+  DriverConflict resumes). Fix spec: in doEffectUnheld's PENDING /
+  NoEffect cases, attempt K6 Adopt — adopted(expired) proceeds as
+  winner (Attempts:0 proves nothing ever executed — adoption cannot
+  double-fire); lease-held keeps InProgress (genuine duplicate
+  preserved). NEEDS ITS OWN MANDATE + fencing review. Judged
+  release-blocking; explicitly out of the VA-follow-up scope.
+- [x] [agent] VF-RED: fresh RED baselines for both shapes via +2ms
+  proxy (bash + pipefail; exit codes verified) — proven by
+  `/tmp/red_baseline.log` (+ preserved proxy at `/tmp/pgdelay.py`):
+  exit=1, tick 10/10 + charge 10/10 red
+- [x] [agent] VF-A: detached bounded (30s, WithoutCancel)
+  recordDecision mirroring tick.go recordCtx + attempt-ran gating
+  with preAttemptState (evidence-dictated: +2 proxy aborts
+  Open/Begin/Decide at every phase; phantom UNKNOWN for never-ran
+  attempts correctly refused) + deterministic stub-decider unit
+  test (RED pre-fix, 3/3 GREEN post) — proven by
+  `/tmp/green_tick.log` (10/10), `/tmp/green_both.log` (exit 0)
+- [x] [agent] VF-B: mock onCharge barrier (mutex-guarded setter) +
+  restructured CheckItemSingleCharge: fire-then-fence (fault arms
+  strictly post-charge) + fence-before-start (fault arms at
+  attempt entry, POST strictly post-Done; fail-closed calls==0 +
+  conserved single charge on resume) — proven by
+  `/tmp/green_both.log` (10/10 both subtests, +2ms proxy)
+- [x] [agent] VF-GATE: kernel:test race green; full pgstore Docker
+  race exit=0 153/0 (`/tmp/full_pgstore.log`); dev:test 961/0/19
+  (`localgate-20261205T232231Z-p2600987`); dev:check green
+  (one struct-field alignment); minirun re-ran post-format
+- [x] [agent] VF-ADV: focused adversarial self-review (fencing/tx)
+  — FINAL ACCEPT, countersigned — proven by
+  `plans/evidence/v0.1-closeout/vf-adv-v1.md`
+- [ ] [agent] VF-H5: 3 consecutive perf-2x hosted greens, sequential
+- [ ] [agent] VF-FILE: close BUG-A/BUG-B with filed evidence;
+  restate H5 + T2 path to release verdict
+
 ## N0-track scope (Neon hygiene + JSON relocation; unblocks H4)
 
 Owner directive 2026-12-05: restart Neon state from scratch; relocate

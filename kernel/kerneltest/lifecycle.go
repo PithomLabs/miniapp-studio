@@ -130,6 +130,29 @@ func journalKey(op minirun.Key) journal.Key {
 	return journal.Key{Tenant: op.Tenant, Namespace: op.Namespace, Key: op.Key}
 }
 
+// preAttemptState reports whether a Lookup result is valid for an
+// effect whose attempt never executed (BUG-A precision): the journal
+// holds nothing (Open never landed), PENDING (Open landed, Begin did
+// not), or ATTEMPTING (Begin landed, the call itself never started)
+// — none terminal. Honesty note: missing/ATTEMPTING are redriveable
+// through existing paths, but PENDING pairs with no adopt path yet
+// (BUG-C, filed separately — crash between Open and Begin wedges
+// until it lands). Accepting PENDING here is acknowledgment of that
+// tracked defect, not a claim of redriveability; a terminal state
+// for a never-ran attempt is impossible single-threaded (only the
+// attempt produces outcomes) and fails the caller.
+func preAttemptState(eff journal.Effect, err error) bool {
+	if err != nil {
+		return errors.Is(err, journal.ErrNoEffect)
+	}
+	switch eff.State {
+	case journal.StatePending, journal.StateAttempting:
+		return true
+	default:
+		return false
+	}
+}
+
 // CheckAuthorizedLifecycle pins RU-R4's five compositions: every
 // retry/resume/resolve/reconcile re-checks K3 (revocation between
 // transitions denies with the op unmoved), wrong states name the

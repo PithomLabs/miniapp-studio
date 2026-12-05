@@ -424,89 +424,194 @@ func CheckSelectiveRetry(t *testing.T, name string, newStores func() *minirun.St
 func CheckItemSingleCharge(t *testing.T, name string, newStores func() *minirun.Stores) {
 	t.Helper()
 	ctx := context.Background()
-	ns := "chg-" + name
-	s := newStores()
-	s.Authz = &togglePolicy{allow: true}
-	wrapped := &renewFailStore{Store: s.Idempotency}
-	wrapped.SetFail(true)
-	s.Idempotency = wrapped
-	prov := newMockProvider(true)
-	defer prov.Close()
 	perm := authz.Permission{Subject: "owner", Object: "campaign:7", Operation: "send"}
-	opNS, opKey := ns+"-fx", "chg-1"
-	pol := baseBatchPol()
-	pol.Lease = 150 * time.Millisecond
-	pol.OnError = minirun.OnErrorAbort
 	items := []minirun.Item{{ID: "i-0"}}
-	fire := func(a minirun.AttemptCtx) (string, string, error) {
-		if _, err := a.HTTP().Do(a, minirun.HTTPRequest{Method: minirun.MethodPost, URL: prov.srv.URL + "/charge"}); err != nil {
-			return "", "", err
-		}
-		return journal.StateConfirmed, "charged", nil
-	}
-	newSpec := func() minirun.EffectSpec {
-		return minirun.EffectSpec{
-			Op:   minirun.Key{Tenant: "t", Namespace: opNS, Key: opKey},
-			Perm: perm, Actor: "op", Lease: 150 * time.Millisecond,
-		}
-	}
-	// First run: fire, then wait for the fence-loss cancel (the
-	// winner stands down instead of deciding).
-	handler := func(h minirun.HandlerCtx, _ minirun.Item) error {
-		return h.DoEffect(newSpec(), func(a minirun.AttemptCtx) (string, string, error) {
-			if _, _, err := fire(a); err != nil {
+
+	// fire-then-fence: the winner charges, THEN the fault arms (via
+	// the provider's charge barrier — fault strictly after charge,
+	// regardless of RTT). Pins effect-before-fence single charge.
+	t.Run("fire-then-fence", func(t *testing.T) {
+		ns := "chg-ordered-" + name
+		s := newStores()
+		s.Authz = &togglePolicy{allow: true}
+		wrapped := &renewFailStore{Store: s.Idempotency}
+		// Fault disarmed: renewals succeed until the first charge
+		// lands (the barrier below arms it — deterministic order).
+		s.Idempotency = wrapped
+		prov := newMockProvider(true)
+		defer prov.Close()
+		prov.SetOnCharge(func() { wrapped.SetFail(true) })
+		opNS, opKey := ns+"-fx", "chg-1"
+		pol := baseBatchPol()
+		pol.Lease = 150 * time.Millisecond
+		pol.OnError = minirun.OnErrorAbort
+		fire := func(a minirun.AttemptCtx) (string, string, error) {
+			if _, err := a.HTTP().Do(a, minirun.HTTPRequest{Method: minirun.MethodPost, URL: prov.srv.URL + "/charge"}); err != nil {
 				return "", "", err
 			}
-			select {
-			case <-a.Done():
-				return "", "", a.Err() // fenced: outcome discarded
-			case <-time.After(30 * time.Second):
-				return "", "", errors.New("test stall")
+			return journal.StateConfirmed, "charged", nil
+		}
+		newSpec := func() minirun.EffectSpec {
+			return minirun.EffectSpec{
+				Op:   minirun.Key{Tenant: "t", Namespace: opNS, Key: opKey},
+				Perm: perm, Actor: "op", Lease: 150 * time.Millisecond,
 			}
-		})
-	}
-	// Resume: fire and decide (no fence loss on the healed path).
-	resumeHandler := func(h minirun.HandlerCtx, _ minirun.Item) error {
-		return h.DoEffect(newSpec(), fire)
-	}
-	_, _, err := minirun.RunBatch(ctx, s, "t", ns, "chg-1", items, pol, "op", handler)
-	var dc *minirun.DriverConflictError
-	if !errors.As(err, &dc) {
-		t.Fatalf("%s: fenced item err=%v (%T), want DriverConflict", name, err, err)
-	}
-	ik := idempotency.Key{Tenant: "t", Namespace: ns, Key: idempotency.Join("chg-1", "i-0")}
-	if got, err := s.Idempotency.Lookup(ctx, ik); err != nil || got.Completed || got.Failed {
-		t.Fatalf("%s: fenced item recorded: %+v %v", name, got, err)
-	}
-	if n := prov.totalCharges(); n != 1 {
-		t.Fatalf("%s: winner charges = %d", name, n)
-	}
-	kk := idempotency.Key{Tenant: "t", Namespace: opNS, Key: opKey}
-	waitLeaseExpired(t, s.Idempotency, ik)
-	waitLeaseExpired(t, s.Idempotency, kk)
-	wrapped.SetFail(false)
-	runs := 0
-	rep, dup, err := minirun.RunBatch(ctx, s, "t", ns, "chg-1", items, pol, "op",
-		func(h minirun.HandlerCtx, it minirun.Item) error {
-			runs++
-			return resumeHandler(h, it)
-		})
-	if err != nil || dup || rep.Completed != 1 {
-		t.Fatalf("%s: resumed=%+v dup=%v err=%v", name, rep, dup, err)
-	}
-	if n := prov.totalCharges(); n != 1 {
-		t.Fatalf("%s: total charges = %d, want 1 (single charge)", name, n)
-	}
-	if n := prov.totalCalls(); n != 2 {
-		t.Fatalf("%s: total calls = %d, want 2 (both executions attempted)", name, n)
-	}
-	if runs != 1 {
-		t.Fatalf("%s: resume handler runs = %d, want 1", name, runs)
-	}
-	eff, err := s.Journal.Lookup(ctx, journal.Key{Tenant: "t", Namespace: opNS, Key: opKey})
-	if err != nil || eff.State != journal.StateConfirmed {
-		t.Fatalf("%s: op = %+v %v", name, eff, err)
-	}
+		}
+		// First run: fire, then wait for the fence-loss cancel (the
+		// winner stands down instead of deciding).
+		handler := func(h minirun.HandlerCtx, _ minirun.Item) error {
+			return h.DoEffect(newSpec(), func(a minirun.AttemptCtx) (string, string, error) {
+				if _, _, err := fire(a); err != nil {
+					return "", "", err
+				}
+				select {
+				case <-a.Done():
+					return "", "", a.Err() // fenced: outcome discarded
+				case <-time.After(30 * time.Second):
+					return "", "", errors.New("test stall")
+				}
+			})
+		}
+		// Resume: fire and decide (no fence loss on the healed path).
+		resumeHandler := func(h minirun.HandlerCtx, _ minirun.Item) error {
+			return h.DoEffect(newSpec(), fire)
+		}
+		_, _, err := minirun.RunBatch(ctx, s, "t", ns, "chg-1", items, pol, "op", handler)
+		var dc *minirun.DriverConflictError
+		if !errors.As(err, &dc) {
+			t.Fatalf("%s: fenced item err=%v (%T), want DriverConflict", name, err, err)
+		}
+		ik := idempotency.Key{Tenant: "t", Namespace: ns, Key: idempotency.Join("chg-1", "i-0")}
+		if got, err := s.Idempotency.Lookup(ctx, ik); err != nil || got.Completed || got.Failed {
+			t.Fatalf("%s: fenced item recorded: %+v %v", name, got, err)
+		}
+		if n := prov.totalCharges(); n != 1 {
+			t.Fatalf("%s: winner charges = %d", name, n)
+		}
+		kk := idempotency.Key{Tenant: "t", Namespace: opNS, Key: opKey}
+		waitLeaseExpired(t, s.Idempotency, ik)
+		waitLeaseExpired(t, s.Idempotency, kk)
+		wrapped.SetFail(false)
+		runs := 0
+		rep, dup, err := minirun.RunBatch(ctx, s, "t", ns, "chg-1", items, pol, "op",
+			func(h minirun.HandlerCtx, it minirun.Item) error {
+				runs++
+				return resumeHandler(h, it)
+			})
+		if err != nil || dup || rep.Completed != 1 {
+			t.Fatalf("%s: resumed=%+v dup=%v err=%v", name, rep, dup, err)
+		}
+		if n := prov.totalCharges(); n != 1 {
+			t.Fatalf("%s: total charges = %d, want 1 (single charge)", name, n)
+		}
+		if n := prov.totalCalls(); n != 2 {
+			t.Fatalf("%s: total calls = %d, want 2 (both executions attempted)", name, n)
+		}
+		if runs != 1 {
+			t.Fatalf("%s: resume handler runs = %d, want 1", name, runs)
+		}
+		eff, err := s.Journal.Lookup(ctx, journal.Key{Tenant: "t", Namespace: opNS, Key: opKey})
+		if err != nil || eff.State != journal.StateConfirmed {
+			t.Fatalf("%s: op = %+v %v", name, eff, err)
+		}
+	})
+
+	// fence-before-start: the attempt arms the renewal fault at
+	// ENTRY (post-Begin by construction — Begin precedes the call),
+	// then waits for observed fence-loss BEFORE touching the
+	// provider. Pins fail-closed (provider never contacted) plus
+	// single-charge conservation across never-started + resume.
+	// Fault-at-entry (not fault-at-t=0): arming before Begin risks
+	// a PENDING journal row with an expired K6, which no adopt path
+	// reaps (BUG-C, filed separately) — wedging the resume through
+	// no fault of the pinned interleaving. The pinned order (fence
+	// strictly before provider start) is exact either way.
+	t.Run("fence-before-start", func(t *testing.T) {
+		ns := "chg-prefenced-" + name
+		s := newStores()
+		s.Authz = &togglePolicy{allow: true}
+		wrapped := &renewFailStore{Store: s.Idempotency}
+		s.Idempotency = wrapped
+		prov := newMockProvider(true)
+		defer prov.Close()
+		opNS, opKey := ns+"-fx", "chg-1"
+		pol := baseBatchPol()
+		pol.Lease = 150 * time.Millisecond
+		pol.OnError = minirun.OnErrorAbort
+		newSpec := func() minirun.EffectSpec {
+			return minirun.EffectSpec{
+				Op:   minirun.Key{Tenant: "t", Namespace: opNS, Key: opKey},
+				Perm: perm, Actor: "op", Lease: 150 * time.Millisecond,
+			}
+		}
+		// Arm at attempt entry, attempt only after fence-loss is
+		// OBSERVED (Done channel — no timing assumption): the
+		// provider call must be refused.
+		handler := func(h minirun.HandlerCtx, _ minirun.Item) error {
+			return h.DoEffect(newSpec(), func(a minirun.AttemptCtx) (string, string, error) {
+				wrapped.SetFail(true)
+				select {
+				case <-a.Done():
+					// Fence provably lost — the call below must
+					// be refused (fail-closed, never sent).
+				case <-time.After(30 * time.Second):
+					return "", "", errors.New("test stall: fence never lost")
+				}
+				if _, err := a.HTTP().Do(a, minirun.HTTPRequest{Method: minirun.MethodPost, URL: prov.srv.URL + "/charge"}); err == nil {
+					return "", "", errors.New("provider contacted after fence loss")
+				}
+				return "", "", a.Err()
+			})
+		}
+		_, _, err := minirun.RunBatch(ctx, s, "t", ns, "chg-1", items, pol, "op", handler)
+		var dc *minirun.DriverConflictError
+		if !errors.As(err, &dc) {
+			t.Fatalf("%s: prefenced item err=%v (%T), want DriverConflict", name, err, err)
+		}
+		ik := idempotency.Key{Tenant: "t", Namespace: ns, Key: idempotency.Join("chg-1", "i-0")}
+		if got, err := s.Idempotency.Lookup(ctx, ik); err != nil || got.Completed || got.Failed {
+			t.Fatalf("%s: prefenced item recorded: %+v %v", name, got, err)
+		}
+		if n := prov.totalCharges(); n != 0 {
+			t.Fatalf("%s: prefenced charges = %d, want 0 (fail-closed)", name, n)
+		}
+		if n := prov.totalCalls(); n != 0 {
+			t.Fatalf("%s: prefenced calls = %d, want 0 (provider never contacted)", name, n)
+		}
+		// Heal and resume: the never-started op redrives and charges
+		// exactly once (single charge conserved).
+		kk := idempotency.Key{Tenant: "t", Namespace: opNS, Key: opKey}
+		waitLeaseExpired(t, s.Idempotency, ik)
+		waitLeaseExpired(t, s.Idempotency, kk)
+		wrapped.SetFail(false)
+		runs := 0
+		rep, dup, err := minirun.RunBatch(ctx, s, "t", ns, "chg-1", items, pol, "op",
+			func(h minirun.HandlerCtx, it minirun.Item) error {
+				runs++
+				return h.DoEffect(newSpec(), func(a minirun.AttemptCtx) (string, string, error) {
+					if _, err := a.HTTP().Do(a, minirun.HTTPRequest{Method: minirun.MethodPost, URL: prov.srv.URL + "/charge"}); err != nil {
+						return "", "", err
+					}
+					return journal.StateConfirmed, "charged", nil
+				})
+			})
+		if err != nil || dup || rep.Completed != 1 {
+			t.Fatalf("%s: resumed=%+v dup=%v err=%v", name, rep, dup, err)
+		}
+		if n := prov.totalCharges(); n != 1 {
+			t.Fatalf("%s: total charges = %d, want 1 (single charge)", name, n)
+		}
+		if n := prov.totalCalls(); n != 1 {
+			t.Fatalf("%s: total calls = %d, want 1 (resume only)", name, n)
+		}
+		if runs != 1 {
+			t.Fatalf("%s: resume handler runs = %d, want 1", name, runs)
+		}
+		eff, err := s.Journal.Lookup(ctx, journal.Key{Tenant: "t", Namespace: opNS, Key: opKey})
+		if err != nil || eff.State != journal.StateConfirmed {
+			t.Fatalf("%s: op = %+v %v", name, eff, err)
+		}
+	})
 }
 
 // CheckDuplicateItemDelivery pins duplicate convergence at item

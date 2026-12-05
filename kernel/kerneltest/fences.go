@@ -603,22 +603,41 @@ type mockProvider struct {
 	calls     int
 	honorKeys bool
 	srv       *httptest.Server
+	// onCharge fires (nil-safe) synchronously after each RECORDED
+	// charge — never on duplicate-suppressed replays. Barrier hook
+	// for deterministic fault injection (BUG-B): the test arms its
+	// fault here, so fence-loss strictly follows the charge. Must
+	// be non-blocking (runs on the HTTP handler path, post-unlock).
+	// Set only via SetOnCharge (mutex-guarded — the server starts
+	// before any test could assign the field directly).
+	onCharge func()
+}
+
+// SetOnCharge installs the charge barrier hook (mutex-guarded: the
+// HTTP server reads it under lock on the request path).
+func (m *mockProvider) SetOnCharge(hook func()) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.onCharge = hook
 }
 
 func newMockProvider(honorKeys bool) *mockProvider {
 	m := &mockProvider{charges: map[string]int{}, honorKeys: honorKeys}
 	m.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
-		defer m.mu.Unlock()
 		m.calls++
 		key := r.Header.Get("Idempotency-Key")
-		if m.honorKeys {
-			if m.charges[key] > 0 {
-				_, _ = w.Write([]byte("duplicate-suppressed"))
-				return
-			}
+		if m.honorKeys && m.charges[key] > 0 {
+			m.mu.Unlock()
+			_, _ = w.Write([]byte("duplicate-suppressed"))
+			return
 		}
 		m.charges[key]++
+		hook := m.onCharge
+		m.mu.Unlock()
+		if hook != nil {
+			hook()
+		}
 		_, _ = w.Write([]byte("charged"))
 	}))
 	return m

@@ -425,15 +425,30 @@ func EffectDigest(op Key, attempt int, outcome, evidence string) string {
 // binding); a missing bundle fails loudly, never silently non-atomic.
 // The receipt carries actor + content digest; the audit event
 // cross-links it (same digest) with object/correlation/provenance.
+//
+// Recording runs detached from the caller (mirror of tick.go
+// recordCtx — BUG-A): the outcome is already known when we get
+// here; a fired caller deadline must abort the PROVIDER call, never
+// the bookkeeping write (a tick MaxDuration that kills an in-flight
+// DecideAtomic wedges the op in ATTEMPTING with the outcome lost,
+// violating the "known outcomes recorded" timeout semantics above).
+// Bounded (30s, same bound as the tick record path): a dead store
+// still fails loudly instead of hanging the winner. Safety is
+// unchanged: known-fenced workers stand down before reaching here,
+// revocation still denies via the re-check, and the bundle still
+// re-verifies the fence generation in-tx — a detached write from a
+// stale worker commits nothing (ErrFenced → mapKnownState).
 func recordDecision(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Policy, attemptNum int, outcome, evidence string, fenceGen int64, calls int) error {
 	if s.Atomic == nil {
 		return fmt.Errorf("kernel: no atomic decider configured (build Stores via OpenStores/MemoryStores/pgstore assembly)")
 	}
-	if err := authz.Check(ctx, policy, spec.Perm); err != nil {
-		return denyEffect(ctx, s, spec, err)
+	recordCtx, recordCancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer recordCancel()
+	if err := authz.Check(recordCtx, policy, spec.Perm); err != nil {
+		return denyEffect(recordCtx, s, spec, err)
 	}
 	obj := idempotency.ProviderKey(spec.Op.Tenant, spec.Op.Namespace, spec.Op.Key)
-	if err := s.Atomic.DecideAtomic(ctx, AtomicDecision{
+	if err := s.Atomic.DecideAtomic(recordCtx, AtomicDecision{
 		Op: spec.Op, Attempt: attemptNum, Outcome: outcome, Evidence: evidence,
 		FenceGeneration: fenceGen, Actor: spec.Actor,
 		AuditDetails: map[string]string{"op": spec.Op.Key, "outcome": outcome,
