@@ -798,9 +798,9 @@ Sequence: N1 relocate (agent) → N2 owner reset+rebind → N3 re-verify
 → H4 unblocks. Prior gate proofs invalidate on N1 (source changes);
 V4-GATES re-runs everything on the final HEAD regardless.
 
-## N0 Reset decisions. Verdict: NOT RUN
+## N0 Reset decisions. Verdict: COMPLETE
 
-- [ ] [owner] N0-RESET: in the Neon dashboard: (0) name the third
+- [x] [owner] N0-RESET: in the Neon dashboard: (0) name the third
   project / confirm it disposable; (1) confirm nothing of value
   outside miniapp-studio-dev (test-run DBs only); (2) delete (or
   archive) the other two projects; (3) in miniapp-studio-dev drop
@@ -808,7 +808,7 @@ V4-GATES re-runs everything on the final HEAD regardless.
   residue); reply with the resulting project/branch inventory.
   No CLI — dashboard only. Blocks N2.
 
-## N1 JSON relocation. Verdict: MOVE-COMPLETE (CLEAN pending N2)
+## N1 JSON relocation. Verdict: COMPLETE
 
 - [x] [agent] N1-MOVE: move dev-neon.json, dev-serve.json,
   dev-diag-roles.json, dev-parity.local.json defaults to
@@ -817,24 +817,24 @@ V4-GATES re-runs everything on the final HEAD regardless.
   preserved; no old-path fallback (clean break); update all
   affected tests — proven by `plans/evidence/v0.1-closeout/
   n1-move-v1.log` + green affected suites
-- [ ] [agent] N1-CLEAN: after N2 rebinds land (new location
+- [x] [agent] N1-CLEAN: after N2 rebinds land (new location
   verified working), delete the root JSON copies (gitignored
   regenerable bindings; current dev binding IDs already recorded:
   shiny-morning-29404035 / br-wild-darkness-bbzeld6q) — proven by
   `ls` + the §N1 log above
 
-## N2 Rebind. Verdict: NOT RUN
+## N2 Rebind. Verdict: COMPLETE
 
-- [ ] [owner] N2-REBIND: `FORCE=1 task kernel:neon:bind TARGET=k18`
+- [x] [owner] N2-REBIND: `FORCE=1 task kernel:neon:bind TARGET=k18`
   (paste the NEW dev-branch DSN when prompted, hidden); then `rm
   ~/.config/miniapp-studio/dev.dsn` (explicit delete required by
   design) + `task dev:bind` (defaults already miniapp-studio-dev
   + dev; needs `neon` CLI as before); paste both success lines
   (transcripts only — never DSN values)
 
-## N3 Re-verification. Verdict: NOT RUN
+## N3 Re-verification. Verdict: COMPLETE
 
-- [ ] [agent] N3-GATES: dev:check + dev:test + release:gates +
+- [x] [agent] N3-GATES: dev:check + dev:test + release:gates +
   race legs on the post-N1 tree with fresh bindings (Docker legs
   agent-side; hosted legs via the established owner boxes) —
   proven by `plans/evidence/v0.1-closeout/n3-gates-v1.log`
@@ -1169,3 +1169,7 @@ V4-GATES re-runs everything on the final HEAD regardless.
 - 2026-12-05: rebind-readiness: bind enforces verify-full;
   runner preflight refuses pooler + non-verify-full DSNs
   (kernel never enforced either). Unit-proven on fake DSNs.
+- 2026-12-05: N0+N1+N2+N3 COMPLETE (reset to miniapp-studio-dev
+  + fresh dev; bindings verified; root JSONs deleted; dev:check
+  + dev:test 961/0/19 x2 + release:gates 12/12 green; one
+  w1pilot load flake observed and filed). H4 CLEARED.

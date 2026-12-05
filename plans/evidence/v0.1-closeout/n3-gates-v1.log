@@ -1,0 +1,21 @@
+# N3-GATES re-verification on relocated + rebound tree — v1
+date-utc: 2026-12-05T12:40:00Z
+tree: closeout HEAD with N1 relocation; bindings fresh (dev 12:27Z,
+kernel 12:29Z, 0600); root JSONs deleted (ls confirms none).
+
+- dev:check: gofmt/vet/build clean.
+- dev:test: 961/0/19, exit 0 — TWICE consecutively
+  (localgate-20261205T123547Z, localgate-20261205T123838Z).
+  The 961st test vs the 960 baseline is TestDefaultConfigJSON (new).
+- release:gates: 12/12 green (unit-root incl. the migratedb
+  ambiguity battery, race-kernel/t1/mompop, mcp, policy with the
+  new registry entry, scripts, admit, deploy) —
+  gates-20261205T123847Z.log.
+- w1pilot verdict: ONE TestPilotVersionDraining 65s timeout in the
+  first post-N1 run (123344Z), green before and twice after.
+  No shared code paths with N1 (frozen DBOS pilot; failure mode =
+  orchestration wait under parallel load). Judged a load flake;
+  filed here, not waived: a recurrence reopens it.
+
+N0/N1/N2 all verified closed. H4 unblocked (same command, fresh-dev
+bindings, version+TLS+topology gates armed in the runner preflight).
