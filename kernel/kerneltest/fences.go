@@ -209,6 +209,28 @@ func (w *renewCountStore) Renew(ctx context.Context, k idempotency.Key, gen int6
 	return nil
 }
 
+// wedgeTickClaimLifecycle wedges ClaimTickGated until ctx ends (a
+// store whose claim never answers). Bundle seam, like
+// adoptGateLifecycle.
+type wedgeTickClaimLifecycle struct {
+	minirun.AtomicLifecycle
+}
+
+func (w *wedgeTickClaimLifecycle) ClaimTickGated(ctx context.Context, k idempotency.Key, ctl minirun.TickControlKey, ttl time.Duration) (bool, idempotency.Outcome, error) {
+	<-ctx.Done()
+	return false, idempotency.Outcome{}, ctx.Err()
+}
+
+// wedgeTickAdoptLifecycle wedges AdoptTickGated until ctx ends.
+type wedgeTickAdoptLifecycle struct {
+	minirun.AtomicLifecycle
+}
+
+func (w *wedgeTickAdoptLifecycle) AdoptTickGated(ctx context.Context, k idempotency.Key, ctl minirun.TickControlKey, ttl time.Duration) (idempotency.Outcome, error) {
+	<-ctx.Done()
+	return idempotency.Outcome{}, ctx.Err()
+}
+
 // adoptGateLifecycle gates AdoptTickGated behind a channel
 // (deterministic pause-before-Check choreography). entered closes on
 // first entry. Adoption flows through the lifecycle bundle (gated
@@ -282,6 +304,88 @@ func CheckTickRedrive(t *testing.T, name string, newStores func() *minirun.Store
 			if !found {
 				t.Fatalf("%s: no tick.adopted audit event", name)
 			}
+		}
+	})
+
+	// Wedged-tick-claim bound: a claim that never answers fails the
+	// tick bounded (30s claimCtx), never hangs it (tick-side twin
+	// of the batch acquireItem wedge).
+	t.Run("wedged-tick-claim-bounded", func(t *testing.T) {
+		s := newStores()
+		wedged := &wedgeTickClaimLifecycle{AtomicLifecycle: s.Lifecycle}
+		sw := &minirun.Stores{
+			Idempotency: s.Idempotency, Journal: s.Journal, Receipts: s.Receipts,
+			Audit: s.Audit, Cursors: s.Cursors, Authz: s.Authz, Atomic: s.Atomic,
+			TickControls: s.TickControls, Lifecycle: wedged,
+		}
+		type result struct {
+			err     error
+			elapsed time.Duration
+		}
+		done := make(chan result, 1)
+		go func() {
+			start := time.Now()
+			_, _, err := minirun.Tick(ctx, sw, "t", ns, "wedge-claim-1", "op",
+				minirun.TickPolicy{Await: time.Second, Lease: time.Minute, MaxDuration: time.Minute},
+				func(minirun.HandlerCtx) ([]byte, error) { return []byte("v"), nil })
+			done <- result{err, time.Since(start)}
+		}()
+		select {
+		case r := <-done:
+			if r.err == nil {
+				t.Fatalf("%s: wedged claim returned success", name)
+			}
+			if !errors.Is(r.err, context.DeadlineExceeded) {
+				t.Fatalf("%s: wedged claim err = %v, want DeadlineExceeded", name, r.err)
+			}
+			if r.elapsed < 5*time.Second {
+				t.Fatalf("%s: instant fail %s (bound not engaged?)", name, r.elapsed)
+			}
+		case <-time.After(100 * time.Second):
+			t.Fatalf("%s: tick hung past 100s on a wedged claim", name)
+		}
+	})
+
+	// Wedged-tick-await bound: an adopt that never answers fails a
+	// duplicate bounded (Await+30s), never hangs it.
+	t.Run("wedged-tick-await-bounded", func(t *testing.T) {
+		s := newStores()
+		k := idempotency.Key{Tenant: "t", Namespace: ns, Key: "wedge-await-1"}
+		ctl := minirun.TickControlKey{Tenant: "t", Namespace: ns, Tick: "wedge-await-1"}
+		if _, _, err := s.Lifecycle.ClaimTickGated(ctx, k, ctl, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+		wedged := &wedgeTickAdoptLifecycle{AtomicLifecycle: s.Lifecycle}
+		sw := &minirun.Stores{
+			Idempotency: s.Idempotency, Journal: s.Journal, Receipts: s.Receipts,
+			Audit: s.Audit, Cursors: s.Cursors, Authz: s.Authz, Atomic: s.Atomic,
+			TickControls: s.TickControls, Lifecycle: wedged,
+		}
+		type result struct {
+			err     error
+			elapsed time.Duration
+		}
+		done := make(chan result, 1)
+		go func() {
+			start := time.Now()
+			_, _, err := minirun.Tick(ctx, sw, "t", ns, "wedge-await-1", "op",
+				minirun.TickPolicy{Await: time.Second, Lease: time.Minute, MaxDuration: time.Minute},
+				func(minirun.HandlerCtx) ([]byte, error) { return []byte("v"), nil })
+			done <- result{err, time.Since(start)}
+		}()
+		select {
+		case r := <-done:
+			if r.err == nil {
+				t.Fatalf("%s: wedged await returned success", name)
+			}
+			if !errors.Is(r.err, context.DeadlineExceeded) {
+				t.Fatalf("%s: wedged await err = %v, want DeadlineExceeded", name, r.err)
+			}
+			if r.elapsed < 5*time.Second {
+				t.Fatalf("%s: instant fail %s (bound not engaged?)", name, r.elapsed)
+			}
+		case <-time.After(100 * time.Second):
+			t.Fatalf("%s: tick hung past 100s on a wedged adopt", name)
 		}
 	})
 

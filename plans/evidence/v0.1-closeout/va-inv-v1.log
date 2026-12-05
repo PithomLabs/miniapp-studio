@@ -108,3 +108,18 @@ Exact-stack analysis overturned the first F3 reading:
 RED→GREEN: v4 transcript = test-defect RED; new wedged-claim
 conformance test = product RED (shell-timeout hang) → GREEN
 (loud bounded error) after the acquireItem fix.
+
+## Correction appendix #2 — claim ctx choice (self-review reversal)
+The committed acquireItem(recordCtx) fix was WRONG in one respect:
+recordCtx is detached from caller cancel, so a cancel landing during
+acquire would still run one item past withdrawal (behavior change),
+and the cited "F1 parity" was record-parity, misapplied to claims —
+tick claims on caller ctx, proving claim paths honor cancel by
+design. Corrected to caller-derived + 30s bound (cancel aborts as
+before; wedges fail loudly). The same review found tick claim +
+awaitOrAdopt shared the unbounded hole (fixed identically, with
+diagnostic wraps + 2 wedge tests). Deferred with rationale (see
+v4-adv-v1.log): denial-audit emit (dual-fault), cancel/settle paths
+(separate subsystem), authz-userland (caller-owned), tickResult
+(bounded/API callers), kernel statement_timeout (needs
+advisory-lock audit; ctx bounds complete).

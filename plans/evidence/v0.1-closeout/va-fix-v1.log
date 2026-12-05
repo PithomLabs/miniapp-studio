@@ -49,3 +49,13 @@ T4. NEW wedged-claim-bounded conformance subtest + wedgeClaimLifecycle
 VA-HOST: `task kernel:test:db:neon` (owner terminal, k18 binding).
 Expected: 3 failures → green; suite total ≈ v4 shape minus FAILs.
 va-pg18 container retained (disposable, also usable for VB).
+
+## Addendum — adversarial corrections (same mandate, new commit)
+- batch acquireItem: recordCtx → claimCtx (caller-derived + 30s) +
+  item-context error wrap.
+- tick ClaimTickGated: claimCtx + wrap; awaitOrAdopt: actx
+  (Await+30s) for Adopt/Lookup/emit/failedTickError + await wrap.
+- New tests: wedged-tick-claim-bounded (30.1s), wedged-tick-await-
+  bounded (31.1s) on mem; batch wedge comment corrected (30s flat).
+- Reproof: kernel mem full green (145s), pg-Docker -race green
+  (150s, zero races), incl. all prior VA tests.

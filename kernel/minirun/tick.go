@@ -107,13 +107,18 @@ func Tick(ctx context.Context, s *Stores, tenant, namespace, tickID, actor strin
 		return nil, false, err
 	}
 	ctl := TickControlKey{Tenant: tenant, Namespace: namespace, Tick: tickID}
-	held, out, err := lc.ClaimTickGated(ctx, key, ctl, pol.Lease)
+	// Claims run caller-cancellable but wedge-bounded (batch-claim
+	// parity): caller cancel aborts, a wedged store fails loudly at
+	// the standard 30s margin instead of hanging the tick.
+	claimCtx, claimCancel := context.WithTimeout(ctx, 30*time.Second)
+	held, out, err := lc.ClaimTickGated(claimCtx, key, ctl, pol.Lease)
+	claimCancel()
 	if err != nil {
 		var cancelled *TickCanceledError
 		if errors.As(err, &cancelled) {
 			return nil, true, err
 		}
-		return nil, false, err
+		return nil, false, fmt.Errorf("kernel: tick %q claim: %w", tickID, err)
 	}
 	if !held {
 		return awaitOrAdopt(ctx, s, lc, key, ctl, out, tenant, actor, tickID, pol, fn)
@@ -289,13 +294,18 @@ func failedTickError(ctx context.Context, s *Stores, ctl TickControlKey, out ide
 // refuses with TickCanceledError — never adopted, never run).
 func awaitOrAdopt(ctx context.Context, s *Stores, lc AtomicLifecycle, key idempotency.Key, ctl TickControlKey, first idempotency.Outcome, tenant, actor, tickID string, pol TickPolicy, fn TickFunc) ([]byte, bool, error) {
 	deadline := time.Now().Add(pol.Await)
+	// The whole await is caller-cancellable but wedge-bounded: one
+	// wedged Adopt/Lookup must fail the await loudly, not hang past
+	// every deadline (same acquisition family as claims).
+	actx, awaitCancel := context.WithTimeout(ctx, pol.Await+30*time.Second)
+	defer awaitCancel()
 	out := first
 	for {
 		if out.Completed {
 			return out.Result, true, nil
 		}
 		if out.Failed {
-			return nil, true, failedTickError(ctx, s, ctl, out)
+			return nil, true, failedTickError(actx, s, ctl, out)
 		}
 		// Adoption re-check: taking ownership starts work, so a
 		// principal revoked since entry must not adopt (denied
@@ -304,7 +314,7 @@ func awaitOrAdopt(ctx context.Context, s *Stores, lc AtomicLifecycle, key idempo
 		if err := authz.Check(ctx, s.Authz, TickPermission(actor, tenant, key.Namespace, tickID)); err != nil {
 			return nil, true, denyTick(ctx, s, tenant, actor, tickID, err)
 		}
-		adopted, err := lc.AdoptTickGated(ctx, key, ctl, pol.Lease)
+		adopted, err := lc.AdoptTickGated(actx, key, ctl, pol.Lease)
 		var cancelled *TickCanceledError
 		if errors.As(err, &cancelled) {
 			return nil, true, err
@@ -314,7 +324,7 @@ func awaitOrAdopt(ctx context.Context, s *Stores, lc AtomicLifecycle, key idempo
 			// Adopted but unaudited: fail before running (the
 			// lease expires and a later duplicate resumes —
 			// never execute without the adoption record).
-			if aerr := emit(ctx, s, tenant, actor, "tick.adopted", "ok", map[string]string{
+			if aerr := emit(actx, s, tenant, actor, "tick.adopted", "ok", map[string]string{
 				"tick": tickID, "generation": fmt.Sprintf("%d", adopted.Generation),
 			}); aerr != nil {
 				return nil, true, aerr
@@ -322,7 +332,7 @@ func awaitOrAdopt(ctx context.Context, s *Stores, lc AtomicLifecycle, key idempo
 			res, _, err := runWinner(ctx, s, lc, key, ctl, adopted.Generation, tenant, actor, tickID, pol, fn, "tick.redriven")
 			return res, false, err
 		case errors.Is(err, idempotency.ErrAlreadyDecided):
-			out, err = s.Idempotency.Lookup(ctx, key)
+			out, err = s.Idempotency.Lookup(actx, key)
 			if err != nil {
 				return nil, true, err
 			}
@@ -339,7 +349,7 @@ func awaitOrAdopt(ctx context.Context, s *Stores, lc AtomicLifecycle, key idempo
 			if err := authz.Check(ctx, s.Authz, TickPermission(actor, tenant, key.Namespace, tickID)); err != nil {
 				return nil, true, denyTick(ctx, s, tenant, actor, tickID, err)
 			}
-			held, fresh, err := lc.ClaimTickGated(ctx, key, ctl, pol.Lease)
+			held, fresh, err := lc.ClaimTickGated(actx, key, ctl, pol.Lease)
 			if err != nil {
 				var cancelled *TickCanceledError
 				if errors.As(err, &cancelled) {
@@ -353,7 +363,7 @@ func awaitOrAdopt(ctx context.Context, s *Stores, lc AtomicLifecycle, key idempo
 			out = fresh
 			continue
 		default:
-			return nil, true, err
+			return nil, true, fmt.Errorf("kernel: tick %q await: %w", tickID, err)
 		}
 		if time.Now().After(deadline) {
 			return nil, true, fmt.Errorf("kernel: tick still in progress after %s", pol.Await)
@@ -363,7 +373,7 @@ func awaitOrAdopt(ctx context.Context, s *Stores, lc AtomicLifecycle, key idempo
 			return nil, true, ctx.Err()
 		case <-time.After(100 * time.Millisecond):
 		}
-		out, err = s.Idempotency.Lookup(ctx, key)
+		out, err = s.Idempotency.Lookup(actx, key)
 		if err != nil {
 			return nil, true, err
 		}
