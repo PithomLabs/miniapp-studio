@@ -1072,3 +1072,12 @@ evidence, no timeout inflation, no weakened assertions.
   scripts hardened along the way (explicit machine lifecycle,
   exit markers, state-verified secrets, psql<16 roots).
   H1-REGION awaits the owner one-liner; H2/H4/H5 are owner legs.
+- 2026-12-05: architect assessment recorded: 103x RTT proves
+  geography; owner-side 227-635ms spread explains v4/v5 variance;
+  zero-machine/zero-secret cleanup accepted. Adopted objective:
+  close v0.1.0 blockers with reproducible evidence (3x iad Kernel
+  greens + metrics + MCP T2; invariants preserved; no inflation,
+  weakening, concurrency, or promotion without authorization).
+  Release stays BLOCKED. Sequence confirmed: H1 confirm, H2
+  metrics (no resize without saturation evidence), H4, H5 x2,
+  then MCP T2. Awaiting owner evidence.
