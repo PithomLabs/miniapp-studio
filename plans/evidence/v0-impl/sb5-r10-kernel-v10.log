@@ -1,0 +1,66 @@
+== R10-LIVE kernel PG18 leg (k18 only per owner disposition) ==
+date: 20261205T131650Z
+mode: FLY (same-region ephemeral runner; qualifies VA-HOST on green)
+commit: 66cca4a5210129c44b84cdbf39d88250d91685f3 (branch release-v0.1.0-closeout, verified on origin)
+runner: app=studio-hosted-runner org=personal region=iad image=docker.io/library/golang:1.27-bookworm vm=shared-cpu-1x mem=1024MB machine=kleg-20261205T131645Z-2536716 ceiling=2700s
+secret: KERNEL_TEST_DATABASE_URL staged on studio-hosted-runner (removal verified post-run)
+Searching for image 'docker.io/library/golang:1.27-bookworm' remotely...
+image found: img_nlo9435ye8z0vwxz
+Image: docker-hub-mirror.fly.io/library/golang:1.27-bookworm@sha256:6860a573025fcd35aba4f1b23e858b1c1dcd425d53fa73562e169a6ab1c2339a
+Image size: 301 MB
+
+Success! A Machine has been successfully launched in app studio-hosted-runner
+ Machine ID: 080e6232c99398
+ Version: 01M935KJ8YZVGGNJNPX3DYZ0Z5
+ State: created
+
+ Attempting to start machine...
+
+==> Monitoring health checks
+No health checks found
+
+Machine started, you can connect via the following private ip
+  fdaa:0:115f:a7b:452:b7be:17e7:2
+job kleg-20261205T131645Z-2536716: image sha256:6860a573025fcd35aba4f1b23e858b1c1dcd425d53fa73562e169a6ab1c2339a
+--- remote output (kleg-20261205T131645Z-2536716) ---
+2026-12-05T13:16:59Z runner[080e6232c99398] iad [info]Pulling container image docker-hub-mirror.fly.io/library/golang@sha256:6860a573025fcd35aba4f1b23e858b1c1dcd425d53fa73562e169a6ab1c2339a
+2026-12-05T13:16:59Z runner[080e6232c99398] iad [info]Container image docker-hub-mirror.fly.io/library/golang@sha256:6860a573025fcd35aba4f1b23e858b1c1dcd425d53fa73562e169a6ab1c2339a already prepared
+2026-12-05T13:17:00Z runner[080e6232c99398] iad [info]Configuring firecracker
+2026-12-05T13:17:00Z app[080e6232c99398] iad [info]2026-12-05T13:17:00.488883408 [01M935KJ8YZVGGNJNPX3DYZ0Z5:main] Running Firecracker v1.17.0
+2026-12-05T13:17:00Z app[080e6232c99398] iad [info]2026-12-05T13:17:00.489114853 [01M935KJ8YZVGGNJNPX3DYZ0Z5:main] Listening on API socket ("/fc.sock").
+2026-12-05T13:17:00Z app[080e6232c99398] iad [info] INFO Starting init (commit: 66451545)...
+2026-12-05T13:17:00Z app[080e6232c99398] iad [info] WARN could not enable checksum offload 0x15 on eth0: an unhandled error occurred: EOPNOTSUPP: Operation not supported on transport endpoint
+2026-12-05T13:17:00Z app[080e6232c99398] iad [info] INFO Preparing to run: `sh -c trap 'echo RUNNER_EXITCODE=$?' EXIT; set -e
+2026-12-05T13:17:00Z app[080e6232c99398] iad [info]command -v git >/dev/null || (apt-get update -qq && apt-get install -y -qq git >/dev/null 2>&1)
+2026-12-05T13:17:00Z app[080e6232c99398] iad [info]command -v go >/dev/null || { echo 'runner: no go toolchain in image' >&2; exit 3; }
+2026-12-05T13:17:00Z app[080e6232c99398] iad [info]rm -rf /src && git clone -q --no-checkout https://github.com/PithomLabs/miniapp-studio.git /src
+2026-12-05T13:17:01Z app[080e6232c99398] iad [info]cd /src && git checkout -q 66cca4a5210129c44b84cdbf39d88250d91685f3
+2026-12-05T13:17:01Z app[080e6232c99398] iad [info]test "$(git rev-parse HEAD)" = "66cca4a5210129c44b84cdbf39d88250d91685f3" || { echo 'runner: fingerprint mismatch' >&2; exit 3; }
+2026-12-05T13:17:01Z app[080e6232c99398] iad [info]trap - EXIT
+2026-12-05T13:17:01Z app[080e6232c99398] iad [info]exec scripts/hosted-runner/remote-run.sh` as root
+2026-12-05T13:17:01Z app[080e6232c99398] iad [info] INFO [fly api proxy] listening at /.fly/api
+2026-12-05T13:17:01Z app[080e6232c99398] iad [info]2026/12/05 13:17:01 INFO SSH listening listen_address=[fdaa:0:115f:a7b:452:b7be:17e7:2]:22
+2026-12-05T13:17:01Z runner[080e6232c99398] iad [info]Machine created and started in 1.829s
+2026-12-05T13:17:07Z app[080e6232c99398] iad [info]runner: commit 66cca4a5210129c44b84cdbf39d88250d91685f3 go go1.27.1
+2026-12-05T13:17:07Z app[080e6232c99398] iad [info]runner: endpoint ep-quiet-grass-bbo6gcvc.c-15.us-east-1.aws.neon.tech
+2026-12-05T13:17:07Z app[080e6232c99398] iad [info]runner: tls verify-full confirmed
+2026-12-05T13:17:07Z app[080e6232c99398] iad [info]go: go.mod requires go >= 1.27.3 (running go 1.27.1; GOTOOLCHAIN=local)
+2026-12-05T13:17:07Z app[080e6232c99398] iad [info]RUNNER_EXITCODE=3
+2026-12-05T13:17:08Z app[080e6232c99398] iad [info] INFO Main child exited normally with code: 3
+2026-12-05T13:17:08Z app[080e6232c99398] iad [info] INFO Starting clean up.
+2026-12-05T13:17:08Z app[080e6232c99398] iad [info] INFO All remaining guest processes reaped
+2026-12-05T13:17:08Z app[080e6232c99398] iad [info] INFO Starting filesystem shutdown
+2026-12-05T13:17:12Z app[080e6232c99398] iad [info] INFO Guest filesystem shutdown complete
+2026-12-05T13:17:12Z app[080e6232c99398] iad [info] WARN can't run hallpass: an unhandled IO error occurred: No child process (os error 10)
+2026-12-05T13:17:12Z app[080e6232c99398] iad [info] WARN init API connection failed err=connection closed before message completed
+2026-12-05T13:17:12Z app[080e6232c99398] iad [info] WARN init API connection failed err=connection closed before message completed
+2026-12-05T13:17:12Z app[080e6232c99398] iad [info] WARN init API connection failed err=connection closed before message completed
+2026-12-05T13:17:12Z app[080e6232c99398] iad [info] WARN init API connection failed err=connection closed before message completed
+2026-12-05T13:17:12Z app[080e6232c99398] iad [info] WARN init API connection failed err=connection closed before message completed
+2026-12-05T13:17:12Z app[080e6232c99398] iad [info] WARN init API connection failed err=connection closed before message completed
+2026-12-05T13:17:12Z app[080e6232c99398] iad [info] WARN init API connection failed err=connection closed before message completed
+2026-12-05T13:17:12Z app[080e6232c99398] iad [info] WARN init API connection failed err=connection closed before message completed
+2026-12-05T13:17:12Z app[080e6232c99398] iad [info][   11.644479] reboot: Restarting system
+2026-12-05T13:17:12Z runner[080e6232c99398] iad [info]machine restart policy set to 'no', not restarting
+--- end remote output ---
+runner: remote exit code 3

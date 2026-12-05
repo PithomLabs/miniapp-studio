@@ -7,7 +7,11 @@ set -u
 trap 'echo RUNNER_EXITCODE=$?' EXIT
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT" || exit 1
-echo "runner: commit $(git rev-parse HEAD) go $(go version | awk '{print $3}')"
+# The golang image pins GOTOOLCHAIN=local (go1.27.1) while go.mod
+# requires >=1.27.3 (v10 refused). Un-pin to Go's default auto-upgrade:
+# GOSUMDB-verified, same trust as the module downloads below.
+export GOTOOLCHAIN=auto
+echo "runner: commit $(git rev-parse HEAD) image-go $(go version | awk '{print $3}') floor $(grep '^go ' go.mod | awk '{print $2}')"
 if [ -n "${EXPECTED_COMMIT:-}" ] && [ "$(git rev-parse HEAD)" != "$EXPECTED_COMMIT" ]; then
   echo "runner: fingerprint mismatch (have $(git rev-parse HEAD), want $EXPECTED_COMMIT)" >&2
   exit 3
