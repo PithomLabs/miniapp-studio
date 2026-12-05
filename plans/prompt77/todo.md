@@ -796,6 +796,19 @@ evidence, no timeout inflation, no weakened assertions.
   names+diagnostics print post-tally; per-poll timeout 60s guards
   the 45min ceiling) — next owner run is a DIAGNOSTIC re-run
   (H5a'), not H5b; repeatability counting restarts at green.
+  H5a' (v15) = RED, SAME signature 2/2: S4 exit=1 27/29 —
+  TestTickTimeoutPostgres (bounds.go:127: UNKNOWN effect read back
+  ATTEMPTING v2, must stay quarantined) + TestItemSingleCharge-
+  Postgres (winner charges = 0). §A.5: INFRA-suspected (150ms
+  leases vs 1-shared-vCPU throttle starvation: S1 compile
+  1041s→1205s proves extreme stolen-time; GOMAXPROCS=1 serializes
+  all goroutines) with PRODUCT-NOT-EXCLUDED. Local repro
+  exhausted (focused x5, S4 x2, throttled subset, GOMAXPROCS=1+
+  burners — ALL GREEN, same code+race). Decisive experiment:
+  ONE performance-2x run (2 dedicated CPUs kill both starvation
+  and throttle lottery) — green proves sizing, red proves product
+  race. AWAITING owner spend approval; size knob
+  (HOSTED_RUNNER_VM/MEM) to be threaded zero-CLI on approval.
 - [ ] [agent] H5-HEADROOM: T_healthy from the 3 runs (max; p95
   needs N the mandate won't fund — state the substitution);
   verify every shard < 10m with margin; record the 3x
