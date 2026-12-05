@@ -723,9 +723,9 @@ evidence, no timeout inflation, no weakened assertions.
   (trivial command: exit code, logs, destroy verified) —
   proven by `plans/evidence/v0.1-closeout/h0-design-v1.log`
 
-## H1 Diagnosis validation. Verdict: NOT RUN
+## H1 Diagnosis validation. Verdict: COMPLETE
 
-- [ ] [agent] H1-REGION: record endpoint-region evidence
+- [x] [agent] H1-REGION: record endpoint-region evidence
   (hostname us-east-1 + owner one-line dashboard confirm of the
   Neon project region; no Neon API keys handled agent-side) —
   proven by `plans/evidence/v0.1-closeout/h1-diag-v1.log`
@@ -1081,3 +1081,12 @@ evidence, no timeout inflation, no weakened assertions.
   Release stays BLOCKED. Sequence confirmed: H1 confirm, H2
   metrics (no resize without saturation evidence), H4, H5 x2,
   then MCP T2. Awaiting owner evidence.
+- 2026-12-05: H1-REGION closed (dashboard confirms us-east-1).
+  Owner project paste raised 3 alignment flags (see handoff):
+  (a) project NAMED miniapp-studio-k16 shows Version 18 — need
+  k18-DSN→project mapping; (b) single branch named 'production'
+  must be confirmed dev/test playground before H4 (we TRUNCATE
+  on it); (c) 0.25↔2 CU autoscale is now the prime variance
+  suspect (need CU-over-time in H2). Found: kernel pgstore path
+  never checks/logs server_version (dbenv has WantPGMajor=18).
+  Proposed: runner-preflight version gate (fail if ≠ 18).
