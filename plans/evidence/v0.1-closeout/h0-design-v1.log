@@ -1,0 +1,63 @@
+# H0-DESIGN runner contract + scripts — v1 (implementation complete;
+dry-run pending Fly unlock)
+date-utc: 2026-12-05T10:20:00Z
+auth: H0-AUTH decided (bounded micro spend; pithomlabs org + dedicated
+app; Secrets-only DSN with post-run removal; 45m ceiling; 10m/shard
+kept; no silent fallback; size+cost reported here before billing).
+
+## Deliverables (all in-tree, Taskfile-first preserved)
+- scripts/mompop/kernel-shards.sh (NEW): S1–S4 patterns + guard +
+  runner; single source for local + remote legs.
+- scripts/mompop/neon-kernel.sh (thin wrapper): LOCAL path only,
+  stamped LOCAL-ONLY / NOT-VA-HOST-QUALIFYING.
+- scripts/hosted-runner/lib.sh: secret import/remove+verify (stdin
+  redirect, never ps-visible), machine-gone check, digest pick
+  (explicit fields only — full config embeds env values).
+- scripts/hosted-runner/dispatch.sh: `task kernel:test:db:neon`
+  backend. Fly default; LOCAL=1 explicit fallback. Fingerprint gate
+  (clean tracked tree + HEAD on origin/branch, else loud refusal);
+  single-flight lockdir; just-in-time secret + verified removal;
+  pinned golang:1.27-bookworm (+digest recorded per run);
+  shared-cpu-1x/1GB (race-detector floor); 45m ceiling; trap
+  (secret unset + destroy fallback + unlock) on EXIT/INT/TERM;
+  exit propagation; leak check.
+- scripts/hosted-runner/remote-run.sh: on-machine (clone @ commit,
+  double fingerprint assert incl. EXPECTED_COMMIT env, warmup,
+  guard, 4 shards, exit code).
+- scripts/hosted-runner/probe.sh: H1 RTT probe (identical code both
+  legs; timings only; summarize mode).
+- Taskfile.kernel.yml: test:db:neon → dispatch (LOCAL passthrough);
+  new hosted:probe target.
+
+## Contract decisions (auditable)
+- Source proof: dispatcher passes exact HEAD; runner asserts
+  rev-parse equality pre-test AND remote-run re-asserts; mismatch
+  fails before any test. Dirty tracked trees refused in fly mode.
+- Secrets: file→`secrets import` redirect (never argv/ps); app is
+  dedicated (no other machines ever); unset + list-verify in trap;
+  transcripts leak-checked locally against the DSN.
+- Destroy: `--rm` + trap fallback destroy-by-recorded-name + post-run
+  gone-verification. Failure/cancel/timeout all converge on trap.
+- No silent fallback: fly failure exits nonzero with cause; LOCAL=1
+  is explicit, stamped, and documented non-qualifying.
+- Cost basis (list, iad): shared-cpu-1x/1GB $6.70/mo → ~$0.0026 per
+  1000 machine-seconds; a maxed 45m run ≈ $0.007; dry-run/probes
+  ≈ $0.001 each. Sub-cent scale; invoice-verified after first run.
+
+## Validation performed (no Fly touched — account flagged)
+- bash -n all scripts clean; tasks list correctly.
+- LOCAL path live on Docker PG18.7 (temp DSN override): exit 0,
+  LOCAL-ONLY stamp present, 4 shards (kernel-shard-docker-v2.log;
+  renamed to preserve the sb5 sequence).
+- Probe mechanics on Docker: exit 0, median/p95 both phases,
+  zero DSN/host/port strings in output. NOTE: phase A includes
+  ~30ms psql spawn overhead (constant both sides — the owner/iad
+  DIFFERENCE isolates network; phase B is pure warm-query RTT).
+
+## Pending (blocked on owner unlock, in order)
+1. H0-APP: `fly apps create studio-hosted-runner --org pithomlabs`
+   (+ record + verify; never deployed).
+2. Dry-run: trivial true/false commands (exit propagation), log
+   capture path, image-digest field pick, destroy verification,
+   secret absent-after — then H0-DESIGN box flips.
+3. H1-RTT probe runs (agent-side, authorized spend).

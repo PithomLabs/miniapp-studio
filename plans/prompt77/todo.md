@@ -747,9 +747,9 @@ evidence, no timeout inflation, no weakened assertions.
   stands; inconclusive → change nothing) — proven by
   `plans/evidence/v0.1-closeout/h2-metrics-v1.log`
 
-## H3 Shard hardening. Verdict: NOT RUN
+## H3 Shard hardening. Verdict: COMPLETE
 
-- [ ] [agent] H3-GUARD: formally prove the guard exhaustive AND
+- [x] [agent] H3-GUARD: formally prove the guard exhaustive AND
   disjoint (46/46 match exactly one shard; demonstrate a planted
   omission + a planted duplicate both fail loud); confirm
   assertions/race/watchdogs byte-identical to the unsharded leg —
@@ -1053,3 +1053,8 @@ evidence, no timeout inflation, no weakened assertions.
   reported pre-billable). BLOCKER: Fly account risk-flagged
   (app creation refused) — owner unlock required before ANY
   Fly work. Proceeding agent-side: H0 scripts + H3 proof.
+- 2026-12-05: H0 scripts done (shard lib + dispatch + remote-run
+  + probe + lib; static clean; LOCAL path live-tested Docker exit
+  0 with stamp; probe smoke green, zero DSN strings). H3 done
+  (guard proven both directions + flag-diff). H0-APP/H0 dry-run +
+  H1 await the Fly unlock. H-track agent-side non-Fly work done.

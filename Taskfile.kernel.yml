@@ -35,9 +35,14 @@ tasks:
       - ./scripts/mompop/neon-bind.sh '{{.TARGET}}'
 
   test:db:neon:
-    desc: R10-LIVE kernel PG18 leg (DSN from neon:bind file; PG16 retired, see script header; versioned transcript) — OWNER TERMINAL ONLY
+    desc: R10-LIVE kernel PG18 leg on the same-region Fly runner (default; DSN from neon:bind file; versioned transcript) — OWNER TERMINAL ONLY. LOCAL=1 runs locally instead (stamped LOCAL-ONLY, never VA-HOST-qualifying)
     cmds:
-      - ./scripts/mompop/neon-kernel.sh
+      - LOCAL='{{.LOCAL}}' ./scripts/hosted-runner/dispatch.sh
+
+  hosted:probe:
+    desc: H1 RTT comparison probe (owner terminal vs iad micro-machine; timings only, never the DSN)
+    cmds:
+      - ./scripts/hosted-runner/probe.sh {{.CLI_ARGS}}
 
   check:
     desc: Static gate (format + vet + module boundary)
