@@ -35,7 +35,11 @@ assembles shell commands.
 Every terminal command that produces evidence lands in a versioned log:
 `<stem>-vN.log` under the work unit's evidence directory, first free N,
 never overwrite an existing log. Record the exact command, exit status,
-and target SHA in the log header.
+and target SHA in the log header. Capture is script-side, never
+owner-assembled: the script allocates the log, tees its own output,
+leak-checks, and prints the artifact path — the human types the bare
+`task` command only (see AGENTS_ZERO_CLI.md §3.4; reference:
+`scripts/mompop/neon-lib.sh`).
 
 ## 3. Minimal affected-only testing
 

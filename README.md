@@ -132,7 +132,10 @@ task dev:setup         # preflight: metadata, endpoint, TLS, live version
 task dev:doctor        # diagnose toolchain, endpoint, database, migrations
 task dev:init          # ensure the shared dev database (idempotent)
 ```
-task dev:test          # database-touching test packages, serially
+Testing is local-first: `task dev:test` runs the complete gate on
+disposable Docker PG18 (no Neon); `task dev:test:neon` runs the
+narrow hosted proof owner-side after a green local proof.
+
 `task kernel:test:db` runs the PG18 adapter leg against an
 owner-managed Neon branch (see `task kernel:db:check` and
 [neon-branch-prerequisites](docs/architecture/neon-branch-prerequisites-v2.md);

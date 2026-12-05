@@ -138,8 +138,9 @@ commands; they never reimplement application logic.
 | MCP/tool unit suites (live legs skip w/o DB) | `task mcp:test` |
 | MCP T2 live Neon legs (**owner terminal only**) | `task mcp:t2` (`t2:tools`, `t2:mcp`) |
 | Real-client loop (**owner terminal**, model spend) | `task mcp:t3:*` |
-| Dev DB setup/doctor/init/test | `task dev:setup`, `dev:doctor`, `dev:init`, `dev:test`, `dev:test-full`, `dev:migrate` |
+| Dev DB setup/doctor/init/test | `task dev:setup`, `dev:doctor`, `dev:init`, `dev:migrate` |
 | Secrets sync/activate (staging vs activation split) | `task dev:secrets-sync`, `dev:secrets-activate` |
+| Test gates (P7: local-first) | `task dev:check` (static), `task dev:test` (local Docker PG18 gate), `task dev:test:focused`, `task dev:test:neon` (owner-terminal narrow hosted proof), `dev:test:release` (sequence) |
 | Dependency policy gate | `task policy:check` |
 | Script suites | `go test ./scripts/ -run 'Test<Area>'` |
 

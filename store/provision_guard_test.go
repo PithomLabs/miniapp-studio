@@ -118,6 +118,17 @@ func TestNoProdDbenvImport(t *testing.T) {
 		if rel == filepath.Join("cmd", "studio", "migrate.go") {
 			return
 		}
+		// devtestlocal.go/devtestneon.go are the `studio dev` test
+		// runner (local Docker gate + narrow hosted proof). Main
+		// package, unimportable from request paths, same as above;
+		// dbenv use is confined to policy construction, the
+		// endpoint guard, and server-identity collection.
+		if rel == filepath.Join("cmd", "studio", "devtestlocal.go") {
+			return
+		}
+		if rel == filepath.Join("cmd", "studio", "devtestneon.go") {
+			return
+		}
 		// devbroker.go is the same `studio dev` command surface
 		// (owner-terminal broker-init-kek/enroll/revoke/leases);
 		// identical justification as devserve.go. It touches only
@@ -497,5 +508,106 @@ func TestNoGeneratorDBImport(t *testing.T) {
 	})
 	if len(offenders) > 0 {
 		t.Errorf("generator packages import database surfaces:\n  - %s", strings.Join(offenders, "\n  - "))
+	}
+}
+
+// TestLocalPolicyReferenceConfinement pins the third enforcement
+// layer of the test-local endpoint policy (P7-2): the local
+// constructor and handoff variable may appear ONLY in dbenv
+// (authority), testdb (consumer), the `studio dev` test runner,
+// and test files. Any production reference is a fail-closed
+// violation caught here, before any runtime gate is needed.
+func TestLocalPolicyReferenceConfinement(t *testing.T) {
+	needles := []string{"LocalTestPolicy(", "STUDIO_TEST_LOCAL_BINDING"}
+	root := repoRoot(t)
+	var offenders []string
+	walkGo(t, root, func(path string, isTest bool, body string) {
+		if isTest {
+			return
+		}
+		hit := false
+		for _, n := range needles {
+			if strings.Contains(body, n) {
+				hit = true
+				break
+			}
+		}
+		if !hit {
+			return
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sep := string(filepath.Separator)
+		if strings.HasPrefix(rel, "dbenv"+sep) {
+			return
+		}
+		if strings.HasPrefix(rel, "testdb"+sep) {
+			return
+		}
+		// The local test runner lives in the `studio dev` command
+		// surface (owner-terminal tooling, never imported by
+		// production request paths — same justification as the
+		// dbenv allowlist entries it mirrors).
+		if rel == filepath.Join("cmd", "studio", "dev.go") {
+			return
+		}
+		if rel == filepath.Join("cmd", "studio", "devtestlocal.go") {
+			return
+		}
+		offenders = append(offenders, rel)
+	})
+	if len(offenders) > 0 {
+		t.Fatalf("test-local policy referenced outside confinement:\n%s",
+			strings.Join(offenders, "\n"))
+	}
+}
+
+// TestMigrationTestsStayFresh pins the P7-3 fresh-path invariant:
+// dedicated migration tests stage explicit versions on bare
+// scratch databases and must never silently switch to cloned
+// template databases (templates optimize ordinary provisioning;
+// they must not replace migration verification).
+func TestMigrationTestsStayFresh(t *testing.T) {
+	root := repoRoot(t)
+	for _, f := range []string{"migrate_down_test.go", "migrate_cycle_test.go"} {
+		raw, err := os.ReadFile(filepath.Join(root, "store", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), "scratchDB(t,") {
+			t.Errorf("%s no longer stages scratch databases; migration tests must stay on the fresh path", f)
+		}
+		if strings.Contains(string(raw), "STUDIO_TEST_TEMPLATE") {
+			t.Errorf("%s references the template fast path; migration tests must stay on the fresh path", f)
+		}
+	}
+}
+
+// TestMigrateOnceTestOnly pins the P7-2 caller split: MigrateOnce
+// (policy-agnostic, shared with the local-test template flow) may
+// be referenced only from its own implementation and from test
+// files. Production/owner-terminal code migrates through Migrate,
+// whose callers enforce RequireNeon at the CLI boundary.
+func TestMigrateOnceTestOnly(t *testing.T) {
+	root := repoRoot(t)
+	var offenders []string
+	walkGo(t, root, func(path string, isTest bool, body string) {
+		if isTest || !strings.Contains(body, "MigrateOnce(") {
+			return
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rel == filepath.Join("store", "migrate.go") {
+			return
+		}
+		offenders = append(offenders, rel)
+	})
+	if len(offenders) > 0 {
+		t.Fatalf("MigrateOnce referenced outside tests:\n%s",
+			strings.Join(offenders, "\n"))
 	}
 }

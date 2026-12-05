@@ -93,6 +93,7 @@ func readOperators(t *testing.T, path string) []operatorEntry {
 // The newline-terminated token file also proves the F8 trim: the stored
 // hash is over the bare token.
 func TestProvisionFresh(t *testing.T) {
+	requireNeonBinding(t)
 	dsn := provisionDB(t)
 	dir := t.TempDir()
 	tokenFile := writeSecret(t, "token", "prov-token-1\n")
@@ -137,6 +138,7 @@ func TestProvisionFresh(t *testing.T) {
 // F13: re-provisioning with a new token rotates the hash; re-running with
 // the same token is byte-identical; other tenants are preserved.
 func TestProvisionRotationAndIdempotency(t *testing.T) {
+	requireNeonBinding(t)
 	dsn := provisionDB(t)
 	dir := t.TempDir()
 	opsFile := filepath.Join(dir, "operators.json")

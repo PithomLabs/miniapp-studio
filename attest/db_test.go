@@ -74,7 +74,7 @@ func TestAttestExpiryAndIsolation(t *testing.T) {
 	if _, err := svc.Record(ctx, "tenant-at-2", "", "p", "c", "op", "", time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := owner.Exec(ctx, `UPDATE studio.attestations SET expires_at = now() - interval '1 second' WHERE tenant_id = 'tenant-at-2'`); err != nil {
+	if _, err := owner.Exec(ctx, `UPDATE studio.attestations SET attested_at = now() - interval '1 hour', expires_at = now() - interval '1 second' WHERE tenant_id = 'tenant-at-2'`); err != nil {
 		t.Fatal(err)
 	}
 	live, err := svc.Live(ctx, "tenant-at-2")

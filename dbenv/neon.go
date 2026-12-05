@@ -37,6 +37,11 @@ var ErrNoPolicy = errors.New("dbenv: Neon branch metadata unset")
 // holds the exact endpoint hostnames recorded at branch-provision
 // time (normally one; pooled + direct makes two). An empty Hosts set
 // fails closed: nothing is dialable without an explicit binding.
+//
+// A policy may instead be test-local (localTest): loopback-only,
+// explicit sslmode=disable, built solely by LocalTestPolicy or a
+// kind=local-test binding file (P7-2). The marker is unexported so
+// no caller can forge it; production gates call RequireNeon.
 type EndpointPolicy struct {
 	ProjectID    string
 	BranchID     string
@@ -48,6 +53,47 @@ type EndpointPolicy struct {
 	ProjectName string
 	BranchName  string
 	Protected   bool
+	localTest   bool
+}
+
+// IsLocalTest reports whether this policy binds a disposable local
+// test endpoint. Diagnostics only — never branch production
+// behavior on it; production gates use RequireNeon.
+func (p EndpointPolicy) IsLocalTest() bool { return p.localTest }
+
+// RequireNeon refuses test-local policies. Every production gate
+// (server boot, migrate, owner-terminal pools) must call this
+// before CheckEndpoint so a local policy can never reach prod,
+// even if handed one by mistake.
+func (p EndpointPolicy) RequireNeon() error {
+	if p.localTest {
+		return fmt.Errorf("dbenv: test-local policy refused on a production path (this is a harness bug, not a config error)")
+	}
+	return nil
+}
+
+// LocalTestPolicy builds the test-only endpoint policy for one
+// disposable Docker endpoint. TEST-ONLY: accepted hosts are
+// loopback literals (127.0.0.1, localhost) — never broad private
+// ranges, never remote names. Callers are confined by
+// TestLocalPolicyReferenceConfinement to dbenv, testdb, the
+// `studio dev` test runner, and test files.
+func LocalTestPolicy(hosts ...string) (EndpointPolicy, error) {
+	if len(hosts) == 0 {
+		return EndpointPolicy{}, fmt.Errorf("dbenv: local test policy needs at least one host")
+	}
+	pinned := make([]string, 0, len(hosts))
+	for _, h := range hosts {
+		h = strings.ToLower(strings.TrimSpace(h))
+		if h != "127.0.0.1" && h != "localhost" {
+			return EndpointPolicy{}, fmt.Errorf("dbenv: local test policy refuses non-loopback host %q", h)
+		}
+		pinned = append(pinned, h)
+	}
+	return EndpointPolicy{
+		ProjectID: "local-test", BranchID: "local-test",
+		BranchName: "local-test", Hosts: pinned, localTest: true,
+	}, nil
 }
 
 // PolicyFromEnv builds the endpoint policy from branch metadata. Every
@@ -117,7 +163,15 @@ const defaultPGPort = "5432"
 // CheckEndpoint parses a database URL and enforces the endpoint
 // policy. Pure: it opens no connection, so every refusal below proves
 // the harness never dials the endpoint.
+//
+// Two disjoint paths, selected ONLY by the policy marker (never by
+// the URL shape): the Neon path below is byte-for-byte unchanged;
+// marked test-local policies take checkLocalEndpoint instead, which
+// accepts loopback + pinned hosts + explicit sslmode=disable.
 func CheckEndpoint(raw string, pol EndpointPolicy) (*Endpoint, error) {
+	if pol.localTest {
+		return checkLocalEndpoint(raw, pol)
+	}
 	parsed, err := url.Parse(raw)
 	if err != nil {
 		// The parser error embeds the raw DSN: redact at the
@@ -159,6 +213,45 @@ func CheckEndpoint(raw string, pol EndpointPolicy) (*Endpoint, error) {
 	return &Endpoint{URL: parsed, Host: host, Port: port, TLSMode: mode, Policy: pol}, nil
 }
 
+// checkLocalEndpoint enforces a marked test-local policy: loopback
+// literal + pinned-host membership + explicit sslmode=disable.
+// Docker test clusters carry no TLS material; the explicit disable
+// fails fast here instead of dying in handshake confusion. Any
+// non-loopback host is refused even when pinned (defense in depth
+// against a corrupted binding file).
+func checkLocalEndpoint(raw string, pol EndpointPolicy) (*Endpoint, error) {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		clean := secrets.RedactDSNText(err.Error(), raw)
+		return nil, fmt.Errorf("dbenv: local endpoint: parse: %s", clean)
+	}
+	if parsed.Scheme != "postgres" && parsed.Scheme != "postgresql" {
+		return nil, fmt.Errorf("dbenv: local endpoint: scheme must be postgres")
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if host != "127.0.0.1" && host != "localhost" {
+		return nil, fmt.Errorf("dbenv: local endpoint host %q is not loopback", host)
+	}
+	bound := false
+	for _, h := range pol.Hosts {
+		if host == h {
+			bound = true
+			break
+		}
+	}
+	if !bound {
+		return nil, fmt.Errorf("dbenv: local endpoint host %q is not pinned by this policy", host)
+	}
+	port := parsed.Port()
+	if port == "" {
+		port = defaultPGPort
+	}
+	if mode := strings.ToLower(parsed.Query().Get("sslmode")); mode != "disable" {
+		return nil, fmt.Errorf("dbenv: local endpoint: sslmode must be explicitly disable (test clusters carry no TLS), got %q", parsed.Query().Get("sslmode"))
+	}
+	return &Endpoint{URL: parsed, Host: host, Port: port, TLSMode: "disable", Policy: pol}, nil
+}
+
 // TLSConfigFor builds the pinned verifying TLS configuration for an
 // endpoint: system roots, ServerName bound to the endpoint host,
 // TLS 1.2 minimum, and default verification (no InsecureSkipVerify,
@@ -177,8 +270,10 @@ func TLSConfigFor(ep *Endpoint) (*tls.Config, error) {
 }
 
 // PoolConfig parses raw, enforces the endpoint policy, and returns a
-// pool configuration whose TLSConfig is the pinned verifying config.
-// It opens no connection.
+// pool configuration. Neon policies get the pinned verifying
+// TLSConfig; marked test-local policies get a plain config (test
+// clusters carry no TLS material — pinning would break every
+// dial). It opens no connection.
 func PoolConfig(raw string, pol EndpointPolicy) (*pgxpool.Config, error) {
 	ep, err := CheckEndpoint(raw, pol)
 	if err != nil {
@@ -190,6 +285,10 @@ func PoolConfig(raw string, pol EndpointPolicy) (*pgxpool.Config, error) {
 		// redact at the source (F35-03).
 		clean := secrets.RedactDSNText(err.Error(), raw)
 		return nil, fmt.Errorf("dbenv: pool config: %s", clean)
+	}
+	if pol.localTest {
+		cfg.ConnConfig.TLSConfig = nil
+		return cfg, nil
 	}
 	tlsCfg, err := TLSConfigFor(ep)
 	if err != nil {

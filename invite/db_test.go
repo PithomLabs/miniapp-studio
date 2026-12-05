@@ -104,8 +104,9 @@ func TestInviteRefusals(t *testing.T) {
 	if _, _, err := svc.Accept(ctx, "definitely-not-a-token", time.Now()); !errors.Is(err, ErrInviteInvalid) {
 		t.Fatalf("bad token err = %v", err)
 	}
-	// Expired: force the row into the past.
-	if _, err := owner.Exec(ctx, `UPDATE studio.invitations SET expires_at = now() - interval '1 second' WHERE tenant_id = 'tenant-inv-2'`); err != nil {
+	// Expired: force the row into the past (both timestamps move:
+	// the schema requires expires_at > created_at).
+	if _, err := owner.Exec(ctx, `UPDATE studio.invitations SET created_at = now() - interval '1 hour', expires_at = now() - interval '1 second' WHERE tenant_id = 'tenant-inv-2'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := svc.Accept(ctx, token, time.Now()); !errors.Is(err, ErrInviteInvalid) {

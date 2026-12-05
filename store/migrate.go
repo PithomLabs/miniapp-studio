@@ -49,6 +49,11 @@ const AppRoleName = "studio_app"
 // deadline parent (dev init passes 5m; deadline-less callers get adapter
 // defaults), and pol binds the endpoint + pins TLS.
 func Migrate(ctx context.Context, ownerDSN string, pol dbenv.EndpointPolicy) error {
+	// Policy-agnostic core: owner-terminal callers (runMigrate,
+	// runDevInit) enforce RequireNeon at the CLI boundary; tests
+	// arrive via MigrateOnce under either policy. Never add a
+	// blanket refusal here — it would break the test path that
+	// shares this implementation (P7-2 lesson, grants red).
 	pool, err := dbenv.Pool(ctx, ownerDSN, pol)
 	if err != nil {
 		return fmt.Errorf("store: migrate connect: %w", err)

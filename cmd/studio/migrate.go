@@ -39,6 +39,10 @@ func runMigrate(args []string) error {
 	if err := dbenv.RefuseProductionBranch(pol); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
+	// Owner-terminal migrate never runs under a test-local policy.
+	if err := pol.RequireNeon(); err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
 	name, _, err := resolveInitDB(*dbName)
 	if err != nil {
 		return fmt.Errorf("migrate: %w", err)
