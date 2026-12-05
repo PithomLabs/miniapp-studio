@@ -1,0 +1,31 @@
+== R10-LIVE kernel PG18 leg (k18 only per owner disposition) ==
+date: 20261205T124628Z
+mode: FLY (same-region ephemeral runner; qualifies VA-HOST on green)
+commit: af42f0347ada88951f165dd1833586ba8e7e5ab8 (branch release-v0.1.0-closeout, verified on origin)
+runner: app=studio-hosted-runner org=personal region=iad image=docker.io/library/golang:1.27-bookworm vm=shared-cpu-1x mem=1024MB machine=kleg-20261205T124623Z-2533452 ceiling=2700s
+secret: KERNEL_TEST_DATABASE_URL staged on studio-hosted-runner (removal verified post-run)
+Searching for image 'docker.io/library/golang:1.27-bookworm' remotely...
+image found: img_nlo9435ye8z0vwxz
+Image: docker-hub-mirror.fly.io/library/golang:1.27-bookworm@sha256:6860a573025fcd35aba4f1b23e858b1c1dcd425d53fa73562e169a6ab1c2339a
+Image size: 301 MB
+
+Success! A Machine has been successfully launched in app studio-hosted-runner
+ Machine ID: 8edd00dcd77628
+ Version: 01M933VYY2YPNGTKVQF649FN73
+ State: created
+
+ Attempting to start machine...
+
+==> Monitoring health checks
+No health checks found
+
+Machine started, you can connect via the following private ip
+  fdaa:0:115f:a7b:349:e79e:f3ee:2
+Searching for image 'docker.io/library/golang:1.27-bookworm' remotely...
+image found: img_nlo9435ye8z0vwxz
+Image: docker-hub-mirror.fly.io/library/golang:1.27-bookworm@sha256:6860a573025fcd35aba4f1b23e858b1c1dcd425d53fa73562e169a6ab1c2339a
+Image size: 301 MB
+
+Error: could not launch machine: failed to launch VM: already_exists: unique machine name violation, machine ID 8edd00dcd77628 already exists with name "kleg-20261205T124623Z-2533452" (Request ID: 01M933WVTWNMKHMVR5NCN09148-sin) (Trace ID: 299cb7e15bc800442396a23bd9930c2c)
+job kleg-20261205T124623Z-2533452: launch failed
+dispatch: runner job failed (see log)

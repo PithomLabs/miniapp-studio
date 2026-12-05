@@ -106,13 +106,9 @@ cd /src && git checkout -q $COMMIT
 test \"\$(git rev-parse HEAD)\" = \"$COMMIT\" || { echo 'runner: fingerprint mismatch' >&2; exit 3; }
 trap - EXIT
 exec scripts/hosted-runner/remote-run.sh"
-if ! fly machine run "$IMAGE" -a "$APP" -r "$REGION" \
-  --name "$NAME" --vm-size "$VM_SIZE" --vm-memory "$VM_MEM" \
-  --restart no -e "EXPECTED_COMMIT=$COMMIT" \
-  -- sh -c "$BOOTSTRAP" >>"$LOG" 2>&1; then
-  echo "dispatch: machine launch failed (see log tail)" | tee -a "$LOG"
-  exit 1
-fi
+# NOTE: hr_run_job below is the ONLY launch path. A stale inline
+# 'fly machine run' here once double-launched the same $NAME (v7
+# collision); launch-audit.sh regresses the single-launch invariant.
 export HR_RUN_ENV="-e EXPECTED_COMMIT=$COMMIT"
 if marked="$(hr_run_job "$APP" "$NAME" "$REGION" "$IMAGE" "$VM_SIZE" "$VM_MEM" "$CEILING_SECS" "$LOG" -- sh -c "$BOOTSTRAP")"; then
   code="$marked"

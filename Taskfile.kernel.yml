@@ -44,6 +44,11 @@ tasks:
     cmds:
       - ./scripts/hosted-runner/probe.sh {{.CLI_ARGS}}
 
+  hosted:audit:
+    desc: Single-launch invariant + syntax gate for the hosted runner (regresses the v7 double-launch collision)
+    cmds:
+      - ./scripts/hosted-runner/launch-audit.sh
+
   check:
     desc: Static gate (format + vet + module boundary)
     dir: kernel

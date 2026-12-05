@@ -756,11 +756,19 @@ evidence, no timeout inflation, no weakened assertions.
   assertions/race/watchdogs byte-identical to the unsharded leg —
   proven by `plans/evidence/v0.1-closeout/h3-guard-v1.log`
 
-## H4 Same-region hosted suite. Verdict: NOT RUN
+## H4 Same-region hosted suite. Verdict: NOT RUN (v7 FAILED at launch — agent bug, fixed; re-run pending)
 
 - [ ] [owner] H4-RUN: run `task kernel:test:db:neon` (now
   runner-dispatched; same bare command); expect ~8m healthy;
   paste the transcript path. Fulfills VA-HOST on green.
+  v7 postmortem: dispatch.sh carried BOTH the stale H0 inline
+  `fly machine run` AND the hr_run_job call with the same $NAME —
+  first launch succeeded, second collided (already_exists), trap
+  cleaned up (zero machines/secrets verified). Fix: stale block
+  deleted; `task kernel:hosted:audit` (launch-audit.sh) regresses
+  the single-launch invariant (11/11 green; pre-fix dispatch
+  fails it). Honest gap: the H0 dry-run exercises lib.sh only,
+  never dispatch.sh wiring — the real H4 re-run is the proof.
 - [ ] [agent] H4-FILE: verify all 4 shards green, the 3 fixed
   suites EXECUTED (names present, not just exit 0), fingerprint
   matches the candidate commit, machine destroyed; file verdict
