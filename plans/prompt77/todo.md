@@ -1157,3 +1157,12 @@ V4-GATES re-runs everything on the final HEAD regardless.
   drop/recreate dev in the keeper + inventory reply.
 - 2026-12-05: N0: miniapp-studio-k18 deleted by owner. One item
   left: drop/recreate dev in miniapp-studio-dev + inventory.
+- 2026-12-05: survivor miniapp-studio-dev shows ZERO Dec usage
+  (0 CU/history/network) while v1-v5+H1 ran heavy traffic against
+  ep-summer-heart ⟹ bindings pointed elsewhere (deleted k18
+  project most likely; dev-neon.json name went stale across
+  renames). TCP accepts on the old endpoint (proxy shell only).
+  Plan invariant either way: fresh dev in survivor + rebind.
+  H2 rescoped: owner checks survivor graphs for a Dec-5-09:11
+  spike (present = metrics exist; absent = confirmed gone).
+  Awaiting: survivor branch list + disposability + spike check.
