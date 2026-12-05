@@ -1,1 +1,1 @@
-{"id":"pass-classbind-d","owner":"t","workflows":[{"id":"billing.invoice.remind","class":"D","substrate":"pgnative","database":"neon","files":["main.go"],"crash_tests":["crash_test.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-studio"]}
+{"id":"pass-classbind-d","owner":"t","workflows":[{"id":"billing.invoice.remind","class":"D","substrate":"pgnative","database":"neon","files":["main.go"],"crash_tests":["crash_test.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-studio","github.com/PithomLabs/miniapp-t1"]}

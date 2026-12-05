@@ -94,27 +94,25 @@ func (f Finding) String() string {
 const studioModule = "github.com/PithomLabs/miniapp-studio"
 
 // studioContractPkgs is the pinned allow-list for Studio imports in
-// Miniapp files: the spec contract language plus the durable T1
-// userland library (exact package paths — a new pinned-area
-// subpackage fails the completeness test until explicitly
-// classified). Everything else under miniapp-studio/ is denied (M13
-// default-deny inversion — the boundary fails closed for new
-// packages). allow_modules never overrides this: self-service
-// listing cannot grant handoff authority (only a justified
-// admit:allow escapes, line by line).
+// Miniapp files: the spec contract language (exact package paths —
+// a new pinned-area subpackage fails the completeness test until
+// explicitly classified). Everything else under miniapp-studio/ is
+// denied (M13 default-deny inversion — the boundary fails closed
+// for new packages). allow_modules never overrides this:
+// self-service listing cannot grant handoff authority (only a
+// justified admit:allow escapes, line by line).
 //
-// durable/ is pinned (decision1.md WU-RTD) because minis author Class
-// D steps in Go against its types (Define/Step/StepCtx/EffectKey);
-// denying it would make the runtime unusable by its own users. The
-// pin is import-path-only and grants no resources: host power inside
-// durable/ (PGStore, MigrateUp, DueWakeups sweep) needs a pool the
-// handler surface never provides (RU-A8), and an in-memory runtime
-// a handler could build is confined to its own memory. Symbol-level
+// durable/ left this map with WU-RIVER-MOVE (now miniapp-t1/
+// durable, outside isStudioPath): minis import the T1 module
+// directly, allowed unless manifest-denied. The original pin
+// rationale stands relocated — minis author Class D steps
+// against its types (Define/Step/StepCtx/EffectKey); host power
+// inside (PGStore, MigrateUp, DueWakeups sweep) still needs a
+// pool the handler surface never provides (RU-A8). Symbol-level
 // fencing rides RTD4 if live evidence demands it.
 var studioContractPkgs = map[string]bool{
 	studioModule + "/spec":     true,
 	studioModule + "/genbuild": true,
-	studioModule + "/durable":  true,
 }
 
 // isStudioPath reports whether an import path belongs to the Studio
@@ -226,8 +224,13 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 	out = append(out, checkDeterminism(m, srcDir, files)...)
 	out = append(out, checkTransport(m, srcDir, files)...)
 	out = append(out, checkCrashTests(m, files)...)
-	out = append(out, checkModules(m, srcDir)...)
-	out = append(out, checkTransitive(m, srcDir)...)
+	mainMod := mainModulePath(srcDir)
+	if pkgs, bad := loadDepClosure(srcDir); bad != nil {
+		out = append(out, *bad)
+	} else {
+		out = append(out, checkModules(m, mainMod, pkgs)...)
+		out = append(out, checkTransitive(m, mainMod, pkgs)...)
+	}
 	out = append(out, checkKernel(m, srcDir, files)...)
 	if len(o.SpecRaw) != 0 {
 		bindings, err := checkClassBinding(o.SpecRaw, m, srcDir, files)
@@ -910,39 +913,64 @@ func moduleAllowed(allowed []string, mod string) bool {
 	return false
 }
 
-// checkModules requires every non-std module in scope to match an
-// allow_modules entry under segment-boundary matching (the main
-// module always passes). Runs `go list -m all` in srcDir; a
-// toolchain failure is itself a finding (fail closed — unverified
-// dependencies do not admit).
-func checkModules(m Manifest, srcDir string) []Finding {
+// loadDepClosure runs `go list -deps -e -json ./...` once for the
+// module checks (checkModules + checkTransitive share it). A hard
+// failure (no packages load at all, undecodable output) is a
+// modules/unverified finding (fail closed — unverified
+// dependencies do not admit); partial closures with error entries
+// return the packages and let checkTransitive flag each
+// unresolvable import precisely.
+func loadDepClosure(srcDir string) ([]depPackage, *Finding) {
 	rule := Finding{File: "go.mod", Rule: "modules/unverified",
-		Message: "cannot verify module scope", Fix: "ensure go is installed with a complete go.mod"}
-	cmd := exec.Command("go", "list", "-m", "all")
+		Message: "cannot verify transitive imports", Fix: "ensure go is installed with a complete go.mod"}
+	cmd := exec.Command("go", "list", "-deps", "-e", "-json", "./...")
 	cmd.Dir = srcDir
+	cmd.Env = append(os.Environ(), "GOWORK=off")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		rule.Message = fmt.Sprintf("go list -m all failed: %v %s", err, strings.TrimSpace(stderr.String()))
-		return []Finding{rule}
+	_ = cmd.Run() // advisory under -e: package entries decide
+	dec := json.NewDecoder(&stdout)
+	var pkgs []depPackage
+	for dec.More() {
+		var p depPackage
+		if err := dec.Decode(&p); err != nil {
+			rule.Message = fmt.Sprintf("go list -deps decode: %v %s", err, strings.TrimSpace(stderr.String()))
+			return nil, &rule
+		}
+		pkgs = append(pkgs, p)
 	}
-	allowed := m.AllowModules
+	if len(pkgs) == 0 {
+		rule.Message = fmt.Sprintf("go list -deps returned no packages %s", strings.TrimSpace(stderr.String()))
+		return nil, &rule
+	}
+	return pkgs, nil
+}
+
+// checkModules requires every non-std module PROVIDING A PACKAGE IN
+// THE BUILD CLOSURE to match an allow_modules entry under
+// segment-boundary matching (the main module always passes).
+// Scope is the `go list -deps` closure, deliberately NOT `go list
+// -m all`: the module graph includes test-only members (a kernel
+// test dependency must never force its way into a Miniapp's
+// allow_modules). Error entries defer to checkTransitive (an
+// unresolvable import has no owning module to allow-check).
+func checkModules(m Manifest, mainMod string, pkgs []depPackage) []Finding {
+	seen := map[string]bool{}
 	var out []Finding
-	// go list -m all prints the main module first, then requires.
-	// Std packages never appear (module list, not package list).
-	i := 0
-	for _, line := range strings.Split(stdout.String(), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) == 0 {
+	for _, p := range pkgs {
+		if p.Error != nil || p.Goroot || p.Module == nil {
 			continue
 		}
-		mod := fields[0]
-		i++
-		if i == 1 {
+		mod := p.Module.Path
+		if p.Module.Main || (mainMod != "" && mod == mainMod) {
 			continue // main module always passes
 		}
-		if !moduleAllowed(allowed, mod) {
+		if seen[mod] {
+			continue
+		}
+		seen[mod] = true
+		if !moduleAllowed(m.AllowModules, mod) {
 			out = append(out, Finding{File: "go.mod", Rule: "modules/denied",
 				Message: fmt.Sprintf("module %s not in allow_modules", mod),
 				Fix:     "add it to allow_modules with owner review, or drop the dependency"})
@@ -965,34 +993,10 @@ type depPackage struct {
 // may be allow-listed for its contract surface while one of its
 // packages reaches a DENIED import (the same deny set checkImports
 // enforces on workspace files). Every non-std, non-main-module
-// package in the `go list -deps` closure is inspected; a denied edge
-// is a finding naming importer → import. Toolchain failure is
-// modules/unverified (same fail-closed pattern as checkModules).
-func checkTransitive(m Manifest, srcDir string) []Finding {
-	rule := Finding{File: "go.mod", Rule: "modules/unverified",
-		Message: "cannot verify transitive imports", Fix: "ensure go is installed with a complete go.mod"}
-	cmd := exec.Command("go", "list", "-deps", "-e", "-json", "./...")
-	cmd.Dir = srcDir
-	cmd.Env = append(os.Environ(), "GOWORK=off")
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	_ = cmd.Run() // advisory under -e: package entries decide
-	dec := json.NewDecoder(&stdout)
-	var pkgs []depPackage
-	for dec.More() {
-		var p depPackage
-		if err := dec.Decode(&p); err != nil {
-			rule.Message = fmt.Sprintf("go list -deps decode: %v %s", err, strings.TrimSpace(stderr.String()))
-			return []Finding{rule}
-		}
-		pkgs = append(pkgs, p)
-	}
-	if len(pkgs) == 0 {
-		rule.Message = fmt.Sprintf("go list -deps returned no packages %s", strings.TrimSpace(stderr.String()))
-		return []Finding{rule}
-	}
-	mainMod := mainModulePath(srcDir)
+// package in the shared `go list -deps` closure is inspected; a
+// denied edge is a finding naming importer → import. Unresolvable
+// imports are modules/unverified (fail closed).
+func checkTransitive(m Manifest, mainMod string, pkgs []depPackage) []Finding {
 	var out []Finding
 	for _, p := range pkgs {
 		if p.Error != nil {

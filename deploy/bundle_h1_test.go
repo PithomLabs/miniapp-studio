@@ -19,7 +19,7 @@ func goWorkspaceH1(t *testing.T, files map[string]string) string {
 	t.Setenv("CGO_ENABLED", "1")
 	dir := setupWorkspace(t)
 	if _, ok := files["miniapp.json"]; !ok {
-		files["miniapp.json"] = `{"id":"invoice-review","owner":"acme-workspace","workflows":[{"id":"run","class":"A","files":["*.go"]}]}`
+		files["miniapp.json"] = `{"id":"invoice-review","owner":"acme-workspace","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}]}`
 	}
 	if _, ok := files["go.mod"]; !ok {
 		files["go.mod"] = "module fixture.local/h1bundle\n\ngo 1.24\n"

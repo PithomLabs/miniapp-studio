@@ -42,19 +42,6 @@ func validEvidence(t *testing.T, dir, grade string) *CrashEvidence {
 	return ev
 }
 
-func checkExFixture(t *testing.T, name string, o CheckOptions) []Finding {
-	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("testdata", name, "miniapp.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	findings, err := CheckEx(raw, filepath.Join("testdata", name), o)
-	if err != nil {
-		t.Fatalf("%s: check error: %v", name, err)
-	}
-	return findings
-}
-
 func onlyRule(t *testing.T, fs []Finding, rule string) {
 	t.Helper()
 	if len(fs) != 1 || fs[0].Rule != rule {

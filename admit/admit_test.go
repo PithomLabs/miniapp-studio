@@ -213,14 +213,14 @@ func TestAdmitClass(t *testing.T) {
 }
 
 // TestAdmitModulesDenied pins the module allowlist with a fake go
-// binary (deterministic, offline): an unlisted module is denied. The
-// fake answers -deps -json with one clean main-module package so the
-// transitive check stays quiet and the denial stands alone.
+// binary (deterministic, offline): an unlisted module providing a
+// closure package is denied. The fake answers -deps -json with the
+// evil package (clean imports, so the transitive check stays quiet
+// and the denial stands alone).
 func TestAdmitModulesDenied(t *testing.T) {
 	dir := t.TempDir()
 	script := "#!/bin/sh\n" +
-		"for a in \"$@\"; do if [ \"$a\" = \"-json\" ]; then echo '{\"ImportPath\":\"fixture.local/x\",\"Module\":{\"Path\":\"fixture.local/x\"},\"Imports\":[]}'; exit 0; fi; done\n" +
-		"echo fixture.local/x\necho github.com/evil/dep v1.0.0\n"
+		"echo '{\"ImportPath\":\"github.com/evil/dep\",\"Module\":{\"Path\":\"github.com/evil/dep\"},\"Imports\":[]}'\n"
 	if err := os.WriteFile(filepath.Join(dir, "go"), []byte(script), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -242,8 +242,8 @@ func TestAdmitModulesDenied(t *testing.T) {
 }
 
 // TestAdmitModulesUnverifiable pins fail-closed: a broken toolchain
-// blocks admission instead of skipping the check. Both module probes
-// (-m and -deps) report unverified.
+// blocks admission instead of skipping the check. The single shared
+// -deps probe reports unverified exactly once.
 func TestAdmitModulesUnverifiable(t *testing.T) {
 	dir := t.TempDir()
 	script := "#!/bin/sh\necho kaput >&2\nexit 3\n"
@@ -259,13 +259,8 @@ func TestAdmitModulesUnverifiable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("check error: %v", err)
 	}
-	if len(fs) != 2 {
+	if len(fs) != 1 || fs[0].Rule != "modules/unverified" {
 		t.Fatalf("findings: %v", fs)
-	}
-	for _, f := range fs {
-		if f.Rule != "modules/unverified" {
-			t.Fatalf("wrong rule: %v", f)
-		}
 	}
 }
 
@@ -502,6 +497,9 @@ func TestAdmitAuthorityImports(t *testing.T) {
 // root-module package must classify — contract-pinned (exact) or
 // denied-by-segment. A new top-level area, or a new spec/genbuild
 // subpackage, fails this suite until explicitly classified.
+// (Nested modules kernel/ and t1/ are invisible to root `go list`
+// and gated separately: kernel by its own suite, t1 by the
+// policy boundary gate + classbind marker strings.)
 func TestM13Completeness(t *testing.T) {
 	root, err := filepath.Abs("..")
 	if err != nil {
@@ -514,8 +512,9 @@ func TestM13Completeness(t *testing.T) {
 		t.Fatalf("go list ./...: %v (toolchain required for the completeness gate)", err)
 	}
 	// Known-denied top-level areas (everything except the contract
-	// trio: spec, genbuild, durable). A package here must be denied;
-	// anything unlisted fails.
+	// pair: spec, genbuild). A package here must be denied;
+	// anything unlisted fails. (river/ and durable/ left the root
+	// module with WU-RIVER-MOVE; they now live under t1/.)
 	deniedTop := map[string]bool{
 		"admit": true, "agentenv": true, "agentlaunch": true, "approve": true,
 		"apps": true, "artifact": true, "attest": true, "automation": true,
@@ -527,7 +526,7 @@ func TestM13Completeness(t *testing.T) {
 		"mcp": true, "migratedb": true, "models": true, "orch": true, "preflight": true,
 		"proxy": true, "r0": true, "receipts": true, "runner": true,
 		"sandbox": true, "scripts": true, "secrets": true, "secretspan": true,
-		"server": true, "spike": true, "store": true, "testdb": true, "policy": true, "river": true,
+		"server": true, "spike": true, "store": true, "testdb": true, "policy": true,
 		"testrun": true, "testrunner": true, "tools": true, "w1pilot": true,
 		"wizard": true,
 	}
@@ -553,7 +552,7 @@ func TestM13Completeness(t *testing.T) {
 		}
 		seen[top] = true
 		switch top {
-		case "spec", "genbuild", "durable":
+		case "spec", "genbuild":
 			if !studioContractPkgs[p] {
 				t.Fatalf("unpinned %s subpackage %q (classify explicitly)", top, p)
 			}
