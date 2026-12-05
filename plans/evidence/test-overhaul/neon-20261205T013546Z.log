@@ -1,0 +1,52 @@
+== dev test-neon 2026-12-05T01:35:46Z ==
+run: go test -p 1 -count 1 -timeout 10m -run TestLiveTLSVerifiedConnectionDB|TestLiveBranchBindingDB|TestLiveSuspendScopeDocuments|TestRunDSN -v ./testdb/... ./store/... ./cmd/studio/...
+proof: /home/chaschel/Documents/go/miniapp-studio/plans/evidence/test-overhaul/localgate-20261205T013349Z/proof.json
+
+=== RUN   TestLiveTLSVerifiedConnectionDB
+2026/12/05 09:35:52 INFO migrate version=-1 phase=open elapsed_ms=2256 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:35:53 INFO migrate version=-1 phase=lock elapsed_ms=479 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:35:53 INFO migrate version=-1 phase=ensure_table elapsed_ms=750 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:35:54 INFO migrate version=-1 phase=unlock elapsed_ms=556 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:35:54 INFO migrate version=-1 phase=lock elapsed_ms=239 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:35:55 INFO migrate version=-1 phase=version elapsed_ms=482 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:35:56 INFO migrate version=1 phase=mark_dirty elapsed_ms=1359 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:35:56 INFO migrate version=1 phase=run elapsed_ms=277 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:35:57 INFO migrate version=1 phase=mark_clean elapsed_ms=1076 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:35:58 INFO migrate version=2 phase=mark_dirty elapsed_ms=966 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:35:59 INFO migrate version=2 phase=run elapsed_ms=271 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:36:00 INFO migrate version=2 phase=mark_clean elapsed_ms=995 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:36:01 INFO migrate version=3 phase=mark_dirty elapsed_ms=962 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:36:01 INFO migrate version=3 phase=run elapsed_ms=239 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:36:02 INFO migrate version=3 phase=mark_clean elapsed_ms=1030 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:36:03 INFO migrate version=4 phase=mark_dirty elapsed_ms=1029 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:36:03 INFO migrate version=4 phase=run elapsed_ms=265 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:36:04 INFO migrate version=4 phase=mark_clean elapsed_ms=1007 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:36:05 INFO migrate version=5 phase=mark_dirty elapsed_ms=957 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:36:05 INFO migrate version=5 phase=run elapsed_ms=237 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:36:06 INFO migrate version=5 phase=mark_clean elapsed_ms=959 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:36:07 INFO migrate version=6 phase=mark_dirty elapsed_ms=1019 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:36:08 INFO migrate version=6 phase=run elapsed_ms=240 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:36:08 INFO migrate version=6 phase=mark_clean elapsed_ms=974 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:36:09 INFO migrate version=6 phase=unlock elapsed_ms=235 deadline_ms=60000 reusable=true class=ok
+2026/12/05 09:36:09 INFO migrate version=6 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok
+    live_proof_test.go:73: client TLS verified: version=304 cipher=1301 peer=CN=*.c-15.us-east-1.aws.neon.tech
+    live_proof_test.go:82: server-side view (diagnostic only behind proxies): ssl=false version="" cipher=""
+--- PASS: TestLiveTLSVerifiedConnectionDB (30.96s)
+=== RUN   TestLiveBranchBindingDB
+--- PASS: TestLiveBranchBindingDB (2.83s)
+=== RUN   TestLiveSuspendScopeDocuments
+--- PASS: TestLiveSuspendScopeDocuments (5.31s)
+=== RUN   TestRunDSNSingleton
+--- PASS: TestRunDSNSingleton (0.00s)
+=== RUN   TestRunDSNRejectsUnapprovedChild
+--- PASS: TestRunDSNRejectsUnapprovedChild (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/testdb	39.113s
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/store	0.007s [no tests to run]
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/cmd/studio	0.019s [no tests to run]
+
+transcript: /home/chaschel/Documents/go/miniapp-studio/plans/evidence/test-overhaul/neon-20261205T013546Z.log (exit 0)

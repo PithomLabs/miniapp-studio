@@ -1,0 +1,33 @@
+# P0 Taskfile/CI/gates inventory — v1
+target: 9278e64 (main)
+date-utc: 2026-12-04
+method: `task --list`, Taskfile reads. No execution.
+
+## Task namespaces (root includes)
+dev, ops, w0, cred, w1, w2, miniapp1, kernel, mcp, policy.
+
+## Gates that exist (exact commands)
+- `task kernel:test` — gofmt + vet + full kernel -race (no DB).
+- `task kernel:test:db` — pgstore -race on Neon PG16+PG18 branch
+  URLs (deps: `kernel:db:check`; Docker flow retired per TB8).
+- `task kernel:check` — gofmt-empty + vet + module boundary
+  (kernel must not import parent).
+- `task mcp:test` — mcp -race (live legs skip without DB).
+- `task mcp:t2` — owner-terminal live Neon legs (t2:tools, t2:mcp).
+- `task policy:check` — TB3 dependency gate + TB4 boundary lint.
+- `dev:test` / `dev:test-full` — DB-backed / full studio suites
+  (Neon binding required); `dev:setup|doctor|init|migrate` env ops.
+- `go test ./scripts/` — script gates (bash -n, no-xtrace, bits).
+
+## CI
+.github/workflows/: ci.yml + policy.yml (TB10). Job parity with
+Taskfiles asserted in tb10-v1.log (simulated green; scratch-branch
+dry-run was owner-optional, status unchecked here — P4 verifies).
+
+## Migration/test inventory notes
+- Kernel: kernel/pgstore/migrations 000001–000007 (+pgstore +
+  kerneltest conformance, incl. cancel suite).
+- Studio: store migrations (count verified in P4); durable/
+  carries its own v1+v2 migrations; river/ version-pinned.
+- Conformance homes: kernel/kerneltest (Check* both legs),
+  durable conformance tests, river conformance tests.

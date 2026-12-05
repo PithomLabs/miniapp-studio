@@ -1,0 +1,164 @@
+ M .github/workflows/ci.yml
+ M .github/workflows/policy.yml
+ M .gitignore
+ M README.md
+ M Taskfile.live.yml
+ M Taskfile.yml
+ M admit/admit.go
+ M admit/admit_test.go
+ M admit/classbind.go
+ M admit/crashproof_test.go
+ M admit/runnerengines_test.go
+ M admit/summary_test.go
+ M admit/testdata/fail-classbind-a-with-runner/go.mod
+ M admit/testdata/fail-classbind-b-no-runner/go.mod
+ M admit/testdata/fail-classbind-b-with-durable/go.mod
+ M admit/testdata/fail-classbind-b-with-durable/main.go
+ M admit/testdata/fail-classbind-b-with-durable/miniapp.json
+ M admit/testdata/fail-classbind-d-dbos-mixed/go.mod
+ M admit/testdata/fail-classbind-d-dbos-mixed/main.go
+ M admit/testdata/fail-classbind-d-dbos-mixed/miniapp.json
+ M admit/testdata/fail-classbind-d-no-durable/go.mod
+ M admit/testdata/fail-coverage-kernel/go.mod
+ M admit/testdata/fail-crash-nontest/flow.go
+ M admit/testdata/fail-crash-nontest/go.mod
+ M admit/testdata/fail-crash-nontest/miniapp.json
+ M admit/testdata/fail-crash/go.mod
+ M admit/testdata/fail-crash/main.go
+ M admit/testdata/fail-crash/miniapp.json
+ M admit/testdata/fail-cryptorand/flow.go
+ M admit/testdata/fail-cryptorand/go.mod
+ M admit/testdata/fail-cryptorand/miniapp.json
+ M admit/testdata/fail-determinism/flow.go
+ M admit/testdata/fail-determinism/go.mod
+ M admit/testdata/fail-determinism/miniapp.json
+ M admit/testdata/fail-dotimport/flow.go
+ M admit/testdata/fail-dotimport/go.mod
+ M admit/testdata/fail-dotimport/miniapp.json
+ M admit/testdata/fail-globstar-nested/flow/sub/flow.go
+ M admit/testdata/fail-globstar-nested/go.mod
+ M admit/testdata/fail-globstar-nested/miniapp.json
+ M admit/testdata/fail-module-boundary/go.mod
+ M admit/testdata/fail-module-boundary/main.go
+ M admit/testdata/fail-rand-method/flow.go
+ M admit/testdata/fail-rand-method/go.mod
+ M admit/testdata/fail-rand-method/miniapp.json
+ M admit/testdata/fail-raw-stores/go.mod
+ M admit/testdata/pass-classbind-b/go.mod
+ M admit/testdata/pass-classbind-b/miniapp.json
+ M admit/testdata/pass-classbind-d/go.mod
+ M admit/testdata/pass-classbind-d/main.go
+ M admit/testdata/pass-classbind-d/miniapp.json
+ M admit/testdata/pass-coverage-multiclass/flow/wf.go
+ M admit/testdata/pass-coverage-multiclass/go.mod
+ M admit/testdata/pass-coverage-multiclass/miniapp.json
+ M admit/testdata/pass-crashproof/flow.go
+ M admit/testdata/pass-crashproof/go.mod
+ M admit/testdata/pass-crashproof/miniapp.json
+ M admit/testdata/pass-minirun-use/go.mod
+ M cmd/studio/appreview_test.go
+ M cmd/studio/dev_test.go
+ M deploy/bundle_h1_test.go
+ D gateway/deliver_client.go
+ M gateway/server.go
+ M go.mod
+ M go.sum
+ M kernel/minirun/minirun.go
+ M mcp/agent.go
+ M policy/boundary.go
+ M policy/boundary_test.go
+ M policy/cmd/check/main.go
+ M policy/cmd/check/main_test.go
+ M policy/endpoint.go
+ M policy/testdata/inventory-v1.json
+ M scripts/bootstrap.sh
+ M store/provision_guard_test.go
+R  durable/memory.go -> t1/durable/memory.go
+RM durable/migrate.go -> t1/durable/migrate.go
+R  durable/migrate_test.go -> t1/durable/migrate_test.go
+R  durable/migrations/000001_durable_core.down.sql -> t1/durable/migrations/000001_durable_core.down.sql
+R  durable/migrations/000001_durable_core.up.sql -> t1/durable/migrations/000001_durable_core.up.sql
+R  durable/migrations/000002_consume_step.down.sql -> t1/durable/migrations/000002_consume_step.down.sql
+R  durable/migrations/000002_consume_step.up.sql -> t1/durable/migrations/000002_consume_step.up.sql
+R  durable/migrations/000003_fence_gen.down.sql -> t1/durable/migrations/000003_fence_gen.down.sql
+R  durable/migrations/000003_fence_gen.up.sql -> t1/durable/migrations/000003_fence_gen.up.sql
+RM durable/pgstore.go -> t1/durable/pgstore.go
+RM durable/pgstore_live_test.go -> t1/durable/pgstore_live_test.go
+R  durable/recovery_test.go -> t1/durable/recovery_test.go
+R  durable/runtime.go -> t1/durable/runtime.go
+R  durable/runtime_live_test.go -> t1/durable/runtime_live_test.go
+R  durable/runtime_test.go -> t1/durable/runtime_test.go
+R  durable/store_conformance_test.go -> t1/durable/store_conformance_test.go
+R  durable/types.go -> t1/durable/types.go
+RM river/adapter.go -> t1/river/adapter.go
+RM river/adapter_test.go -> t1/river/adapter_test.go
+RM river/live_test.go -> t1/river/live_test.go
+R  river/migrate.go -> t1/river/migrate.go
+R  river/migrate_test.go -> t1/river/migrate_test.go
+RM river/resume.go -> t1/river/resume.go
+RM river/resume_test.go -> t1/river/resume_test.go
+R  river/tenant.go -> t1/river/tenant.go
+R  river/tenant_test.go -> t1/river/tenant_test.go
+ M testrun/crash_test.go
+?? Taskfile.mompop.yml
+?? Taskfile.release.yml
+?? Taskfile.t1.yml
+?? admit/testdata/fail-classbind-a-with-runner/go.sum
+?? admit/testdata/fail-classbind-b-with-durable/.stubs/t1/
+?? admit/testdata/fail-classbind-d-dbos-mixed/.stubs/t1/
+?? admit/testdata/fail-coverage-kernel/go.sum
+?? admit/testdata/fail-crash-nontest/.stubs/t1/
+?? admit/testdata/fail-crash/.stubs/t1/
+?? admit/testdata/fail-cryptorand/.stubs/t1/
+?? admit/testdata/fail-determinism/.stubs/t1/
+?? admit/testdata/fail-dotimport/.stubs/t1/
+?? admit/testdata/fail-globstar-nested/.stubs/t1/
+?? admit/testdata/fail-rand-method/.stubs/t1/
+?? admit/testdata/fail-raw-stores/go.sum
+?? admit/testdata/pass-classbind-b/go.sum
+?? admit/testdata/pass-classbind-d/.stubs/t1/
+?? admit/testdata/pass-coverage-multiclass/.stubs/t1/
+?? admit/testdata/pass-crashproof/.stubs/t1/
+?? admit/testdata/pass-minirun-use/go.sum
+?? docs/v0.1/
+?? gateway/ctx_h3_test.go
+?? miniapps/mom_n_pop/NOTE-m2-estimator.md
+?? miniapps/mom_n_pop/PLAN.md
+?? miniapps/mom_n_pop/Taskfile.yml
+?? miniapps/mom_n_pop/estimator/
+?? miniapps/mom_n_pop/go.mod
+?? miniapps/mom_n_pop/spec/
+?? miniapps/mom_n_pop/specbuild/
+?? plans/evidence/api-plan/
+?? plans/evidence/v0-impl/
+?? plans/evidence/v0-plan/
+?? plans/interface_claude.md
+?? plans/interface_consolidated.md
+?? plans/interface_z.md
+?? plans/prompt77/
+?? plans/prompt78/
+?? scripts/lib/prompt.sh
+?? scripts/mompop/
+?? scripts/mompop_emit_test.go
+?? scripts/prompt_discipline_test.go
+?? scripts/release/
+?? scripts/release_gates_test.go
+?? scripts/testdata/prompt_probe.py
+?? t1/MINIRUN.md
+?? t1/approvals/
+?? t1/config/
+?? t1/doc.go
+?? t1/evalkit/
+?? t1/evidence/
+?? t1/go.mod
+?? t1/go.sum
+?? t1/httpbound/
+?? t1/identity/
+?? t1/lifecycle/
+?? t1/observe/
+?? t1/policy/
+?? t1/providerkit/
+?? t1/resilience/
+?? t1/runlib/
+?? t1/webauth/
+?? version.txt

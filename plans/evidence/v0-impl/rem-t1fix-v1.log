@@ -1,0 +1,32 @@
+# R8 T1 residual fixes — v1
+date-utc: 2026-12-04
+
+## Scope
+Fix list F-T1-1..F-T1-8 from rem-t1audit-v1.log. F-T1-1..F-T1-5
+landed inside R1/R2/R3 (PG stores, tx primitives, ambiguity,
+sessions disposition); this unit closes F-T1-6..F-T1-8. No
+catalogue change (15/15 intact throughout).
+
+## F-T1-6 estimator boot via t1/config: DONE
+- AppConfig single choke point (base + serve field sets);
+  openOps/openApp/cliIdentity take it; envOr deleted.
+- Required-missing fails fast with the complete report;
+  secrets redacted; unknown names empty (closed world).
+- Tests: defaults, missing-DSN refusal, joint token report,
+  canary redaction + non-secret visibility.
+
+## F-T1-7 minimal observe wiring: DONE
+- withSpan on all 18 routes: pattern-named spans (never raw
+  paths/IDs) + one method+status log record; no-op safe.
+- observe.Setup/shutdown in serve lifecycle (stderr writer).
+- Test asserts span output + sanitization (no ID/token leak);
+  RED proven vs passthrough middleware.
+
+## F-T1-8 catalogue doc corrections: DONE
+- Coverage paragraph rewritten to observed truth (12 wired,
+  lifecycle/resilience/runlib as tested libraries).
+
+## Verification
+- task mompop:test 10/10 -race; task t1:test 15/15 -race;
+  task policy:check green; catalogue lock intact.
+- go.mod: estimator gains otel deps (observe use); tidy clean.

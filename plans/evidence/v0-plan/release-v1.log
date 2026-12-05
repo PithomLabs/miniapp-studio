@@ -1,0 +1,45 @@
+# P4 release boundary (scope line, gates, freeze) — v1
+target: 9278e64 (main)
+date-utc: 2026-12-04
+method: synthesis of P0–P3 evidence + mandate §§5/8/9. Binding
+decisions below; the canonical plan expands them into work units.
+
+## v0.1.0 scope line (must-complete)
+1. T1: 11 core builds + minirun mapping + webauth/approvals builds
+   + river/durable relocation-assessment (P1/P2 logs).
+2. Golden Path A–D on the estimator domain per P3 (AI-disabled).
+3. Studio lifecycle gaps closed per-stage (P4 studio log) with the
+   handoff independence proof.
+4. Twelve-Factor/deployment matrix green on the supported path
+   (startup/secrets/TLS/migrations/readiness/drain/telemetry/
+   recovery/rollback; backup assumptions documented even if
+   out-of-scope to implement).
+5. Human docs: README (exists, keep current), architecture + T1
+   catalogue docs, Golden Path docs, config/deploy prerequisites,
+   build/test/release/migration/recovery instructions, Studio-vs-
+   Miniapp boundary explainer. Agent docs stay in AGENTS.md /
+   AGENTS_ZERO_CLI.md (no duplication).
+
+## Gates matrix (all must pass; exact commands in gates-v1.log)
+gofmt · vet · build · unit · -race (touched + kernel full) ·
+T1 conformance (new) · kernel conformance (frozen, no contract
+change) · policy:check + boundary lint · admission checks ·
+Golden Path e2e (A–D incl. AI-disabled leg) · Neon integration
+(PG18; PG16 NOT RUN unless authorized project exists) ·
+migration fresh bootstrap + upgrade · tenant isolation + perms ·
+TLS/endpoint policy · crash/restart/worker-concurrency · config/
+secret-redaction/authn-authz/correlation/PII-redaction/drain/
+bounds/provider-ambiguity suites · CI≡Taskfile parity ·
+evidence-per-gate with PASS/FAIL/BLOCKED/NOT RUN discipline
+(comparisons by exact test identity, never bare counts).
+
+## Freeze rules (v0.1.0)
+- After RC acceptance: no features, no catalogue expansion, no
+  redesign, no new primitives, no opportunistic deps/frameworks,
+  no optional-capability fold-in without Owner decision.
+- Only release-critical fixes reopen scope, classified per fix.
+- v0.1.x maintenance: critical fixes only; reopen conditions +
+  backlog promotion path defined in the canonical plan §14.
+- T1 change-control (patterns LOCKED rule) binds from RC onward:
+  additions/removals/responsibility changes need explicit ADR +
+  need + cross-Miniapp reuse justification.

@@ -1,0 +1,56 @@
+# R5 M2 remediation (umbrella exit status) — v1
+date-utc: 2026-12-04
+
+## Finding
+M2: gates.sh echoed FAIL but exited 0 (run ended in echo);
+no failing-exit contract, so CI/release could not observe red.
+
+## Root cause
+No failure accumulation: per-gate results printed but never
+reduced to an exit status.
+
+## Correction
+1. scripts/release/gates_lib.sh: gate_run (PASS/FAIL/SKIP,
+   exit code on FAIL lines) + failure accumulation +
+   gates_exit (exit 1 on any red). Skip convention: exit
+   125 = neutral, listed. Missing commands fail (127).
+2. gates.sh rewritten on the lib (same 12 gates, same
+   evidence layout, FAIL-line prefix stable).
+3. scripts/release_gates_test.go: 5 scenarios (green-zero,
+   fail-nonzero, multi-fail-all-reported, skip-neutral,
+   missing-command-127) — self-hosted in the scripts gate.
+4. CI release job runs `task release:gates` (needs verify+
+   modules); ci-parity checks its presence.
+
+## Files changed
+- scripts/release/{gates_lib.sh (new),gates.sh}
+- scripts/release_gates_test.go (new)
+- .github/workflows/ci.yml (release job)
+- scripts/release/ci-parity.sh (umbrella check)
+
+## RED evidence
+- Old pattern replay (/tmp sketch): FAIL printed, exit 0.
+- New lib, fake failing gate: exit 1 + FAIL line (test).
+
+## GREEN evidence
+- 5/5 harness tests; `task release:gates:ci-parity` green.
+- Real umbrella run (gates-20261204T105223Z): 10 PASS, 2
+  FAIL (unit-root store guards + policy), exit status 1 —
+  task reports failure. Umbrella exit propagation proven
+  end to end.
+- Incident during proof: the policy FAIL was live debris
+  (my own export misfire recreated miniapps/leadestimate/;
+  removed + export guard added). The umbrella caught a real
+  regression the same run it was fixed — kept as evidence.
+
+## Broader gates
+- scripts package green (incl. 5 new tests); YAML valid.
+- Known reds unchanged: 2 store guards (R9-owned), scripts
+  PTY flake (R7-m3-owned).
+
+## Remaining limitations
+- None for M2. Release verdict still needs R9 + owner legs.
+
+## Disposition
+MAJOR CLOSED. Invariant holds: the umbrella exit code is the
+release signal (nonzero on any red), observed by CI.

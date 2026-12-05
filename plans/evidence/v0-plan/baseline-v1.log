@@ -1,0 +1,27 @@
+# P0 baseline — v1
+target: 9278e646affb6dcd640dae52e91676469971c9cd (main)
+date-utc: 2026-12-04
+worktree: clean except `?? plans/prompt77/` (this mandate + tracker;
+the only delta at P0 start)
+
+## Method
+Inspection only (git, go list, task --list, file reads, greps). No
+test execution for green claims; no source modifications.
+
+## Baseline facts (verified this run)
+- HEAD 9278e64 "prompt76" on main; prior HEAD 2b5ce5f "M5 complete".
+- Root module github.com/PithomLabs/miniapp-studio (go 1.27.3);
+  kernel/ is a separate module github.com/PithomLabs/miniapp-kernel.
+- Taskfiles: dev, ops, w0, cred, w1, w2, miniapp1, kernel, mcp,
+  policy (+ root includes). `task --list` enumerates live targets.
+- Kernel T2 is Neon-branch based (TB8 retired Docker PG flow):
+  `kernel:db:check` + `kernel:test:db` (PG16+PG18 branch URLs).
+- Dev DB is Neon-first per docs/dev-contract.md (PG18 gate).
+- Policy gate: `task policy:check` (TB3); package boundary registry
+  in policy/boundary.go (TB4).
+- CI: .github/workflows/policy.yml (TB10).
+- Frozen authorities intact on disk: plans/patterns_plan2.md,
+  docs/adr/0003-dbos-adoption-studio.md,
+  docs/adr/kernel/0001-txpolicy-cancel-authz.md (Ratified),
+  docs/architecture/technology-boundary-policy-v1.md,
+  plans/prompt76/ (todo.md COMPLETE verdicts + adv_review2.md).

@@ -1,0 +1,16 @@
+== R4-PROBE export + independence leg ==
+date: 20261204T190229Z
+host=ep-summer-heart-bb5ylz53.c-15.us-east-1.aws.neon.tech db=neondb
+export dst: /tmp/mompop-s5
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator	0.274s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/approval	2.017s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/contacts	0.208s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/followup	0.006s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/lead	0.005s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/persist	0.785s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/pricing	0.004s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/server	0.017s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/usecase	0.008s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/worker	0.007s
+export OK: /tmp/mompop-s5
+evidence: /home/chaschel/Documents/go/miniapp-studio/plans/evidence/v0-impl/indep-probe-20261204T190241Z.json (pass=4 fail=9)

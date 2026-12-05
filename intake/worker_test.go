@@ -135,7 +135,24 @@ func TestPollOnceFatalBoundsUnknownDB(t *testing.T) {
 	bridge := &scriptBridge{listErr: &ScopeError{Msg: "box auth refused"}}
 	// Two full poison cycles: terminal + backoff each time, but the
 	// stable UNKNOWN key keeps exactly one row.
+	lastTickSec := int64(-1)
 	for i := 0; i < 2; i++ {
+		// Poll job keys carry second-granularity timestamps: two
+		// cycles landing in the same second replay the first
+		// cycle's key and trip the already-queued invariant
+		// (legitimate product behavior). Slow environments never
+		// notice; fast ones collide deterministically. Wait out
+		// the second boundary (bounded) instead of assuming
+		// cycles are slow. The UNKNOWN assertion is unaffected:
+		// its dedup key has no timestamp component.
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Add(-time.Second).Unix() == lastTickSec {
+			if time.Now().After(deadline) {
+				t.Fatal("second boundary never rolled over")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		lastTickSec = time.Now().Add(-time.Second).Unix()
 		// Clear the fatal backoff so the tick re-fires immediately
 		// (production waits the hour out).
 		_ = store.InTenantTx(ctx, pool, tn, func(tx pgx.Tx) error {

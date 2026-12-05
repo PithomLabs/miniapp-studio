@@ -1,0 +1,41 @@
+# P5 hardening scope from actual findings — v1
+target: 9278e64 (main)
+date-utc: 2026-12-04
+method: static inspection only (gofmt, vet, targeted greps). No
+test execution. Cosmetic-only items excluded by rule.
+
+## Observed static state
+- `gofmt -l . kernel/`: CLEAN (no output).
+- `go vet ./...` (root): CLEAN (no output).
+- Dead-code/abandoned-experiment sweep: NOT PERFORMED statically
+  (needs test-covered removal analysis) → scoped as work unit
+  H1 in the canonical plan (static dead-code tool + per-package
+  audit, removal only with suite-green proof).
+
+## Hardening scope (from evidence, not taste)
+- H1 dead-code + dependency audit: run dead-code analysis +
+  `task policy:check`; remove abandoned experiments/unused deps
+  with green-gate proof per removal. (Trigger: 60+ root
+  packages; no recent audit on record.)
+- H2 error-semantics pass: audit error wrapping + sentinel
+  discipline on Studio control-plane paths (kernel paths were
+  hardened under K3-tx/F1; Studio paths never got the same
+  pass). Evidence: F1 plan residuals R1–R3 touch the same area.
+- H3 ctx/cancel/deadline propagation audit on Studio request
+  paths (mirror of the kernel F1 work; server/gateway/intake
+  surface). Concrete: every blocking call must honor ctx or
+  document why detached (recordCtx pattern as reference).
+- H4 race + crash-matrix completion for NEW code only (T1 pkgs,
+  Golden Path app): -race suites + crash-window tests at every
+  durable/external boundary. Existing suites carried (no
+  re-proof without cause).
+- H5 migration + bootstrap audit: fresh-bootstrap + upgrade
+  proof for Studio migrations + durable v1/v2 + Minapp-owned
+  Golden Path migrations on Neon (TB8 legs cover kernel only).
+- H6 secret/PII sweep of NEW surfaces (T1 emit paths, Golden
+  Path UI/API): redaction tests mirroring the mcp transcript
+  precedent (0600 patterns + absence verification + refusal).
+
+## Explicitly NOT in scope (cosmetic)
+- Renames, comment rewording, file moves without boundary
+  reason, dependency upgrades without CVE/release impact.

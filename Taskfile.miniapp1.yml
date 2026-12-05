@@ -26,7 +26,7 @@ tasks:
     desc: Start Miniapp-owned Postgres (docker, disposable)
     cmds:
       - docker rm -f {{.DB_CONTAINER}} 2>/dev/null || true
-      - docker run -d --name {{.DB_CONTAINER}} -e POSTGRES_PASSWORD=leadestimate -e POSTGRES_DB=leadestimate -p 5544:5432 postgres:16-alpine
+      - docker run -d --name {{.DB_CONTAINER}} -e POSTGRES_PASSWORD=leadestimate -e POSTGRES_DB=leadestimate -p 5544:5432 postgres:18-alpine
       - sleep 4
       - psql "{{.DB_DSN}}" -c 'select 1;'
 

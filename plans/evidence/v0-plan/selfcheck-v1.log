@@ -1,0 +1,30 @@
+# Pre-execution adversarial self-check — v1
+target: 9278e64 (main)
+date-utc: 2026-12-04
+method: prompt77/prompt_adv.md attack checklist applied read-only
+to v0-1-plan-v1.md §11 work units. No code changes.
+
+## Claims re-verified with read-only probes
+1. river/durable relocation blast radius: production importers =
+   admit/classbind.go ONLY, and only as import-path STRINGS
+   (:106/:110 equality matches for class markers), not API
+   use. Test coupling: runnerengines_test.go consts (4 sites)
+   + 12 admit/testdata fixtures. policy/boundary.go references
+   bare dir names (CoreDirs/AdapterDirs + one-way river→durable
+   rule). All inside WU-RIVER-MOVE/WU-DURABLE-MOVE scope
+   ("rewire 1 production importer + fixtures" + WU-T1HOME
+   registry entries). No plan change.
+2. minirun no-code mapping: kernel/minirun is imported by path
+   (classbind matches `kernelModule+"/minirun"`); apps use it
+   directly today. A t1/ wrapper would be pure indirection.
+   No plan change.
+3. T1 home necessity: root-level `policy` confirmed taken by
+   the Studio TB gate (policy/deps.go:1); bare-name root
+   placement impossible. t1/ + own go.mod stands.
+4. Golden Path base: estimator slice confirmed Class-A-only
+   (zero River/Durable/minirun/kernel imports); A–D is
+   greenfield assembly per §6. No plan change.
+
+## Verdict
+No BLOCKER, no MAJOR. Proceeding to execution. Full hostile
+review runs post-delivery per prompt_adv.md.

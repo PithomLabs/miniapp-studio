@@ -58,6 +58,8 @@ func runDev(args []string) error {
 		return runDevReset(args[1:])
 	case "test":
 		return runDevTest(args[1:])
+	case "test-neon":
+		return runDevTestNeon(args[1:])
 	case "fingerprint":
 		return runDevFingerprint(args[1:])
 	case "serve-init":
@@ -170,6 +172,10 @@ func ensureDevDatabase(ctx context.Context, base string, pol dbenv.EndpointPolic
 	// Defense in depth: both callers guard first, but this helper
 	// performs every mutation, so it refuses production itself.
 	if err := dbenv.RefuseProductionBranch(pol); err != nil {
+		return "", fmt.Errorf("dev init: %w", err)
+	}
+	// Owner-terminal init never runs under a test-local policy.
+	if err := pol.RequireNeon(); err != nil {
 		return "", fmt.Errorf("dev init: %w", err)
 	}
 	maint, err := dbenv.Pool(ctx, base, pol)
@@ -822,6 +828,19 @@ var dbTestPackages = []string{
 }
 
 func runDevTest(args []string) error {
+	// P7-2 cutover: `dev test` is the LOCAL Docker gate. Neon-bound
+	// flags are refused here (not ignored) so no caller silently
+	// runs the old hosted path; hosted proof lives at `dev test-neon`.
+	for _, a := range args {
+		if a == "--metadata-file" || a == "--dsn-file" ||
+			strings.HasPrefix(a, "--metadata-file=") || strings.HasPrefix(a, "--dsn-file=") {
+			return fmt.Errorf("dev test: Neon binding flags moved to `dev test-neon` (this verb runs the local Docker gate only)")
+		}
+	}
+	return runDevTestLocal(args)
+}
+
+func runDevTestLegacy(args []string) error {
 	fs := flag.NewFlagSet("dev test", flag.ContinueOnError)
 	dbOnly := fs.Bool("db-only", false, "run only database-touching packages")
 	runPattern := fs.String("run", "", "pass -run to go test")
@@ -854,38 +873,11 @@ func runDevTest(args []string) error {
 		if *metadataFile == "" || *dsnFile == "" {
 			return fmt.Errorf("dev test: --metadata-file and --dsn-file go together")
 		}
-		pol, err := dbenv.PolicyFromFile(*metadataFile)
+		env, err := childEnvFromBinding(*metadataFile, *dsnFile)
 		if err != nil {
-			return err
-		}
-		if err := dbenv.RefuseProductionBranch(pol); err != nil {
 			return fmt.Errorf("dev test: %w", err)
 		}
-		raw, _, err := secrets.ReadSecureFile(*dsnFile, secrets.MaxValueBytes)
-		if err != nil {
-			return fmt.Errorf("dev test: read DSN file: %v", err)
-		}
-		dsn := strings.TrimSpace(string(raw))
-		for i := range raw {
-			raw[i] = 0
-		}
-		if _, err := dbenv.CheckEndpoint(dsn, pol); err != nil {
-			return err
-		}
-		protected := "false"
-		if pol.Protected {
-			protected = "true"
-		}
-		cmd.Env = append(os.Environ(),
-			"TEST_DATABASE_URL="+dsn,
-			"NEON_PROJECT_ID="+pol.ProjectID,
-			"NEON_BRANCH_ID="+pol.BranchID,
-			"NEON_PARENT_BRANCH="+pol.ParentBranch,
-			"NEON_ENDPOINT_HOSTS="+strings.Join(pol.Hosts, ","),
-			"NEON_PROJECT_NAME="+pol.ProjectName,
-			"NEON_BRANCH_NAME="+pol.BranchName,
-			"NEON_BRANCH_PROTECTED="+protected,
-		)
+		cmd.Env = env
 	}
 	if err := cmd.Run(); err != nil {
 		if exit, ok := err.(*exec.ExitError); ok {

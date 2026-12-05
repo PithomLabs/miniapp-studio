@@ -13,6 +13,9 @@ mem.out
 
 # Dependencies (fetched, never committed)
 /vendor/
+# Release exports vendor inside the EXPORT COPY only; a vendor tree
+# here would shadow the dev replaces and pollute policy scans.
+miniapps/mom_n_pop/estimator/vendor/
 
 # Local secrets and environment — never commit credential values
 .env

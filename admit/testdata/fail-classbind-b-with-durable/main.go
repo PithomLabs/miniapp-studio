@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/PithomLabs/miniapp-kernel/minirun"
-	"github.com/PithomLabs/miniapp-studio/durable"
+	"github.com/PithomLabs/miniapp-t1/durable"
 	"github.com/riverqueue/river"
 )
 

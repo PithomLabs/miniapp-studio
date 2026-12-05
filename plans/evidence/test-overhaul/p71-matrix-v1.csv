@@ -1,0 +1,21 @@
+package,tests,t0,t1,t2,notes
+store,63,6,53,4,round-trip UNPROVEN (30m x2)
+server,73,52,21,0,sender 27 hermetic-TIMING; P7-4 clock candidate
+tools,114,22,92,0,artifact_verify UNPROVEN (30m)
+testdb,7,1,0,6,provision/policy; logic may demote in P7-2
+runner,37,34,3,0,
+spike,3,0,3,0,
+sandbox,22,20,2,0,
+cmd/studio,253,202,14,37,HOSTED parts provisional; logic splits in P7-2
+broker,23,6,17,0,
+invite,17,0,17,0,offboard via helpers
+capability,10,2,8,0,
+attest,5,0,5,0,
+automation,12,5,7,0,
+availability,10,7,3,0,
+w1pilot,17,6,11,0,drill P7-4 barrier candidate
+orch,45,26,19,0,logic hermetic-TIMING
+intake,58,15,43,0,logic P7-4 candidate
+mcp,33,29,4,0,MCP T2 task is T3
+grants,19,0,19,0,
+TOTAL,821,433,341,47,

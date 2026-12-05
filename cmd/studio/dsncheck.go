@@ -12,6 +12,9 @@ import (
 // runs this first. Tests calling server.New/serveOn directly bypass it by
 // design (test DSNs follow testdb conventions instead).
 func checkServerDSNs(cfg server.Config, pol dbenv.EndpointPolicy) error {
+	if err := pol.RequireNeon(); err != nil {
+		return err
+	}
 	if _, err := dbenv.CheckEndpoint(cfg.DatabaseURL, pol); err != nil {
 		return fmt.Errorf("STUDIO_DATABASE_URL: %w", err)
 	}

@@ -1,0 +1,147 @@
+# P7-5 narrow hosted proof — v1 AGENT-COMPLETE (owner run pending)
+date-utc: 2026-12-04
+
+## Narrow suite (decision 1: T2-matrix tests only, no migration back)
+- Provisioning pair: TestRunDSNSingleton, TestRunDSNRejectsUnapprovedChild.
+- Declared T2:: TestStudioLookupSetRepair + 4 provision/gateway verb tests.
+- Gap-fill (new, P7-1 R1 gaps): TestLiveTLSVerifiedConnectionDB
+  (pg_stat_ssl: TLS 1.2+, verified chain), TestLiveBranchBindingDB
+  (host∈policy + major + run-pattern, end-to-end), plus
+  TestLiveSuspendScopeDocuments (xact-lock held-then-released
+  across sessions — mechanism proof; true suspend uninducible,
+  recorded as accepted residual with reasoning).
+- All 9 skip T2: without Neon (verified locally); -run pattern
+  pinned by TestNarrowSuiteCoversDeclaredHosted (repo-wide scan:
+  every T2: skip-site must match, helper-mediated included).
+- Ordinary behavioral tests: NONE hosted. 945+ proofs stay Docker.
+
+## UNPROVEN revisit (decision 2: nothing converted to green)
+- store round-trip (R10 timeout) → RE-PROVEN in Docker gate
+  (green, ~2s). Closed as T1.
+- tools artifact-verify (R10 timeout) → RE-PROVEN in Docker
+  gate. Closed as T1.
+- server gateway 1s assertion (R10 fail) → RE-PROVEN Docker
+  (10/10 fresh processes). Closed as T1 (timing-coupled but
+  stable on fast substrate; documented).
+- devtest2 server..grants UNRUN-on-Neon → covered by Docker
+  gate greens + narrow T2 residue. Closed per tier rules.
+- kernel hosted-timing → OUT OF SCOPE (separate module/track);
+  carried, not closed. Docker-green stands as counterfactual
+  only. The kernel-track decision still gates v0.1.0 GO.
+- Gap-fill + declared T2: tests → UNPROVEN until the owner
+  narrow run below executes them.
+
+## Preflight + refusal paths (decisions 3+5)
+- 7 checks implemented: reachability+TLS, PG major, identity,
+  CREATEDB+CREATEROLE role, duplicate endpoints, cold/warm
+  readiness timing, stale run DBs. Whole preflight under a
+  90s ctx deadline (pgx dials hang otherwise — adversarial
+  finding, fixed).
+- Refusal demonstrations: missing bind flags (CLI, no network),
+  missing/red/stale Docker proof (unit + live CLI), duplicate
+  endpoints (unit), wrong PG version (live Docker PG16),
+  plaintext-vs-TLS (live handshake refusal), FP mismatch +
+  missing template (live), stale tree (fingerprint recompute).
+- Live-Neon refusal paths (dead endpoint, wrong branch) run
+  owner-side only if triggered; logic shared with proven paths.
+
+## Exact-source proof (decision 4 + safeguard)
+- Final `dev:check` green + full `dev:test` AFTER all P7-5
+  implementation changes: 958/0/19, exit 0, proof
+  localgate-20261205T005940Z/proof.json. Fingerprint covers
+  content hashes + full status listing (evidence excluded —
+  adversarial finding: else no proof self-verifies).
+- The neon verb recomputes the fingerprint live and refuses
+  any drift. P7-4's proof is already invalid (superseded).
+
+## Adversarial assessment (hosted boundary; structural only)
+Four findings, all fixed in-stage (no deferrals):
+1. Fingerprint missed non-Go/non-migration mutations (fixtures,
+   configs) → status listing hashed (minus evidence self-ref).
+2. Narrow -run regex would rot like the TRUNCATE list →
+   repo-wide coverage guard test (helper-aware, self-excluding).
+3. Preflight role check missed CREATEROLE → added (provisioning
+   needs it, not just CREATEDB).
+4. Proof/transcript artifacts not leak-scanned → writeProof now
+   scans for run secrets and refuses (deletes + fails) on hit.
+5. Preflight dials had no deadline → 90s ctx bound.
+No remaining structural blockers in the hosted boundary as
+implemented. Non-issues confirmed: local-gate NEON stripping,
+RequireNeon at 4 prod gates, static confinement (green).
+
+## Owner run (decision 6; NOT YET EXECUTED)
+Command (self-capturing; bind files already in place):
+  task dev:test:neon
+Expected: preflight lines → proof verification → narrow suite
+(9 tests across testdb/store/cmd-studio) → transcript path.
+Paste the transcript path; agent verifies + files. No broad
+suite, no other databases, no promotion of any kind.
+Transcripts land under plans/evidence/test-overhaul/ (separate
+track; v0-impl untouched).
+
+## Preserved (decisions 7+8)
+- SetVersion stays separately tracked (p74-setversion-item).
+- R10 remains BLOCKED; no GO/migration/deploy/commit/tag/push.
+- v0.1.0 release evidence untouched; new track separate.
+
+## Owner narrow run #1 (partial results + TLS oracle fix)
+- testdb: BranchBinding PASS, SuspendScope PASS, RunDSN pair
+  PASS; TLS test FAILED on its server-side pg_stat_ssl oracle
+  (ssl=false/version NULL through the routed endpoint).
+- Diagnosis: server-side view is the wrong oracle behind a
+  pooled/proxied endpoint (client TLS terminates at the
+  proxy). Fixed the test the same turn: PRIMARY assertion is
+  now client-side tls.ConnectionState (handshake, >=1.2,
+  peer certs, verified chains); server view kept as
+  diagnostics only. If the client leg were plaintext the
+  test would fail naming pinning bypass — the re-run
+  distinguishes definitively.
+- store: set_repair PASS on Neon (191s) — T2: classification
+  confirmed (quirk reproduces only under the Neon role model).
+- cmd/studio verb tests ran after; transcript pending.
+- Final Docker gate AFTER all P7-5 changes (safeguard):
+  958/0/19, exit 0, proof localgate-20261205T010908Z
+  (pointer updated). This — not the P7-4 proof — is what
+  the re-run's proof gate will verify.
+
+## Owner narrow run #1 COMPLETE (exit 1, sole cause superseded)
+- testdb: 4/5 (TLS oracle fail — fixed client-side since).
+- store: set_repair PASS (Neon role model proven).
+- cmd/studio: ALL PASS incl. all 4 provision/gateway verb
+  tests (22s/23s/43s; 290s package) — owner-verb + binding
+  chain proven end-to-end on the live branch.
+- Task exit 1 SOLELY from the superseded TLS oracle. No
+  other failure, no preflight complaint, no proof-gate
+  refusal (Docker proof verified OK — gate works live).
+- Remaining hosted proof: exactly one test
+  (TestLiveTLSVerifiedConnectionDB, fixed oracle).
+
+## Narrow-run tooling hardening (post run #1)
+- `dev test-neon` gained --run passthrough (default: full
+  narrow suite) + self-capturing leak-checked transcripts
+  (zero-CLI §3.4 gap closed; pastes no longer needed).
+- Docker proof refreshed after the change: 958/0/19, exit 0
+  (localgate-20261205T012744Z) — this is the proof the next
+  owner run verifies against.
+
+## Fingerprint scope fix (owner-run finding)
+- First narrow re-run refused: proof fp computed BEFORE agent
+  filed tracker/evidence lines, which the status-hash covered.
+  Correct refusal, wrong scope: workflow churn (docs, plans,
+  trackers, evidence) must never void a proof.
+- Fix: single fingerprintedPath matcher (Go, SQL, shell,
+  Taskfiles, module files, testdata) for BOTH the content
+  hash and the status hash; everything else excluded.
+  Unit-tested both directions. Full gate re-run green:
+  959/0/19, proof localgate-20261205T013349Z.
+
+## Owner narrow re-run: 5/5 GREEN (neon-20261205T013546Z.log)
+- TestLiveTLSVerifiedConnectionDB PASS (31s): client TLS 1.3
+  (0x304/0x1301) with verified chains against
+  CN=*.c-15.us-east-1.aws.neon.tech. Server-side view
+  ssl=false recorded as diagnostics — proxy theory PROVEN
+  (TLS terminates before Postgres on routed endpoints);
+  no pinning bypass exists.
+- BranchBinding, SuspendScope, RunDSN pair: all PASS.
+- Combined with run #1 (set_repair + 4 verb tests green):
+  NARROW SUITE 9/9 PROVEN on live Neon. P7-5 COMPLETE.

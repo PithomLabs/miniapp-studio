@@ -92,28 +92,6 @@ func splitClientKey(args map[string]any) (key string, err error) {
 	return s, nil
 }
 
-// classAllows reports whether princ's key class may reach a canonical
-// tool at all. Agent-worker reads need a further per-call assignment
-// scope check (scopeAgentRead); everything else is decided here.
-func classAllows(princ Principal, canonical string) bool {
-	for _, def := range readTools {
-		if def.canonical == canonical {
-			return true // all classes may read; agents are scoped per call
-		}
-	}
-	for _, def := range agentTools {
-		if def.canonical == canonical {
-			return princ.Class == ClassAgentWorker
-		}
-	}
-	for _, def := range ownerTools {
-		if def.canonical == canonical {
-			return princ.Class == ClassOwnerControl
-		}
-	}
-	return false
-}
-
 // auditDeny records one matrix denial as a single JSON line: tenant,
 // class, non-identifying label, tool, and fixed reason. No input
 // excerpts, no secret material, ever. The writer defaults to stderr

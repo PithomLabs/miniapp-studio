@@ -121,6 +121,64 @@ func TestRun_KernelGoModScanned(t *testing.T) {
 	}
 }
 
+func TestRun_T1NestedModuleScanned(t *testing.T) {
+	dir := writeGateTree(t, gateCleanMod)
+	if err := os.MkdirAll(filepath.Join(dir, "t1", "evil"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "t1", "go.mod"), []byte("module example.com/gate/t1\n\ngo 1.27.3\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	evil := "package evil\n\nimport _ \"github.com/slack-go/slack\"\n\nvar X = 1\n"
+	if err := os.WriteFile(filepath.Join(dir, "t1", "evil", "evil.go"), []byte(evil), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if code := run(dir, &buf); code == 0 {
+		t.Fatal("nested t1 module must be scanned")
+	}
+	if !strings.Contains(buf.String(), "boundary/sdk-in-core") || !strings.Contains(buf.String(), "t1/evil") {
+		t.Errorf("output must flag t1/evil SDK use; got:\n%s", buf.String())
+	}
+}
+
+func TestRun_T1GoModScanned(t *testing.T) {
+	dir := writeGateTree(t, gateCleanMod)
+	if err := os.MkdirAll(filepath.Join(dir, "t1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tmod := "module example.com/gate/t1\n\ngo 1.27.3\n\nrequire modernc.org/sqlite v1.62.0\n"
+	if err := os.WriteFile(filepath.Join(dir, "t1", "go.mod"), []byte(tmod), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if code := run(dir, &buf); code == 0 {
+		t.Fatal("banned t1 dep must fail the gate")
+	}
+	if !strings.Contains(buf.String(), "t1/go.mod") {
+		t.Errorf("output must attribute the finding to t1/go.mod; got:\n%s", buf.String())
+	}
+}
+
+func TestRun_T1ReplaceAllowed(t *testing.T) {
+	dir := writeGateTree(t, gateCleanMod)
+	if err := os.MkdirAll(filepath.Join(dir, "t1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tmod := "module example.com/gate/t1\n\ngo 1.27.3\n\nrequire github.com/jackc/pgx/v5 v5.13.0\n\nreplace github.com/PithomLabs/miniapp-kernel => ../kernel\n"
+	if err := os.WriteFile(filepath.Join(dir, "t1", "go.mod"), []byte(tmod), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	okpkg := "package okpkg\n\nvar X = 1\n"
+	if err := os.WriteFile(filepath.Join(dir, "t1", "okpkg.go"), []byte(okpkg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if code := run(dir, &buf); code != 0 {
+		t.Fatalf("allowed t1 replace must pass; got:\n%s", buf.String())
+	}
+}
+
 func TestRun_TransitiveWiringUsesLister(t *testing.T) {
 	dir := writeGateTree(t, gateCleanMod)
 	old := listProdDepsFunc

@@ -1,0 +1,23 @@
+# P2 capability inclusion/deferment — v1
+target: 9278e64 (main)
+date-utc: 2026-12-04
+method: Golden Path needs (mandate §4) × in-tree status. AI-disabled
+rule enforced: nothing AI-dependent is required.
+
+## Rulings
+| pkg | ruling | rationale + evidence |
+|---|---|---|
+| webauth | INCLUDE — build (MISSING) | Golden Path needs human-facing app auth (§4 Class A + §Reference UI). No in-tree base. Narrow: session + web security for the example. |
+| approvals | INCLUDE — build (MISSING) | Class D estimate-approval wait/resume needs the approval lifecycle. Root approve/ is Studio-side ceremonies — reference only, app boundary. |
+| river | INCLUDE — relocate + assess | Implemented (decision1 RT: adapter/enqueue/runner/migrate/resume/tenant + tests + live proof). ONE production importer (admit/classbind.go) + fixtures ⇒ low-cost move into t1/ home. Assess: strip Studio coupling, keep D1 seam (River delivers, minirun/K5–K8 execute). |
+| durable | INCLUDE — relocate + assess | Implemented (decision1 RTD: runtime/memory/pg + v1+v2 migrations + conformance + live proof). Importers are fixtures only ⇒ trivial move into t1/ home. Assess: sequential-steps-only MVP scope vs current surface (anything beyond mandate §4 Class D list defers). |
+| aillib | DEFER | AI-optional mandate (§4: reference works AI-disabled; business tests pass without model/agent). No in-tree base. Pipeline with promotion condition (first AI-enabled Miniapp). |
+| toolbound | DEFER | Same as aillib (agent/tool invocation is AI-adjacent; Golden Path has no agent ingress). |
+| blobkit | DEFER | Golden Path contact import is structured records, not documents (no evidence of file/document need in §4). Pipeline with promotion condition (first document-ingesting Miniapp). |
+
+## Notes
+- Relocation (river/, durable/ → t1/) keeps git history via `git mv`
+  (implementation phase, separate authorization).
+- webauth/approvals must not duplicate K3/Miniapp-local auth or
+  Studio approve/ ceremonies: app-local mechanics only, boundaries
+  pinned by conformance tests.

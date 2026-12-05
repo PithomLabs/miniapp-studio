@@ -1,0 +1,71 @@
+?   	github.com/PithomLabs/miniapp-studio	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/admit	15.941s
+ok  	github.com/PithomLabs/miniapp-studio/agentenv	0.011s
+ok  	github.com/PithomLabs/miniapp-studio/agentlaunch	0.036s
+ok  	github.com/PithomLabs/miniapp-studio/approve	0.166s
+ok  	github.com/PithomLabs/miniapp-studio/apps	0.026s
+ok  	github.com/PithomLabs/miniapp-studio/artifact	0.022s
+ok  	github.com/PithomLabs/miniapp-studio/attest	0.017s
+ok  	github.com/PithomLabs/miniapp-studio/automation	0.023s
+ok  	github.com/PithomLabs/miniapp-studio/availability	0.030s
+ok  	github.com/PithomLabs/miniapp-studio/broker	0.032s
+ok  	github.com/PithomLabs/miniapp-studio/capability	0.025s
+ok  	github.com/PithomLabs/miniapp-studio/clicontract	0.012s
+ok  	github.com/PithomLabs/miniapp-studio/cmd/gateway	0.053s
+?   	github.com/PithomLabs/miniapp-studio/cmd/hostexec	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/cmd/studio	29.469s
+ok  	github.com/PithomLabs/miniapp-studio/connector	0.014s
+ok  	github.com/PithomLabs/miniapp-studio/control	1.845s
+ok  	github.com/PithomLabs/miniapp-studio/dbenv	0.082s
+ok  	github.com/PithomLabs/miniapp-studio/deploy	2.981s
+ok  	github.com/PithomLabs/miniapp-studio/e2e/boundary_b	0.013s
+ok  	github.com/PithomLabs/miniapp-studio/envelope	0.061s
+ok  	github.com/PithomLabs/miniapp-studio/fly	0.140s
+ok  	github.com/PithomLabs/miniapp-studio/gateway	3.691s
+ok  	github.com/PithomLabs/miniapp-studio/genbuild	0.055s
+ok  	github.com/PithomLabs/miniapp-studio/generate	0.061s
+ok  	github.com/PithomLabs/miniapp-studio/geninput	0.022s
+ok  	github.com/PithomLabs/miniapp-studio/grants	0.016s
+ok  	github.com/PithomLabs/miniapp-studio/hostexec	1.113s
+ok  	github.com/PithomLabs/miniapp-studio/intake	0.029s
+?   	github.com/PithomLabs/miniapp-studio/internal/schemaeval	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/invite	0.018s
+ok  	github.com/PithomLabs/miniapp-studio/mcp	0.616s
+ok  	github.com/PithomLabs/miniapp-studio/migratedb	3.287s
+ok  	github.com/PithomLabs/miniapp-studio/models	0.006s
+ok  	github.com/PithomLabs/miniapp-studio/orch	0.093s
+ok  	github.com/PithomLabs/miniapp-studio/policy	0.012s
+ok  	github.com/PithomLabs/miniapp-studio/policy/cmd/check	0.975s
+ok  	github.com/PithomLabs/miniapp-studio/preflight	0.022s
+ok  	github.com/PithomLabs/miniapp-studio/proxy	4.301s
+ok  	github.com/PithomLabs/miniapp-studio/r0	0.009s
+ok  	github.com/PithomLabs/miniapp-studio/receipts	0.008s
+ok  	github.com/PithomLabs/miniapp-studio/runner	0.193s
+ok  	github.com/PithomLabs/miniapp-studio/sandbox	0.631s
+ok  	github.com/PithomLabs/miniapp-studio/scripts	18.335s
+ok  	github.com/PithomLabs/miniapp-studio/secrets	0.059s
+ok  	github.com/PithomLabs/miniapp-studio/secretspan	0.009s
+ok  	github.com/PithomLabs/miniapp-studio/server	0.167s
+ok  	github.com/PithomLabs/miniapp-studio/spec	0.625s
+ok  	github.com/PithomLabs/miniapp-studio/spike	0.030s
+2026/12/04 18:52:30 WARN tenant reset failed; destroying connection timeout=true
+--- FAIL: TestNoProdDbenvImport (0.06s)
+    provision_guard_test.go:152: dbenv imported by production files:
+          - cmd/studio/configcred.go
+          - cmd/studio/dsncheck.go
+          - cmd/studio/mcp.go
+          - store/pool.go
+--- FAIL: TestV1ImporterAllowlist (0.06s)
+    provision_guard_test.go:232: undispositioned spec importers (disposition in acceptance-remediation plan §2 first):
+          - admit/classbind.go
+          - admit/summary.go
+          - miniapps/mom_n_pop/specbuild/main.go
+FAIL
+FAIL	github.com/PithomLabs/miniapp-studio/store	0.642s
+ok  	github.com/PithomLabs/miniapp-studio/testdb	0.972s
+ok  	github.com/PithomLabs/miniapp-studio/testrun	1.596s
+ok  	github.com/PithomLabs/miniapp-studio/testrunner	0.840s
+ok  	github.com/PithomLabs/miniapp-studio/tools	0.037s
+ok  	github.com/PithomLabs/miniapp-studio/w1pilot	0.022s
+ok  	github.com/PithomLabs/miniapp-studio/wizard	0.073s
+FAIL

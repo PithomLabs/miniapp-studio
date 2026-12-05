@@ -1,0 +1,55 @@
+# R9 residual reconciliation — v1
+date-utc: 2026-12-04
+
+## Method
+Re-traced every R0 finding + prompt76/77 residual to current
+implementation (grep + test, no trust in prose). Disposition
+each: CLOSED (evidence), KEPT-OPEN (owner leg), or DEFERRED
+(with promotion condition).
+
+## Adversarial findings: all CLOSED agent-side
+- B1 CLOSED: DecideTx (t1/approvals/pgstore.go),
+  InsertSignalTx (t1/durable/pgstore.go), idempotent
+  resend via ReconcileIssuance (approval.go:609) +
+  ReconcileSend (followup); 9 B1 tests green.
+- B2 CLOSED: Ambiguous classification + unified Sender
+  (t1/providerkit/providerkit.go); reconcile on both
+  paths; B2 suite green.
+- M1 CLOSED: vendored export + offline 10/10 proof;
+  owner leg R4-PROBE outstanding (loopback, not code).
+- M2 CLOSED: gates.sh ends in gates_exit accumulation
+  (verified in-tree); harness regression green.
+- M3 CLOSED: store suite green incl. symbol tests
+  (TestMigrateDbenvSymbolRestriction,
+  TestPolicyOnlyDbenvSymbolRestriction,
+  TestV1ImporterAllowlist*); 3 spec Deferred entries.
+- M4 CLOSED: prod wire.go uses PG durable/approvals/
+  evidence stores (:93/:102/:126); vacuous recovery
+  test deleted (zero refs).
+- m1 CLOSED: approval/policy.go (tenant-match,
+  known-decider, SoD, eligible-decider) enforced in
+  Flow.Decide; two-principal tests.
+- m2 CLOSED: doc corrections landed (verified diffs).
+- m3 CLOSED: scripts/lib/prompt.sh:25 stty -echo
+  before prompt; static RED test + HEAD shape.
+- m4 CLOSED: durable TTL over ManualClock tests.
+
+## R0 residuals
+- Live legs (Neon/loopback/CI): KEPT-OPEN by policy —
+  R3-NEON, R4-PROBE, R10-LIVE are owner-terminal
+  transcripts (commands in R10 report).
+- Sessions memory-only: DEFERRED with rationale
+  recorded (accepted scope); promote if multi-instance
+  serve is ever required.
+- resilience/runlib/lifecycle unused: DEFERRED —
+  tested libraries, genuine need only; no contrived
+  usage added.
+- Frozen authorities: re-verified INTACT (catalogue
+  15/15 via policy:check; w1pilot untouched; no
+  kernel→T1 imports per boundary tests).
+
+## T1 audit F-T1-1..F-T1-8: all CLOSED (see rem-t1fix-v1.log)
+
+## Verdict
+Zero unresolved agent-side residuals. Only owner-terminal
+live legs remain; they are evidence legs, not code gaps.

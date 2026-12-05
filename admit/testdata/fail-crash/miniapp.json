@@ -1,1 +1,1 @@
-{"id":"fail-crash","owner":"t","workflows":[{"id":"flow","class":"D","substrate":"pgnative","database":"neon","files":["*.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-studio"]}
+{"id":"fail-crash","owner":"t","workflows":[{"id":"flow","class":"D","substrate":"pgnative","database":"neon","files":["*.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-studio","github.com/PithomLabs/miniapp-t1"]}

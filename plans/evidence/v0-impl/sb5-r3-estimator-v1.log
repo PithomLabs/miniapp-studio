@@ -1,0 +1,307 @@
+== R3-NEON estimator leg ==
+date: 20261204T130742Z
+host=ep-summer-heart-bb5ylz53.c-15.us-east-1.aws.neon.tech db=neondb
+cmd: go test ./persist/ ./approval/ . -count=1 -v (in /home/chaschel/Documents/go/miniapp-studio/miniapps/mom_n_pop/estimator)
+=== RUN   TestLoadRateCard
+--- PASS: TestLoadRateCard (0.00s)
+=== RUN   TestParseRequestStrict
+--- PASS: TestParseRequestStrict (0.00s)
+=== RUN   TestSubmitRoundTrip
+--- PASS: TestSubmitRoundTrip (21.71s)
+=== RUN   TestSubmitDuplicate
+--- PASS: TestSubmitDuplicate (13.21s)
+=== RUN   TestSubmitConcurrentDuplicate
+--- PASS: TestSubmitConcurrentDuplicate (15.85s)
+=== RUN   TestSubmitInvalidLeavesNothing
+--- PASS: TestSubmitInvalidLeavesNothing (8.00s)
+=== RUN   TestKillRestartRecovery
+--- PASS: TestKillRestartRecovery (32.56s)
+=== RUN   TestSecretHygiene
+--- PASS: TestSecretHygiene (0.78s)
+=== RUN   TestListEstimates
+--- PASS: TestListEstimates (12.78s)
+=== RUN   TestInboxRecordList
+--- PASS: TestInboxRecordList (9.25s)
+=== RUN   TestPGLeadStoreConformance
+=== RUN   TestPGLeadStoreConformance/CreateGet
+=== RUN   TestPGLeadStoreConformance/Isolation
+=== RUN   TestPGLeadStoreConformance/FailClosed
+=== RUN   TestPGLeadStoreConformance/List
+--- PASS: TestPGLeadStoreConformance (11.55s)
+    --- PASS: TestPGLeadStoreConformance/CreateGet (1.19s)
+    --- PASS: TestPGLeadStoreConformance/Isolation (0.83s)
+    --- PASS: TestPGLeadStoreConformance/FailClosed (0.00s)
+    --- PASS: TestPGLeadStoreConformance/List (2.21s)
+=== RUN   TestPGContactSinkConformance
+=== RUN   TestPGContactSinkConformance/PutList
+=== RUN   TestPGContactSinkConformance/Overwrite
+=== RUN   TestPGContactSinkConformance/FailClosed
+--- PASS: TestPGContactSinkConformance (9.72s)
+    --- PASS: TestPGContactSinkConformance/PutList (1.92s)
+    --- PASS: TestPGContactSinkConformance/Overwrite (0.84s)
+    --- PASS: TestPGContactSinkConformance/FailClosed (0.00s)
+=== RUN   TestMigrateConcurrentBoot
+--- PASS: TestMigrateConcurrentBoot (26.47s)
+PASS
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/persist	161.882s
+=== RUN   TestStartRejectsInvalidRequest
+--- PASS: TestStartRejectsInvalidRequest (0.00s)
+=== RUN   TestApproveIssuesExactlyOnce
+--- PASS: TestApproveIssuesExactlyOnce (0.00s)
+=== RUN   TestDenyRecordsDenialWithoutIssuance
+--- PASS: TestDenyRecordsDenialWithoutIssuance (0.00s)
+=== RUN   TestCrossTenantIsolation
+--- PASS: TestCrossTenantIsolation (0.00s)
+=== RUN   TestIssuanceFailureIsTerminalAndBounded
+--- PASS: TestIssuanceFailureIsTerminalAndBounded (0.00s)
+=== RUN   TestDoubleDecideRefused
+--- PASS: TestDoubleDecideRefused (0.00s)
+=== RUN   TestIssuanceJournaledWithEvidence
+--- PASS: TestIssuanceJournaledWithEvidence (0.00s)
+=== RUN   TestCancelStopsWorkflowAndRefusesLateDecide
+--- PASS: TestCancelStopsWorkflowAndRefusesLateDecide (0.00s)
+=== RUN   TestB1_SignalFailureHealsOnResend
+--- PASS: TestB1_SignalFailureHealsOnResend (0.00s)
+=== RUN   TestB1_TerminationHealsOnRebuild
+--- PASS: TestB1_TerminationHealsOnRebuild (0.00s)
+=== RUN   TestB1_DecideRollbackLeavesPending
+--- PASS: TestB1_DecideRollbackLeavesPending (0.00s)
+=== RUN   TestB1_LostAckHeals
+--- PASS: TestB1_LostAckHeals (0.00s)
+=== RUN   TestB1_RepeatedIdenticalDecide
+--- PASS: TestB1_RepeatedIdenticalDecide (0.00s)
+=== RUN   TestB1_ConflictingDecideRefused
+--- PASS: TestB1_ConflictingDecideRefused (0.00s)
+=== RUN   TestB1_ConcurrentDecide
+--- PASS: TestB1_ConcurrentDecide (0.00s)
+=== RUN   TestB1_DuplicateSignalSingleIssue
+--- PASS: TestB1_DuplicateSignalSingleIssue (0.00s)
+=== RUN   TestB1_RebuildShape
+--- PASS: TestB1_RebuildShape (0.00s)
+=== RUN   TestB2_AmbiguousParksUnknown
+--- PASS: TestB2_AmbiguousParksUnknown (0.00s)
+=== RUN   TestB2_CrashAfterAcceptanceReconciles
+--- PASS: TestB2_CrashAfterAcceptanceReconciles (0.00s)
+=== RUN   TestB2_ReconcileConfirmsFailure
+--- PASS: TestB2_ReconcileConfirmsFailure (0.00s)
+=== RUN   TestB2_ReconcileIndeterminateHolds
+--- PASS: TestB2_ReconcileIndeterminateHolds (0.00s)
+=== RUN   TestB2_DuplicateResumptionSingleResolve
+--- PASS: TestB2_DuplicateResumptionSingleResolve (0.00s)
+=== RUN   TestB2_RealTransportErrorsAreAmbiguous
+--- PASS: TestB2_RealTransportErrorsAreAmbiguous (2.00s)
+=== RUN   TestB2_OpaqueErrorParksUnknown
+--- PASS: TestB2_OpaqueErrorParksUnknown (0.00s)
+=== RUN   TestB2_IssuanceKeyStable
+--- PASS: TestB2_IssuanceKeyStable (0.00s)
+=== RUN   TestLiveB1_RestartFreshConnection
+--- PASS: TestLiveB1_RestartFreshConnection (51.88s)
+=== RUN   TestLiveB1_SharedTxAtomic
+--- PASS: TestLiveB1_SharedTxAtomic (10.96s)
+=== RUN   TestLiveB2_UnknownSurvivesRestart
+--- PASS: TestLiveB2_UnknownSurvivesRestart (90.40s)
+=== RUN   TestLiveB2_DefiniteFailsTerminal
+--- PASS: TestLiveB2_DefiniteFailsTerminal (72.99s)
+=== RUN   TestPolicyPaths
+--- PASS: TestPolicyPaths (0.00s)
+=== RUN   TestPolicyDenyWinsOrdering
+--- PASS: TestPolicyDenyWinsOrdering (0.00s)
+=== RUN   TestPolicyEnforcedAtFlow
+--- PASS: TestPolicyEnforcedAtFlow (0.00s)
+=== RUN   TestExpiryConvertsToCanceledWorkflow
+--- PASS: TestExpiryConvertsToCanceledWorkflow (0.00s)
+PASS
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/approval	228.235s
+=== RUN   TestLoadBaseConfigDefaults
+--- PASS: TestLoadBaseConfigDefaults (0.00s)
+=== RUN   TestLoadBaseConfigMissingDSNFails
+--- PASS: TestLoadBaseConfigMissingDSNFails (0.00s)
+=== RUN   TestLoadServeConfigRequiresTokens
+--- PASS: TestLoadServeConfigRequiresTokens (0.00s)
+=== RUN   TestConfigSecretsRedacted
+--- PASS: TestConfigSecretsRedacted (0.00s)
+=== RUN   TestNoStudioImports
+    boundary_test.go:48: scanned 45 files
+--- PASS: TestNoStudioImports (0.00s)
+=== RUN   TestConvergeLeadAdapters
+--- PASS: TestConvergeLeadAdapters (0.00s)
+=== RUN   TestConvergeEstimateAdapters
+{
+  "estimate_id": "mem-000001",
+  "number": "EST-TEST-0001",
+  "lines": [
+    {
+      "description": "Base treatment standard (1-1000 sf @ tier rate)",
+      "quantity": 1000,
+      "unit": "sf",
+      "unit_price_cents": 155,
+      "total_cents": 155000,
+      "notes": ""
+    }
+  ],
+  "subtotal_cents": 155000,
+  "total_cents": 155000,
+  "range_low_cents": 131750,
+  "range_high_cents": 178250,
+  "confidence": "high",
+  "assumptions": [
+    "region: standard",
+    "tier: 1-1000 sf"
+  ],
+  "valid_days": 30,
+  "draft": true,
+  "duplicate": false
+}
+--- PASS: TestConvergeEstimateAdapters (0.00s)
+=== RUN   TestConvergeFollowupAdapters
+--- PASS: TestConvergeFollowupAdapters (0.00s)
+=== RUN   TestConvergeApprovalAdapters
+{
+  "estimate_id": "mem-000001",
+  "number": "EST-TEST-0001",
+  "lines": [
+    {
+      "description": "Apartment base 2-bed (standard)",
+      "quantity": 1,
+      "unit": "each",
+      "unit_price_cents": 100000,
+      "total_cents": 100000,
+      "notes": ""
+    }
+  ],
+  "subtotal_cents": 100000,
+  "total_cents": 100000,
+  "range_low_cents": 85000,
+  "range_high_cents": 115000,
+  "confidence": "high",
+  "assumptions": [
+    "region: standard",
+    "bedroom rate: 2_bed"
+  ],
+  "valid_days": 30,
+  "draft": true,
+  "duplicate": false
+}
+--- PASS: TestConvergeApprovalAdapters (0.00s)
+=== RUN   TestCLIMemory
+{
+  "estimate_id": "mem-000001",
+  "number": "EST-TEST-0001",
+  "lines": [
+    {
+      "description": "Base treatment standard (1-1000 sf @ tier rate)",
+      "quantity": 1000,
+      "unit": "sf",
+      "unit_price_cents": 155,
+      "total_cents": 155000,
+      "notes": ""
+    }
+  ],
+  "subtotal_cents": 155000,
+  "total_cents": 155000,
+  "range_low_cents": 131750,
+  "range_high_cents": 178250,
+  "confidence": "high",
+  "assumptions": [
+    "region: standard",
+    "tier: 1-1000 sf"
+  ],
+  "valid_days": 30,
+  "draft": true,
+  "duplicate": false
+}
+{
+  "estimate_id": "mem-000001",
+  "number": "EST-TEST-0001",
+  "lines": [
+    {
+      "description": "Base treatment standard (1-1000 sf @ tier rate)",
+      "quantity": 1000,
+      "unit": "sf",
+      "unit_price_cents": 155,
+      "total_cents": 155000,
+      "notes": ""
+    }
+  ],
+  "subtotal_cents": 155000,
+  "total_cents": 155000,
+  "range_low_cents": 131750,
+  "range_high_cents": 178250,
+  "confidence": "high",
+  "assumptions": [
+    "region: standard",
+    "tier: 1-1000 sf"
+  ],
+  "valid_days": 30,
+  "draft": true,
+  "duplicate": false
+}
+no estimate for idempotency key
+invalid address: required
+unknown command "bogus"
+estimator-pro: deterministic tiered service-job pricing.
+
+Usage:
+  estimator-pro price --request FILE --key KEY   price one property (JSON result)
+  estimator-pro show --key KEY                   show a committed estimate
+  estimator-pro serve                            run the UI + workers
+
+Environment:
+  ESTIMATOR_DATABASE_URL   Miniapp-owned Postgres DSN (required; never logged)
+  ESTIMATOR_RATECARD       rate card JSON (default ./config/ratecard.json)
+  ESTIMATOR_TENANT         tenant id (default "local")
+  ESTIMATOR_ACTOR          audit actor (default "local-operator")
+  ESTIMATOR_ADDR           serve address (default 127.0.0.1:8080)
+  ESTIMATOR_OPERATOR_TOKEN UI login token (required for serve)
+  ESTIMATOR_WEBHOOK_TOKEN  webhook bearer token (required for serve)
+  ESTIMATOR_TENANTS        CSV tenant allowlist (default ESTIMATOR_TENANT)
+  ESTIMATOR_SENDER         provider name (default "sim")
+  ESTIMATOR_TLS_CERT/KEY   TLS files (both set = HTTPS serve)
+--- PASS: TestCLIMemory (0.00s)
+=== RUN   TestServeRequiresTokens
+config: missing required: DATABASE_URL, OPERATOR_TOKEN, WEBHOOK_TOKEN
+--- PASS: TestServeRequiresTokens (0.00s)
+=== RUN   TestProviderSwap
+--- PASS: TestProviderSwap (0.00s)
+=== RUN   TestOpenOpsMigratesAll
+--- PASS: TestOpenOpsMigratesAll (35.56s)
+=== RUN   TestAppPolicy
+--- PASS: TestAppPolicy (0.00s)
+=== RUN   TestServeStaysAliveAndServes
+estimator-pro serving on 127.0.0.1:40465 (tls=false)
+{"Name":"GET GET /login","SpanContext":{"TraceID":"4e0e2e2389396c1a112f082609b0b946","SpanID":"70fb5a5412f71561","TraceFlags":"01","TraceState":"","Remote":false},"Parent":{"TraceID":"00000000000000000000000000000000","SpanID":"0000000000000000","TraceFlags":"00","TraceState":"","Remote":false},"SpanKind":1,"StartTime":"2026-12-04T21:08:18.431641535+08:00","EndTime":"2026-12-04T21:08:18.431773204+08:00","Status":{"Code":"Unset","Description":""},"DroppedAttributes":0,"DroppedEvents":0,"DroppedLinks":0,"ChildSpanCount":0,"Attributes":[{"method":"GET"}],"Events":null,"Links":null,"Resource":{"service.name":"estimator-pro"},"InstrumentationScope":{"Name":"t1/observe","Version":"","SchemaURL":"","Attributes":{}},"InstrumentationLibrary":{"Name":"t1/observe","Version":"","SchemaURL":"","Attributes":{}}}
+{"Name":"GET GET /login","SpanContext":{"TraceID":"db19eaa0c483041d51569d0074e0cc9c","SpanID":"39491aaba3520c37","TraceFlags":"01","TraceState":"","Remote":false},"Parent":{"TraceID":"00000000000000000000000000000000","SpanID":"0000000000000000","TraceFlags":"00","TraceState":"","Remote":false},"SpanKind":1,"StartTime":"2026-12-04T21:08:18.432031582+08:00","EndTime":"2026-12-04T21:08:18.432037804+08:00","Status":{"Code":"Unset","Description":""},"DroppedAttributes":0,"DroppedEvents":0,"DroppedLinks":0,"ChildSpanCount":0,"Attributes":[{"method":"GET"}],"Events":null,"Links":null,"Resource":{"service.name":"estimator-pro"},"InstrumentationScope":{"Name":"t1/observe","Version":"","SchemaURL":"","Attributes":{}},"InstrumentationLibrary":{"Name":"t1/observe","Version":"","SchemaURL":"","Attributes":{}}}
+{"Resource":{"service.name":"estimator-pro"},"ScopeMetrics":null}
+{"Timestamp":"0001-01-01T00:00:00Z","ObservedTimestamp":"2026-12-04T21:08:18.431810224+08:00","Severity":0,"SeverityText":"","Body":"http.request","Attributes":[{"method":"GET"},{"status":200}],"TraceID":"4e0e2e2389396c1a112f082609b0b946","SpanID":"70fb5a5412f71561","TraceFlags":"01","Resource":{"service.name":"estimator-pro"},"Scope":{"Name":"t1/observe","Version":"","SchemaURL":"","Attributes":{}},"DroppedAttributes":0}
+{"Timestamp":"0001-01-01T00:00:00Z","ObservedTimestamp":"2026-12-04T21:08:18.432041882+08:00","Severity":0,"SeverityText":"","Body":"http.request","Attributes":[{"method":"GET"},{"status":200}],"TraceID":"db19eaa0c483041d51569d0074e0cc9c","SpanID":"39491aaba3520c37","TraceFlags":"01","Resource":{"service.name":"estimator-pro"},"Scope":{"Name":"t1/observe","Version":"","SchemaURL":"","Attributes":{}},"DroppedAttributes":0}
+--- PASS: TestServeStaysAliveAndServes (0.13s)
+=== RUN   TestServeOccupiedPortFails
+server: listen tcp 127.0.0.1:39989: bind: address already in use
+{"Resource":{"service.name":"estimator-pro"},"ScopeMetrics":null}
+--- PASS: TestServeOccupiedPortFails (0.00s)
+=== RUN   TestServeRunnerStartErrorPropagates
+runner: river down
+{"Resource":{"service.name":"estimator-pro"},"ScopeMetrics":null}
+--- PASS: TestServeRunnerStartErrorPropagates (0.00s)
+=== RUN   TestServeCancelBeforeReady
+estimator-pro serving on 127.0.0.1:35255 (tls=false)
+{"Resource":{"service.name":"estimator-pro"},"ScopeMetrics":null}
+--- PASS: TestServeCancelBeforeReady (0.00s)
+=== RUN   TestServeInternalStopDrainsWorkers
+estimator-pro serving on 127.0.0.1:34369 (tls=false)
+{"Name":"GET GET /login","SpanContext":{"TraceID":"78d07bd539ffa3875f90a8530d2506cd","SpanID":"192b06bbd73453ce","TraceFlags":"01","TraceState":"","Remote":false},"Parent":{"TraceID":"00000000000000000000000000000000","SpanID":"0000000000000000","TraceFlags":"00","TraceState":"","Remote":false},"SpanKind":1,"StartTime":"2026-12-04T21:08:18.565944842+08:00","EndTime":"2026-12-04T21:08:18.566020976+08:00","Status":{"Code":"Unset","Description":""},"DroppedAttributes":0,"DroppedEvents":0,"DroppedLinks":0,"ChildSpanCount":0,"Attributes":[{"method":"GET"}],"Events":null,"Links":null,"Resource":{"service.name":"estimator-pro"},"InstrumentationScope":{"Name":"t1/observe","Version":"","SchemaURL":"","Attributes":{}},"InstrumentationLibrary":{"Name":"t1/observe","Version":"","SchemaURL":"","Attributes":{}}}
+{"Resource":{"service.name":"estimator-pro"},"ScopeMetrics":null}
+{"Timestamp":"0001-01-01T00:00:00Z","ObservedTimestamp":"2026-12-04T21:08:18.566031566+08:00","Severity":0,"SeverityText":"","Body":"http.request","Attributes":[{"method":"GET"},{"status":200}],"TraceID":"78d07bd539ffa3875f90a8530d2506cd","SpanID":"192b06bbd73453ce","TraceFlags":"01","Resource":{"service.name":"estimator-pro"},"Scope":{"Name":"t1/observe","Version":"","SchemaURL":"","Attributes":{}},"DroppedAttributes":0}
+--- PASS: TestServeInternalStopDrainsWorkers (0.03s)
+=== RUN   TestServeRepeatedStartStop
+estimator-pro serving on 127.0.0.1:35853 (tls=false)
+{"Name":"GET GET /login","SpanContext":{"TraceID":"671a350fdacce6fa19f57327959afcf9","SpanID":"cc02a957a5182c8a","TraceFlags":"01","TraceState":"","Remote":false},"Parent":{"TraceID":"00000000000000000000000000000000","SpanID":"0000000000000000","TraceFlags":"00","TraceState":"","Remote":false},"SpanKind":1,"StartTime":"2026-12-04T21:08:18.592178134+08:00","EndTime":"2026-12-04T21:08:18.592258246+08:00","Status":{"Code":"Unset","Description":""},"DroppedAttributes":0,"DroppedEvents":0,"DroppedLinks":0,"ChildSpanCount":0,"Attributes":[{"method":"GET"}],"Events":null,"Links":null,"Resource":{"service.name":"estimator-pro"},"InstrumentationScope":{"Name":"t1/observe","Version":"","SchemaURL":"","Attributes":{}},"InstrumentationLibrary":{"Name":"t1/observe","Version":"","SchemaURL":"","Attributes":{}}}
+{"Resource":{"service.name":"estimator-pro"},"ScopeMetrics":null}
+{"Timestamp":"0001-01-01T00:00:00Z","ObservedTimestamp":"2026-12-04T21:08:18.59226603+08:00","Severity":0,"SeverityText":"","Body":"http.request","Attributes":[{"method":"GET"},{"status":200}],"TraceID":"671a350fdacce6fa19f57327959afcf9","SpanID":"cc02a957a5182c8a","TraceFlags":"01","Resource":{"service.name":"estimator-pro"},"Scope":{"Name":"t1/observe","Version":"","SchemaURL":"","Attributes":{}},"DroppedAttributes":0}
+estimator-pro serving on 127.0.0.1:35025 (tls=false)
+{"Name":"GET GET /login","SpanContext":{"TraceID":"eaee51fe250b6d60f171cd1f2b71a54b","SpanID":"afd384e1b48c1b54","TraceFlags":"01","TraceState":"","Remote":false},"Parent":{"TraceID":"00000000000000000000000000000000","SpanID":"0000000000000000","TraceFlags":"00","TraceState":"","Remote":false},"SpanKind":1,"StartTime":"2026-12-04T21:08:18.618584293+08:00","EndTime":"2026-12-04T21:08:18.618653774+08:00","Status":{"Code":"Unset","Description":""},"DroppedAttributes":0,"DroppedEvents":0,"DroppedLinks":0,"ChildSpanCount":0,"Attributes":[{"method":"GET"}],"Events":null,"Links":null,"Resource":{"service.name":"estimator-pro"},"InstrumentationScope":{"Name":"t1/observe","Version":"","SchemaURL":"","Attributes":{}},"InstrumentationLibrary":{"Name":"t1/observe","Version":"","SchemaURL":"","Attributes":{}}}
+{"Resource":{"service.name":"estimator-pro"},"ScopeMetrics":null}
+{"Timestamp":"0001-01-01T00:00:00Z","ObservedTimestamp":"2026-12-04T21:08:18.618660246+08:00","Severity":0,"SeverityText":"","Body":"http.request","Attributes":[{"method":"GET"},{"status":200}],"TraceID":"eaee51fe250b6d60f171cd1f2b71a54b","SpanID":"afd384e1b48c1b54","TraceFlags":"01","Resource":{"service.name":"estimator-pro"},"Scope":{"Name":"t1/observe","Version":"","SchemaURL":"","Attributes":{}},"DroppedAttributes":0}
+--- PASS: TestServeRepeatedStartStop (0.05s)
+PASS
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator	35.782s

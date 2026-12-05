@@ -4,8 +4,8 @@ name: policy
 # network): dependency patterns, inventory drift, package boundary, endpoint
 # lint, and the policy package suite. Canonical local entry:
 # `task policy:check` (commands below mirror it; keep them in sync).
-# NOTE: the admit/ suite is NOT run here (7 pre-existing env reds, R14);
-# it stays in ci.yml where its baseline stands.
+# NOTE: the 7 admit reds (R14) were fixed in E5 (closure-scoped
+# module check + fixture completion); admit/ runs green in ci.yml.
 # Separate workflow (not a ci.yml job) so path filters + schedule stay scoped.
 
 on:
@@ -22,6 +22,10 @@ on:
       - "store/**"
       - "cmd/studio/app*"
       - "Taskfile.policy.yml"
+      - "Taskfile.mompop.yml"
+      - "Taskfile.t1.yml"
+      - "t1/**"
+      - "miniapps/**"
   pull_request:
     paths:
       - "go.mod"
@@ -35,6 +39,10 @@ on:
       - "store/**"
       - "cmd/studio/app*"
       - "Taskfile.policy.yml"
+      - "Taskfile.mompop.yml"
+      - "Taskfile.t1.yml"
+      - "t1/**"
+      - "miniapps/**"
   schedule:
     - cron: "17 3 * * 1"
 

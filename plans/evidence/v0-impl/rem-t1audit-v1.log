@@ -1,0 +1,98 @@
+# R0 T1 audit (15 packages × 12 criteria) — v1
+date-utc: 2026-12-04
+method: read-only (doc.go + implementation + tests + call-site
+greps). No edits. Criteria: 1 correctness, 2 domain-agnostic,
+3 narrow API, 4 dep direction, 5 K-integration, 6 tenant/ctx,
+7 cancel/deadline, 8 durable persistence, 9 race safety,
+10 observability/secrets, 11 conformance/fault-injection,
+12 docs + real call sites.
+
+## Verdicts
+
+- approvals: SOUND mechanics (state machine, lazy expiry,
+  mutex, ctx-honoring, no oracle leaks). GAPS: (a) no PG
+  Store — every Miniapp needs durable approvals (B1/M4);
+  (b) no Conformance func (criterion 11); (c) Store has no
+  transaction boundary — B1 shared-tx needs tx-scoped
+  Decide or documented outbox. No authz hook needed: T1
+  stays dumb, app enforces (m1); AskedBy immutable so
+  check-then-Decide has no TOCTOU. → F-T1-1 (R1).
+- evidence: SOUND (layer fencing exact, digests, Memory +
+  exported Conformance). GAP: no PG Store (M4). K4/K8
+  "anchoring" is the label+fencing discipline itself; PG
+  port preserves it via schema (no deeper kernel wiring
+  exists or is required). → F-T1-4 (R3).
+- providerkit: SOUND transport (bounds, normalization, no
+  body leaks, constant-time webhook verify). GAP: Error
+  has no ambiguity dimension — transport/read failures
+  conflate definitely-unsent with maybe-sent (B2 root
+  enabler). Needs conservative definite/ambiguous
+  classification + adapter contract. → F-T1-3 (R2).
+- durable: SOUND runtime (fenced turns, waits/signals,
+  recovery, conformance both stores, migrations locked).
+  GAP: PGStore methods bind s.pool directly — no tx-scoped
+  signal insert for B1 shared-tx. Needs minimal tx API
+  (same package, cross-Miniapp). → F-T1-2 (R1). D1
+  preserved (no river/minirun inversion).
+- river: SOUND as relocated (fencing middleware, resume/
+  sweep, pinned migrations, tenant auth). No gaps found;
+  preserve D1. → KEEP.
+- webauth: SOUND (hashed storage, constant-time, no-oracle
+  failures, fixation-defense Rotate, strict cookies).
+  GAP: no Conformance func (needed only if R3 ports
+  sessions to PG). Rotate double-swap race is benign
+  (orphaned undelivered token unusable). → F-T1-5 (R3
+  decides with sessions disposition).
+- config: SOUND (immutable snapshot, joined errors,
+  redaction copies, closed fields). GAP: zero production
+  call sites (estimator uses envOr) — criterion 12.
+  Genuine fix: wire estimator boot through it. → F-T1-6 (R8).
+- identity: SOUND (propagation-only, explicit delegation,
+  validated boundaries, carrier map). No minting, no K1–K3
+  duplication. → KEEP.
+- policy: SOUND (pure, deny-wins, default-deny, decided
+  marker). m1 consumes app-side. → KEEP.
+- lifecycle: SOUND (ordered hooks, claim gate, idempotent
+  bounded drain, Background+timeout drain root correct).
+  Partial-start fails closed (started=false). → KEEP.
+- resilience: SOUND (single-probe breaker, ctx bulkhead, no
+  retry authority). One 80ms sleep in own test (1.6x
+  margin, stable; no-sleep rule governs new tests).
+  No prod callers — tested library, no defect. → KEEP.
+- runlib: SOUND (scoped goroutines, WaitGroup drain,
+  documented hang-vs-abandon, pure Backoff). No prod
+  callers — tested library, no defect. → KEEP.
+- evalkit: SOUND (clocks, Failer, adversarial corpus).
+  Used for clocks; R1/R2 failure-injection tests must
+  dogfood Failer/ManualClock. → KEEP + use.
+- observe: SOUND (sanitizer denylist + truncation, safe
+  setup/shutdown, failure≠outcome). Zero prod emitters.
+  Genuine fix: minimal estimator wiring (startup + request
+  span, method+status attrs only, no paths/PII). → F-T1-7 (R8).
+- httpbound: SOUND (timeouts, body caps, headers, recover,
+  TLS+Close added E5 with tests). → KEEP.
+
+## Dependency direction (criterion 4)
+- T1 production code → stdlib + kernel + otel/pgx/river
+  only. All miniapp-studio imports are *_test.go files.
+- No cycles (single-direction: river→durable; approvals→
+  evalkit; nothing →approvals/evidence/webauth).
+- NOTE for M1: t1/go.mod requires miniapp-studio (test-only
+  dep for live-test helpers). Vendoring must prove the
+  estimator build closure excludes it (R4 verifies).
+
+## Catalogue-doc corrections (criterion 12)
+- t1-catalogue.md claims resilience/runlib/evalkit see
+  "harness/utility use" — resilience/runlib have zero call
+  sites (tested libraries, honest). Correct doc, do not
+  force contrived usage. → F-T1-8 (R8, with R7-m2).
+
+## Fix list (all same-package improvements, no catalogue change)
+- F-T1-1: approvals Conformance + PGStore (R1).
+- F-T1-2: durable tx-scoped signal insert (R1).
+- F-T1-3: providerkit ambiguity classification (R2).
+- F-T1-4: evidence PGStore (R3).
+- F-T1-5: webauth Conformance iff sessions ported (R3).
+- F-T1-6: estimator boot via t1/config (R8).
+- F-T1-7: minimal observe wiring in estimator (R8).
+- F-T1-8: catalogue doc corrections (R8).

@@ -1,0 +1,16 @@
+task: [kernel:test] gofmt -l .
+task: [kernel:test] go vet ./...
+task: [kernel:test] go test ./... -race -count=1
+?   	github.com/PithomLabs/miniapp-kernel	[no test files]
+?   	github.com/PithomLabs/miniapp-kernel/audit	[no test files]
+ok  	github.com/PithomLabs/miniapp-kernel/authz	1.017s
+ok  	github.com/PithomLabs/miniapp-kernel/dryrun	1.059s
+?   	github.com/PithomLabs/miniapp-kernel/idempotency	[no test files]
+?   	github.com/PithomLabs/miniapp-kernel/identity	[no test files]
+?   	github.com/PithomLabs/miniapp-kernel/journal	[no test files]
+ok  	github.com/PithomLabs/miniapp-kernel/kerneltest	9.093s
+ok  	github.com/PithomLabs/miniapp-kernel/minirun	1.017s
+ok  	github.com/PithomLabs/miniapp-kernel/pgstore	1.021s
+?   	github.com/PithomLabs/miniapp-kernel/receipts	[no test files]
+?   	github.com/PithomLabs/miniapp-kernel/retry	[no test files]
+?   	github.com/PithomLabs/miniapp-kernel/tenant	[no test files]

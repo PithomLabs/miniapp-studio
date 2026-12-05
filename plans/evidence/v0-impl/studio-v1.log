@@ -1,0 +1,34 @@
+== E5 studio + hardening ==
+date: 2026-12-04T09:09:07Z
+head: 9278e64
+
+--- WU-H1 dead-code (deadcode -test) ---
+root 7: REMOVED checkExFixture, gateway/deliver_client.go, mcp/classAllows; KEPT BrokerTokens.Token (live iface impl), HTTPHandler (documented seam), FindSpecVersion (intent API; approval-dedup question recorded)
+kernel 3: REMOVED minirun.mustJSON (private, zero-contract); KEPT SortedKeys, dryrun.Ctx (frozen public API)
+t1 2: KEPT ListenAndServe (estimator use), PostJSON (GetJSON twin)
+estimator: clean
+proof: admit+mcp+gateway+minirun suites green post-removal
+deps: root tidy -4 direct (kernel, river x3, post-relocation) + indirects; inventory-v1.json updated; policy:check green; kernel/t1/estimator tidy-clean
+--- WU-H2 error semantics (stage homes; audit-only, no changes) ---
+coded-error discipline throughout (GenerateError/Code, artifact Codes, StageError); zero == comparisons; zero chain breaks (artifact %v correct: Sprintf diagnostics; server %v message-terminal)
+swallows legitimate (cancel-on-cleanup, advisory -e probes); ErrLiveDisabled = deliberate safety gate, kept
+F1 R1-R3 = kernel-side, pipelined FW-R2, out of H2 scope
+--- WU-H3 ctx audit (server/gateway/intake) ---
+FIXED: gateway statusBuild/fetchArtifact dropped r.Context (Background on blocking Adapter calls); threaded + TestH3StatusHonorsCtx/TestH3FetchHonorsCtx
+JUSTIFIED detached: sender loop roots (owned cancel), abort/stray-kill cleanup (caller may be gone), outboxInspect non-blocking
+intake: zero Background/TODO/sleep; gateway Client has request timeouts
+--- WU-H4 race/crash (new code) ---
+race: t1 15/15 green; estimator 10/10 green (task mompop:test)
+crash matrix: approval park/wake/failure/recovery/cancel (slice D); persist kill-restart + concurrent-dup (Copy-B); worker redelivery (River chain)
+ADDED: orphan-on-record-failure (usecase), double-POST convergence (server)
+carried: durable/river recovery (relocated suites); approvals/evidence memory-only documented; river live leg owner-terminal
+--- WU-H5 migration/bootstrap audit ---
+FIXED (fresh-bootstrap gaps): estimator never ran durable.MigrateUp (approval on PG would fail) -> wired in openOps + TestOpenOpsMigratesDurable; persist.Migrate lacked boot lock -> advisory lock + TestMigrateConcurrentBoot (8x stampede green)
+AUDITED sound: Studio (bounded adapter, framework-v6/app-role/dirty gates, isolated table), durable (locked/idempotent/versioned), kernel pgstore (locked, frozen), river (estimator serve migrates)
+ONLY-CONSUMER: estimator is the sole river/durable PG consumer; Studio runs no durable workflows on its DB (consistent: execution in Minapps)
+OWNER PROCEDURE (Neon): task dev:init (fresh: provision+baseline) then task dev:migrate (upgrade); Miniapp: ESTIMATOR_DATABASE_URL=... task mompop:test:db (fresh+upgrade via version gate)
+--- WU-H6 secret/PII sweep (new surfaces) ---
+FIXED: Secure cookies need TLS -> httpbound.ListenAndServeTLS+Close (2 tests); estimator serve ESTIMATOR_TLS_CERT/KEY; probe goes HTTPS with throwaway cert (chmod 600)
+FIXED: sim sender logged recipient PII -> sizes-only
+ADDED: TestUISecretHygiene (no token echo/oracle, no store internals in errors)
+SWEPT clean: T1 observe has zero production emitters (sanitizer pre-positioned); zero file writes in new code; DSN env->Open only (CLI+UI hygiene tests); evidence holds operational PII by design (names/phones/totals), never secrets

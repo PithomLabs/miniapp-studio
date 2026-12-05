@@ -1,0 +1,89 @@
+# P7-2 Docker-first execution — v1 (IN PROGRESS)
+date-utc: 2026-12-04
+
+## Policy layer: COMPLETE (red→green, live-proven)
+- Typed-kind policy: unexported marker, LocalTestPolicy
+  (loopback literals only), IsLocalTest, RequireNeon.
+- CheckEndpoint: disjoint Neon (unchanged) + local
+  (loopback + pinned + explicit disable) paths.
+- Pool/PoolConfig: pinned-TLS Neon vs plain local.
+- Binding files: optional kind=local-test; legacy files
+  parse to the Neon path; unknown kinds refused.
+- Prod gates hardened at CLI boundary (NOT in Migrate —
+  MigrateOnce shares that implementation; grants went red
+  and proved it): NewPoolChecked, checkServerDSNs,
+  ensureDevDatabase, runMigrate.
+- testdb honors STUDIO_TEST_LOCAL_BINDING first, Neon
+  otherwise; wrong-kind binding is fatal, never silent.
+- Tests: 13 dbenv local tests (compile-fail RED first),
+  4 prod-gate refusal tests (pure, pre-dial), static
+  reference-confinement test (dbenv/testdb/dev-runner/
+  tests only). Full dbenv suite + guards green.
+- LIVE PROOF on Docker PG18.7 (kernel-pg18): grants 19/19
+  (2.2s), server 73/73 (17s) incl. both ex-0A000 tests
+  (0.99s/0.26s), zero skips. Full RunDSN→CreateRunDB→
+  baseline→roles→MigrateOnce path works unmodified.
+
+## Runner + tasks + proof record: PENDING (next)
+- Local PG18 lifecycle runner, source fingerprint +
+  Docker-proof record, endpoint-identity guard, -json
+  evidence, task redefinition, full 19-package gate.
+
+## Runner + tasks + full gate: COMPLETE
+- `studio dev test` redefined: local Docker PG18 lifecycle
+  (preflight, random-port container, readiness wait, version
+  verify), NEON_* stripped from child env (local gate cannot
+  reach Neon even with creds present), -json evidence +
+  LocalProof record (all §7 fields), endpoint-identity guard
+  (live host/port/version), unexpected-skip gate with T2:
+  declared-hosted exemptions, signal-safe reap (sync.Once
+  fix after a live interrupt race), stale-proof refusal.
+- `studio dev test-neon`: preflight (7 checks) + Docker-proof
+  verification (recomputed fingerprint) + narrow suite
+  (provisioning pair + declared T2 tests; P7-5 adds gap-fill
+  live proofs). Legacy Neon executor kept behind it.
+- Tasks: dev:check (new), dev:test (local), dev:test:focused
+  (PKGS), dev:test:neon (proof-gated), dev:test:release
+  (sequence). test-full retired (only frozen docs referenced
+  it). Self-capturing transcripts throughout (zero-CLI §3.4).
+
+## First-gate triage: 12 failures, all root-caused, zero weakenings
+1. TestNoProdDbenvImport — new runner files tripped the
+   import guard → allowlisted (main-package, unimportable).
+2-4. broker/invite/attest CHECK trio — tests backdated
+   expires_at alone, violating expires_at>issued_at (broken
+   at HEAD, masked by skips everywhere) → dual-timestamp fix.
+5. TestEndpointRejectionPrecedesDial — child inherited local
+   binding; invariant held, wording differed → strip binding
+   in child (test's purpose is the Neon path).
+6-9. gateway/provision x4 — owner verbs need branch policy →
+   requireNeonBinding T2: skips, scheduled in narrow suite.
+10. TestStudioLookupSetRepair — superuser Docker can't show
+    the Neon CREATEROLE quirk → T2: skip on superuser (test's
+    own live-only contract honored).
+11. TestBuildCreateDefaultModelEmpty — stale test vs config
+    plan D1 (product resolves at create since prompt43;
+    test last touched prompt19) → updated to current
+    contract + pinned env.
+12. TestPollOnceFatalBoundsUnknownDB — same-second job-key
+    collision on fast substrate (inverse flake: passes ONLY
+    when slow) → bounded second-rollover wait (UNKNOWN key
+    has no timestamp; assertion unaffected).
+- Runner self-fixes along the way: kept-transcript path,
+  skip-reason recovery from buffered output, T2: marker
+  preservation, reap race (sync.Once).
+
+## Measurements (first full local gate)
+- 945 pass / 0 fail / 16 skip (11 sandbox toolchain + 5
+  declared T2:) / 19 pkgs / 120s / exit 0. Proof:
+  localgate-20261205T001855Z/proof.json.
+- Gate-C proofs: missing-docker refusal (actionable, no
+  fallback), Ctrl-C reap + partial proof (exit 1),
+  PG16 version refusal live (9.8s), dup-endpoint + stale
+  proof refusals (unit), slow-vs-dead (R4 live + units).
+- Baseline delta (devtest.log/2 legs): hours of 30m timeouts
+  → 120s green; 12 real defects found (4 test bugs, 1 stale
+  contract, 5 tier placements, 2 harness gaps) that Neon
+  slowness had masked.
+- policy:check green; repo build green; no Neon packets in
+  any P7-2 verification (env audit + loopback-only DSNs).

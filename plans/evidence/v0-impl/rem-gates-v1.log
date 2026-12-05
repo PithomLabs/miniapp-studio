@@ -1,0 +1,30 @@
+# R10 verification battery — v1
+date-utc: 2026-12-04
+
+## Umbrella (fresh; supersedes gates-20261204T105223Z)
+- `task release:gates` → 12/12 PASS, exit 0:
+  fmt, vet, build, unit-root, race-kernel, race-t1,
+  race-mompop, mcp, policy, scripts, admit, deploy.
+- Transcript:
+  plans/evidence/v0-impl/gates-20261204T111549Z.log
+  (+ per-gate pack gates-20261204T111549Z/).
+
+## Freeze + independence re-proof (post-R8 tree)
+- release:catalogue-lock: 15/15 intact.
+- mompop:export → /tmp/mompop-export builds standalone
+  (`go build ./...` outside the checkout, vendored).
+
+## Named §11 proofs (inside the green suites above)
+- A–D journey: Golden Path converge tests (mompop suite).
+- Restart: durable recovery + kill-restart tests (t1
+  durable conformance Memory; PG legs via R3-NEON).
+- UNKNOWN: B2 reconcile tests (issuance + followup).
+- Parity: PG/Memory conformance suites (approvals,
+  durable, evidence — hermetic legs green).
+- Bootstrap: fresh-bootstrap + migration tests (store).
+- Fault-injection: scripts harness 5/5 (scripts gate).
+- Admission: admit suite green; policy:check green.
+
+## Owner-terminal (NOT RUN; commands in rem-report-v1.md)
+- R3-NEON (consolidated PG proof), R4-PROBE (loopback),
+  T1/MCP live, CI dry-run, release migrations.

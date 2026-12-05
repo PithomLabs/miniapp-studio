@@ -1,0 +1,58 @@
+# Mom-n-Pop estimator Miniapp tasks. Miniapp-owned Postgres only —
+# never Studio Neon. DSN comes from the caller's environment and is
+# never logged.
+version: "3"
+
+vars:
+  # NOTE: taskfile vars are GLOBAL across includes. Never name one
+  # DIR (Taskfile.miniapp1.yml owns that: miniapps/leadestimate) —
+  # the collision resolves in random order and misdirects this file.
+  ESTDIR: miniapps/mom_n_pop/estimator
+
+tasks:
+  build:
+    desc: Standalone build (independence criterion 1)
+    dir: "{{.ESTDIR}}"
+    cmds:
+      - go build -o /tmp/estimator-pro .
+
+  test:
+    desc: Hermetic suite - race, vet, gofmt (DB legs skip without DSN)
+    dir: "{{.ESTDIR}}"
+    cmds:
+      - test -z "$(gofmt -l .)"
+      - go vet ./...
+      - go test ./... -race -count=1
+
+  test:db:
+    desc: Miniapp suites against Miniapp-owned Postgres (ESTIMATOR_TEST_DATABASE_URL)
+    dir: "{{.ESTDIR}}"
+    cmds:
+      - test -n "$ESTIMATOR_TEST_DATABASE_URL"
+      - go test ./persist/ ./approval/ . -count=1 -v
+
+  indep:probe:
+    desc: Independence battery (owner-terminal; needs ESTIMATOR_DATABASE_URL)
+    cmds:
+      - ./scripts/mompop/indep-probe.sh
+
+  export:
+    desc: Vendored release artifact to DST (default /tmp/mompop-export) + offline proof
+    cmds:
+      - ./scripts/mompop/export.sh '{{.DST | default "/tmp/mompop-export"}}'
+
+  neon:bind:
+    desc: One-time S5 handoff — prompt (hidden) for a Neon DSN into a 0600 file (TARGET=estimator|k18, default estimator; FORCE=1 overwrites)
+    cmds:
+      - ./scripts/mompop/neon-bind.sh '{{.TARGET | default "estimator"}}'
+
+  test:db:neon:
+    desc: R3-NEON estimator leg on Miniapp-owned Neon (DSN from neon:bind file; versioned transcript) — OWNER TERMINAL ONLY
+    cmds:
+      - ./scripts/mompop/neon-test-db.sh
+
+  indep:probe:neon:
+    desc: R4-PROBE re-export + independence battery on Miniapp-owned Neon (versioned transcript) — OWNER TERMINAL ONLY
+    cmds:
+      - ./scripts/mompop/neon-probe.sh
+

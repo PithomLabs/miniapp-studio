@@ -1,0 +1,230 @@
+{
+  "at_utc": "2026-12-05T00:04:01Z",
+  "git_head": "9278e646affb6dcd640dae52e91676469971c9cd",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "910287d794728c7bdaea490818669c0cae86a3456a4f011160a9e43801e937ee",
+  "pg_image": "postgres:18-alpine",
+  "pg_image_id": "0115267ab5a5",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "37159",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 -timeout 30m ./store/... ./server/... ./tools/... ./testdb/... ./runner/... ./spike/... ./sandbox/... ./cmd/studio/... ./broker/... ./invite/... ./capability/... ./attest/... ./automation/... ./availability/... ./w1pilot/... ./orch/... ./intake/... ./mcp/... ./grants/..."
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/store",
+      "pass": false,
+      "duration_s": 12.032,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "pass": true,
+      "duration_s": 15.852,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/tools",
+      "pass": false,
+      "duration_s": 19.876,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "pass": false,
+      "duration_s": 0.53,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/runner",
+      "pass": true,
+      "duration_s": 0.279,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/spike",
+      "pass": true,
+      "duration_s": 0.287,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "pass": true,
+      "duration_s": 1.073,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "pass": false,
+      "duration_s": 25.679,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/broker",
+      "pass": false,
+      "duration_s": 1.6600000000000001,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/invite",
+      "pass": false,
+      "duration_s": 1.899,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/capability",
+      "pass": true,
+      "duration_s": 1.321,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/attest",
+      "pass": false,
+      "duration_s": 1.065,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/automation",
+      "pass": true,
+      "duration_s": 1.442,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/availability",
+      "pass": true,
+      "duration_s": 1.055,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/w1pilot",
+      "pass": true,
+      "duration_s": 17.582,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/orch",
+      "pass": true,
+      "duration_s": 1.188,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/intake",
+      "pass": false,
+      "duration_s": 1.698,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/mcp",
+      "pass": true,
+      "duration_s": 1.5510000000000002,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/grants",
+      "pass": true,
+      "duration_s": 2.346,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 938,
+    "fail": 12,
+    "skip": 11
+  },
+  "skips": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestToolchainImageContent",
+      "reason": ""
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonValidRun",
+      "reason": ""
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonFailingRun",
+      "reason": ""
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonCanary",
+      "reason": ""
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonEnvScrub",
+      "reason": ""
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonFSConfinement",
+      "reason": ""
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonPidsCap",
+      "reason": ""
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonTimeoutCleanup",
+      "reason": ""
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonSecretRedaction",
+      "reason": ""
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonConformance",
+      "reason": ""
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonConformanceMissingExport",
+      "reason": ""
+    }
+  ],
+  "slowest_tests": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/w1pilot",
+      "test": "TestPilotVersionDraining",
+      "duration_s": 6.35
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestSyncImportTimeoutIsUnknown",
+      "duration_s": 5.02
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestRunFlyTimeoutTyped",
+      "duration_s": 5.01
+    }
+  ],
+  "first_error": "github.com/PithomLabs/miniapp-studio/store TestNoProdDbenvImport: --- FAIL: TestNoProdDbenvImport (0.02s)",
+  "exit_code": 1,
+  "started_utc": "2026-12-05T00:01:56Z",
+  "ended_utc": "2026-12-05T00:04:01Z",
+  "duration_s": 124.366902746
+}

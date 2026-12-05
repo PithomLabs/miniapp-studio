@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/PithomLabs/miniapp-studio/dbenv"
 )
 
 // TestPoolResetsTenantSetting proves F7: a session-level tenant setting left
@@ -163,5 +165,17 @@ func TestPoolDiscardsUnresettable(t *testing.T) {
 	var one int
 	if err := fresh.QueryRow(ctx, `SELECT 1`).Scan(&one); err != nil || one != 1 {
 		t.Fatalf("fresh checkout broken: %v", err)
+	}
+}
+
+func TestNewPoolChecked_RefusesLocalPolicy(t *testing.T) {
+	local, err := dbenv.LocalTestPolicy("127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Pure refusal: must fail before any dial is attempted.
+	if _, err := NewPoolChecked(context.Background(),
+		"postgres://u:p@127.0.0.1:5432/x?sslmode=disable", 1, local); err == nil {
+		t.Fatal("NewPoolChecked accepted a test-local policy, want refusal")
 	}
 }

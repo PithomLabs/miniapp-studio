@@ -10,10 +10,9 @@ tasks:
       - command -v go
 
   db:check:
-    desc: Verify Neon test-branch bindings for kernel T2 legs (fail-closed)
+    desc: Verify Neon test-branch binding for kernel T2 legs (fail-closed; PG18 only — PG16 retired 2026-12-04)
     cmds:
-      - 'test -n "$KERNEL_PG16_TEST_URL" || { echo "KERNEL_PG16_TEST_URL unset: provision a Neon PG16 branch per docs/architecture/neon-branch-prerequisites-v1.md"; exit 1; }'
-      - 'test -n "$KERNEL_PG18_TEST_URL" || { echo "KERNEL_PG18_TEST_URL unset: provision a Neon PG18 branch per docs/architecture/neon-branch-prerequisites-v1.md"; exit 1; }'
+      - 'test -n "$KERNEL_PG18_TEST_URL" || { echo "KERNEL_PG18_TEST_URL unset: provision a Neon PG18 branch per docs/architecture/neon-branch-prerequisites-v2.md"; exit 1; }'
 
   test:
     desc: T1 unit + conformance on memory implementations (no DB)
@@ -24,12 +23,21 @@ tasks:
       - go test ./... -race -count=1
 
   test:db:
-    desc: T2 adapter conformance on Neon PG16 + PG18 branches (race-enabled per WU-BC M5)
+    desc: T2 adapter conformance on Neon PG18 branch (race-enabled per WU-BC M5; PG16 retired 2026-12-04)
     dir: kernel
     deps: [db:check]
     cmds:
-      - KERNEL_TEST_DATABASE_URL="$KERNEL_PG16_TEST_URL" go test ./pgstore/ -race -count=1 -v
-      - KERNEL_TEST_DATABASE_URL="$KERNEL_PG18_TEST_URL" go test ./pgstore/ -race -count=1
+      - KERNEL_TEST_DATABASE_URL="$KERNEL_PG18_TEST_URL" go test ./pgstore/ -race -count=1 -v
+
+  neon:bind:
+    desc: One-time S5 handoff — prompt (hidden) for the kernel PG18 Neon DSN into a 0600 file (TARGET=k18; FORCE=1 overwrites)
+    cmds:
+      - ./scripts/mompop/neon-bind.sh '{{.TARGET}}'
+
+  test:db:neon:
+    desc: R10-LIVE kernel PG18 leg (DSN from neon:bind file; PG16 retired, see script header; versioned transcript) — OWNER TERMINAL ONLY
+    cmds:
+      - ./scripts/mompop/neon-kernel.sh
 
   check:
     desc: Static gate (format + vet + module boundary)

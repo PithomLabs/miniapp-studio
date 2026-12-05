@@ -1,0 +1,73 @@
+# S3/S4 Docker-first verification pack — v1
+date-utc: 2026-12-04
+
+## S3-UP: disposable Docker Postgres
+- Reused running test containers (versions verified,
+  fresh sb5_* databases; no other data touched):
+  - estimator-pg 127.0.0.1:5545 → PG 16.16, db sb5_est
+  - kernel-pg16  127.0.0.1:5546 → PG 16.16, db sb5_k16
+  - kernel-pg18  127.0.0.1:5547 → PG 18.7, dbs sb5_k18 + sb5_est18
+- Passwords: container-init values staged to 0600 files
+  under /tmp/sb5 (lengths verified, values never
+  printed); DSNs built via $(cat file) expansion.
+- Target verification from inside the test env (safe
+  metadata): sb5_est port=5432 v=16.16; sb5_est18
+  port=5432 v=18.7. No Neon env present (S0); no Neon
+  connection attempted or resolvable in S3/S4.
+
+## S3-SUITES (all Docker-only)
+- estimator (ESTIMATOR_TEST_DATABASE_URL):
+  `go test ./persist/ ./approval/ . -count=1`
+  - PG16: 3/3 pkgs ok, 66 PASS, 0 skip, 0 fail.
+  - PG18: 3/3 pkgs ok, 66 PASS, 0 skip, 0 fail.
+- kernel pgstore (KERNEL_TEST_DATABASE_URL, -race):
+  - PG16: ok, 0 skip. PG18: ok, 0 skip.
+- T1 live legs (durable/river/approvals/evidence):
+  SKIP honestly without Neon policy. Root cause is
+  contractual, not a defect: testdb/dbenv refuses
+  loopback/private hosts outright (dbenv.go,
+  neon.go — frozen Neon-first policy). These legs
+  are covered owner-side by R3-NEON, not by Docker.
+  T1 hermetic suites (incl. new httpbound tests)
+  already green in S1.
+
+## S4-GATES (local-only proven: zero DB/auth env vars)
+- `task release:gates` → 12/12 PASS, exit 0 (transcript:
+  plans/evidence/v0-impl/gates-20261204T122120Z.log pack;
+  the T121935Z run caught a gofmt slip in the new test
+  file — import order only — fixed, rerun all green).
+- NOTE (observation, out of scope): the umbrella fmt gate
+  (`gofmt -l` on top-level dirs, non-recursive) did not
+  catch the nested slip; mompop:test's own gofmt check
+  did. Recorded as a residual; no gate change made here.
+- `task release:catalogue-lock` → 15/15 intact.
+- Export /tmp/mompop-export (fresh, current tree):
+  script's offline build+vet+test green; re-verified
+  outside the checkout: vet clean, 10/10 pkgs ok.
+- Full Docker indep-probe vs the export (Docker PG16
+  sb5_probe, loopback TLS serve): pass=13 fail=0,
+  exit 0 — all serve-dependent legs now pass (review
+  baseline was 4/9). Artifact indep-probe-
+  20261204T122329Z.json parses under independent
+  python json.load; schema + derived counts verified.
+- SB2 follow-up found live by the probe: relative lib
+  source path broke after cd (bogus pass=13 with
+  missing functions) — fixed (absolute $REPOROOT
+  source + emit-failure fails the probe) with
+  TestProbeEmit_SourcedAbsolute regression pin;
+  scripts suite green (5/5 TestProbeEmit*).
+
+## S4-GATE verdict: PASS — Neon UNLOCKED
+- Every Docker-capable gate green; zero unexplained
+  skips (T1-live skips are contractually Neon-bound,
+  documented in S3). No Neon touched in S0–S4.
+- S5 (R3-NEON → R4-PROBE → R10-LIVE) may proceed
+  owner-side under existing authorizations.
+## CORRECTION (independent review sb-adv-review-v1.md)
+- The S4 NOTE claiming the umbrella fmt gate is
+  non-recursive is VOID. The T121935Z transcript
+  shows `FAIL fmt (exit 1)`: the gate caught the
+  slip. I had only seen a truncated tail and
+  wrongly inferred a PASS. No gate gap exists; no
+  residual remains. Reviewer independently confirmed
+  `gofmt -l` recurses.

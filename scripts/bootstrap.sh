@@ -92,6 +92,10 @@ _PL_LIB="${_PL_SELF%/*}/lib/paths.sh"
 [ -f "$_PL_LIB" ] || fail "path library missing ($_PL_LIB)"
 # shellcheck disable=SC1090
 . "$_PL_LIB"
+_PR_LIB="${_PL_SELF%/*}/lib/prompt.sh"
+[ -f "$_PR_LIB" ] || fail "prompt library missing ($_PR_LIB)"
+# shellcheck disable=SC1090
+. "$_PR_LIB"
 PREFIX="$(canon_prefix "$PREFIX")" || fail "noncanonical --prefix (must be absolute, no .. components)"
 unset _PL_SELF _PL_LIB
 
@@ -219,7 +223,7 @@ fi
 
 
 need() { command -v "$1" >/dev/null 2>&1 || fail "missing prerequisite: $1"; }
-need install; need visudo; need systemctl; need useradd; need getent
+need install; need visudo; need systemctl; need useradd; need getent; need stty
 # go/opencode resolve pre-elevation (owner PATH), never here: root's
 # minimal PATH cannot see user-local toolchains.
 
@@ -383,13 +387,8 @@ trap 'rm -f "${TMP_SECRETS:-}"' EXIT
 ABORTED=0
 while IFS= read -r NAME; do
   [ -n "$NAME" ] || continue
-  printf '%s: ' "$NAME"
   VALUE=""
-  if ! IFS= read -rs VALUE </dev/tty; then
-    echo; ABORTED=1; break
-  fi
-  echo
-  if [ -z "$VALUE" ]; then
+  if ! secret_prompt VALUE "$NAME: "; then
     ABORTED=1; break
   fi
   printf '%s=%s\n' "$NAME" "$VALUE" >> "$TMP_SECRETS" || { ABORTED=1; break; }
@@ -421,12 +420,10 @@ while IFS='=' read -r VAR TARGET; do
     log "  present: $VAR already provisioned"
     continue
   fi
-  printf '%s (value for %s): ' "$VAR" "$TARGET"
   FVAL=""
-  if ! IFS= read -rs FVAL </dev/tty; then
-    echo; fail "secret-file entry aborted"
+  if ! secret_prompt FVAL "$VAR (value for $TARGET): "; then
+    fail "secret-file entry aborted"
   fi
-  echo
   if [ -z "$FVAL" ]; then
     fail "empty value for $VAR; refusing to write"
   fi

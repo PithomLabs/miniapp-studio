@@ -1,0 +1,13 @@
+task: [mompop:test] test -z "$(gofmt -l .)"
+task: [mompop:test] go vet ./...
+task: [mompop:test] go test ./... -race -count=1
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator	1.290s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/approval	3.088s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/contacts	1.230s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/followup	1.026s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/lead	1.021s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/persist	1.819s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/pricing	1.022s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/server	1.066s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/usecase	1.034s
+ok  	github.com/PithomLabs/mom-pop-miniapps/estimator/worker	1.026s

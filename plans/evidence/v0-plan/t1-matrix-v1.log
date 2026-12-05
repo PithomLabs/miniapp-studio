@@ -1,0 +1,42 @@
+# P0 T1 catalogue existence/status matrix — v1
+target: 9278e64 (main)
+date-utc: 2026-12-04
+method: directory + package-doc inspection (find, go list by path,
+package header reads). No test execution.
+
+## Core 12 (LOCKED catalogue, patterns_plan2.md:1352)
+| pkg | status | evidence |
+|---|---|---|
+| config | MISSING (no dir at any depth ≤3) | find — |
+| identity | MISSING as T1 (kernel/identity is K1, not app mechanics) | kernel/identity/identity.go |
+| policy | NAME COLLISION, T1-missing (root policy/ = TB3 Studio dependency-gate tooling) | policy/deps.go:1 "Technology Boundary enforcement gates" |
+| evidence | MISSING (plans/evidence/* are dirs of logs, not a package) | find — |
+| observe | MISSING | find — |
+| lifecycle | MISSING | find — |
+| resilience | MISSING | find — |
+| providerkit | MISSING | find — |
+| httpbound | MISSING | find — |
+| runlib | MISSING | find — |
+| minirun | PRESENT via kernel (kernel/minirun, 13 files) — T1 slot needs wrap/adapt decision, not reimplementation | kernel/minirun/*.go |
+| evalkit | MISSING | find — |
+
+## Capability 7 (patterns_plan2.md:1357)
+| pkg | status | evidence |
+|---|---|---|
+| webauth | MISSING | find — |
+| approvals | MISSING (root approve/ is Studio-side, not app mechanics) | approve/ dir listing |
+| river | IMPLEMENTED (decision1 RT track: adapter/enqueue/runner/migrate/resume/tenant + tests) — T1-packaging assessment needed | river/*.go headers |
+| durable | IMPLEMENTED (decision1 RTD track: runtime/memory/pg + migrations + conformance) — T1-packaging assessment needed | durable/*.go headers |
+| aillib | MISSING | find — |
+| toolbound | MISSING | find — |
+| blobkit | MISSING | find — |
+
+## Structural findings
+- No `t1/` (or `framework/`) home directory exists: T1 package
+  placement + versioning model is an open plan decision (P1).
+- `river/` imports `miniapp-studio/durable` + kernel idempotency:
+  current coupling is Studio-rooted; T1 reuse needs a coupling
+  ruling (P1/P4).
+- `kernel/minirun` satisfies the T1 minirun slot mechanically;
+  the plan must rule wrap-vs-direct-use (frozen-Kernel constraint:
+  no semantic change either way).

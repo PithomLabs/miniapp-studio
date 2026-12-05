@@ -23,9 +23,9 @@ func writeSrc(t *testing.T, body string) (string, []string) {
 const dbosSrc = "package main\n\nimport _ \"github.com/dbos-inc/dbos-transact-golang/dbos\"\n\nfunc F() {}\n"
 const riverSrc = "package main\n\nimport _ \"github.com/riverqueue/river\"\n\nfunc F() {}\n"
 const dualSrc = "package main\n\nimport (\n\t_ \"github.com/dbos-inc/dbos-transact-golang/dbos\"\n\t_ \"github.com/riverqueue/river\"\n)\n\nfunc F() {}\n"
-const durableSrc = "package main\n\nimport _ \"github.com/PithomLabs/miniapp-studio/durable\"\n\nfunc F() {}\n"
+const durableSrc = "package main\n\nimport _ \"github.com/PithomLabs/miniapp-t1/durable\"\n\nfunc F() {}\n"
 const plainSrc = "package main\n\nfunc F() {}\n"
-const dbosDurableSrc = "package main\n\nimport (\n\t_ \"github.com/dbos-inc/dbos-transact-golang/dbos\"\n\t_ \"github.com/PithomLabs/miniapp-studio/durable\"\n)\n\nfunc F() {}\n"
+const dbosDurableSrc = "package main\n\nimport (\n\t_ \"github.com/dbos-inc/dbos-transact-golang/dbos\"\n\t_ \"github.com/PithomLabs/miniapp-t1/durable\"\n)\n\nfunc F() {}\n"
 
 func declForTest(id, class, substrate string) Manifest {
 	return Manifest{ID: "t", Owner: "t", Workflows: []WorkflowDecl{
@@ -127,7 +127,7 @@ func TestRunnerUsage_RiverMarkersRequired(t *testing.T) {
 	if fs := checkRunnerUsage(declForTest("w", "B", "river"), dir, files); len(fs) != 0 {
 		t.Errorf("B+river with Tick+river markers must be clean; got %v", fs)
 	}
-	withAdapter := "package main\n\nimport (\n\t\"github.com/PithomLabs/miniapp-kernel/minirun\"\n\tstudioriver \"github.com/PithomLabs/miniapp-studio/river\"\n)\n\nfunc F(b *minirun.Bundle) { _, _, _ = b.Tick(); _ = studioriver.Runner(nil) }\n"
+	withAdapter := "package main\n\nimport (\n\t\"github.com/PithomLabs/miniapp-kernel/minirun\"\n\tstudioriver \"github.com/PithomLabs/miniapp-t1/river\"\n)\n\nfunc F(b *minirun.Bundle) { _, _, _ = b.Tick(); _ = studioriver.Runner(nil) }\n"
 	dir, files = writeSrc(t, withAdapter)
 	if fs := checkRunnerUsage(declForTest("w", "B", "river"), dir, files); len(fs) != 0 {
 		t.Errorf("B+river with Tick+adapter import must be clean; got %v", fs)
@@ -198,7 +198,7 @@ func TestRunnerUsage_DurableInB_Fails(t *testing.T) {
 	// misclassified D: durable markers have no meaning under B.
 	// (Tick + river markers present, so ONLY the durable arm fires —
 	// guards against vacuous passes.)
-	src := "package main\n\nimport (\n\t\"github.com/PithomLabs/miniapp-kernel/minirun\"\n\triverqueue \"github.com/riverqueue/river\"\n\t_ \"github.com/PithomLabs/miniapp-studio/durable\"\n)\n\nfunc F(b *minirun.Bundle) { _, _, _ = b.Tick(); _ = riverqueue.QueueConfig{} }\n"
+	src := "package main\n\nimport (\n\t\"github.com/PithomLabs/miniapp-kernel/minirun\"\n\triverqueue \"github.com/riverqueue/river\"\n\t_ \"github.com/PithomLabs/miniapp-t1/durable\"\n)\n\nfunc F(b *minirun.Bundle) { _, _, _ = b.Tick(); _ = riverqueue.QueueConfig{} }\n"
 	dir, files := writeSrc(t, src)
 	fs := checkRunnerUsage(declForTest("w", "B", "river"), dir, files)
 	if len(fs) != 1 || fs[0].Rule != "class/runtime-mismatch" {

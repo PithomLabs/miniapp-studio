@@ -1,0 +1,45 @@
+# S2 SB2 probe JSON — v1
+date-utc: 2026-12-04
+
+## SWEEP
+- `%q`-as-JSON: exactly one site, indep-probe.sh:112
+  (`{"ts":%q,...}` → bare `20261204T114531Z`).
+- Manual JSON interpolation: check() (line 28)
+  `{\"name\":\"$1\",...}` — same evidence path.
+- Other `%q` (bootstrap.sh:615) is shell argv quoting,
+  not JSON — out of scope, left intact.
+- Other printf-JSON matches are consumers/parsers, not
+  emitters (verified by inspection).
+- Consumer contract preserved: {ts, head, estdir,
+  pass, fail, checks:[{name, pass}]}.
+- Emission extracted verbatim to scripts/mompop/
+  probe_emit.sh; byte-identical output proven
+  (diff clean) before the fix.
+
+## RED (real lib path, Go encoding/json parser)
+- FAIL TestProbeEmit_ParsesWithSchema: invalid
+  character 'T' after object key:value pair.
+- FAIL TestProbeEmit_AdversarialValues: invalid
+  character '\'' looking for beginning of value.
+- FAIL TestProbeEmit_PartialRunStaysTruthful: same
+  bare-ts parse failure.
+
+## FIX (scripts/mompop/probe_emit.sh, sourced by indep-probe.sh)
+- Records framed with US/RS control bytes (never JSON).
+- Artifact built by python3 json.dump (repo-approved
+  pattern), validated by re-parse, published atomically
+  (tmp + os.replace).
+- pass/fail DERIVED from executed records; driver
+  cannot fabricate counts. Schema unchanged.
+- probe now requires python3 (tool preflight).
+- indep-probe.sh: zero manual-JSON remnants (grep-clean).
+
+## GREEN
+- scripts: 4/4 TestProbeEmit* (schema, adversarial incl.
+  empty/spaces/quotes/backslash/newline/unicode/fail/
+  partial, no-manual-JSON static guard).
+- Sample artifact parses under independent python
+  json.load with correct derived counts.
+## SB2 acceptance: no shell escaping in the path; actual
+file parses; schema + types asserted; failure evidence
+truthful; exit/evidence agree (exit logic untouched).

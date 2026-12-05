@@ -1,0 +1,147 @@
+{
+  "at_utc": "2026-12-05T00:22:03Z",
+  "git_head": "9278e646affb6dcd640dae52e91676469971c9cd",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "878c975aee78dc5bff6f24dd48aa22533db67651f891524c96ab2d15fa9c2d46",
+  "pg_image": "postgres:18-alpine",
+  "pg_image_id": "0115267ab5a5",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "43905",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 -timeout 30m ./store/... ./server/... ./tools/... ./testdb/... ./runner/... ./spike/... ./sandbox/... ./cmd/studio/... ./broker/... ./invite/... ./capability/... ./attest/... ./automation/... ./availability/... ./w1pilot/... ./orch/... ./intake/... ./mcp/... ./grants/..."
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/store",
+      "pass": true,
+      "duration_s": 12.123,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "pass": true,
+      "duration_s": 15.9,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/tools",
+      "pass": true,
+      "duration_s": 20.05,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "pass": true,
+      "duration_s": 0.538,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/runner",
+      "pass": true,
+      "duration_s": 0.287,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/spike",
+      "pass": true,
+      "duration_s": 0.304,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "pass": true,
+      "duration_s": 1.069,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 430,
+    "fail": 0,
+    "skip": 12
+  },
+  "skips": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/store",
+      "test": "TestStudioLookupSetRepair",
+      "reason": "T2: requires Neon non-superuser role model (superuser clusters show no auto-membership row)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestToolchainImageContent",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonValidRun",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonFailingRun",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonCanary",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonEnvScrub",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonFSConfinement",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonPidsCap",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonTimeoutCleanup",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonSecretRedaction",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonConformance",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonConformanceMissingExport",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    }
+  ],
+  "slowest_tests": null,
+  "first_error": "signal: killed",
+  "exit_code": 1,
+  "started_utc": "2026-12-05T00:21:04Z",
+  "ended_utc": "2026-12-05T00:22:03Z",
+  "duration_s": 58.737543762
+}

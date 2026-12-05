@@ -87,11 +87,7 @@ func bootServerOn(t *testing.T, dsn string, sprites fly.SpriteManager, conns fly
 		studio.app_specs, studio.deployments, studio.runs`); err != nil {
 			t.Fatalf("truncate: %v", err)
 		}
-		if _, err := owner.Exec(ctx, `TRUNCATE studio.conversations, studio.messages, studio.builds,
-		studio.turns, studio.questions, studio.commands, studio.events,
-		studio.conversation_stream, studio.artifacts, studio.approvals,
-		studio.artifact_blobs, studio.artifact_verifications, studio.artifact_test_runs,
-		studio.checkpoints`); err != nil {
+		if err := testdb.TruncateConversationTables(ctx, owner); err != nil {
 			t.Fatalf("truncate conversations: %v", err)
 		}
 		// Framework invocation records carry idempotency outcomes (including

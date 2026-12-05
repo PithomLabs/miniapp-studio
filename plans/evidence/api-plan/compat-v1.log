@@ -1,0 +1,235 @@
+# P4 compatibility audit v1
+# Date: 2026-12-04 UTC. Method: source inspection (file:line cited).
+# Disposition key: FITS (maps cleanly) / ADAPT (api/-side composition,
+# no frozen change) / GAP (no mechanism — owner decision required).
+
+## §reg Registration — ADAPT with 3 plan-must-fix items
+
+- Forms: Query/Command/Job/Batch/Flow + generic Spec[I]. No registry
+  exists today (dispatch is per-class: hand-rolled A routes, River
+  Kind() strings for B, direct calls for C, durable Define/Register
+  by name for D). api/ owns ONE registry: name → (class, Spec,
+  handler). No frozen change.
+- Operation identity: (app, tenant-scope, name). Names are app-unique
+  strings ("lead.get"); duplicates MUST fail fast at bootstrap
+  (panic — same rationale as http.ServeMux semantics: a duplicated
+  operation is a programming error, never a runtime branch). The
+  plan must state this; no existing behavior to preserve.
+- Typed refs: registration returns a typed Ref[I] used by Start/
+  Deliver call sites (compile-time input-type binding). Novel api/
+  types. Same-spelling idents EXIST in other packages (verified:
+  retry.Sleep, minirun.Item, resilience.Run, observe.Start,
+  config.Load, config.Spec) — but all are package-qualified, and
+  api/ is a separate module/package, so NO collision occurs in
+  qualified use; dot-imports are denied by admission
+  (fail-dotimport fixture). Within api/, internal adapter files
+  must qualify (e.g. minirun.Item vs api.Item) — a plan §D naming
+  note, not a blocker.
+- R1 NAMING COLLISION (plan-must-fix): the illustrative listing uses
+  package `miniapp` (`miniapp.New`, `miniapp.Run`), but
+  `github.com/PithomLabs/miniapp` is the Miniapp framework module
+  itself (artifact/toolchain.go:14 MiniappModulePath, dbenv/
+  provision.go:387). A Miniapp importing BOTH the framework and an
+  api/ package named `miniapp` gets an import collision. The plan
+  MUST choose a distinct module path + package name (e.g. module
+  miniapp-api; package name TBD in plan §D) — NOT `miniapp`.
+- R2 Flow-vs-Run (mandate's named collision): RESOLVED by naming —
+  `Flow` is the D registration form; the process entry point keeps
+  a distinct name (authority uses `miniapp.Run(app)`; whatever the
+  §D package name becomes, entry ≠ Flow). No code collision exists
+  today (no Run(app) equivalent; estimator main.go/wire.go is
+  hand-rolled). ADAPT: api/ defines entry (lifecycle + observe +
+  serve + worker supervision).
+- R3 Contract derivation: registry → generated miniapp.json
+  (admit.Manifest: id/owner/workflows[class+files+crash_tests]+
+  substrate/adr_ref/allow_modules/deny_imports) + spec JSON.
+  Generator lives in api/; TRUTH stays admit/Studio (P3 R1: proven
+  root-side over a committed api/testdata fixture — future
+  owner-authorized integration, not silent scope). Dispatch: A via
+  executor map; B via River Kind; C via River Kind+batchKey; D via
+  durable registry name. All ADAPT, no frozen change.
+
+## §ctx Contexts + compile-time matrix — ADAPT, Go-enforced core
+
+- Novel types Reader/Writer/Task/Item/Run: no equivalents exist
+  (closest: durable StepCtx — a DATA struct, not a capability
+  boundary; minirun HandlerCtx — internal). api/ defines all five.
+- Go-ENFORCEABLE (compiler proves): verb availability via sealed
+  interfaces — package-level Load/Tx/Effect/Wait/Sleep accept
+  narrow interfaces (e.g. `loads`, `transacts`, `effects`, `waits`,
+  `sleeps` with unexported markers); only the contexts named in the
+  authority matrix implement them. Query(Reader) CANNOT name Effect
+  (Reader implements none of the verb interfaces — compile error);
+  Job(Task) CANNOT name Wait; Command(Writer) CANNOT name Tx (it
+  already IS the transaction). No dynamic-type-change claim needed:
+  the FIVE REGISTRATION FORMS each fix the handler signature
+  statically — exactly what the authority prescribes (§1: separate
+  forms give real compile-time boundaries). FITS the authority.
+- RUNTIME-enforced (engine proves): Uses allowlist (registry check
+  at Effect entry); LogicalKey presence/shape; KeyedBy lock
+  acquisition; Version skew (durable skew-hold exists).
+- ADMISSION-enforced (static analysis proves): no raw HTTP clients /
+  direct drivers / unbounded goroutines in D handlers (existing
+  admit checks are the base: crashproof, determinism, deny_imports,
+  coverage); no `time.Now`/`rand` in replay positions; no DB()
+  escape outside Tx callbacks. admit/ is Studio-side and frozen —
+  api/ needs NEW admission rules ⇒ future owner-authorized admit
+  work (integration point, §I), NOT api/-silent.
+- DEPLOYMENT-enforced: restricted DB roles (Query role cannot write;
+  Writer role least-privilege); resource budgets. Plan states as
+  non-negotiable deployment contract, not code.
+- F-D7 carried: `DB()` exposes *sql.DB — inside Tx callbacks the
+  adapter passes the tx (pgx.Tx), NOT the pool. Readers get a
+  read-only tx (SET TRANSACTION READ ONLY). Escape (stash the handle,
+  use after commit) is admission+review territory — explicit
+  non-guarantee in plan §D.
+
+## §tx Start/Deliver atomicity — SPLIT: B same-tx, C/D relayed
+
+- Mechanism inventory: river.EnqueueTx(ctx, tx, …) ✓ (t1/river/
+  adapter.go:154) — enqueue inside the CALLER's pgx.Tx; approvals
+  .DecideTx ✓ (querier-iface precedent for tx participation).
+  Durable Create/InsertSignal: NO tx variant (t1/durable/types.go
+  Store) — frozen-contract change to add ⇒ BLOCKED, do not assume.
+  No Miniapp tx-outbox exists (gateway/outbox.go is a Studio-side
+  JSON-file callback queue — unrelated).
+- Start(writer, site, op, input): writer carries the Command's pgx.Tx
+  (adapter-owned executor opens it). Start→B = EnqueueTx in that tx:
+  TRUE same-tx atomicity (commit ⇒ job exists; rollback ⇒ absent).
+  PROVEN by construction (one tx) + conformance (rollback test shows
+  no job; commit test shows exactly one).
+- Start→C/D + Deliver(writer, flow, signal, value): RELAYED
+  continuation (honest weaker semantic): EnqueueTx a relay job
+  (create-workflow / insert-signal / launch-batch) in the Command
+  tx; the relay worker performs the durable op idempotently
+  (Create by LogicalKey-derived ID; InsertSignal dedup; batch by
+  batchKey+digest). Guarantee: commit ⇒ continuation WILL occur
+  (at-least-once River + idempotent apply), with a VISIBLE pending
+  window and relay-worker failure modes. The plan must specify this
+  semantic EXACTLY and must NOT label D paths "same-tx".
+- F-D4/F-D5 carried: plan §D fixes `operation` (typed Ref[I], not a
+  string), `input` (JSON-marshalable, schema-versioned), `flow`
+  (workflow ID derived at Start; Deliver takes ID + channel), and
+  `signal`/`value` (channel string + JSON payload) — all undefined
+  in the authority, all definable without frozen changes.
+- KeyedBy serialization composes here: KeyedBy lock (ADAPT,
+  pg_advisory_xact_lock on hash — tx-scoped, auto-released) is
+  acquired in the Command tx BEFORE the business handler runs.
+  Design + proof are plan §E(A) work units.
+
+## §fx External effects — ADAPT over K5–K8, no competing lifecycle
+
+- Mapping (each Effect call): site identity (LogicalKey-derived K6
+  Key, EffectKey length-prefix precedent) → minirun.DoEffect with
+  AttemptFunc = Capability.Call → journal CONFIRMED/FAILED/UNKNOWN
+  (kernel/journal states PENDING/ATTEMPTING/CONFIRMED/FAILED/
+  UNKNOWN) → K8 receipt; ambiguous error → EffectUnknownError →
+  park execution (B: job error + reconcile-driven resume; D: hold/
+  park) → reconcile loop: Capability.Reconcile evidence →
+  minirun.DoReconcile (UNKNOWN→resolved on qualifying evidence
+  ONLY) → resume; unresolvable → held for authorized intervention
+  (quarantine precedent: quarantineAbandoned). Engine owns every
+  TRANSITION; the adapter only drives the loop and feeds evidence.
+  NO competing lifecycle: journal states are the sole record.
+- Call: Capability.Call(ctx, req, EffectID) maps to AttemptFunc; the
+  adapter bridges typed Req/Resp (generics at the Capability IMPL,
+  type-erased at registration per F-D1 fix).
+- Classify: providerkit.Ambiguous is the fail-safe base (unknown
+  shapes ⇒ ambiguous, NEVER definite-failed); Capability.Classify
+  lets providers sharpen definite-fail vs ambiguous. Classify does
+  NOT decide retry-vs-hold alone — the engine combines it with
+  journal state (DoEffect/Adopt paths). No universal exactly-once:
+  exactly-once is LOGICAL (K6 claim + journal) not provider-level —
+  the R2-corrected wording (logical vs provider) carries into plan
+  §D verbatim.
+- Reconcile: Capability.Reconcile maps to the Sender.Query PATTERN
+  (resolve-by-key → confirmed/failed/unknown) but GENERIC (Sender
+  is email-shaped: to/subject/body/key — the adapter generalizes
+  the SHAPE, reuses the PATTERN). DeliveryState confirmed/failed/
+  unknown feeds ReconcileEvidence → DoReconcile.
+- Availability: Effect on Task/Item/Run ONLY (compiler, §ctx); A
+  contexts cannot name it (authority's Z-rejection #1 preserved).
+- B-effect resume driver: River redelivery + reconcile worker (ADAPT
+  composition; D1 respected — River delivers, minirun decides).
+
+## §d Class D durability — 2 STRUCTURAL GAPS, rest FITS/ADAPT
+
+- FITS (engine DONE, adapter composes): Park/Signal/Timer (ParkWait
+  race-free, deterministic-channel rule, stored-deadline-wins, µs
+  truncation); DueWakeups/StuckWorkflows sweeps + River drivers
+  (ResumeWorker/SweepWorker); Cancel (terminal-cancellation wins);
+  fencing (InstallFence linearization + BusyError); versions
+  (Definition.Version + AdoptVersion + skew-hold); receipts (K8
+  step receipts + reconcile prologue).
+- GAP-1 (STRUCTURAL — Flow-as-function vs step-index engine): the
+  authority's D handler is ONE function with INLINE verb sites;
+  t1/durable executes a STATIC step list forward-only (history is
+  per-STEP: Prior/StepRecord; no verb-site journal; no replay).
+  There is NO mapping of inline verbs onto static Steps without
+  either (a) CHANGING the proposed API (Flow handlers declared as
+  ordered steps — a builder, not a function), or (b) api/-owned
+  verb-site journaling (adapter persistence: new tables or encoded
+  step payloads — new mechanism tension vs "workflow persistence
+  belongs to engine"). (c) static extraction of verbs from function
+  bodies is NOT viable in Go. NO SILENT CHOICE: plan §J carries
+  GAP-1 as the top owner decision; D phases sequence AFTER it.
+  Considered + rejected: verb history inside step Result payloads
+  (opaque, size-fragile, unqueryable) — documented, not recommended.
+- GAP-2 (STRUCTURAL — Tx-verb atomicity): Store has NO tx
+  participation (steps write via own pool; checkpoint is a separate
+  op). Tx(app-writes + checkpoint, ONE tx) is UNIMPLEMENTABLE on the
+  current engine. Honest options: (a) frozen-contract change (durable
+  tx-participation a la DecideTx/EnqueueTx — BLOCKED, owner + T1
+  authority decision); (b) the plan specifies the honest weaker
+  semantic for D-Tx (app-tx commits, THEN checkpoint; crash window
+  closed by checkpoint-idempotence + step-attempt dedup via EffectKey
+  — PROVABLE but NOT same-tx; every D-Tx body must be idempotent or
+  K6-guarded, enforced by conformance + admission). Recommend (b) as
+  the plannable path with (a) as a flagged future; NEVER claim (a)
+  without the contract change. "Ordinary uncoordinated writes" stay
+  FORBIDDEN as a silent semantic — (b) is coordinated-but-not-atomic,
+  specified exactly.
+- F-D3 RESOLVED under step-index: each Sleep is its own step (step
+  NAME is the site) — IF GAP-1 resolves to (a). Under (b) the verb
+  journal keys timers by sequence. Either way plan-specified.
+- Replay determinism: N/A as engine-replay (no replay exists);
+  determinism OBLIGATIONS become: deterministic wait targets
+  (engine rule, admitted), K6-guarded/idempotent step bodies
+  (conformance), no wall-clock/rand in D logic (admission —
+  determinism checks exist). Plan §G carries all three.
+- F-D8 (new, illustrative-level): Spec.Version is INT in the
+  authority but Definition.Version is STRING in t1/durable
+  (Define(name, version string…)). Trivial mapping (itoa), but the
+  plan MUST fix it (canonical: decimal rendering; AdoptVersion
+  takes the same rendering). No semantic issue.
+- OR-waits: engine deliberately unsupported (Park doc) — plan must
+  not promise them (two-step modeling is the documented pattern).
+
+## §batch Batch mapping — FITS, one bound carried
+
+- Source → (batchKey, items): api/ Source contract (deterministic
+  re-derivation; ADAPT, novel) feeding minirun.RunBatch — NO second
+  engine. Contacts precedent (digestOf + RunBatch + evidence) is the
+  userland pattern the adapter standardizes.
+- Input integrity: ENGINE-OWNED — Cursor.ItemsDigest persisted +
+  VERIFIED on resume (batch.go:284–287 mismatch refuses). ADAPT only
+  standardizes the digest rule (canonical JSON, contacts precedent).
+- Progress/cursors: CursorStore Load/Save + Offset/Status/Report/
+  Version-fence ✓ DONE. Record identity: minirun Item IDs + per-item
+  K6 claims ✓ DONE. Partial failure: OnError Abort/Continue +
+  BatchReport per-item errors ✓ DONE. Resume: same batchKey re-run,
+  idempotent claims skip done items ✓ DONE (+ crashproof admission
+  base exists).
+- Item context (Load+Tx+Effect, no Wait/Sleep): ADAPT over the same
+  verb machinery as Task (§fx); BatchFunc(HandlerCtx, Item) is the
+  engine handler shape the adapter wraps. No frozen change.
+- BOUND CARRIED: MaxConcurrency must be EXACTLY 1 in v0 (batch.go
+  BatchPolicy: parallel items "not proven safe", refused). The
+  authority promises "bounded concurrency" — the plan must specify
+  SEQUENTIAL v0 (bound = 1, engine-enforced) with parallelism as
+  future engine work. Claiming more is a fake facade.
+- Bounds carried likewise: MaxItems/MaxPayloadBytes/MaxDuration/
+  ItemTimeout/Lease are REQUIRED engine policy (refuse-before-run,
+  never silent truncate) — the adapter supplies deployment/engine
+  defaults per authority §4 (NOT per-Batch Spec fields — Spec stays
+  minimal; policy is engine configuration).
