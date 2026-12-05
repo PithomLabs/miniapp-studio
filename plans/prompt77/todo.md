@@ -756,7 +756,7 @@ evidence, no timeout inflation, no weakened assertions.
   assertions/race/watchdogs byte-identical to the unsharded leg —
   proven by `plans/evidence/v0.1-closeout/h3-guard-v1.log`
 
-## H4 Same-region hosted suite. Verdict: NOT RUN (v7 launch collision FIXED; v9 REFUSED on pooler DSN — owner must rebind direct; re-run pending)
+## H4 Same-region hosted suite. Verdict: NOT RUN (v7 FIXED; v9 pooler REFUSED→bind now refuses at paste; v10 toolchain REFUSED→GOTOOLCHAIN=auto c4caa52; re-run pending)
 
 - [ ] [owner] H4-RUN: run `task kernel:test:db:neon` (now
   runner-dispatched; same bare command); expect ~8m healthy;
