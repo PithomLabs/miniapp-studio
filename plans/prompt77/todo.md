@@ -1151,3 +1151,7 @@ V4-GATES re-runs everything on the final HEAD regardless.
   writers mkdir; docs + regression test; suites green; clean
   break proven, no fallback). Pick filed: miniapp-studio-dev.
   Blocked on owner N0 reset + N2 rebind, then N1-CLEAN + N3.
+- 2026-12-05: N0 partial: third project deleted by owner;
+  nothing of value outside miniapp-studio-dev (confirmed).
+  Still open: miniapp-studio-k18 project disposition +
+  drop/recreate dev in the keeper + inventory reply.
