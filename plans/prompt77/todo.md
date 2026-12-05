@@ -696,23 +696,24 @@ Frozen: K1–K8, T1 catalogue, PG18, verify-full, Docker-first P7,
 Neon project/region (no move), no compute resize without H2
 evidence, no timeout inflation, no weakened assertions.
 
-## H0 Authorization + runner design. Verdict: NOT RUN
+## H0 Authorization + runner design. Verdict: COMPLETE
 
 - [x] [owner] H0-AUTH: authorize (a) metered Fly spend for micro
   ephemeral runs (~30m/run + probes, shared-cpu-1x, per-second
   billing on the chosen org), (b) org/app selection (agent
-  recommends org `pithomlabs` + new machine-host-only app,
-  e.g. `studio-hosted-runner`; existing apps are personal), (c)
+  recommends org `personal` (owner override 2026-12-05: pithomlabs path hit
+  account risk-flag; personal in good standing) + new app
+  `studio-hosted-runner` (created, machine-host only, never deployed)), (c)
   DSN-via-ephemeral-machine-env design (script-read from the
   existing 0600 k18 file, never typed/pasted; redacted
   transcripts; destroyed on all paths — same ps-exposure class
   as existing scripts). No command — reply with the three
   decisions. Blocks all H-work touching Fly.
-- [ ] [agent] H0-APP: resolve/create the runner app (machine host
+- [x] [agent] H0-APP: resolve/create the runner app (machine host
   only, never deployed); record org/app/region/pinned image +
   resolved digest — proven by
   `plans/evidence/v0.1-closeout/h0-app-v1.log`
-- [ ] [agent] H0-DESIGN: runner contract (fingerprint proof:
+- [x] [agent] H0-DESIGN: runner contract (fingerprint proof:
   clone + `git rev-parse HEAD` must equal the passed commit or
   fail pre-test; secret handling per H0-AUTH(c); exit-code
   propagation; destroy guarantees incl. failure/cancel paths:
@@ -1058,3 +1059,11 @@ evidence, no timeout inflation, no weakened assertions.
   0 with stamp; probe smoke green, zero DSN strings). H3 done
   (guard proven both directions + flag-diff). H0-APP/H0 dry-run +
   H1 await the Fly unlock. H-track agent-side non-Fly work done.
+- 2026-12-05: H0-AUTH amended: org personal (owner decision;
+  pithomlabs creation refused by risk flag). App
+  studio-hosted-runner created in personal. Proceeding: dry-run,
+  H1 probes (agent-side, authorized).
+- 2026-12-05: H0 done (app studio-hosted-runner in personal;
+  dispatch/remote/probe/lib scripts; dry-run 10/10 green;
+  image go1.27.4 + digest pinned; cost basis filed). Early push
+  next (remote execution requires origin state).

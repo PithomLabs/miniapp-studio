@@ -61,3 +61,24 @@ kept; no silent fallback; size+cost reported here before billing).
    capture path, image-digest field pick, destroy verification,
    secret absent-after — then H0-DESIGN box flips.
 3. H1-RTT probe runs (agent-side, authorized spend).
+
+## Dry-run proof (2026-12-05, billable seconds, personal org)
+ALL GREEN (10/10): preflight, secret import+present, launch, ID
+lookup, digest pick, terminal-state wait, log capture, secret
+injection as env, exit-marker propagation (7), destroy verified,
+secret removed + verified absent. Post-run state: zero machines,
+zero secrets (verified by list).
+Forcing evidence found during dry-run (design deviations, all
+documented in code):
+- `fly machine run` does NOT stream logs attached and API exit_code
+  fields stay null ⟹ explicit lifecycle (launch → poll stopped →
+  fetch logs → parse own RUNNER_EXITCODE marker → destroy) instead
+  of --rm. Same end state, verifiably.
+- Digest lives at `.image_ref.digest`, populates seconds after
+  launch (polled); never dump full config (embeds env).
+- secrets import/unset exit nonzero on machine-less apps while the
+  mutation lands (cosmetic deploy error) ⟹ verify by STATE with
+  async-tolerant polling, never by exit code.
+- go1.27.4 on image meets the 1.27.3 floor (no toolchain fetch).
+Residual: log retention after destroy untested (logs always fetched
+pre-destroy, so never load-bearing).

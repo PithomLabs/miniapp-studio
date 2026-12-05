@@ -16,7 +16,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 . "$ROOT/scripts/hosted-runner/lib.sh"
 
 APP="${HOSTED_RUNNER_APP:-studio-hosted-runner}"
-ORG="${HOSTED_RUNNER_ORG:-pithomlabs}"
+ORG="${HOSTED_RUNNER_ORG:-personal}"
 REGION="${HOSTED_RUNNER_REGION:-iad}"
 IMAGE="${HOSTED_RUNNER_IMAGE:-docker.io/library/golang:1.27-bookworm}"
 VM_SIZE="${HOSTED_RUNNER_VM:-shared-cpu-1x}"
@@ -44,8 +44,11 @@ SECRET_KEY="KERNEL_TEST_DATABASE_URL"
 IMPORTED=0
 cleanup() {
   if [ "$IMPORTED" = "1" ]; then
-    hr_secret_remove "$APP" "$SECRET_KEY" >/dev/null 2>&1 || \
+    if hr_secret_remove "$APP" "$SECRET_KEY" >/dev/null 2>&1; then
+      IMPORTED=0
+    else
       echo "WARN: secret $SECRET_KEY may remain on $APP (remove manually)" | tee -a "$LOG"
+    fi
   fi
   if ! hr_machine_gone "$APP" "$NAME"; then
     mid="$(fly machine list -a "$APP" --json 2>/dev/null | jq -r --arg n "$NAME" '.[] | select(.name==$n) | .id' | head -1)"
@@ -90,34 +93,67 @@ hr_secret_import "$APP" "$SECRET_KEY" "$K18_FILE" >>"$LOG" 2>&1 || fail "secret 
 IMPORTED=1
 echo "secret: $SECRET_KEY staged on $APP (removal verified post-run)" >>"$LOG"
 
-# --- run (attached stream; 45m ceiling kills flyctl, trap cleans) ---
-BOOTSTRAP="set -e
+# --- run (explicit lifecycle: launch, wait, fetch logs, destroy) ---
+# --rm is deliberately NOT used: it hides exit codes and races log
+# collection. Explicit destroy (here + trap) reaches the same end
+# state verifiably. Exit codes come from our own RUNNER_EXITCODE
+# marker (the API's exit_code fields stay null — verified).
+BOOTSTRAP="trap 'echo RUNNER_EXITCODE=\$?' EXIT; set -e
 command -v git >/dev/null || (apt-get update -qq && apt-get install -y -qq git >/dev/null 2>&1)
 command -v go >/dev/null || { echo 'runner: no go toolchain in image' >&2; exit 3; }
 rm -rf /src && git clone -q --no-checkout https://github.com/PithomLabs/miniapp-studio.git /src
 cd /src && git checkout -q $COMMIT
 test \"\$(git rev-parse HEAD)\" = \"$COMMIT\" || { echo 'runner: fingerprint mismatch' >&2; exit 3; }
+trap - EXIT
 exec scripts/hosted-runner/remote-run.sh"
-set +e
-timeout "$CEILING_SECS" fly machine run "$IMAGE" -a "$APP" -r "$REGION" \
-  --name "$NAME" --vm-size "$VM_SIZE" --vm-memory "$VM_MEM" --rm \
-  -e "EXPECTED_COMMIT=$COMMIT" \
-  -- sh -c "$BOOTSTRAP" >>"$LOG" 2>&1
-code=$?
-set -e
-if [ "$code" -eq 124 ]; then
-  echo "dispatch: 45min ceiling hit; destroying the runaway machine now" | tee -a "$LOG"
-  mid="$(fly machine list -a "$APP" --json 2>/dev/null | jq -r --arg n "$NAME" '.[] | select(.name==$n) | .id' | head -1)"
-  if [ -n "$mid" ]; then
-    fly machine destroy "$mid" -a "$APP" --force >/dev/null 2>&1 || true
+if ! fly machine run "$IMAGE" -a "$APP" -r "$REGION" \
+  --name "$NAME" --vm-size "$VM_SIZE" --vm-memory "$VM_MEM" \
+  --restart no -e "EXPECTED_COMMIT=$COMMIT" \
+  -- sh -c "$BOOTSTRAP" >>"$LOG" 2>&1; then
+  echo "dispatch: machine launch failed (see log tail)" | tee -a "$LOG"
+  exit 1
+fi
+MID="$(hr_machine_id "$APP" "$NAME")"
+[ -n "$MID" ] || { echo "dispatch: launched machine not found" | tee -a "$LOG"; exit 1; }
+echo "runner: machine $MID launched" >>"$LOG"
+if digest="$(hr_machine_image "$APP" "$MID" 2>/dev/null)" && [ -n "$digest" ]; then
+  echo "runner-image-digest: $digest" >>"$LOG"
+else
+  echo "runner-image-digest: UNRECORDED" >>"$LOG"
+fi
+code=1
+if hr_machine_wait "$APP" "$MID" "$CEILING_SECS"; then
+  echo "--- remote output ---" >>"$LOG"
+  hr_machine_logs "$APP" "$MID" 2>/dev/null | sed -r 's/\x1b\[[0-9;]*m//g' >>"$LOG" || true
+  echo "--- end remote output ---" >>"$LOG"
+  marked="$(grep -E "^RUNNER_EXITCODE=[0-9]+$" "$LOG" | tail -1 | cut -d= -f2)"
+  # NOTE: fly log lines carry timestamp/source prefixes, so match the
+  # marker loosely as a fallback (strict match preferred).
+  if [ -z "$marked" ]; then
+    marked="$(grep -oE "RUNNER_EXITCODE=[0-9]+" "$LOG" | tail -1 | cut -d= -f2)"
+  fi
+  if [ -n "$marked" ]; then
+    code="$marked"
+    echo "runner: remote exit code $code" >>"$LOG"
+  else
+    echo "runner: NO EXIT MARKER (killed? OOM?) — failing loud" | tee -a "$LOG"
+    code=1
+  fi
+else
+  wc=$?
+  if [ "$wc" -eq 124 ]; then
+    echo "dispatch: 45min ceiling hit; destroying the runaway machine now" | tee -a "$LOG"
+  else
+    echo "dispatch: machine wait failed ($wc)" | tee -a "$LOG"
   fi
   code=1
 fi
-# Record resolved image digest (field-picked; never full config).
-if digest="$(hr_machine_image "$APP" "$NAME" 2>/dev/null)" && [ -n "$digest" ]; then
-  echo "runner-image-digest: $digest" >>"$LOG"
+fly machine destroy "$MID" -a "$APP" --force >/dev/null 2>&1 || true
+if hr_machine_gone "$APP" "$NAME"; then
+  echo "runner: machine destroyed (verified)" >>"$LOG"
 else
-  echo "runner-image-digest: unrecorded (machine already reaped)" >>"$LOG"
+  echo "runner: machine NOT destroyed (verify manually)" | tee -a "$LOG"
+  code=1
 fi
 neon_leak_check "$LOG" "$DSN18" || exit 4
 echo "transcript: $LOG (exit $code)"

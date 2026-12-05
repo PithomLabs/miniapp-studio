@@ -4,6 +4,7 @@
 # env (secret-injected). Guard + 4 shards, same code as the local leg.
 # Prints markers to stdout (captured into the owner-side transcript).
 set -u
+trap 'echo RUNNER_EXITCODE=$?' EXIT
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT" || exit 1
 echo "runner: commit $(git rev-parse HEAD) go $(go version | awk '{print $3}')"
