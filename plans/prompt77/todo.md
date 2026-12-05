@@ -779,8 +779,11 @@ evidence, no timeout inflation, no weakened assertions.
 
 ## H5 Repeatability + headroom. Verdict: NOT RUN
 
-- [ ] [owner] H5-BASE: repeat `task kernel:test:db:neon` twice
-  more (3 total runs); paste both transcript paths. DISCLOSURE:
+- [x] [owner] H5-BASE: repeat `task kernel:test:db:neon` twice
+  more (3 total runs); paste both transcript paths. SUPERSEDED:
+  agent-executed under VA-follow-up GO (owner-approved spend):
+  v20/v21/v22 = 3 consecutive perf-2x greens, same fingerprint,
+  sequential, cleanup verified each leg. DISCLOSURE (historical):
   H5a/H5b run one commit past H4's 2330c78 — the delta adds only
   per-shard `dur=` to the tally (H5-HEADROOM needs in-window
   timings); kernel/ is byte-identical (verified via diff at commit).
@@ -844,13 +847,20 @@ evidence, no timeout inflation, no weakened assertions.
   needs the follow-up mandate (kernel suite change). Release stays
   BLOCKED. Proxy+logs kept at /tmp/pgdelay.py, /tmp/proxy*.log
   for follow-up re-runs.
-- [ ] [agent] H5-HEADROOM: T_healthy from the 3 runs (max; p95
+- [x] [agent] H5-HEADROOM: T_healthy from the 3 runs (max; p95
   needs N the mandate won't fund — state the substitution);
   verify every shard < 10m with margin; record the 3x
   orchestration budget and what it explicitly does NOT cover
   (assertions, watchdogs, fencing, tx correctness, per-test
   cancel) — proven by
   `plans/evidence/v0.1-closeout/h5-headroom-v1.log`
+  FILED: v20/v21/v22 shard maxes S1=45s S2=5s S3=112s S4=46s
+  (margins 5-120x vs 600s); T_healthy (max wall) ≈ 5.2min vs
+  45min ceiling (~9x). Substitution stated: N=3 supports max
+  only, not p95. Budget covers orchestration (launch/wait/fetch/
+  destroy) only — NOT assertions, fencing/tx correctness
+  (covered by the suites themselves), per-test cancel, or
+  Neon-side variance (P99 unmeasured — see VF-ADV R1).
 - [ ] [agent] H5-GEN: generalize the runner to reusable hosted-
   gate shape (task/payload params, not kernel-hardcoded) + usage
   doc; T2 stays owner-terminal-executed until runner dispatch is
@@ -859,17 +869,15 @@ evidence, no timeout inflation, no weakened assertions.
 
 ## VA-FOLLOWUP bug tracker (owner GO 2026-12-05; release BLOCKED till green)
 
-- BUG-A (PRODUCT, OPEN): tick 150ms MaxDuration aborts in-flight
-  DoEffect outcome bookkeeping (Open/Begin/Decide run under the
-  handler's deadline ctx) — UNKNOWN outcome lost, op wedges at
-  ATTEMPTING/v2 (or earlier). Violates effect.go "known outcomes
-  recorded". Fix: detached bounded record ctx (mirror tick.go
-  recordCtx). No test-side fix exists.
-- BUG-B (TEST-CONTRACT, OPEN): CheckItemSingleCharge fails renewals
-  from t=0, so the T+50ms renewal check races the provider POST
-  with no kernel ordering promise — kernel correctly refuses POST
-  once fenced, test wrongly demands exactly-1. Fix: barrier-gate
-  the fault (fail only after charge lands); prove BOTH interleavings.
+- BUG-A (PRODUCT, CLOSED): tick 150ms MaxDuration aborts in-flight
+  DoEffect outcome bookkeeping — fixed by detached bounded (30s)
+  recordDecision + attempt-ran test precision. Proven: proxy
+  RED→GREEN 10/10, unit RED→GREEN, 3 consecutive hosted greens.
+- BUG-B (TEST-CONTRACT, CLOSED): CheckItemSingleCharge raced POST
+  vs fence with no kernel ordering promise — fixed by barrier-gated
+  fault injection (fire-then-fence + fence-before-start, 10/10 each
+  on +2ms proxy) + fail-closed + conserved-charge proofs, confirmed
+  on 3 consecutive hosted greens.
 - BUG-C (PRODUCT, OPEN, PRE-EXISTING — discovered by VF-B, not
   caused by it): PENDING journal row (or missing row) + expired K6
   has NO adopt path — doEffectUnheld reports EffectInProgressError
@@ -906,9 +914,13 @@ evidence, no timeout inflation, no weakened assertions.
 - [x] [agent] VF-ADV: focused adversarial self-review (fencing/tx)
   — FINAL ACCEPT, countersigned — proven by
   `plans/evidence/v0.1-closeout/vf-adv-v1.md`
-- [ ] [agent] VF-H5: 3 consecutive perf-2x hosted greens, sequential
-- [ ] [agent] VF-FILE: close BUG-A/BUG-B with filed evidence;
-  restate H5 + T2 path to release verdict
+- [x] [agent] VF-H5: 3 consecutive perf-2x hosted greens, sequential
+  (v20/v21/v22, all 46/46, fingerprint 117a0cd, cleanup verified)
+- [x] [agent] VF-FILE: BUG-A/BUG-B CLOSED with filed evidence.
+  H5 path: H5-BASE satisfied (3x perf-2x greens); H5-HEADROOM
+  margins 5-120x per shard, T_healthy ≈ 5.2min vs 45min ceiling.
+  Release still BLOCKED on: BUG-C (own mandate needed), MCP T2
+  re-proof (VC-T2 owner transcript outstanding).
 
 ## N0-track scope (Neon hygiene + JSON relocation; unblocks H4)
 
