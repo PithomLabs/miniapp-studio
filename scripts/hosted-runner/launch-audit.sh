@@ -16,7 +16,7 @@ say "dispatch.sh hr_run_job calls" "$(grep -c 'hr_run_job "\$APP"' "$D/dispatch.
 say "lib.sh direct launches" "$(code_runs "$D/lib.sh")" 1
 say "remote-run.sh direct launches" "$(code_runs "$D/remote-run.sh")" 0
 say "probe.sh direct launches" "$(code_runs "$D/probe.sh")" 0
-for f in dispatch.sh dryrun.sh lib.sh probe.sh remote-run.sh launch-audit.sh; do
+for f in dispatch.sh dryrun.sh lib.sh probe.sh remote-run.sh launch-audit.sh wait-test.sh; do
   if bash -n "$D/$f"; then
     echo "AUDIT PASS: bash -n $f"
   else

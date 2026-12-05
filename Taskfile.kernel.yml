@@ -49,6 +49,11 @@ tasks:
     cmds:
       - ./scripts/hosted-runner/launch-audit.sh
 
+  hosted:wait-test:
+    desc: Stub-PATH regression for the runner wait loop (regresses the v11 blip-kill; no Fly access)
+    cmds:
+      - ./scripts/hosted-runner/wait-test.sh
+
   check:
     desc: Static gate (format + vet + module boundary)
     dir: kernel

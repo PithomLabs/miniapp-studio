@@ -77,17 +77,19 @@ hr_machine_image() {
 # (exit_code fields stay null); callers parse their own EXITMARKER
 # line from the fetched logs instead.
 hr_machine_wait() {
-  local app="$1" id="$2" timeout_s="$3" start now st
+  local app="$1" id="$2" timeout_s="$3" start now st bad=0
+  local poll="${HR_WAIT_POLL_SECS:-10}"
   start=$(date +%s)
   while :; do
     st="$(fly machine status "$id" -a "$app" --json 2>/dev/null | jq -r '.state // empty')"
     case "$st" in
-      stopped|suspended|destroyed) return 0 ;;
-      "") return 1 ;; # unreadable (destroyed out-of-band?) — caller decides
+      stopped|suspended|destroyed|failed) return 0 ;; # terminal; caller validates via exit marker
+      "") bad=$((bad + 1)); [ "$bad" -ge 6 ] && return 1 ;; # persistent unreadable ≈ gone (v11: one blip killed a healthy run)
+      *) bad=0 ;;
     esac
     now=$(date +%s)
     if [ $((now - start)) -ge "$timeout_s" ]; then return 124; fi
-    sleep 10
+    sleep "$poll"
   done
 }
 
