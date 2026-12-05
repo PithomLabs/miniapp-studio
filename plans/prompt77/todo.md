@@ -596,7 +596,7 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   proven by the §VB logs above; separately reviewable
   commit per §B.5
 
-## VC MCP T2 + R10 closure (Workstream C). Verdict: NOT RUN
+## VC MCP T2 + R10 closure (Workstream C). Verdict: AGENT-COMPLETE (VC-T2 pending)
 
 - [x] [agent] VC-SCOPE: inventory T2 evidence
   (t2-tools-v3 25 PASS, t2-mcp-v1 4 PASS) and prove
@@ -604,7 +604,7 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   gateway changes); establish exact T2 contract from
   task defs + runbook + R10 — proven by
   `plans/evidence/v0.1-closeout/vc-scope-v1.log`
-- [ ] [agent] VC-LOCAL: §C.2 prerequisites (dev:check,
+- [x] [agent] VC-LOCAL: §C.2 prerequisites (dev:check,
   dev:test, MCP/race/gateway/integration, build+
   policy gates, local Docker PG18) — proven by
   `plans/evidence/v0.1-closeout/vc-local-v1.log`
@@ -922,3 +922,7 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   gate 960/0/19 on VB tree; dbenv 34/34. No DDL (§B.4 vacuous).
   VC-SCOPE done (T2 target 2b5ce5f 12 commits back; 25+4 set
   identical, everything underneath moved — re-proof required).
+- 2026-12-05: VC-LOCAL done (dev gate 960/0/19 on VB tree;
+  mcp/tools/gateway -race green; policy caught the reconcile
+  pool site live — justified registry entry, gate re-green).
+  Starting V4-FLAKES (agent-side; owner legs batch after).

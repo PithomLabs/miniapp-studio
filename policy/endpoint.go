@@ -201,6 +201,13 @@ func DefaultEndpointConfig() EndpointConfig {
 		"server/server.go":          "audited: DSNs validated at CLI boundary before server.New (TB7)",
 		"kernel/pgstore/pgstore.go": "by design caller-validates: kernel cannot import dbenv (stdlib+pgx-only); Studio callers validate; Miniapp boot must validate (template rule)",
 		"migratedb/driver.go":       "takes validated ConnConfig; callers store/migrate.go + dbenv/provision.go route via PoolConfig",
+		// prompt8 audited 2026-12-05: reconcile-only one-shot pools
+		// built from a copy of the Open-time dbenv-vetted ConnConfig
+		// (same endpoint/TLS; no new DSN material enters); adopted
+		// on definitive outcomes or closed on UNKNOWN, never logged
+		// (events carry classifications only). Covered by the
+		// migratedb ambiguity battery + existing secret-hygiene.
+		"migratedb/ambiguity.go": "reconcile pools from stored vetted ConnConfig (prompt8)",
 		// v0.1.0 Copy-B: Golden Path example app (NOT Studio
 		// framework). Audited 2026-12-04: single pgxpool.New in
 		// Open(ctx, dsn); DSN from ESTIMATOR_DATABASE_URL env only,
