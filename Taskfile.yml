@@ -11,6 +11,7 @@ includes:
   w1: ./Taskfile.w1.yml
   w2: ./Taskfile.w2.yml
   miniapp1: ./Taskfile.miniapp1.yml
+  t1: ./Taskfile.t1.yml
   kernel: ./Taskfile.kernel.yml
   mcp: ./Taskfile.mcp.yml
   policy: ./Taskfile.policy.yml

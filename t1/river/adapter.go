@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/PithomLabs/miniapp-kernel/idempotency"
-	"github.com/PithomLabs/miniapp-studio/durable"
+	"github.com/PithomLabs/miniapp-t1/durable"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	riverqueue "github.com/riverqueue/river"

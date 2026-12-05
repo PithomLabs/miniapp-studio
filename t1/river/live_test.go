@@ -13,9 +13,9 @@ import (
 
 	"github.com/PithomLabs/miniapp-kernel/idempotency"
 	kpgstore "github.com/PithomLabs/miniapp-kernel/pgstore"
-	"github.com/PithomLabs/miniapp-studio/durable"
 	"github.com/PithomLabs/miniapp-studio/store"
 	"github.com/PithomLabs/miniapp-studio/testdb"
+	"github.com/PithomLabs/miniapp-t1/durable"
 	"github.com/jackc/pgx/v5/pgxpool"
 	riverqueue "github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"

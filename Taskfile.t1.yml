@@ -1,0 +1,26 @@
+# T1 module tasks. t1/ is its own Go module (miniapp-t1) with a
+# locked 15-package catalogue; its gates run inside the module.
+version: "3"
+
+vars:
+  T1DIR: t1
+
+tasks:
+  test:
+    desc: T1 hermetic suite - race, vet, gofmt (DB legs skip without DSN)
+    dir: "{{.T1DIR}}"
+    cmds:
+      - test -z "$(gofmt -l .)"
+      - go vet ./...
+      - go test ./... -race -count=1
+
+  test:db:
+    desc: T1 live legs (via testdb; TEST_DATABASE_URL + NEON policy, else skip)
+    dir: "{{.T1DIR}}"
+    cmds:
+      - go test ./durable/ ./river/ ./approvals/ ./evidence/ -race -count=1 -v
+
+  test:db:neon:
+    desc: R3-NEON T1 live leg (policy derived from task dev:bind files; versioned transcript) — OWNER TERMINAL ONLY
+    cmds:
+      - ./scripts/mompop/neon-t1.sh

@@ -15,7 +15,7 @@ import (
 	"github.com/PithomLabs/miniapp-kernel/audit"
 	"github.com/PithomLabs/miniapp-kernel/idempotency"
 	"github.com/PithomLabs/miniapp-kernel/receipts"
-	"github.com/PithomLabs/miniapp-studio/durable"
+	"github.com/PithomLabs/miniapp-t1/durable"
 	"github.com/jackc/pgx/v5"
 	riverqueue "github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
