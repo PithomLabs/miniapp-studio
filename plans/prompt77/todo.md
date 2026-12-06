@@ -904,14 +904,12 @@ evidence, no timeout inflation, no weakened assertions.
   fault injection (fire-then-fence + fence-before-start, 10/10 each
   on +2ms proxy) + fail-closed + conserved-charge proofs, confirmed
   on 3 consecutive hosted greens.
-- BUG-C (PRODUCT, FIXED pending BW-HOST): PENDING journal row
-  (or missing row) + expired K6 had NO adopt path — fixed by
-  adopt-if-expired in doEffectUnheld (Attempts:0 gate per mandate
-  condition 1; shared doEffectOwned winner body per condition 2).
-  Proven: 14 deterministic tests (7 memory + 7 PG) RED pre-fix /
-  GREEN post (controls green both sides); all six condition-3
-  properties pinned both backends; BW-ADV ACCEPT; full gates
-  green. Hosted proof (3x perf-2x) outstanding.
+- BUG-C (PRODUCT, CLOSED): PENDING journal row (or missing row)
+  + expired K6 had NO adopt path — fixed by adopt-if-expired in
+  doEffectUnheld (Attempts:0 gate; shared doEffectOwned winner
+  body). Proven: 14 deterministic tests RED pre / GREEN post;
+  six properties both backends; BW-ADV ACCEPT; full gates green;
+  3 consecutive hosted greens (v24/v25/v26, 53/53 each).
 - [x] [agent] VF-RED: fresh RED baselines for both shapes via +2ms
   proxy (bash + pipefail; exit codes verified) — proven by
   `/tmp/red_baseline.log` (+ preserved proxy at `/tmp/pgdelay.py`):
@@ -954,8 +952,12 @@ evidence, no timeout inflation, no weakened assertions.
 - [x] [agent] BW-ADV: adversarial fencing review — ACCEPT, all six
   condition-3 properties established — proven by
   `plans/evidence/v0.1-closeout/bw-adv-v1.md`
-- [ ] [agent] BW-HOST: 3 sequential perf-2x hosted greens
-- [ ] [agent] BW-FILE: close BUG-C with filed evidence
+- [x] [agent] BW-HOST: 3 sequential perf-2x hosted greens
+  (v24/v25/v26, 53/53 each, fingerprint 8750215, cleanup verified;
+  run from clean clone — real tree dirty with owner's t2-run.sh)
+- [x] [agent] BW-FILE: BUG-C CLOSED with filed evidence.
+  Release BLOCKED only on: t2-mcp hosted leg (same command
+  LEG=mcp, needs GO) + final integrated gates + ledger.
 
 ## N0-track scope (Neon hygiene + JSON relocation; unblocks H4)
 
