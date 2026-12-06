@@ -1,0 +1,41 @@
+=== setup:
+studio setup — v2.2 prerequisites + MCP config (prints only, changes nothing)
+  [ok] go: present
+  [ok] docker: present
+  [ok] task: present
+  [ok] fly: present
+  [ok] gh: present
+  [ok] dev-binding: bound
+  [ok] migration-chain: latest=55
+  contract: mcp-framework/1
+mcp_config (paste into agent config):
+{
+  "command": "/tmp/studio-vision",
+  "args": [
+    "mcp",
+    "serve",
+    "--dev",
+    "--metadata-file",
+    "/home/chaschel/.config/miniapp-studio/dev-neon.json",
+    "--dsn-file",
+    "/home/chaschel/.config/miniapp-studio/dev.dsn"
+  ],
+  "note": "paste into your agent's MCP client config; Studio never writes it for you"
+}
+next: task dev:bind (if unbound) → task dev:serve-init → task vision:sos:bootstrap (scratch SOS) → point agent at the config above
+exit=0
+=== status:
+studio status (DB-free overview; use doctor for live diagnostics)
+  contract: mcp-framework/1
+  migrations: chain latest=55
+  skills catalog: 1 entries
+  dev binding: present
+  mcp serve: available (studio mcp serve --dev ...)
+exit=0
+=== doctor:
+             studio v0/55, framework v0
+dev doctor: all checks pass
+doctor: v2.2 surface checks
+  contract: mcp-framework/1 present
+  skills catalog: present
+doctor: all checks pass

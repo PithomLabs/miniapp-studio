@@ -29,8 +29,10 @@ merge; owner dirty/untracked files preserved untouched).
   vision:sos:bootstrap` PASS incl. dump round-trip; dev:test
   19/0 + dev:check green; filed in
   `plans/evidence/vision/sos-bootstrap-v1.log`)
-- [ ] [agent] V2P0-05 thin `studio` CLI (setup, status, doctor, mcp) —
+- [x] [agent] V2P0-05 thin `studio` CLI (setup, status, doctor, mcp) —
   proven by help output + setup dry-run transcript
+  (`cmd/studio/vision.go`; setup/status/doctor exit 0; mcp preexists;
+  cmd/studio green; filed in `plans/evidence/vision/p0-cli-v1.log`)
 - [ ] [agent] V2P0-06 MCP skeleton (framework/skill/state tools)
   + read-path zero-write negatives — proven by tool test run
 - [ ] [agent] V2P0-07 skills home + schema v2 + fingerprint +
@@ -179,3 +181,5 @@ merge; owner dirty/untracked files preserved untouched).
 - 2026-12-06: V2P0-04 DONE (000055 + bootstrap PASS +
   dump/restore + gates green; guard restructure as test file);
   V2P0-05 (CLI) next.
+- 2026-12-06: V2P0-05 DONE (setup/status/doctor thin CLI + mcp
+  verified; evidence filed); V2P0-06 (MCP skeleton) next.
