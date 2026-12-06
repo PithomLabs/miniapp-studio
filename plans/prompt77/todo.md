@@ -596,7 +596,7 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   proven by the §VB logs above; separately reviewable
   commit per §B.5
 
-## VC MCP T2 + R10 closure (Workstream C). Verdict: AGENT-COMPLETE (VC-T2 pending)
+## VC MCP T2 + R10 closure (Workstream C). Verdict: VC-T2 RED (infra, cumulative timeout)
 
 - [x] [agent] VC-SCOPE: inventory T2 evidence
   (t2-tools-v3 25 PASS, t2-mcp-v1 4 PASS) and prove
@@ -613,6 +613,20 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   paths; no substitute credentials/scopes, no
   weakened auth, no silent skips; agent files per-
   assertion results
+  v5 (t2-tools leg, fingerprint 2c37eb6 — PRE-BUG-C-fix):
+  RED by cumulative 30m0s package timeout, NOT an assertion
+  failure: 24 subtests passed (88-191s EACH — full migration
+  replays × trans-Pacific RTT), zero --- FAIL, mcp package
+  green; the alarm fired 33s into TestAgentContentScrubbedOnRead
+  with ~29.5min already spent. Same disease the H-track cured
+  for kernel: owner-terminal → Neon RTT. Honest paths (need
+  owner/architect GO, NOT agent-assumed): (a) run T2 on the iad
+  runner (H5-GEN generalization — no assertion/timeout changes);
+  (b) shard T2-tools with per-shard budgets (test-architecture
+  change). Timeout inflation is NOT an option. NOTE: even green,
+  v5's fingerprint predates the BUG-C fix — final VC proof must
+  bind the release candidate. Proven by
+  `plans/evidence/wu-mcp2/t2-tools-v5.log` (+ v4 stub).
 - [ ] [agent] VC-R10: close R10 tracker boxes from
   actual evidence only (history preserved; old
   timeouts never rewritten as passed; new proofs

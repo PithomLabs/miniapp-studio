@@ -1,0 +1,5 @@
+# utc: 2026-12-05T23:58:37Z
+# target: 2f8156c
+# command: task mcp:t2 (t2-tools)
+studio: dev test: Neon binding flags moved to `dev test-neon` (this verb runs the local Docker gate only)
+exit status 1
