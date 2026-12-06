@@ -216,3 +216,13 @@ merge; owner dirty/untracked files preserved untouched).
 - 2026-12-06: V2P0-06 DONE (4 tools live on wire sessions,
   underscore rename recorded, dev:test green); V2P0-07 (skills
   home) next.
+- 2026-12-06: V2P0-07 DONE (in-repo catalog, v2 schema,
+  lint+fixtures, meta-skill, loader aligned); V2P0-08 DONE
+  (12-intent corpus + lint, semantic review→V2P0-14);
+  V2P0-09 DONE (O1 spike: pty-automated TTY ceremony,
+  WebAuthn primary, ADR-0016); V2P0-10 DONE (O2 matrix:
+  same-user agent reaches all secrets, verdict filed);
+  V2P0-11 DONE (Neon PG18 compat v55 + ADR-0012 covers
+  manifest); V2P0-12 DONE (no-invoke HARD GATE GREEN).
+  All agent items complete; owner V2P0-13/V2P0-14 gate
+  the Phase 0 exit.
