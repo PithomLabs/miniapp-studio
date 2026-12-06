@@ -101,8 +101,10 @@ code=0
 (set -o pipefail; go test -p 1 -count 1 -race -timeout 30m -run "$T2_PATTERN" -v "${T2_PKGS[@]}" 2>&1 | tee /tmp/t2raw.log | redact) || code=$?
 {
   echo "=== T2 TALLY (pattern $T2_PATTERN) ==="
-  grep -hE '^(ok|FAIL)\s' /tmp/t2raw.log | sed -E 's/\s+/ /g' || true
+  grep -hE '^(ok|FAIL)\s' /tmp/t2raw.log | grep -v 'no tests to run' | sed -E 's/\s+/ /g' || true
   echo "tests: pass=$(grep -c '^--- PASS' /tmp/t2raw.log) fail=$(grep -c '^--- FAIL' /tmp/t2raw.log) race=$(grep -c 'WARNING: DATA RACE' /tmp/t2raw.log) panic=$(grep -c '^panic:' /tmp/t2raw.log)"
+  echo "per-test results:"
+  grep -hE -- '--- (PASS|FAIL|SKIP): ' /tmp/t2raw.log | sed -E 's/^[[:space:]]+//' || true
   echo "failed suites:"
   grep '^--- FAIL: ' /tmp/t2raw.log | sed 's/^--- FAIL: //' || true
   grep '^--- FAIL: ' /tmp/t2raw.log | sed 's/^--- FAIL: //; s/ (.*//' | sort -u | head -3 | while IFS= read -r fn; do
