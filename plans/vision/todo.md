@@ -65,8 +65,12 @@ merge; owner dirty/untracked files preserved untouched).
   TCP-OK; Studio cmdlines visible; verdict: local host
   unisolated — untrusted validation to Sprites, creds stay
   in Studio process; p0-o2-v3.log + p0-o2-matrix-v1.md)
-- [ ] [agent] V2P0-11 Neon schema-compat proof + manifest ADR —
-  proven by isolated-branch run log
+- [x] [agent] V2P0-11 Neon schema-compat proof + manifest ADR —
+  proven by isolated-branch run log (TestSOSNeonCompatDB
+  PASS on Neon PG18 run DB: v55 clean, 4 SOS tables
+  RLS-forced, grants ok, 255s; joined narrow suite per
+  anti-drift guard; manifest half satisfied by existing
+  ADR-0012 — no duplicate ADR; p0-neoncompat-v1.log)
 - [ ] [agent] V2P0-12 no-agent-invocation probe — proven by
   static + runtime check output
 - [ ] [owner] V2P0-13 edit own agent's MCP config to point at
