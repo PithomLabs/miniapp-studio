@@ -21,3 +21,8 @@ tasks:
     desc: V2P0-09 O1 presence spike probes (pty-attack, polkit, localhost-button)
     cmds:
       - ./scripts/vision/o1-spike.sh
+
+  o2:spike:
+    desc: V2P0-10 O2 isolation-honesty probes (read-only, redacted)
+    cmds:
+      - ./scripts/vision/o2-spike.sh

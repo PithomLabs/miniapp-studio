@@ -59,8 +59,12 @@ merge; owner dirty/untracked files preserved untouched).
   WebAuthn primary, companion fallback, ADR-0016; live
   proof deferred to Phase 1; p0-o1-v2.log +
   p0-o1-spike-v1.md)
-- [ ] [agent] V2P0-10 O2 spike (honesty matrix with probes) —
-  proven by matrix + probe transcripts
+- [x] [agent] V2P0-10 O2 spike (honesty matrix with probes) —
+  proven by matrix + probe transcripts (ALL 16 secret files
+  readable same-UID; config+repo writable; Neon+Sprites
+  TCP-OK; Studio cmdlines visible; verdict: local host
+  unisolated — untrusted validation to Sprites, creds stay
+  in Studio process; p0-o2-v3.log + p0-o2-matrix-v1.md)
 - [ ] [agent] V2P0-11 Neon schema-compat proof + manifest ADR —
   proven by isolated-branch run log
 - [ ] [agent] V2P0-12 no-agent-invocation probe — proven by
