@@ -1,0 +1,32 @@
+# V2P0-01 canonical-reference sweep (v1) — 2026-12-06, branch vision-v2.2
+
+Target SHA: 66db846 + worktree edits below (planning branch).
+
+## Pointer notes added (additive 5-line headers, bodies byte-identical)
+
+- plans/vision/vision.md → SUPERSEDED → vision2.2.md + plan2.md
+- plans/vision/vision2.md → SUPERSEDED → vision2.2.md + plan2.md
+- plans/vision/vision2.1.md → SUPERSEDED → vision2.2.md + plan2.md
+- plans/vision/vision_adversarial_review.md → HISTORICAL (review of
+  superseded v1) → vision2.2_review.md + plan_review.md current
+- plans/vision/vision_mvp_implementation_plan.md → SUPERSEDED
+  (conductor model) → vision2.2.md (agent-driven) + plan2.md
+
+Deliberately un-noted (current, not superseded): vision2.2.md
+(governing), vision2.2_review.md, plan_review.md, alignment.md
+(dated analysis, still valid as analysis), prompt.md, prompt2.md
+(frozen mandates), plan.md (v1 baseline), plan2.md, todo.md,
+todo_plan.md.
+
+## Tracked-repo citation sweep
+
+`git grep` for vision.md/vision2.md/vision2.1 across tracked
+*.md/*.go (excluding plans/vision/): only hits are
+`plans/rpa-platform-grand-vision.md` references in roadmap7-era
+files — a different track, not Miniapp Studio vision citations.
+ZERO stale canonical-vision authority claims in tracked files.
+
+## Verdict
+
+V2P0-01 PASS: v2.2 is the single cited authority; superseded
+sources carry pointers; no history rewritten (headers only).

@@ -9,7 +9,7 @@ merge; owner dirty/untracked files preserved untouched).
 
 ## Phase 0 — Baseline, contracts, risk spikes. Verdict: NOT RUN
 
-- [ ] [agent] V2P0-01 canonical-reference sweep; v2.2 cited
+- [x] [agent] V2P0-01 canonical-reference sweep; v2.2 cited
   everywhere, superseded docs pointer-noted — proven by
   review diff + `plans/evidence/vision/p0-sweep-v1.log`
 - [ ] [agent] V2P0-02 Phase 0 ADRs (agent-owned agent, MCP-first,
@@ -162,3 +162,5 @@ merge; owner dirty/untracked files preserved untouched).
 - 2026-12-06: plan2.md APPROVED by owner (+3 review cleanups
   applied pre-freeze); execution branch `vision-v2.2` cut from
   origin/main; Phase 0 execution started (V2P0-01 in progress).
+- 2026-12-06: V2P0-01 DONE (5 pointer notes, zero tracked
+  staleness, evidence filed); V2P0-02 (Phase 0 ADRs) next.
