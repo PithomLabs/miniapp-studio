@@ -430,9 +430,10 @@ func TestToolSchemasMatchCanonical(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 8 canonical reads + 6 agent tools + 4 owner tools + 2 skills.
-	if len(listed.Tools) != 20 {
-		t.Fatalf("tools = %d, want 20", len(listed.Tools))
+	// 8 canonical reads + 6 agent tools + 4 owner tools + 2 skills
+	// + 4 v2.2 framework reads (V2P0-06; contract v1 §framework).
+	if len(listed.Tools) != 24 {
+		t.Fatalf("tools = %d, want 24", len(listed.Tools))
 	}
 	seen := map[string]bool{}
 	for _, tl := range listed.Tools {
@@ -443,7 +444,8 @@ func TestToolSchemasMatchCanonical(t *testing.T) {
 		"activity_list", "skills_list", "skills_get",
 		"agent_claim_next", "agent_heartbeat", "agent_report_progress",
 		"agent_submit_result", "agent_ack_cancel", "agent_assignment_status",
-		"conversation_create", "message_send", "build_create", "build_cancel"} {
+		"conversation_create", "message_send", "build_create", "build_cancel",
+		"framework_get", "skill_list", "skill_get", "project_state"} {
 		if !seen[mcpName] {
 			t.Fatalf("missing tool %s (have %v)", mcpName, seen)
 		}

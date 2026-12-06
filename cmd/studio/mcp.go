@@ -105,6 +105,7 @@ func runMCP(args []string) error {
 	if err != nil {
 		return err
 	}
+	adapter.SetProjectReader(srv)
 	ms, err := adapter.Server()
 	if err != nil {
 		return err

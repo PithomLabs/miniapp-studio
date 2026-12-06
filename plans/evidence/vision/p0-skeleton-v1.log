@@ -1,0 +1,44 @@
+# V2P0-06 MCP skeleton (v1) — 2026-12-06, branch vision-v2.2
+
+## Built
+
+- mcp/framework.go: ProjectReader interface + ProjectStateData,
+  frameworkTools table (framework_get, skill_list, skill_get,
+  project_state), callFramework dispatcher, typed-envelope
+  handlers, SetProjectReader (nil fails closed as unproven).
+- mcp/server.go: Adapter.projects field + registration loop
+  (surface now 24 tools; legacy 20 untouched).
+- server/projectstate.go: ProjectState read service (tenant-
+  scoped InTenantTx; blockers/allowed_next derivation; unknown
+  project fails closed). Satisfies mcp.ProjectReader; the
+  server→mcp edge is acyclic (mcp never imports server).
+- cmd/studio/mcp.go: one-line SetProjectReader(srv) wiring.
+- Contract rename (dots→underscores), zero-consumer: protocol
+  charset excludes dots (repo convention ×2 + MCP spec pattern).
+  Recorded in docs/mcp-framework-contract-v1.md naming rule;
+  plan2 §7 dotted spellings superseded by that document.
+
+## Design resolutions (binding)
+
+- Canonical-path question: framework reads delegate to services
+  (skills catalog, ProjectReader service), NOT the Miniapp
+  runtime canonical-tool registry — avoids churning the frozen
+  control-plane manifest digests while honoring ADR-0002 (no SQL
+  in mcp/, logic in services). Revisit only if a framework read
+  needs runtime dispatch semantics (none does in Phase 0).
+- skill_list vs legacy skills_list: distinct names, shared
+  catalog; legacy pair deprecated post-MVP per D2.
+
+## Evidence
+
+- mcp package: green incl. 8 new framework tests (registration
+  exact, 4 handlers over in-memory wire sessions, schema-parity
+  vs contract structs via reflection, envelope codes,
+  zero-write negatives: invoker untouched, fixture bytes
+  identical, repeatable responses).
+- server package: 2 new tests green under dev:test Docker env
+  (3 state shapes + unknown-project refusal + table-diff
+  zero-write negative).
+- 24-tool surface test updated deliberately (20→24 + 4 names).
+- dev:test full gate: 19 pkgs, 0 fail-actions (exit 0),
+  localgate-20261206T053044Z-p2756600.

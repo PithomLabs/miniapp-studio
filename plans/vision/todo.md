@@ -33,8 +33,11 @@ merge; owner dirty/untracked files preserved untouched).
   proven by help output + setup dry-run transcript
   (`cmd/studio/vision.go`; setup/status/doctor exit 0; mcp preexists;
   cmd/studio green; filed in `plans/evidence/vision/p0-cli-v1.log`)
-- [ ] [agent] V2P0-06 MCP skeleton (framework/skill/state tools)
+- [x] [agent] V2P0-06 MCP skeleton (framework/skill/state tools)
   + read-path zero-write negatives — proven by tool test run
+  (4 tools on wire sessions; schema parity; zero-write ×3;
+  server state shapes + table-diff; 24-tool surface; dev:test
+  19/0; filed in `plans/evidence/vision/p0-skeleton-v1.log`)
 - [ ] [agent] V2P0-07 skills home + schema v2 + fingerprint +
   lint + meta-skill stub — proven by lint run rejecting bad
   fixtures
@@ -183,3 +186,6 @@ merge; owner dirty/untracked files preserved untouched).
   V2P0-05 (CLI) next.
 - 2026-12-06: V2P0-05 DONE (setup/status/doctor thin CLI + mcp
   verified; evidence filed); V2P0-06 (MCP skeleton) next.
+- 2026-12-06: V2P0-06 DONE (4 tools live on wire sessions,
+  underscore rename recorded, dev:test green); V2P0-07 (skills
+  home) next.
