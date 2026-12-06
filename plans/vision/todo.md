@@ -22,9 +22,13 @@ merge; owner dirty/untracked files preserved untouched).
   (`docs/mcp-framework-contract-v1.md`, `mcp/contract.go`,
   7/7 harness, full mcp green; filed in
   `plans/evidence/vision/p0-contract-v1.log`)
-- [ ] [agent] V2P0-04 SOS core migrations + Docker
+- [x] [agent] V2P0-04 SOS core migrations + Docker
   bootstrap/health/migrate/backup/restore from empty volume —
   proven by migration chain + bootstrap transcript
+  (000055 4 tables + RLS + postconditions; `task
+  vision:sos:bootstrap` PASS incl. dump round-trip; dev:test
+  19/0 + dev:check green; filed in
+  `plans/evidence/vision/sos-bootstrap-v1.log`)
 - [ ] [agent] V2P0-05 thin `studio` CLI (setup, status, doctor, mcp) —
   proven by help output + setup dry-run transcript
 - [ ] [agent] V2P0-06 MCP skeleton (framework/skill/state tools)
@@ -172,3 +176,6 @@ merge; owner dirty/untracked files preserved untouched).
   V2P0-03 (MCP contract freeze) next.
 - 2026-12-06: V2P0-03 DONE (contract v1 frozen, 7/7 harness,
   mcp green); V2P0-04 (SOS core) next.
+- 2026-12-06: V2P0-04 DONE (000055 + bootstrap PASS +
+  dump/restore + gates green; guard restructure as test file);
+  V2P0-05 (CLI) next.

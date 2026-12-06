@@ -18,3 +18,4 @@ includes:
   mcp: ./Taskfile.mcp.yml
   policy: ./Taskfile.policy.yml
   live: ./Taskfile.live.yml
+  vision: ./Taskfile.vision.yml

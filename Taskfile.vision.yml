@@ -1,0 +1,8 @@
+# v2.2 vision-track tasks. Evidence: plans/evidence/vision/<stem>-vN.log.
+version: "3"
+
+tasks:
+  sos:bootstrap:
+    desc: V2P0-04 SOS bootstrap proof (empty Docker PG18 → migrate → health → backup/restore)
+    cmds:
+      - ./scripts/vision/sos-bootstrap.sh
