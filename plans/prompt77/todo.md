@@ -596,7 +596,7 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   proven by the §VB logs above; separately reviewable
   commit per §B.5
 
-## VC MCP T2 + R10 closure (Workstream C). Verdict: tools leg GREEN hosted (mcp leg pending GO)
+## VC MCP T2 + R10 closure (Workstream C). Verdict: BOTH LEGS GREEN hosted
 
 - [x] [agent] VC-SCOPE: inventory T2 evidence
   (t2-tools-v3 25 PASS, t2-mcp-v1 4 PASS) and prove
@@ -636,9 +636,15 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   t2-run.sh byte-identical; harness = dispatch-t2/remote-run-t2
   + task mcp:t2:hosted. Proven by
   `plans/evidence/wu-mcp2/t2-tools-hosted-v1.log` (placement) +
-  `t2-tools-hosted-v2.log` (qualifying). REMAINING: t2-mcp leg
-  (TestLive pattern, never run hosted — same command LEG=mcp,
-  needs GO) for full VC-T2 closure.
+  `t2-tools-hosted-v2.log` (qualifying). t2-mcp leg hosted v1
+  (fingerprint c2bb9f7, current candidate incl. BUG-C fix):
+  7/7 pass (TestLiveAgentCycle, TestLiveAgentTenantIsolation,
+  TestLiveReadDelegation, TestLiveTenantIsolation +
+  TestLiveBranchBindingDB, TestLiveSuspendScopeDocuments,
+  TestLiveTLSVerifiedConnectionDB), 0 fail/race/panic, exit 0,
+  wall ~3.7min, cleanup verified. Count grew 4→7 with the tree
+  under identical argv (all 4 stale-scope names present). Proven
+  by `plans/evidence/wu-mcp2/t2-mcp-hosted-v1.log`. VC-T2 CLOSED.
 - [ ] [agent] VC-R10: close R10 tracker boxes from
   actual evidence only (history preserved; old
   timeouts never rewritten as passed; new proofs

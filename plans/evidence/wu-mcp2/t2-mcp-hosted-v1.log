@@ -1,0 +1,127 @@
+== T2 mcp leg on iad ephemeral runner (path-a placement) ==
+date: 20261206T013510Z
+mode: FLY (same-region ephemeral runner; argv mirrors t2-run.sh exactly)
+commit: c2bb9f74ff04521af9901ee5d98ed16e8ee2e6f7 (branch release-v0.1.0-closeout, verified on origin)
+runner: app=studio-hosted-runner org=personal region=iad image=docker.io/library/golang:1.27-bookworm vm=performance-2x mem=4096MB machine=t2leg-20261206T013505Z-2648122 ceiling=2700s
+secret: TEST_DATABASE_URL staged on studio-hosted-runner (removal verified post-run)
+Searching for image 'docker.io/library/golang:1.27-bookworm' remotely...
+image found: img_nlo9435ye8z0vwxz
+Image: docker-hub-mirror.fly.io/library/golang:1.27-bookworm@sha256:6860a573025fcd35aba4f1b23e858b1c1dcd425d53fa73562e169a6ab1c2339a
+Image size: 301 MB
+
+Success! A Machine has been successfully launched in app studio-hosted-runner
+ Machine ID: 891ee2ea950268
+ Version: 01M94FVH2NFYRV9JDS2TV7PGRX
+ State: created
+
+ Attempting to start machine...
+
+==> Monitoring health checks
+No health checks found
+
+Machine started, you can connect via the following private ip
+  fdaa:0:115f:a7b:cf:2231:77ec:2
+job t2leg-20261206T013505Z-2648122: image sha256:6860a573025fcd35aba4f1b23e858b1c1dcd425d53fa73562e169a6ab1c2339a
+--- remote output (t2leg-20261206T013505Z-2648122) ---
+2026-12-06T01:38:43Z app[891ee2ea950268] iad [info]2026/12/06 01:38:43 INFO migrate version=36 phase=mark_dirty elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:43Z app[891ee2ea950268] iad [info]2026/12/06 01:38:43 INFO migrate version=36 phase=run elapsed_ms=9 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:43Z app[891ee2ea950268] iad [info]2026/12/06 01:38:43 INFO migrate version=36 phase=mark_clean elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:43Z app[891ee2ea950268] iad [info]2026/12/06 01:38:43 INFO migrate version=37 phase=mark_dirty elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:43Z app[891ee2ea950268] iad [info]2026/12/06 01:38:43 INFO migrate version=37 phase=run elapsed_ms=12 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:43Z app[891ee2ea950268] iad [info]2026/12/06 01:38:43 INFO migrate version=37 phase=mark_clean elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:43Z app[891ee2ea950268] iad [info]2026/12/06 01:38:43 INFO migrate version=38 phase=mark_dirty elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:43Z app[891ee2ea950268] iad [info]2026/12/06 01:38:43 INFO migrate version=38 phase=run elapsed_ms=8 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:43Z app[891ee2ea950268] iad [info]2026/12/06 01:38:43 INFO migrate version=38 phase=mark_clean elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:43Z app[891ee2ea950268] iad [info]2026/12/06 01:38:43 INFO migrate version=39 phase=mark_dirty elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:43Z app[891ee2ea950268] iad [info]2026/12/06 01:38:43 INFO migrate version=39 phase=run elapsed_ms=9 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:43Z app[891ee2ea950268] iad [info]2026/12/06 01:38:43 INFO migrate version=39 phase=mark_clean elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:43Z app[891ee2ea950268] iad [info]2026/12/06 01:38:43 INFO migrate version=40 phase=mark_dirty elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:43Z app[891ee2ea950268] iad [info]2026/12/06 01:38:43 INFO migrate version=40 phase=run elapsed_ms=8 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:43Z app[891ee2ea950268] iad [info]2026/12/06 01:38:43 INFO migrate version=40 phase=mark_clean elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:43Z app[891ee2ea950268] iad [info]2026/12/06 01:38:43 INFO migrate version=41 phase=mark_dirty elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:43Z app[891ee2ea950268] iad [info]2026/12/06 01:38:43 INFO migrate version=41 phase=run elapsed_ms=8 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:43Z app[891ee2ea950268] iad [info]2026/12/06 01:38:43 INFO migrate version=41 phase=mark_clean elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=42 phase=mark_dirty elapsed_ms=12 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=42 phase=run elapsed_ms=13 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=42 phase=mark_clean elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=43 phase=mark_dirty elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=43 phase=run elapsed_ms=7 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=43 phase=mark_clean elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=44 phase=mark_dirty elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=44 phase=run elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=44 phase=mark_clean elapsed_ms=12 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=45 phase=mark_dirty elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=45 phase=run elapsed_ms=9 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=45 phase=mark_clean elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=46 phase=mark_dirty elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=46 phase=run elapsed_ms=13 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=46 phase=mark_clean elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=47 phase=mark_dirty elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=47 phase=run elapsed_ms=8 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=47 phase=mark_clean elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=48 phase=mark_dirty elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=48 phase=run elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=48 phase=mark_clean elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=49 phase=mark_dirty elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=49 phase=run elapsed_ms=8 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=49 phase=mark_clean elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=50 phase=mark_dirty elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=50 phase=run elapsed_ms=18 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=50 phase=mark_clean elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=51 phase=mark_dirty elapsed_ms=12 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=51 phase=run elapsed_ms=4 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=51 phase=mark_clean elapsed_ms=12 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=52 phase=mark_dirty elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=52 phase=run elapsed_ms=10 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=52 phase=mark_clean elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=53 phase=mark_dirty elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=53 phase=run elapsed_ms=10 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=53 phase=mark_clean elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=54 phase=mark_dirty elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=54 phase=run elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=54 phase=mark_clean elapsed_ms=10 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=54 phase=unlock elapsed_ms=1 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=54 phase=version elapsed_ms=1 deadline_ms=60000 reusable=true class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]2026/12/06 01:38:44 INFO migrate version=54 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]{"class":"agent-worker","event":"mcp.deny","label":"","reason":"class","tenant":"t-live-a","tool":"message.send","ts":"2026-12-06T01:38:44Z"}
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]{"class":"agent-worker","event":"mcp.deny","label":"","reason":"class","tenant":"t-live-a","tool":"build.cancel","ts":"2026-12-06T01:38:44Z"}
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]{"class":"agent-worker","event":"mcp.deny","label":"","reason":"class","tenant":"t-live-a","tool":"conversation.create","ts":"2026-12-06T01:38:44Z"}
+2026-12-06T01:38:44Z app[891ee2ea950268] iad [info]{"class":"owner-control","event":"mcp.deny","label":"","reason":"class","tenant":"t-live-a","tool":"agent.claim_next","ts":"2026-12-06T01:38:44Z"}
+2026-12-06T01:38:45Z app[891ee2ea950268] iad [info]{"class":"agent-worker","event":"mcp.deny","label":"","reason":"scope","tenant":"t-live-a","tool":"build.status","ts":"2026-12-06T01:38:45Z"}
+2026-12-06T01:38:45Z app[891ee2ea950268] iad [info]--- PASS: TestLiveAgentCycle (4.03s)
+2026-12-06T01:38:45Z app[891ee2ea950268] iad [info]=== RUN   TestLiveAgentTenantIsolation
+2026-12-06T01:38:46Z app[891ee2ea950268] iad [info]--- PASS: TestLiveAgentTenantIsolation (0.44s)
+2026-12-06T01:38:46Z app[891ee2ea950268] iad [info]=== RUN   TestLiveReadDelegation
+2026-12-06T01:38:46Z app[891ee2ea950268] iad [info]--- PASS: TestLiveReadDelegation (0.36s)
+2026-12-06T01:38:46Z app[891ee2ea950268] iad [info]=== RUN   TestLiveTenantIsolation
+2026-12-06T01:38:47Z app[891ee2ea950268] iad [info]--- PASS: TestLiveTenantIsolation (0.37s)
+2026-12-06T01:38:47Z app[891ee2ea950268] iad [info]PASS
+2026-12-06T01:38:48Z app[891ee2ea950268] iad [info]ok  	github.com/PithomLabs/miniapp-studio/mcp	6.271s
+2026-12-06T01:38:49Z app[891ee2ea950268] iad [info]testing: warning: no tests to run
+2026-12-06T01:38:49Z app[891ee2ea950268] iad [info]PASS
+2026-12-06T01:38:50Z app[891ee2ea950268] iad [info]ok  	github.com/PithomLabs/miniapp-studio/grants	1.036s [no tests to run]
+2026-12-06T01:38:50Z app[891ee2ea950268] iad [info]=== T2 TALLY (pattern TestLive) ===
+2026-12-06T01:38:50Z app[891ee2ea950268] iad [info]ok github.com/PithomLabs/miniapp-studio/testdb 2.428s
+2026-12-06T01:38:50Z app[891ee2ea950268] iad [info]ok github.com/PithomLabs/miniapp-studio/mcp 6.271s
+2026-12-06T01:38:50Z app[891ee2ea950268] iad [info]tests: pass=7 fail=0 race=0 panic=0
+2026-12-06T01:38:50Z app[891ee2ea950268] iad [info]per-test results:
+2026-12-06T01:38:50Z app[891ee2ea950268] iad [info]--- PASS: TestLiveTLSVerifiedConnectionDB (1.28s)
+2026-12-06T01:38:50Z app[891ee2ea950268] iad [info]--- PASS: TestLiveBranchBindingDB (0.04s)
+2026-12-06T01:38:50Z app[891ee2ea950268] iad [info]--- PASS: TestLiveSuspendScopeDocuments (0.09s)
+2026-12-06T01:38:50Z app[891ee2ea950268] iad [info]--- PASS: TestLiveAgentCycle (4.03s)
+2026-12-06T01:38:50Z app[891ee2ea950268] iad [info]--- PASS: TestLiveAgentTenantIsolation (0.44s)
+2026-12-06T01:38:50Z app[891ee2ea950268] iad [info]--- PASS: TestLiveReadDelegation (0.36s)
+2026-12-06T01:38:50Z app[891ee2ea950268] iad [info]--- PASS: TestLiveTenantIsolation (0.37s)
+2026-12-06T01:38:50Z app[891ee2ea950268] iad [info]failed suites:
+2026-12-06T01:38:50Z app[891ee2ea950268] iad [info]tally: combined=0
+2026-12-06T01:38:50Z app[891ee2ea950268] iad [info]RUNNER_EXITCODE=0
+2026-12-06T01:38:51Z app[891ee2ea950268] iad [info] INFO Main child exited normally with code: 0
+2026-12-06T01:38:51Z app[891ee2ea950268] iad [info] INFO Starting clean up.
+2026-12-06T01:38:51Z app[891ee2ea950268] iad [info] INFO All remaining guest processes reaped
+2026-12-06T01:38:51Z app[891ee2ea950268] iad [info] INFO Starting filesystem shutdown
+2026-12-06T01:38:51Z app[891ee2ea950268] iad [info] INFO Guest filesystem shutdown complete
+2026-12-06T01:38:51Z app[891ee2ea950268] iad [info] WARN can't run hallpass: an unhandled IO error occurred: No child process (os error 10)
+2026-12-06T01:38:51Z app[891ee2ea950268] iad [info][  199.345178] reboot: Restarting system
+2026-12-06T01:38:53Z runner[891ee2ea950268] iad [info]machine restart policy set to 'no', not restarting
+--- end remote output ---
+runner: remote exit code 0
