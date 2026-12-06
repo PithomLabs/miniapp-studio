@@ -1,0 +1,5 @@
+task: [policy:check] go test ./policy/... -count=1
+ok  	github.com/PithomLabs/miniapp-studio/policy	0.004s
+ok  	github.com/PithomLabs/miniapp-studio/policy/cmd/check	0.263s
+task: [policy:check] go run ./policy/cmd/check --root .
+policy: deps+boundary+endpoint gates passed

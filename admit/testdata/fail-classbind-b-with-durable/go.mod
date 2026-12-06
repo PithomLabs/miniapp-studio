@@ -11,3 +11,7 @@ replace github.com/PithomLabs/miniapp-kernel => ./.stubs/kernel
 replace github.com/PithomLabs/miniapp-studio => ./.stubs/studio
 
 replace github.com/riverqueue/river => ./.stubs/river
+
+require github.com/PithomLabs/miniapp-t1 v0.0.0
+
+replace github.com/PithomLabs/miniapp-t1 => ./.stubs/t1

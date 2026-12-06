@@ -359,4 +359,12 @@ func TestConfigDefaults(t *testing.T) {
 	if c.Sink == nil {
 		t.Error("default sink nil")
 	}
+	if c.ConnConfig.Config.ConnectTimeout != DefaultOpTimeout {
+		t.Errorf("connect timeout default = %s, want op timeout", c.ConnConfig.Config.ConnectTimeout)
+	}
+	c.ConnConfig.Config.ConnectTimeout = 7 * time.Second
+	c.withDefaults()
+	if c.ConnConfig.Config.ConnectTimeout != 7*time.Second {
+		t.Error("explicit connect timeout overridden")
+	}
 }

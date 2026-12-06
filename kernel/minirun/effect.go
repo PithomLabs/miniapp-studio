@@ -86,6 +86,15 @@ func opClaimKey(op Key) idempotency.Key {
 // same accepted scope as the entry check; only durable cancellation
 // demands in-tx authorization, and it is STOPPED — see
 // plans/evidence/wu-bc/k3-tx-gap.md).
+//
+// Deadline ownership, stated plainly: the CALLER's ctx bounds every
+// wait below (claim, attempt, decide, receipt). DoEffect imposes no
+// timeout of its own — a caller passing Background gets unbounded
+// waits, which wedge the run on a sick store instead of failing it.
+// Batch/tick handlers must thread the provided HandlerCtx (it carries
+// the item/tick bound); standalone callers must supply their own
+// deadline. Tested by wedged-claim-bounded (batch claim bound) and
+// the keyless-redrive handler threading (item bound honored).
 func DoEffect(ctx context.Context, s *Stores, spec EffectSpec, attempt AttemptFunc) error {
 	if attempt == nil {
 		return fmt.Errorf("kernel: effect attempt func required")
@@ -113,6 +122,18 @@ func DoEffect(ctx context.Context, s *Stores, spec EffectSpec, attempt AttemptFu
 	if !held {
 		return doEffectUnheld(ctx, s, spec, s.Authz, attempt, kkey)
 	}
+	return doEffectOwned(ctx, s, spec, s.Authz, attempt, kkey, kout)
+}
+
+// doEffectOwned runs the winner body under an already-held K6 fence:
+// K5 open (idempotent — returns the current row), terminal replay,
+// fenced attempt, atomic decide. Shared by the fresh-claim path and
+// the adopted-PENDING/NoEffect path (BUG-C) — never forked: both
+// callers hold a live fenced claim (kout) and proceed identically
+// from Open. policy is the entry authorization, re-verified at the
+// decide boundary (DoEffect passes s.Authz; adoption passes through
+// the caller's explicit policy).
+func doEffectOwned(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Policy, attempt AttemptFunc, kkey idempotency.Key, kout idempotency.Outcome) error {
 	eff, err := s.Journal.Open(ctx, spec.Op)
 	if err != nil {
 		return err
@@ -128,7 +149,7 @@ func DoEffect(ctx context.Context, s *Stores, spec EffectSpec, attempt AttemptFu
 		// Fresh K6 claim but K5 already attempting (crashed winner
 		// whose lease lapsed before its K5 row was visible):
 		// adopt-and-decide under our own new fence.
-		return AdoptAndDecideOwned(ctx, s, spec, s.Authz, eff.Attempts, kout, attempt)
+		return AdoptAndDecideOwned(ctx, s, spec, policy, eff.Attempts, kout, attempt)
 	case journal.StatePending:
 		// proceed below
 	default:
@@ -155,7 +176,7 @@ func DoEffect(ctx context.Context, s *Stores, spec EffectSpec, attempt AttemptFu
 	case journal.StateConfirmed, journal.StateFailed, journal.StateUnknown:
 	default:
 		r.Stop()
-		return quarantineAbandoned(ctx, s, spec, s.Authz, att.Number, outcome, kout.Generation, len(actx.Calls()))
+		return quarantineAbandoned(ctx, s, spec, policy, att.Number, outcome, kout.Generation, len(actx.Calls()))
 	}
 	r.Stop()
 	if r.Lost() {
@@ -179,7 +200,7 @@ func DoEffect(ctx context.Context, s *Stores, spec EffectSpec, attempt AttemptFu
 	// No separate final-Renew: the bundle re-verifies the fence
 	// inside the atomic step (strictly stronger than a pre-write
 	// Renew, which the tx subsumes).
-	if err := recordDecision(ctx, s, spec, s.Authz, att.Number, outcome, evidence, kout.Generation, len(actx.Calls())); err != nil {
+	if err := recordDecision(ctx, s, spec, policy, att.Number, outcome, evidence, kout.Generation, len(actx.Calls())); err != nil {
 		if errors.Is(err, idempotency.ErrFenced) {
 			return mapKnownState(ctx, s, spec)
 		}
@@ -204,7 +225,7 @@ func doEffectUnheld(ctx context.Context, s *Stores, spec EffectSpec, policy auth
 	eff, err := s.Journal.Lookup(ctx, spec.Op)
 	if err != nil {
 		if errors.Is(err, journal.ErrNoEffect) {
-			return &EffectInProgressError{Op: spec.Op}
+			return adoptPendingOrInProgress(ctx, s, spec, policy, attempt, kkey)
 		}
 		return err
 	}
@@ -218,9 +239,51 @@ func doEffectUnheld(ctx context.Context, s *Stores, spec EffectSpec, policy auth
 	case journal.StateAttempting:
 		return AdoptAndDecide(ctx, s, spec, policy, eff.Attempts, attempt)
 	case journal.StatePending:
-		return &EffectInProgressError{Op: spec.Op}
+		// BUG-C safety gate (mandate condition 1): adopt PENDING
+		// only with proof nothing ever executed. Nonzero attempts
+		// on a PENDING row is unexpected (Begin flips state
+		// atomically with the append on both backends) — fail
+		// closed as in-progress (redriveable signal, current
+		// behavior for that shape) rather than risking a second
+		// execution of an already-begun attempt.
+		if eff.Attempts != 0 {
+			return &EffectInProgressError{Op: spec.Op}
+		}
+		return adoptPendingOrInProgress(ctx, s, spec, policy, attempt, kkey)
 	default:
 		return fmt.Errorf("kernel: effect in unknown state %q", eff.State)
+	}
+}
+
+// adoptPendingOrInProgress reaps a never-started op (BUG-C): PENDING
+// journal (or missing row) with an expired K6 adopts and proceeds as
+// winner through the shared doEffectOwned body. Safe by Attempts:0
+// (Begin never ran, so the attempt fn never executed — adoption
+// cannot double-fire; there is nothing to duplicate). A live lease
+// keeps EffectInProgressError (genuine in-flight winner — never
+// steal a live owner); decided rows replay; a vanished K6 row
+// re-claims fresh. Concurrent adopters serialize in Adopt (exactly
+// one wins; losers see the winner's live lease → InProgress).
+func adoptPendingOrInProgress(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Policy, attempt AttemptFunc, kkey idempotency.Key) error {
+	out, err := s.Idempotency.Adopt(ctx, kkey, spec.Lease)
+	switch {
+	case err == nil:
+		return doEffectOwned(ctx, s, spec, policy, attempt, kkey, out)
+	case errors.Is(err, idempotency.ErrAlreadyDecided):
+		return mapKnownState(ctx, s, spec)
+	case errors.Is(err, idempotency.ErrLeaseHeld):
+		return &EffectInProgressError{Op: spec.Op}
+	case errors.Is(err, idempotency.ErrNoClaim):
+		held, fresh, err := s.Idempotency.Claim(ctx, kkey, spec.Lease)
+		if err != nil {
+			return err
+		}
+		if !held {
+			return doEffectUnheld(ctx, s, spec, policy, attempt, kkey)
+		}
+		return doEffectOwned(ctx, s, spec, policy, attempt, kkey, fresh)
+	default:
+		return err
 	}
 }
 
@@ -416,15 +479,30 @@ func EffectDigest(op Key, attempt int, outcome, evidence string) string {
 // binding); a missing bundle fails loudly, never silently non-atomic.
 // The receipt carries actor + content digest; the audit event
 // cross-links it (same digest) with object/correlation/provenance.
+//
+// Recording runs detached from the caller (mirror of tick.go
+// recordCtx — BUG-A): the outcome is already known when we get
+// here; a fired caller deadline must abort the PROVIDER call, never
+// the bookkeeping write (a tick MaxDuration that kills an in-flight
+// DecideAtomic wedges the op in ATTEMPTING with the outcome lost,
+// violating the "known outcomes recorded" timeout semantics above).
+// Bounded (30s, same bound as the tick record path): a dead store
+// still fails loudly instead of hanging the winner. Safety is
+// unchanged: known-fenced workers stand down before reaching here,
+// revocation still denies via the re-check, and the bundle still
+// re-verifies the fence generation in-tx — a detached write from a
+// stale worker commits nothing (ErrFenced → mapKnownState).
 func recordDecision(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Policy, attemptNum int, outcome, evidence string, fenceGen int64, calls int) error {
 	if s.Atomic == nil {
 		return fmt.Errorf("kernel: no atomic decider configured (build Stores via OpenStores/MemoryStores/pgstore assembly)")
 	}
-	if err := authz.Check(ctx, policy, spec.Perm); err != nil {
-		return denyEffect(ctx, s, spec, err)
+	recordCtx, recordCancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer recordCancel()
+	if err := authz.Check(recordCtx, policy, spec.Perm); err != nil {
+		return denyEffect(recordCtx, s, spec, err)
 	}
 	obj := idempotency.ProviderKey(spec.Op.Tenant, spec.Op.Namespace, spec.Op.Key)
-	if err := s.Atomic.DecideAtomic(ctx, AtomicDecision{
+	if err := s.Atomic.DecideAtomic(recordCtx, AtomicDecision{
 		Op: spec.Op, Attempt: attemptNum, Outcome: outcome, Evidence: evidence,
 		FenceGeneration: fenceGen, Actor: spec.Actor,
 		AuditDetails: map[string]string{"op": spec.Op.Key, "outcome": outcome,

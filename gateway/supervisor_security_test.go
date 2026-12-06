@@ -22,6 +22,18 @@ func readAllString(t *testing.T, r io.Reader) string {
 	return string(raw)
 }
 
+// readAllCloseString reads a caller-owned stream (supervisor Stdout)
+// fully, then releases it.
+func readAllCloseString(t *testing.T, r io.ReadCloser) string {
+	t.Helper()
+	raw, err := io.ReadAll(r)
+	_ = r.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
 // TestSupervisorRequestCancelSparesAgent (M3): agent lifetime must not be
 // tied to the HTTP request context — cancelling the caller's context
 // after spawn must leave the child alive; only the explicit Cancel path

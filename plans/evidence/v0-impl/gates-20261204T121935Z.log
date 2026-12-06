@@ -1,0 +1,24 @@
+== release gates ==
+date: 20261204T121935Z head: 9278e64
+
+FAIL fmt (exit 1; see plans/evidence/v0-impl/gates-20261204T121935Z/fmt.log)
+PASS vet
+PASS build
+PASS unit-root
+PASS race-kernel
+PASS race-t1
+FAIL race-mompop (exit 201; see plans/evidence/v0-impl/gates-20261204T121935Z/race-mompop.log)
+PASS mcp
+PASS policy
+PASS scripts
+PASS admit
+PASS deploy
+
+--- owner-terminal (NOT RUN here) ---
+neon-integration: task kernel:test:db + task dev:test (PG18; PG16 only if authorized)
+miniapps-neon: task mompop:test:db + task mompop:indep:probe (ESTIMATOR_DATABASE_URL)
+t1-live: task t1:test:db (TEST_DATABASE_URL + NEON policy)
+mcp-live: task mcp:t2
+ci-dry-run: scratch-branch push (owner-optional per tb10)
+migrations-neon: task dev:init + task dev:migrate on the release branch
+gates: FAILURES present

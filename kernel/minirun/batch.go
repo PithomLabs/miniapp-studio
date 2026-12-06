@@ -398,7 +398,14 @@ func RunBatch(ctx context.Context, s *Stores, tenant, namespace, batchKey string
 		// separator-bearing IDs would alias distinct items onto one
 		// claim and silently skip work).
 		ikey := idempotency.Key{Tenant: tenant, Namespace: namespace, Key: idempotency.Join(batchKey, it.ID)}
-		gen, decided, err := acquireItem(ctx, s, lc, ck, ikey, pol.Lease)
+		// Claims run caller-cancellable but wedge-bounded: caller
+		// cancel aborts the claim (no work starts past withdrawal —
+		// same as before), while a wedged store fails loudly at the
+		// standard 30s margin instead of hanging past every deadline
+		// (v1 concurrent-drivers wedge: acquireItem on raw ctx).
+		claimCtx, claimCancel := context.WithTimeout(ctx, 30*time.Second)
+		gen, decided, err := acquireItem(claimCtx, s, lc, ck, ikey, pol.Lease)
+		claimCancel()
 		if err != nil {
 			var dc *DriverConflictError
 			if errors.As(err, &dc) {
@@ -420,7 +427,7 @@ func RunBatch(ctx context.Context, s *Stores, tenant, namespace, batchKey string
 				offset++
 				continue
 			}
-			return zero, false, err
+			return zero, false, fmt.Errorf("kernel: batch %q item %q acquire: %w", batchKey, it.ID, err)
 		}
 		if err := runItem(ctx, s, batchKey, ikey, gen, it, pol, handler); err != nil {
 			var dc *DriverConflictError

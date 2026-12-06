@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/PithomLabs/miniapp-studio/models"
 	"github.com/PithomLabs/miniapp-studio/store"
 )
 
@@ -51,8 +52,11 @@ func TestBuildCreateStoresModel(t *testing.T) {
 }
 
 // TestBuildCreateDefaultModelEmpty pins the default path: no model in,
-// empty model stored, gateway default applies at dispatch.
+// the resolved default is stored explicitly at create time (config
+// plan D1 choke point; stored value is never empty). Empty env pins
+// the compiled fallback deterministically regardless of ambient env.
 func TestBuildCreateDefaultModelEmpty(t *testing.T) {
+	t.Setenv(models.EnvVar, "")
 	h := setupFakes(t)
 	conv := createConversation(t, h, "dm-c2", toolCredA)
 	buildID, _ := createBuild(t, h, conv, "dm-p2", toolCredA)
@@ -60,8 +64,8 @@ func TestBuildCreateDefaultModelEmpty(t *testing.T) {
 	queryRow(t, h, toolTenantA,
 		`SELECT model FROM studio.builds WHERE id = $1`,
 		[]any{buildID}, &model)
-	if model != "" {
-		t.Errorf("builds.model = %q, want empty default", model)
+	if model != models.FallbackModel {
+		t.Errorf("builds.model = %q, want resolved default %q", model, models.FallbackModel)
 	}
 }
 

@@ -18,14 +18,22 @@ func crashWorkspace(t *testing.T, crashBody string) string {
 	t.Setenv("CGO_ENABLED", "1")
 	dir := t.TempDir()
 	files := map[string]string{
-		"miniapp.json": `{"id":"crashapp","owner":"t","workflows":[{"id":"flow","class":"D","files":["flow.go"],"crash_tests":["crash_test.go"]}]}`,
-		"go.mod":       "module fixture.local/crashapp\n\ngo 1.24\n",
-		"flow.go":      "package main\n\nfunc Stable(x int) int { return x * 2 }\n",
+		"miniapp.json": `{"id":"crashapp","owner":"t","workflows":[{"id":"flow","class":"D","substrate":"pgnative","database":"neon","files":["flow.go"],"crash_tests":["crash_test.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-t1"]}`,
+		"go.mod":       "module fixture.local/crashapp\n\ngo 1.24\n\nrequire github.com/PithomLabs/miniapp-t1 v0.0.0\n\nreplace github.com/PithomLabs/miniapp-t1 => ./stubs/t1\n",
+		// Durable marker import (blank): the D+pgnative declaration
+		// requires a studio-durable edge in a workflow file.
+		"flow.go": "package main\n\nimport _ \"github.com/PithomLabs/miniapp-t1/durable\"\n\nfunc Stable(x int) int { return x * 2 }\n",
 		"crash_test.go": "package main\n\nimport \"testing\"\n\nfunc TestCrashRestart(t *testing.T) {\n" +
 			crashBody + "\n}\n",
+		"stubs/t1/go.mod":         "module github.com/PithomLabs/miniapp-t1\n\ngo 1.24\n",
+		"stubs/t1/durable/doc.go": "package durable\n",
 	}
 	for name, body := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

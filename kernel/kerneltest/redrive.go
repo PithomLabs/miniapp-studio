@@ -110,6 +110,20 @@ func CheckCursor(t *testing.T, name string, newStore func() minirun.CursorStore)
 	}
 }
 
+// wedgeClaimLifecycle blocks ClaimItemGated until ctx ends (a store
+// whose claim never answers). Bundle seam, like adoptGateLifecycle:
+// wrapping raw K6 would bypass the lifecycle gate.
+type wedgeClaimLifecycle struct {
+	minirun.AtomicLifecycle
+}
+
+func (w *wedgeClaimLifecycle) ClaimItemGated(ctx context.Context, ck minirun.CursorKey, item idempotency.Key, ttl time.Duration) (bool, idempotency.Outcome, error) {
+	select {
+	case <-ctx.Done():
+		return false, idempotency.Outcome{}, ctx.Err()
+	}
+}
+
 // CheckBatchRedrive pins H6/H7/M1/M7 over any Stores: concurrent
 // drivers execute each item exactly once; crashed items adopt past
 // expiry; keyless items surface UNKNOWN with zero re-calls;
@@ -208,6 +222,46 @@ func CheckBatchRedrive(t *testing.T, name string, newStores func() *minirun.Stor
 		}
 	})
 
+	// Wedged-claim bound: a claim that never answers fails the
+	// run bounded (30s claimCtx), never hangs it (v1
+	// concurrent-drivers wedge: acquireItem on unbounded ctx).
+	t.Run("wedged-claim-bounded", func(t *testing.T) {
+		s := newStores()
+		wedged := &wedgeClaimLifecycle{AtomicLifecycle: s.Lifecycle}
+		sw := &minirun.Stores{
+			Idempotency: s.Idempotency, Journal: s.Journal, Receipts: s.Receipts,
+			Audit: s.Audit, Cursors: s.Cursors, Authz: s.Authz, Atomic: s.Atomic,
+			TickControls: s.TickControls, Lifecycle: wedged,
+		}
+		wpol := pol
+		wpol.MaxDuration = 2 * time.Second
+		type result struct {
+			err     error
+			elapsed time.Duration
+		}
+		done := make(chan result, 1)
+		go func() {
+			start := time.Now()
+			_, _, err := minirun.RunBatch(ctx, sw, "t", ns, "wedge", items(1), wpol, "op",
+				func(minirun.HandlerCtx, minirun.Item) error { return nil })
+			done <- result{err, time.Since(start)}
+		}()
+		select {
+		case r := <-done:
+			if r.err == nil {
+				t.Fatalf("%s: wedged claim returned success", name)
+			}
+			if !errors.Is(r.err, context.DeadlineExceeded) {
+				t.Fatalf("%s: wedged claim err = %v, want DeadlineExceeded", name, r.err)
+			}
+			if r.elapsed < 2*time.Second {
+				t.Fatalf("%s: instant fail %s (bound not engaged?)", name, r.elapsed)
+			}
+		case <-time.After(100 * time.Second):
+			t.Fatalf("%s: run hung past 100s on a wedged claim", name)
+		}
+	})
+
 	// Crashed-item adopt: a claimed-undecided key past expiry is
 	// adopted (gen 2) and completes exactly once.
 	t.Run("crash-adopt", func(t *testing.T) {
@@ -256,13 +310,16 @@ func CheckBatchRedrive(t *testing.T, name string, newStores func() *minirun.Stor
 		perm := authz.Permission{Subject: "owner", Object: "campaign:7", Operation: "send"}
 		rep, _, err := minirun.RunBatch(ctx, s, "t", ns, "keyless",
 			[]minirun.Item{{ID: "i-0"}}, minirun.BatchPolicy{MaxItems: 10, Lease: time.Minute, OnError: minirun.OnErrorContinue, MaxDuration: time.Minute, ItemTimeout: time.Minute, MaxPayloadBytes: 1 << 20, MaxConcurrency: 1}, "op",
-			func(_ minirun.HandlerCtx, _ minirun.Item) error {
-				return minirun.DoEffect(ctx, s, minirun.EffectSpec{
+			func(h minirun.HandlerCtx, _ minirun.Item) error {
+				// Thread the item ctx (never Background): a sick
+				// store must trip ItemTimeout, not hang the run
+				// past every deadline (v4 keyless wedge).
+				return minirun.DoEffect(h, s, minirun.EffectSpec{
 					Op:   minirun.Key{Tenant: "t", Namespace: opNS, Key: opKey},
 					Perm: perm, Actor: "op", Lease: time.Minute,
 				}, func(a minirun.AttemptCtx) (string, string, error) {
 					_ = a
-					atts, err := s.Journal.Attempts(ctx, jk)
+					atts, err := s.Journal.Attempts(h, jk)
 					if err != nil || len(atts) == 0 {
 						fire()
 						return journal.StateConfirmed, "fired (no prior attempt)", nil

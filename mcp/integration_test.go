@@ -44,14 +44,13 @@ func setupLive(t *testing.T) liveHarness {
 	for _, stmt := range []string{
 		`TRUNCATE app.invocations, app.audit_events`,
 		`TRUNCATE studio.sessions, studio.operators, studio.apps, studio.app_specs, studio.deployments, studio.runs`,
-		// prompt_bundles/prompt_bundle_blobs ride along: migration 000046
-		// added prompt_bundle_blobs → artifact_blobs, and TRUNCATE
-		// refuses a table referenced from outside the statement.
-		`TRUNCATE studio.conversations, studio.messages, studio.builds, studio.turns, studio.questions, studio.commands, studio.events, studio.conversation_stream, studio.artifacts, studio.approvals, studio.artifact_blobs, studio.artifact_verifications, studio.artifact_test_runs, studio.checkpoints, studio.prompt_bundles, studio.prompt_bundle_blobs`,
 	} {
 		if _, err := owner.Exec(ctx, stmt); err != nil {
 			t.Fatalf("truncate: %v", err)
 		}
+	}
+	if err := testdb.TruncateConversationTables(ctx, owner); err != nil {
+		t.Fatalf("truncate: %v", err)
 	}
 	binding := func(agent, tenant string) auth.Binding {
 		return auth.Binding{AgentID: agent, Authority: contract.Authority{

@@ -7,6 +7,8 @@ version: "3"
 tasks:
   decision1:
     desc: Run RT5 (river live) + RTD5 (durable live) Neon suites (TEST_DATABASE_URL + NEON_* required)
+    # Relocated under t1/ by WU-RIVER-MOVE; suites run in the t1 module.
+    dir: t1
     cmds:
       - go test ./durable/ -count=1 -run 'TestLive|TestStoreConformancePG|TestMigrate_FreshApply' -timeout 8m
       - go test ./river/ -count=1 -run 'TestLive' -timeout 8m

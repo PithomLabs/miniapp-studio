@@ -1,0 +1,60 @@
+# P3 Golden Path reference plan — v1
+target: 9278e64 (main)
+date-utc: 2026-12-04
+method: mandate §4 + patterns §9 + external estimator source read
+(domain.go, README, spec/, Taskfile). No code changes.
+
+## Domain base (verified in estimator slice)
+Deterministic tiered pricing: PriceRequest{address, type, sqft,
+bedrooms, premium, add_ons} → int64-cents quote; validation with
+field-path errors; bounds (512/999999/8); own Postgres store +
+migrations; config table; miniappspec digest-pinned + provenance;
+CLI-first; own T1/T2/check/demo Taskfile targets. Fits Class A
+(lookup/validation shapes) + Class D step 2 (deterministic rules)
+directly. Missing vs §4: everything B/C/D, web UI, adapter
+convergence, independence proof.
+
+## A–D demo architecture (for the canonical plan)
+- A Lead lookup: httpbound ingress + identity ctx + Miniapp-local
+  authz + domain read in one PG tx (estimator store patterns).
+- B Customer follow-up: River enqueue in business tx → delivery/
+  redelivery → minirun + K5/K6/K8 effect safety → crash tests.
+- C Contact import (10k): stable batch id + input digest,
+  per-record idempotency, durable cursor, partial failure,
+  resume-without-reprocessing, tenant isolation under shared
+  workers (minirun batch + K6).
+- D Estimate approval: durable/ sequential steps per mandate
+  8-step list (validate → price via estimator rules → persist
+  proposal → durable wait → authenticated deduped approval
+  resume → controlled issue → UNKNOWN reconcile → evidence/
+  receipts); restart/timer/cancel/version/fencing proofs.
+  Sequential-only; no parallel graphs/compensation/migration.
+
+## Minimum user journey (screens → ops → states → tests)
+Journey: owner opens Leads → creates/validates lead (A) →
+requests estimate → watches proposal (D steps 1–3) → approves
+in-app (D steps 4–5, webauth session + approvals lifecycle) →
+follow-up enqueues (B) → import status page shows C progress →
+receipts page shows K8 evidence. Screens: Leads, Lead detail,
+Estimates, Approvals inbox, Imports, Receipts. Every UI action
+calls the same canonical use case as CLI/webhook/River/Durable
+ingress (adapter-convergence conformance test required).
+
+## Independence test criteria (all must hold)
+Standalone `go build`; owned Neon config + state; runs with
+Studio stopped (kill-studio probe); zero Studio imports
+(policy-gate enforced); same T0/T1 contracts; provider adapter
+swappable behind a stable boundary (simulated provider default;
+live provider NOT RUN without owner creds).
+
+## Alignment items for the implementation plan
+1. Estimator Taskfile uses Docker Postgres (`estimator:db:up`);
+   Studio policy is Neon-only (TB8/dev-contract) and §9 says
+   Miniapp-owned Neon. Rule in plan: Golden Path Miniapp targets
+   Neon; estimator docker flow adapts or documents local-only.
+2. AI completely disabled in v0.1.0 path: business suite must
+   pass with no model/agent/AI dependency (CI shape TBD in plan).
+3. In-repo `miniapps/mom_n_pop/plans/*` feeds the primitives
+   analysis; code home for the reference app is a plan decision
+   (recommend `miniapps/mom_n_pop/` per conversion PLAN, pending
+   Copy-B import ruling at closeout).

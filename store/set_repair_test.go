@@ -20,6 +20,18 @@ import (
 func TestStudioLookupSetRepair(t *testing.T) {
 	env := setupTestEnv(t)
 	ctx := context.Background()
+	// Live-only contract (see header): the PG16+ CREATEROLE
+	// auto-membership quirk exists only for non-superuser owners
+	// (Neon role model). Superuser clusters never reproduce it —
+	// skip declared-hosted instead of failing the local gate.
+	var super bool
+	if err := env.owner.QueryRow(ctx,
+		`SELECT rolsuper FROM pg_roles WHERE rolname = session_user`).Scan(&super); err != nil {
+		t.Fatal(err)
+	}
+	if super {
+		t.Skip("T2: requires Neon non-superuser role model (superuser clusters show no auto-membership row)")
+	}
 	// Probe identifiers derive from fixed prefixes + PID/nanotime ints
 	// only — safe for interpolation; no external input reaches them.
 	probe := fmt.Sprintf("studio_probe_%d_%d", os.Getpid(), time.Now().UnixNano())

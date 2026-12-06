@@ -103,11 +103,11 @@ func checkRunnerUsage(m Manifest, srcDir string, files []string) []Finding {
 			case strings.HasPrefix(p, "github.com/dbos-inc/"):
 				u.dbos = true
 			case strings.HasPrefix(p, "github.com/riverqueue/"),
-				p == "github.com/PithomLabs/miniapp-studio/river":
+				p == "github.com/PithomLabs/miniapp-t1/river":
 				// River-delivery markers: engine SDK or the Studio adapter.
 				// Both count: delivery machinery is delivery machinery.
 				u.river = true
-			case p == "github.com/PithomLabs/miniapp-studio/durable":
+			case p == "github.com/PithomLabs/miniapp-t1/durable":
 				// Durable-runtime markers: the Studio userland runtime.
 				u.durable = true
 			}

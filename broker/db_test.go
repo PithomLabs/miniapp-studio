@@ -156,7 +156,10 @@ func TestBrokerConsumeRefusals(t *testing.T) {
 		t.Fatalf("second consume of multi-use: %v", err)
 	}
 	// Post-expiry: force the row into the past, then consume refuses.
-	if _, err := owner.Exec(ctx, `UPDATE studio.broker_leases SET expires_at = now() - interval '1 second' WHERE id = $1`, leaseID); err != nil {
+	// Both timestamps move together: the schema requires
+	// expires_at > issued_at, so backdating expires_at alone would
+	// test the CHECK constraint instead of expiry handling.
+	if _, err := owner.Exec(ctx, `UPDATE studio.broker_leases SET issued_at = now() - interval '1 hour', expires_at = now() - interval '1 second' WHERE id = $1`, leaseID); err != nil {
 		t.Fatal(err)
 	}
 	if err := b.Consume(ctx, "tenant-a", leaseID, "cap", intent); !errors.Is(err, ErrLeaseExpired) {

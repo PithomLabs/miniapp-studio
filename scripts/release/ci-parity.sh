@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# CI parity check: every CI job must mirror a Taskfile gate.
+# Static (no CI run): greps job commands against task targets.
+set -u
+cd "$(dirname "$0")/../.." || exit 1
+
+fail=0
+need() { # file, pattern, mapping
+  if grep -q "$2" "$1"; then
+    echo "PASS ci-mirror: $3"
+  else
+    echo "FAIL ci-mirror: $3 ($1 lacks [$2])"
+    fail=1
+  fi
+}
+
+# ci.yml hermetic legs mirror task targets (commands may inline the
+# same go invocations; the mapping below is the contract).
+need .github/workflows/ci.yml 'gofmt' 'fmt == task kernel:test / mompop:test / t1:test fmt legs'
+need .github/workflows/ci.yml 'go vet' 'vet legs'
+need .github/workflows/ci.yml 'go build' 'build legs'
+need .github/workflows/ci.yml 'go test' 'unit legs'
+need .github/workflows/ci.yml 'task kernel:test' 'kernel hermetic gate'
+need .github/workflows/ci.yml 'task t1:test' 't1 hermetic gate'
+need .github/workflows/ci.yml 'task mompop:test' 'reference Miniapp gate'
+need .github/workflows/ci.yml 'task mcp:test' 'mcp gate'
+need .github/workflows/ci.yml 'task release:gates' 'release umbrella observed by CI'
+need .github/workflows/policy.yml 'task policy:check' 'policy gate canonical entry'
+# policy.yml must not preserve the stale admit-reds note (E5 fixed all 7).
+if grep -q '7 pre-existing env reds' .github/workflows/policy.yml; then
+  echo "FAIL ci-note: policy.yml still claims 7 admit reds"
+  fail=1
+else
+  echo "PASS ci-note: admit-reds note retired"
+fi
+exit $fail

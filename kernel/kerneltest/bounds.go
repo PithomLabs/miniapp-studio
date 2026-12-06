@@ -96,17 +96,31 @@ func CheckTickTimeout(t *testing.T, name string, newStores func() *minirun.Store
 		perm := authz.Permission{Subject: "owner", Object: "campaign:7", Operation: "send"}
 		opC := minirun.Key{Tenant: "t", Namespace: ns, Key: "tto-fx-c"}
 		opU := minirun.Key{Tenant: "t", Namespace: ns, Key: "tto-fx-u"}
+		// ranC/ranU record whether each attempt fn EXECUTED (BUG-A
+		// precision): under RTT inflation the 150ms tick deadline can
+		// beat an effect's Open/Begin, so its attempt never starts and
+		// no outcome exists to keep. Asserting UNKNOWN unconditionally
+		// would demand a recorded outcome for a non-event (worse: a
+		// phantom UNKNOWN for a never-sent op would poison redrive).
+		// attempts-that-ran keep terminal outcomes (unchanged,
+		// full-strength); attempts-that-never-started must leave only
+		// pre-attempt state (missing/PENDING/ATTEMPTING — never a
+		// terminal state they did not produce; PENDING's missing
+		// adopt path is BUG-C, filed separately).
+		var ranC, ranU bool
 		_, _, err := minirun.Tick(ctx, s, "t", ns, "fx-1", "op",
 			minirun.TickPolicy{Await: time.Second, Lease: time.Minute, MaxDuration: 150 * time.Millisecond},
 			func(h minirun.HandlerCtx) ([]byte, error) {
 				if err := h.DoEffect(minirun.EffectSpec{Op: opC, Perm: perm, Actor: "op", Lease: time.Minute},
 					func(minirun.AttemptCtx) (string, string, error) {
+						ranC = true
 						return journal.StateConfirmed, "charged", nil
 					}); err != nil {
 					return nil, err
 				}
 				if err := h.DoEffect(minirun.EffectSpec{Op: opU, Perm: perm, Actor: "op", Lease: time.Minute},
 					func(minirun.AttemptCtx) (string, string, error) {
+						ranU = true
 						return journal.StateUnknown, "timeout-after-send", nil
 					}); err == nil {
 					return nil, errors.New("unknown effect returned nil")
@@ -119,12 +133,20 @@ func CheckTickTimeout(t *testing.T, name string, newStores func() *minirun.Store
 			t.Fatalf("%s: err=%v (%T), want TickTimeoutError", name, err, err)
 		}
 		effC, err := s.Journal.Lookup(ctx, journalKey(opC))
-		if err != nil || effC.State != journal.StateConfirmed {
-			t.Fatalf("%s: confirmed effect=%+v err=%v (tick timeout must not move it)", name, effC, err)
+		if ranC {
+			if err != nil || effC.State != journal.StateConfirmed {
+				t.Fatalf("%s: confirmed effect=%+v err=%v (tick timeout must not move it)", name, effC, err)
+			}
+		} else if !preAttemptState(effC, err) {
+			t.Fatalf("%s: never-ran confirmed effect=%+v err=%v (want redriveable pre-attempt state)", name, effC, err)
 		}
 		effU, err := s.Journal.Lookup(ctx, journalKey(opU))
-		if err != nil || effU.State != journal.StateUnknown {
-			t.Fatalf("%s: unknown effect=%+v err=%v (must stay quarantined)", name, effU, err)
+		if ranU {
+			if err != nil || effU.State != journal.StateUnknown {
+				t.Fatalf("%s: unknown effect=%+v err=%v (must stay quarantined)", name, effU, err)
+			}
+		} else if !preAttemptState(effU, err) {
+			t.Fatalf("%s: never-ran unknown effect=%+v err=%v (want redriveable pre-attempt state)", name, effU, err)
 		}
 	})
 

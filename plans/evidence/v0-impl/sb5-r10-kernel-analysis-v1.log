@@ -1,0 +1,49 @@
+# S5 R10 kernel leg failure analysis — v1
+date-utc: 2026-12-04
+transcript: sb5-r10-kernel-v1.log (exit 1)
+
+## Failure inventory (identical on both legs)
+- TestTickRedrivePostgres/renewal-keeps-alive: "slow
+  tick: kernel: idempotency generation fenced".
+- TestDoEffectFencesPostgres/key-honoring-single-charge
+  + keyless-unknown-zero-refire: "winner charges = 0".
+- TestBatchRedrivePostgres/concurrent-drivers: wedged in
+  network IO until the 10m go-test timeout (2 panics).
+- Totals: 30 PASS, 10 FAIL markers, 0 skip, both
+  packages FAIL at 600.0s.
+
+## Same-endpoint-twice proof
+- k16 + k18 DSN metadata identical (host/db/user);
+  read-only SHOW server_version → 18.7 on the shared
+  endpoint. The "PG16 leg" never tested PG16. PG16
+  Neon proof is still outstanding regardless.
+
+## Scope disposition: OUTSIDE prompt5 mandate
+- SB1/SB2 diff touches zero kernel files (only
+  pre-existing H1 minirun change in kernel/, R0
+  documented, unrelated to pgstore). Dependency
+  direction makes influence impossible (kernel is the
+  frozen base; boundary-tested).
+- Same suites GREEN on Docker PG16.16 + PG18.7 in S3
+  (zero skip). Failure signature is timing-sensitive
+  tests (renewal windows, single-charge races, redrive)
+  vs a slow endpoint (R3 suites took 161–228s here).
+- This is a kernel-track timing/environment issue,
+  not an SB1/SB2 regression. No kernel change is
+  authorized under prompt5 (frozen + out of scope).
+
+## Verdict impact
+- R10-kernel leg: FAILED (recorded, not waived).
+- Release stays BLOCKED. GO promotion requires either
+  green kernel legs or an explicit owner disposition
+  of this failure with a kernel-track follow-up.
+
+## Recommended next steps (owner decision)
+1. Re-bind k16 to a REAL PG16 branch
+   (FORCE=1 task kernel:neon:bind TARGET=k16) and
+   re-run task kernel:test:db:neon — required for a
+   valid PG16 leg; likely reproduces timing failures.
+2. Separately authorize a kernel-track timing
+   investigation (tolerance vs endpoint performance).
+3. Remaining R10 legs (dev:init/migrate/test, mcp:t2)
+   are independent and may proceed in parallel.

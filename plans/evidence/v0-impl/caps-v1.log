@@ -1,0 +1,27 @@
+# E3 WU-WEBAUTH + WU-APPROVALS evidence — v1
+target: 9278e64 (main) + worktree
+date-utc: 2026-12-04
+method: red-green per package (tests-first; red = undefined API).
+
+## webauth (5 tests green, -race)
+Stateful sessions: random 256-bit tokens, sha256-hashed storage
+(a dump yields nothing usable); Create/Validate/Revoke/Rotate;
+unknown/revoked/expired fail identically (no oracle); Rotate
+atomically revokes old (fixation defense); Secure+HttpOnly+
+Strict-SameSite root-path cookies; FromRequest extraction.
+Nil Store surface beyond Memory: apps implement Store over
+their DB (interface kept minimal for that).
+
+## approvals (6 tests green, -race)
+Request/wait/resume/decide lifecycle; lazy expiry via injected
+evalkit clock (deterministic tests, no sweeper by design —
+documented: Wait observes expiry only via caller deadline;
+re-Get after wake for authority); terminal transitions refused
+(ErrTerminal), post-expiry decide refused (ErrExpired);
+Wait unblocks on decide, honors ctx cancel; validation
+fail-closed (tenant/subject/asker/decider required).
+
+## Gates (observed)
+- `cd t1`: gofmt clean, vet clean, `go test ./... -race`:
+  15 ok / 0 FAIL.
+- `task policy:check`: gates passed (t1 scan incl. new pkgs).

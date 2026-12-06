@@ -64,6 +64,15 @@ When credentials or owner-only authority are genuinely missing:
    procedure is repeatable, encode it as a script + Taskfile
    target first (per `studio-ops`), then hand over the one
    command.
+4. The handed-over command is bare: no `tee`, no redirection,
+   no hand-assembled log path. Every owner-terminal target
+   that produces evidence captures its own versioned
+   transcript script-side (Section 4) and prints the artifact
+   path when done. The owner pastes back at most that path —
+   ideally just says "done" while the agent reads the file
+   itself (Section 1). `task foo 2>&1 | tee somewhere.log`
+   as an owner instruction is a zero-CLI violation: wire the
+   capture into the task instead.
 4. Label blocked verification honestly: NOT RUN or BLOCKED with
    the exact reason — never PASS, never implied green.
 
@@ -88,6 +97,13 @@ plus the single next owner action.
   (first free N, never overwrite), with command, exit status, and
   target SHA in the header. Keep evidence with the work unit that
   produced it.
+- Transcripts are self-capturing: the script behind a Taskfile
+  target allocates its own log (first free N), writes the header,
+  appends all output, leak-checks secrets before keeping the
+  artifact, and prints `transcript: <path> (exit N)` last.
+  Reference implementation: `scripts/mompop/neon-lib.sh`
+  (`neon_next_log`, `neon_leak_check`) with the `neon-*.sh`
+  legs. Never instruct the owner to add their own capture.
 
 ## 5. Human authority
 

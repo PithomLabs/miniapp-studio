@@ -1,1 +1,1 @@
-{"id":"fail-globstar-nested","owner":"t","workflows":[{"id":"flow","class":"D","substrate":"pgnative","database":"neon","files":["flow/**/*.go"],"crash_tests":["flow/**/*_test.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-studio"]}
+{"id":"fail-globstar-nested","owner":"t","workflows":[{"id":"flow","class":"D","substrate":"pgnative","database":"neon","files":["flow/**/*.go"],"crash_tests":["flow/**/*_test.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-studio","github.com/PithomLabs/miniapp-t1"]}

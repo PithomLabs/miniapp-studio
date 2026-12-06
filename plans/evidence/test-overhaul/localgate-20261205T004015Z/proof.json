@@ -1,0 +1,55 @@
+{
+  "at_utc": "2026-12-05T00:40:15Z",
+  "git_head": "9278e646affb6dcd640dae52e91676469971c9cd",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "d0ed1256f88bb3326415c40f6c6c93dfa00881178f400907dcd2746acc1cbcb2",
+  "pg_image": "postgres:18-alpine",
+  "pg_image_id": "0115267ab5a5",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "template_db": "studio_test_run_1975267_1796431212_c01a7a5d",
+  "template_fp": "4fcacc9e19cc1e4ac8814e2f69bba8d1989682e607af969e9041c72a20e7ba92",
+  "template_extensions": [
+    "plpgsql"
+  ],
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "35875",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 ./grants/..."
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/grants",
+      "pass": true,
+      "duration_s": 1.78,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 19,
+    "fail": 0,
+    "skip": 0
+  },
+  "skips": null,
+  "slowest_tests": null,
+  "first_error": "",
+  "exit_code": 0,
+  "started_utc": "2026-12-05T00:40:09Z",
+  "ended_utc": "2026-12-05T00:40:15Z",
+  "duration_s": 5.775706106
+}

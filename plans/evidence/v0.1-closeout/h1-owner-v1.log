@@ -1,0 +1,42 @@
+== owner phaseA connect+query x20 ==
+owner A q1: 1703.4ms
+owner A q2: 1925.2ms
+owner A q3: 1810.6ms
+owner A q4: 1869.3ms
+owner A q5: 1674.8ms
+owner A q6: 1834.2ms
+owner A q7: 1727.7ms
+owner A q8: 1918.8ms
+owner A q9: 1794.6ms
+owner A q10: 1884.7ms
+owner A q11: 1670.3ms
+owner A q12: 1805.3ms
+owner A q13: 1795.3ms
+owner A q14: 1919.5ms
+owner A q15: 1695.7ms
+owner A q16: 1767.5ms
+owner A q17: 1734.8ms
+owner A q18: 1739.7ms
+owner A q19: 1975.6ms
+owner A q20: 1685.2ms
+== owner phaseB warm-session per-query x20 ==
+owner B: Time: 229.308 ms
+owner B: Time: 301.084 ms
+owner B: Time: 308.541 ms
+owner B: Time: 408.798 ms
+owner B: Time: 634.821 ms
+owner B: Time: 389.000 ms
+owner B: Time: 237.431 ms
+owner B: Time: 228.197 ms
+owner B: Time: 229.986 ms
+owner B: Time: 231.366 ms
+owner B: Time: 228.523 ms
+owner B: Time: 229.907 ms
+owner B: Time: 245.134 ms
+owner B: Time: 237.585 ms
+owner B: Time: 227.146 ms
+owner B: Time: 229.873 ms
+owner B: Time: 231.803 ms
+owner B: Time: 402.983 ms
+owner B: Time: 236.870 ms
+owner B: Time: 274.973 ms

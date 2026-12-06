@@ -35,15 +35,20 @@ func DefaultBoundaryConfig() BoundaryConfig {
 	return BoundaryConfig{
 		CorePrefixes: []string{
 			"kernel", "server", "store", "admit", "approve",
-			"dbenv", "secrets", "broker", "river", "durable",
+			"dbenv", "secrets", "broker",
+			// v0.1.0 T1HOME: reusable app mechanics are framework
+			// core (SDK/driver bans apply). Covers t1/river +
+			// t1/durable (relocated by WU-RIVER-MOVE).
+			"t1",
 		},
 		// w1pilot is the grandfathered DBOS adapter (bounded W1 pilot +
-		// sunset obligation per plan §5-B). river/ is the approved River
-		// adapter (decision1.md RT track): engine imports allowed here and
-		// only here (plus w1pilot for DBOS). durable/ is core but NOT an
-		// adapter (decision1.md WU-RTD): the one-way ruling (river imports
-		// durable, never the reverse) is enforced by rule (b) below.
-		AdapterDirs: []string{"w1pilot", "river"},
+		// sunset obligation per plan §5-B). t1/river is the approved River
+		// adapter (decision1.md RT track, relocated by WU-RIVER-MOVE):
+		// engine imports allowed here and only here (plus w1pilot for
+		// DBOS). t1/durable is core but NOT an adapter (decision1.md
+		// WU-RTD): the one-way ruling (river imports durable, never the
+		// reverse) is enforced by rule (b) below.
+		AdapterDirs: []string{"w1pilot", "t1/river"},
 		SDKPrefixes: []string{
 			"github.com/slack-go/",
 			"github.com/google/go-github/",
@@ -125,6 +130,19 @@ func CheckBoundary(pkgs []PackageImports, cfg BoundaryConfig) []Finding {
 							"(see %s)", imp, p.Dir, policyDoc),
 					})
 				}
+			}
+			// v0.1.0 WU-RIVER-MOVE: reusable app mechanics must not
+			// depend on the Studio control plane. PackageImports
+			// carries non-test imports only, so this fires on
+			// production code; test-only Studio-harness imports
+			// (live conformance) stay permitted and documented.
+			if underDir(p.Dir, []string{"t1"}) && strings.HasPrefix(imp, "github.com/PithomLabs/miniapp-studio/") {
+				out = append(out, Finding{
+					Rule:   "boundary/t1-imports-studio",
+					Module: p.Dir + ":" + imp,
+					Message: fmt.Sprintf("Technology Boundary violation: T1 package %q imports Studio package %q; "+
+						"T1 depends on kernel/stdlib/approved deps only (see %s)", p.Dir, imp, policyDoc),
+				})
 			}
 		}
 	}

@@ -366,7 +366,8 @@ func (a *OpenCodeAdapter) launch(ctx context.Context, buildID, workDir string, a
 	if err != nil {
 		return "", nil, fmt.Errorf("gateway: start agent: %w", err)
 	}
-	reader := bufio.NewReader(proc.Stdout())
+	out := proc.Stdout() // caller-owned: closed below or by the pump
+	reader := bufio.NewReader(out)
 	var head [][]byte
 	sessionRef := ""
 	for len(head) < 8 && sessionRef == "" {
@@ -383,6 +384,7 @@ func (a *OpenCodeAdapter) launch(ctx context.Context, buildID, workDir string, a
 		_, werr := proc.Wait()
 		detail := firstLines(proc.Stderr(), 5)
 		_ = proc.Kill()
+		_ = out.Close()
 		if werr != nil {
 			return "", nil, fmt.Errorf("gateway: agent exited before streaming: %v: %s", werr, detail)
 		}
@@ -394,6 +396,7 @@ func (a *OpenCodeAdapter) launch(ctx context.Context, buildID, workDir string, a
 		// registered and the record is untouched.
 		_ = proc.Kill()
 		_, _ = proc.Wait()
+		_ = out.Close()
 		return "", nil, fmt.Errorf("%w: resumed as %s, want %s", ErrAgentStray, sessionRef, wantRef)
 	}
 	run := &ocRun{proc: proc, events: make(chan AgentEvent, 256), done: make(chan struct{}), ref: sessionRef}
@@ -403,7 +406,7 @@ func (a *OpenCodeAdapter) launch(ctx context.Context, buildID, workDir string, a
 	}
 	a.runs[sessionRef] = run
 	a.mu.Unlock()
-	go a.pump(buildID, workDir, sessionRef, run, reader, head)
+	go a.pump(buildID, workDir, sessionRef, run, reader, head, out)
 	return sessionRef, run.events, nil
 }
 
@@ -421,9 +424,10 @@ func sessionOf(line []byte) string {
 // a dropped question file becomes a question event, exit 0 becomes done,
 // anything else becomes failed. The session record follows the outcome,
 // and skip/corrupt tallies land on the run for Status reporting.
-func (a *OpenCodeAdapter) pump(buildID, workDir, sessionRef string, run *ocRun, reader *bufio.Reader, head [][]byte) {
+func (a *OpenCodeAdapter) pump(buildID, workDir, sessionRef string, run *ocRun, reader *bufio.Reader, head [][]byte, out io.ReadCloser) {
 	defer close(run.events)
 	defer close(run.done)
+	defer func() { _ = out.Close() }() // caller-owned stdout: released at stream end
 	defer func() {
 		a.mu.Lock()
 		delete(a.runs, sessionRef)

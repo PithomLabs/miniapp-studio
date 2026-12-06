@@ -1,0 +1,17 @@
+# H3-GUARD exhaustiveness + disjointness proof — v1
+date-utc: 2026-12-05T10:20:00Z
+
+- Baseline: `kernel_shards_guard` over `go test -list` → all 46 tests
+  match exactly one shard (exit 0). (The guard caught a real 14-test
+  omission during authoring — see va-host-v1.log.)
+- Planted omission (TestCursorPostgres removed from S2): guard prints
+  "matches 0 shards (want exactly 1)", exit 1. LOUD ✓
+- Planted duplicate (Cursor in S2+S4): guard prints "matches 2
+  shards (want exactly 1)", exit 1. LOUD ✓
+- Flag-diff proof (assertions/race/watchdogs unchanged): sharded
+  invocation is `go test ./pgstore/ -race -count=1 -timeout 10m -v
+  -run PAT` vs unsharded `go test ./pgstore/ -race -count=1 -v`.
+  Only deltas: -run filter (partitioning) + explicit `-timeout 10m
+  (pins the identical go default value). No test, assertion, race
+  flag, or in-test watchdog differs. Docker end-to-end: 4/4 shards
+  green, 46/46 pass (kernel-shard-docker-v1.log).

@@ -1,0 +1,34 @@
+# P0 Mom-n-Pop reconciliation — v1
+target: 9278e64 (main)
+date-utc: 2026-12-04
+method: directory + file inventory of both copies, module + import
+inspection. No execution.
+
+## Copy A (in-repo): miniapps/mom_n_pop/
+- Contents: plans/ ONLY (model.md, mom_n_pop_primitives_plan.md,
+  prompt.md, prompt_plan.md). Zero application code.
+- Role: planning record for Kernel-primitive analysis.
+
+## Copy B (out-of-repo): /home/chaschel/Documents/go/mom_pop_miniapp/
+- estimator/ Go app: domain.go, store.go (292 lines, Postgres),
+  config.go, main.go, migrations/, domain/boundary/store tests
+  (~1450 lines total), own go.mod
+  (github.com/PithomLabs/mom-pop-miniapps/estimator).
+- spec/: estimator-input/provenance/miniappspec JSON + intent md.
+- PLAN.md: conversion plan v1 (M2 estimator-pro slice of a larger
+  Skills→Miniapp conversion; draft→approve→execute invariant).
+- specbuild/main.go + Taskfile.yml.
+- Class coverage: Class-A-shaped ONLY (CLI + store + config).
+  Zero River/Durable/minirun/kernel imports (single comment
+  mention of "durable" in store.go:93). No B/C/D, no web UI, no
+  MCP/CLI/webhook adapter convergence.
+
+## Recommendation (for owner ratification at closeout)
+Copy B is the substantive base (only executable code + spec in
+existence); Copy A contributes the primitives analysis as
+reference input. NEITHER copy is the A–D Golden Path — the
+Golden Path is greenfield assembly (B's estimator slice as domain
+base + T1/kernel + new B/C/D/UI), not selection. Disposition of
+Copy B (import into repo vs external reference) is an owner call:
+recommend import (reproducibility demands in-repo sources), with
+the out-of-repo path frozen as provenance.

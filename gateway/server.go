@@ -435,9 +435,9 @@ func (s *Server) dispatch(ctx context.Context, env Envelope) (int, []byte) {
 		out := s.cancelBuild(ctx, env.BuildID)
 		return out.status, out.body
 	case CmdStatus:
-		return s.statusBuild(env.BuildID)
+		return s.statusBuild(ctx, env.BuildID)
 	case CmdFetchArtifact:
-		return s.fetchArtifact(env.BuildID, payload)
+		return s.fetchArtifact(ctx, env.BuildID, payload)
 	case CmdOutboxInspect:
 		return s.outboxInspect(env.BuildID)
 	case CmdBoxPollPage:
@@ -642,7 +642,7 @@ func (s *Server) cancelBuild(ctx context.Context, buildID string) dispatchOut {
 	return complete(http.StatusOK, commandBody(map[string]any{"cancelled": true}))
 }
 
-func (s *Server) statusBuild(buildID string) (int, []byte) {
+func (s *Server) statusBuild(ctx context.Context, buildID string) (int, []byte) {
 	rec, err := s.Sessions.Get(buildID)
 	if err != nil {
 		return http.StatusNotFound, commandBody(map[string]any{"error": "unknown build"})
@@ -650,7 +650,7 @@ func (s *Server) statusBuild(buildID string) (int, []byte) {
 	alive := false
 	detail := ""
 	if !terminalSession(rec.State) {
-		if st, serr := s.Adapter.Status(context.Background(), rec.SessionRef); serr == nil {
+		if st, serr := s.Adapter.Status(ctx, rec.SessionRef); serr == nil {
 			alive, detail = st.Alive, st.Detail
 		}
 	}
@@ -724,7 +724,7 @@ func (s *Server) outboxRequeue(buildID string, payload map[string]any) dispatchO
 	return complete(http.StatusOK, commandBody(map[string]any{"requeued": id, "requeues": item.Requeues + 1}))
 }
 
-func (s *Server) fetchArtifact(buildID string, payload map[string]any) (int, []byte) {
+func (s *Server) fetchArtifact(ctx context.Context, buildID string, payload map[string]any) (int, []byte) {
 	rec, err := s.Sessions.Get(buildID)
 	if err != nil {
 		return http.StatusNotFound, commandBody(map[string]any{"error": "unknown build"})
@@ -733,7 +733,7 @@ func (s *Server) fetchArtifact(buildID string, payload map[string]any) (int, []b
 	if err != nil {
 		return http.StatusBadRequest, commandBody(map[string]any{"error": "bad manifest"})
 	}
-	arts, err := s.Adapter.Collect(context.Background(), rec.SessionRef, Manifest{Entries: entries})
+	arts, err := s.Adapter.Collect(ctx, rec.SessionRef, Manifest{Entries: entries})
 	if err != nil {
 		s.log().Error("gateway collect", "build", buildID, "detail", err.Error())
 		return http.StatusInternalServerError, commandBody(map[string]any{"error": "collect failed"})

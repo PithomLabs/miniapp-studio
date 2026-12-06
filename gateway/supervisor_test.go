@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -55,6 +56,34 @@ func TestSupervisorKill(t *testing.T) {
 	}
 }
 
+// TestSupervisorStdoutReadableAfterExit pins the Stdout contract: a
+// reader starting AFTER the child exited still gets the buffered
+// output + EOF. The reaper must never close the pipe (that raced
+// late readers with "file already closed" and dropped content).
+func TestSupervisorStdoutReadableAfterExit(t *testing.T) {
+	s := testSupervisor(t)
+	ctx := context.Background()
+	p, err := s.Start(ctx, "post-1", t.TempDir(), "sh",
+		[]string{"-c", "printf 'late\\nreader\\n'"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Wait FIRST: reap has fully run (done closed) before we read.
+	// On the old eager-close code this deterministically failed.
+	if _, err := p.Wait(); err != nil {
+		t.Fatalf("wait: %v", err)
+	}
+	out := p.Stdout()
+	raw, err := io.ReadAll(out)
+	_ = out.Close()
+	if err != nil {
+		t.Fatalf("post-exit read: %v", err)
+	}
+	if string(raw) != "late\nreader\n" {
+		t.Fatalf("post-exit content = %q", raw)
+	}
+}
+
 func TestSupervisorStdoutStreams(t *testing.T) {
 	s := testSupervisor(t)
 	ctx := context.Background()
@@ -65,13 +94,15 @@ func TestSupervisorStdoutStreams(t *testing.T) {
 	}
 	var sb strings.Builder
 	buf := make([]byte, 64)
+	out := p.Stdout()
 	for {
-		n, rerr := p.Stdout().Read(buf)
+		n, rerr := out.Read(buf)
 		sb.Write(buf[:n])
 		if rerr != nil {
 			break
 		}
 	}
+	_ = out.Close()
 	if _, err := p.Wait(); err != nil {
 		t.Fatalf("wait: %v", err)
 	}

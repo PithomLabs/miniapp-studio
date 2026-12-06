@@ -99,7 +99,7 @@ func TestSupervisorAgentIdentityDrop(t *testing.T) {
 	if err != nil {
 		t.Fatalf("privileged drop refused: %v", err)
 	}
-	out := readAllString(t, p.Stdout())
+	out := readAllCloseString(t, p.Stdout())
 	if _, err := p.Wait(); err != nil {
 		t.Fatalf("wait: %v", err)
 	}
@@ -119,7 +119,7 @@ func TestSupervisorCredentialPlumbing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := readAllString(t, p.Stdout())
+	out := readAllCloseString(t, p.Stdout())
 	if _, err := p.Wait(); err != nil {
 		t.Fatalf("wait: %v", err)
 	}
@@ -151,7 +151,7 @@ func TestSupervisorUmaskPin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := readAllString(t, p.Stdout())
+	out := readAllCloseString(t, p.Stdout())
 	if _, err := p.Wait(); err != nil {
 		t.Fatalf("wait: %v", err)
 	}

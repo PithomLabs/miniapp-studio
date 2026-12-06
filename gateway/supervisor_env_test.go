@@ -19,7 +19,7 @@ func TestSupervisorChildEnvIsAllowlisted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	out := readAllString(t, p.Stdout())
+	out := readAllCloseString(t, p.Stdout())
 	if _, err := p.Wait(); err != nil {
 		t.Fatalf("Wait: %v", err)
 	}

@@ -1,0 +1,37 @@
+# N1-MOVE JSON relocation — v1
+date-utc: 2026-12-05T11:20:00Z
+directive: no Studio JSON at repo root; all four files default to
+$HOME/.config/miniapp-studio/ (clean break, no old-path fallback).
+
+## Changes (defaults + writers + docs + 1 test)
+- cmd/studio/devserve.go: defaultConfigJSON() helper + marker flag
+  default + MkdirAll 0700 before marker write.
+- cmd/studio/bind.go: MkdirAll before binding write; help text.
+- Taskfile.dev.yml: METADATA_FILE, SERVE_MARKER_FILE defaults;
+  diag-roles + fingerprint redirects (mkdir -p + new paths).
+- Taskfile.mcp.yml: METADATA_FILE, DEV_MARKER_FILE defaults.
+- scripts/mcp/{t2-run,t3-setup,t3-agent-setup}.sh,
+  scripts/mompop/neon-t1.sh: env-override defaults moved.
+- docs/v0.1/ops.md, docs/live-handoff-protocol.md, docs/taskfile.md:
+  paths updated. docs/t1-evidence.md DELIBERATELY untouched
+  (dated historical evidence — rewriting it would falsify history).
+- cmd/studio/devserve_test.go: TestDefaultConfigJSON pins the new
+  default (regression against root-path drift).
+
+## Verification (pre-rebind)
+- Repo-wide grep for root-JSON references: ZERO outside
+  plans/ + t1-evidence.md (history).
+- gofmt/vet clean; cmd/studio + dbenv + scripts suites green
+  (tests use temp dirs; unaffected by design).
+- Task var expansion proven: `task --dry dev:doctor` checks
+  $HOME/.config/miniapp-studio/dev-neon.json (correctly missing
+  pre-rebind — clean break confirmed, no silent fallback).
+- Full gates (dev:test/release:gates) re-run post-rebind (N3):
+  DB legs need the new-location binding, which only exists
+  after N2.
+
+## Untouched by design
+- DSN files (already in ~/.config). Flag/env overrides (all
+  preserved). Old root copies (deleted at N1-CLEAN after N2
+  proves the new location; current dev binding IDs on record:
+  shiny-morning-29404035 / br-wild-darkness-bbzeld6q).

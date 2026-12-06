@@ -1,0 +1,57 @@
+# R7 minor findings (m1–m4) — v1
+date-utc: 2026-12-04
+
+## m1 approval authorization: FIXED (policy + enforcement)
+- Root cause: Decide authenticated the tenant but never
+  authorized the decider (anyone could decide anything).
+- Correction: approval/policy.go DefaultPolicy over T1 policy
+  contracts (tenant-match, known-decider,
+  separation-of-duties, eligible-decider); enforced in
+  Flow.Decide before any mutation; Config.Pol hook for
+  role-based overrides.
+- Tests: 5 policy paths + deny-wins ordering + Flow-level
+  refusal-without-mutation; server/usecase/converge suites
+  converted to two-principal flows (each now proves SoD
+  end-to-end: self-decide refused, distinct decider works).
+- RED: pre-policy code accepted self-approval (demonstrated
+  by the 3 suites failing on the policy's first run, then
+  fixed by honoring the new contract).
+
+## m2 stale claims: FIXED (this pass; final consistency in R10)
+- gates.md independence box unchecked + rewritten (export
+  proven, loopback/Neon pending, no proven claim).
+- golden-path.md + release-notes.md memory-scope claims
+  corrected (only sessions in-memory now); SoD + TTL +
+  reconcile path documented; store-guard reds removed
+  (R6 dispositioned).
+
+## m3 PTY flake: ROOT CAUSE FIXED (no serial fallback needed)
+- Root cause: prompt-print then `read -s` leaves an echo-on
+  window; a driver reacting to prompt bytes can type before
+  `read` disables echo (scheduler/load dependent). The typed
+  secret echoes (transcript leak) while the read still
+  consumes it (functional pass) — exactly the observed
+  signature (1/4 under parallel load).
+- Correction: scripts/lib/prompt.sh secret_prompt disables
+  echo BEFORE printing prompt bytes (structural ordering,
+  no sleeps); echo always restored incl. EOF paths; both
+  secret sites converted; stty added to prereqs.
+- Tests: static (no inline secret reads; echo-off precedes
+  prompt — deterministic RED on HEAD shape: 2 inline
+  reads) + PTY probe (reactive typing: no leak, exact
+  value, echo restored). Prefix simulation green.
+- Old-pattern probe runs pass on idle machines (confirming
+  load-dependence); the structural test is the lock.
+
+## m4 expiration: DECIDED — durable TTL (evidence-backed)
+- Alternatives weighed: non-expiring would delete tested
+  expiry paths in both stores (larger, destroys capability)
+  and leave Start-side orphans unbounded; TTL bounds orphans
+  and matches the domain ValidDays window.
+- Contract: approval TTL = estimate validity window (card
+  ValidDays, 30d default). Decide on expired: records expired
+  verdict + cancels workflow + reports lapse (never stuck,
+  never issued). Recording/cancel failures surface (nothing
+  swallowed); repeat decides stay refused.
+- Tests: TTL assignment from window; expiry→cancel+receipt+
+  no-issue; repeat refusal (ManualClock, deterministic).

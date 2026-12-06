@@ -1,0 +1,19 @@
+== R10-LIVE kernel PG16+PG18 leg ==
+date: 20261204T202254Z
+pg16: host=ep-green-heart-bbduqsku-pooler.c-15.us-east-1.aws.neon.tech db=neondb
+pg18: host=ep-summer-heart-bb5ylz53.c-15.us-east-1.aws.neon.tech db=neondb
+=== RUN   TestPauseBetweenVerifyAndDecide
+--- PASS: TestPauseBetweenVerifyAndDecide (39.34s)
+=== RUN   TestBundleHookErrorRollsBack
+--- PASS: TestBundleHookErrorRollsBack (18.34s)
+=== RUN   TestDownThenMigrateConverges
+--- PASS: TestDownThenMigrateConverges (22.72s)
+=== RUN   TestK4AuditPostgres
+--- PASS: TestK4AuditPostgres (7.51s)
+=== RUN   TestK6IdempotencyPostgres
+--- PASS: TestK6IdempotencyPostgres (16.08s)
+=== RUN   TestMigrateIdempotent
+--- PASS: TestMigrateIdempotent (8.57s)
+=== RUN   TestK6FencesPostgres
+signal: interrupt
+FAIL	github.com/PithomLabs/miniapp-kernel/pgstore	114.147s

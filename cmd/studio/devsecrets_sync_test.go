@@ -875,6 +875,10 @@ func TestSyncImportFailure(t *testing.T) {
 func TestSyncImportTimeoutIsUnknown(t *testing.T) {
 	dir := t.TempDir()
 	stub := stubFly(t)
+	// Hang margin: 1s stub vs 50ms timeout (20x) proves the same
+	// timeout-before-completion as the 5s default, per the file's
+	// own STUB_SLEEP_SECS=1 convention for cancel tests.
+	t.Setenv("STUB_SLEEP_SECS", "1")
 	if err := os.WriteFile(filepath.Join(stub, "list.json"), []byte(`[]`), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -1058,6 +1062,7 @@ func TestRunFlyCancel(t *testing.T) {
 
 func TestRunFlyTimeoutTyped(t *testing.T) {
 	stub := stubFly(t)
+	t.Setenv("STUB_SLEEP_SECS", "1") // 20x margin over the 50ms timeout; same proof as 5s
 	if err := os.WriteFile(filepath.Join(stub, "sleep-import"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}

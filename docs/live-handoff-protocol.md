@@ -10,9 +10,9 @@ files, never from pasted values.
 
 | Path | Contents | May agent read? | Committed? |
 |---|---|---|---|
-| `./dev-neon.json` (repo root) | Branch binding: project/branch IDs, endpoint hostnames. Identities only, never credentials | YES — validated on every load (strict schema, exact-host policy) | NO (gitignored) |
+| `~/.config/miniapp-studio/dev-neon.json` | Branch binding: project/branch IDs, endpoint hostnames. Identities only, never credentials | YES — validated on every load (strict schema, exact-host policy) | NO (outside repo) |
 | `~/.config/miniapp-studio/dev.dsn` | Maintainer DSN for the bound branch, mode-0600 | NEVER — outside the repo; owner-terminal processes only | NO (outside repo) |
-| `./dev-parity.local.json` | Fingerprint evidence (redacted by construction, test-enforced) | YES | NO (gitignored) |
+| `~/.config/miniapp-studio/dev-parity.local.json` | Fingerprint evidence (redacted by construction, test-enforced) | YES | NO (outside repo) |
 
 ## Owner sequences (exact, zero transcription)
 
@@ -33,8 +33,8 @@ task dev:bootstrap
 task dev:parity-capture
 ```
 
-Then reply "done". The agent reads `./dev-neon.json` (binding sanity) and
-`./dev-parity.local.json` (results) and reports verified vs pending.
+Then reply "done". The agent reads `~/.config/miniapp-studio/dev-neon.json` (binding sanity) and
+`~/.config/miniapp-studio/dev-parity.local.json` (results) and reports verified vs pending.
 
 Rotation: delete `~/.config/miniapp-studio/dev.dsn` explicitly, then re-run
 `task dev:bind`. There is no overwrite path by design.

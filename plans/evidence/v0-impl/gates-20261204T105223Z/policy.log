@@ -1,0 +1,7 @@
+task: [policy:check] go test ./policy/... -count=1
+ok  	github.com/PithomLabs/miniapp-studio/policy	0.004s
+ok  	github.com/PithomLabs/miniapp-studio/policy/cmd/check	0.278s
+task: [policy:check] go run ./policy/cmd/check --root .
+endpoint/unvalidated-pool miniapps/leadestimate/persist/store.go:34: Technology Boundary violation: direct pool construction github.com/jackc/pgx/v5/pgxpool.New outside audited files; route DSNs through dbenv endpoint policy or an audited constructor (see docs/architecture/technology-boundary-policy-v1.md)
+exit status 1
+task: Failed to run task "policy:check": exit status 1

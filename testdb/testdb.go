@@ -60,6 +60,33 @@ var (
 	runErr  error
 )
 
+// LocalBindingEnv names the file holding a kind=local-test branch
+// binding, written by the local test runner (never by hand, never
+// committed). When set, testdb provisions on the disposable Docker
+// endpoint instead of Neon. Production code never reads this
+// variable (TestLocalPolicyReferenceConfinement asserts that).
+const LocalBindingEnv = "STUDIO_TEST_LOCAL_BINDING"
+
+// localPolicy loads the test-local policy when the runner provided
+// one. Second return is false when no local binding is configured
+// (caller falls through to the Neon path). A configured-but-wrong
+// binding is fatal, never silently ignored.
+func localPolicy(t *testing.T) (dbenv.EndpointPolicy, bool) {
+	t.Helper()
+	path := strings.TrimSpace(os.Getenv(LocalBindingEnv))
+	if path == "" {
+		return dbenv.EndpointPolicy{}, false
+	}
+	pol, err := dbenv.PolicyFromFile(path)
+	if err != nil {
+		t.Fatalf("testdb: local binding %q: %v", path, err)
+	}
+	if !pol.IsLocalTest() {
+		t.Fatalf("testdb: local binding %q is not kind=local-test (refusing to aim the local path at it)", path)
+	}
+	return pol, true
+}
+
 // RunDSN provisions (once per test process) the isolated run database
 // and returns its maintainer DSN. It skips the test when
 // TEST_DATABASE_URL is unset. The URL's database component is ignored;
@@ -89,17 +116,40 @@ func RunDSN(t *testing.T) string {
 func provisionRunDB(t *testing.T) (string, error) {
 	t.Helper()
 	base := os.Getenv("TEST_DATABASE_URL")
-	pol, err := dbenv.PolicyFromEnv()
+	pol, err := policyForTest(t)
 	if err != nil {
 		return "", err
 	}
 	if err := dbenv.RefuseProductionBranch(pol); err != nil {
 		return "", err
 	}
+	// Template fast path (local gate only): clone the runner-built
+	// migrated template instead of replaying 54 migrations. The
+	// template is verified (fingerprint + existence + PG major)
+	// before every clone; mismatch fails loudly, never falls back
+	// silently. Neon path and fresh-path tests are untouched.
+	if pol.IsLocalTest() {
+		if name := strings.TrimSpace(os.Getenv(TemplateEnv)); name != "" {
+			dsn, err := provisionFromTemplate(t, base, pol, name)
+			if err != nil {
+				return "", err
+			}
+			return finishRunDB(t, base, pol, dsn)
+		}
+	}
 	dsn, err := dbenv.CreateRunDB(context.Background(), base, pol)
 	if err != nil {
 		return "", err
 	}
+	return finishRunDB(t, base, pol, dsn)
+}
+
+// finishRunDB runs the post-create steps shared by fresh and cloned
+// run databases: framework baseline (idempotent — a no-change
+// short-circuit on clones that doubles as drift detection), test
+// role convergence, and old-run reaping.
+func finishRunDB(t *testing.T, base string, pol dbenv.EndpointPolicy, dsn string) (string, error) {
+	t.Helper()
 	// Framework baseline first (the Studio migrate gate requires it).
 	FrameworkBaseline(t, dsn)
 	if err := dbenv.EnsureClusterRoles(context.Background(), dsn, pol); err != nil {
@@ -130,7 +180,7 @@ func ScratchDSN(t *testing.T) string {
 		t.Skip("TEST_DATABASE_URL unset")
 	}
 	// Same endpoint gate as run provisioning.
-	pol, err := dbenv.PolicyFromEnv()
+	pol, err := policyForTest(t)
 	if err != nil {
 		t.Skipf("live Neon proof pending: %v", err)
 	}
@@ -202,7 +252,7 @@ func MustTestDB(t *testing.T, name string) {
 // provision their own databases.
 func Policy(t *testing.T) dbenv.EndpointPolicy {
 	t.Helper()
-	pol, err := dbenv.PolicyFromEnv()
+	pol, err := policyForTest(t)
 	if err != nil {
 		t.Skipf("live Neon proof pending: %v", err)
 	}
@@ -210,6 +260,18 @@ func Policy(t *testing.T) dbenv.EndpointPolicy {
 		t.Fatal(err)
 	}
 	return pol
+}
+
+// policyForTest resolves the endpoint policy: the runner-provided
+// local-test binding wins when present (Docker runs), otherwise the
+// Neon branch metadata (hosted runs). Exactly one path binds; both
+// end at RefuseProductionBranch via the callers.
+func policyForTest(t *testing.T) (dbenv.EndpointPolicy, error) {
+	t.Helper()
+	if pol, ok := localPolicy(t); ok {
+		return pol, nil
+	}
+	return dbenv.PolicyFromEnv()
 }
 
 // FrameworkBaseline applies the framework migration chain to dsn

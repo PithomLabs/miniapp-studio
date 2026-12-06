@@ -1,0 +1,19 @@
+task: [t1:test] test -z "$(gofmt -l .)"
+task: [t1:test] go vet ./...
+task: [t1:test] go test ./... -race -count=1
+?   	github.com/PithomLabs/miniapp-t1	[no test files]
+ok  	github.com/PithomLabs/miniapp-t1/approvals	1.017s
+ok  	github.com/PithomLabs/miniapp-t1/config	1.014s
+ok  	github.com/PithomLabs/miniapp-t1/durable	6.115s
+ok  	github.com/PithomLabs/miniapp-t1/evalkit	1.021s
+ok  	github.com/PithomLabs/miniapp-t1/evidence	1.024s
+ok  	github.com/PithomLabs/miniapp-t1/httpbound	1.084s
+ok  	github.com/PithomLabs/miniapp-t1/identity	1.021s
+ok  	github.com/PithomLabs/miniapp-t1/lifecycle	1.120s
+ok  	github.com/PithomLabs/miniapp-t1/observe	1.044s
+ok  	github.com/PithomLabs/miniapp-t1/policy	1.030s
+ok  	github.com/PithomLabs/miniapp-t1/providerkit	3.353s
+ok  	github.com/PithomLabs/miniapp-t1/resilience	1.191s
+ok  	github.com/PithomLabs/miniapp-t1/river	1.025s
+ok  	github.com/PithomLabs/miniapp-t1/runlib	1.117s
+ok  	github.com/PithomLabs/miniapp-t1/webauth	1.066s

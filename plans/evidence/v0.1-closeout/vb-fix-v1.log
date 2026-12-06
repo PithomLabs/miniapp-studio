@@ -1,0 +1,43 @@
+# VB-FIX SetVersion bounded commit + reconcile — v1
+date-utc: 2026-12-05T04:40:00Z
+spec: p74-setversion-item-v1.md; investigation: vb-inv-v1.log (v2).
+
+## Code changes (migratedb only; migrate driver contract kept)
+- ops.go SetVersion: opMu serialization; setVersionTx splits the body;
+  Commit races the unit deadline in a goroutine (ctx-expired commit
+  errors reconcile — pgx aborts commit on tx-ctx expiry, so they are
+  ambiguous, not definite); Rollback likewise bounded (abandon on
+  timeout; aborting never applies so no ambiguity); abandonConn.
+- ambiguity.go (NEW): VersionUnknownError (bare, errors.As-able);
+  reconcileCommit (abandon → drain pool async → fresh one-shot pool →
+  terminate original → death poll → single decisive read → adopt /
+  single retry / UNKNOWN); freshConn/adoptConn/readMarker/
+  waitBackendGone/terminateOriginal; pool discipline (never reuse
+  d.db — database/sql cannot destroy conns).
+- driver.go: opMu + pid/backendStart fields; Open captures backend
+  identity (fails fast without it); closeOnce nil-guards d.db.
+- config.go: ConnectTimeout defaults to OpTimeout (pgx handshake
+  ignores query ctx — handshake blackhole hung Open forever).
+- events.go: unknown label + ambiguity sub-phase names.
+
+## RED → GREEN
+- Production RED (pre-existing, on disk): S5 SetVersion hung 7+ min
+  inside Tx.Commit (devtest.log goroutine dump; spec §defect).
+- Battery RED (scratch worktree @319d98f + new tests, old prod):
+  6/8 fail — ambiguity tests return definite timeout errors,
+  concurrency interleaves 7 marker rows (no mutex), concurrent
+  ambiguity hits "bad connection"; NormalDocker passes (control).
+- GREEN (this tree): full migratedb suite 27/27 incl. 14 new
+  (48.2s) + -race clean (49.2s, zero data races).
+- Gate: dev:check clean; dev:test 960/0/19 exit 0, proof
+  localgate-20261205T043434Z-p2321753 (VB tree fingerprint);
+  dbenv caller 34/34; store migration legs inside the gate.
+
+## Migration/tooling compatibility (§B.4)
+No DDL — no migration, no rollback, no rollout order beyond code
+deploy. migrate-lib compatibility: sequential flow unchanged
+(Lock/Run/Version/SetVersion/Unlock shapes preserved); UNKNOWN
+surfaces as migrate failure with phases (diagnoseMigrateErr-safe:
+tolerates poisoned Version(), no PgError assumption). Advisory
+serialization across processes unchanged (plus same-process mutex).
+Store + dbenv suites green (above).

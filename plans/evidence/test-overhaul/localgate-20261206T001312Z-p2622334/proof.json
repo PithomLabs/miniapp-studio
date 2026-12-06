@@ -1,0 +1,275 @@
+{
+  "at_utc": "2026-12-06T00:13:12Z",
+  "git_head": "2c37eb601fd8e9e4ada31bf5034d2c93594479de",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "b058948726f971baf7de75f8e49c5148e4e8958dfa5095addcd06fed9fc369bc",
+  "pg_image": "postgres:18-alpine",
+  "pg_image_id": "0115267ab5a5",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "template_db": "studio_test_run_2622334_1796515867_48c6a8fb",
+  "template_fp": "4fcacc9e19cc1e4ac8814e2f69bba8d1989682e607af969e9041c72a20e7ba92",
+  "template_extensions": [
+    "plpgsql"
+  ],
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "38775",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 -timeout 30m ./store/... ./server/... ./tools/... ./testdb/... ./runner/... ./spike/... ./sandbox/... ./cmd/studio/... ./broker/... ./invite/... ./capability/... ./attest/... ./automation/... ./availability/... ./w1pilot/... ./orch/... ./intake/... ./mcp/... ./grants/..."
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/store",
+      "pass": true,
+      "duration_s": 13.635,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "pass": true,
+      "duration_s": 16.481,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/tools",
+      "pass": true,
+      "duration_s": 21.021,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "pass": true,
+      "duration_s": 19.648,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/runner",
+      "pass": true,
+      "duration_s": 0.261,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/spike",
+      "pass": true,
+      "duration_s": 0.262,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "pass": true,
+      "duration_s": 0.422,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "pass": true,
+      "duration_s": 17.939,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/broker",
+      "pass": true,
+      "duration_s": 0.946,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/invite",
+      "pass": true,
+      "duration_s": 1.251,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/capability",
+      "pass": true,
+      "duration_s": 0.619,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/attest",
+      "pass": true,
+      "duration_s": 0.371,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/automation",
+      "pass": true,
+      "duration_s": 0.83,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/availability",
+      "pass": true,
+      "duration_s": 0.354,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/w1pilot",
+      "pass": true,
+      "duration_s": 16.791,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/orch",
+      "pass": true,
+      "duration_s": 0.539,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/intake",
+      "pass": true,
+      "duration_s": 1.341,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/mcp",
+      "pass": true,
+      "duration_s": 0.9,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/grants",
+      "pass": true,
+      "duration_s": 1.6720000000000002,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 961,
+    "fail": 0,
+    "skip": 19
+  },
+  "skips": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/store",
+      "test": "TestStudioLookupSetRepair",
+      "reason": "T2: requires Neon non-superuser role model (superuser clusters show no auto-membership row)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "test": "TestLiveTLSVerifiedConnectionDB",
+      "reason": "T2: live hosted proof needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "test": "TestLiveBranchBindingDB",
+      "reason": "T2: live hosted proof needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "test": "TestLiveSuspendScopeDocuments",
+      "reason": "T2: live hosted proof needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestToolchainImageContent",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonValidRun",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonFailingRun",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonCanary",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonEnvScrub",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonFSConfinement",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonPidsCap",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonTimeoutCleanup",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonSecretRedaction",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonConformance",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/sandbox",
+      "test": "TestDaemonConformanceMissingExport",
+      "reason": "toolchain image miniapp-phase-d-toolchain:local absent: build sandbox/testdata/toolchain"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestGatewayProvisionUnconfigured",
+      "reason": "T2: owner-terminal verb needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestGatewayCommandRoundTrip",
+      "reason": "T2: owner-terminal verb needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestProvisionFresh",
+      "reason": "T2: owner-terminal verb needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestProvisionRotationAndIdempotency",
+      "reason": "T2: owner-terminal verb needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    }
+  ],
+  "slowest_tests": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "test": "TestVersionGate_RefusesPG16",
+      "duration_s": 9.88
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "test": "TestClosureProbe_CatchesEscapee",
+      "duration_s": 9.11
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/w1pilot",
+      "test": "TestPilotVersionDraining",
+      "duration_s": 6.35
+    }
+  ],
+  "first_error": "",
+  "exit_code": 0,
+  "started_utc": "2026-12-06T00:11:04Z",
+  "ended_utc": "2026-12-06T00:13:12Z",
+  "duration_s": 127.996732237
+}

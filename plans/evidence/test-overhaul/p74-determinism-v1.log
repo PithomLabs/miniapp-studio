@@ -1,0 +1,88 @@
+# P7-4 determinism + bounded ops — v1 COMPLETE
+date-utc: 2026-12-04
+
+## Baseline (priority 1; uncontended, no competing workload)
+Full local gate: 951 pass / 0 fail / 16 skip / 19 pkgs / 115s.
+Cost centers measured (not assumed): studio 24s, tools 19.6s,
+w1pilot 16.7s, server 15s, store 11.7s. orch totals 0.4s —
+P7-0's file flags overstated it; data rules.
+
+## Timing triage (priority 2; every wait investigated first)
+CONVERTED (same proof, less wall time):
+- 2× studio fly-stub sleeps 5s→1s (`STUB_SLEEP_SECS`, in-file
+  precedent; 20x margin over the 50ms timeouts preserved).
+  Saves ~8s. RED→GREEN trivially (constants); 10x repetition
+  green (20.5s).
+INVESTIGATED + INTENTIONALLY PRESERVED (with reason each):
+- w1pilot lifecycle waits (draining 2+3s, restart, timeouts):
+  frozen pilot + opaque third-party (DBOS) executor cadence;
+  negative/lifecycle proofs with no observable cycle counter.
+  Shortening would weaken genuine proofs — refused.
+- tools concurrency volume (yield 2.8s, verify 2.8s, answer
+  1.5s): ZERO sleeps; 50-iteration real-DB adversarial races
+  (~8ms/op). Reducing iterations = less proof. Refused.
+- store migrate tests (~2s each): real migration work on the
+  fresh path. Refused by mandate (directive 4).
+- server spread/sender (40ms total sleeps), orch (1ms),
+  provision_f7 (150ms already-tight overlap delay), intake
+  (no sleeps): negligible or already minimal. Refused.
+- No fake-clock conversions were warranted: remaining wall
+  time is real product behavior or negligible. Forcing
+  clocks in would weaken proofs — the exact failure mode
+  the approval forbids.
+
+## Logical vs PG time (priority 3)
+No conversions made (see above); the split is now explicit
+policy: evalkit clocks for package-owned logical decisions
+only; real PG clocks, multi-connection arbitration, and
+persisted-outcome assertions stay for all concurrency proofs.
+The intake poll-once fix (P7-2) remains the exemplar: bounded
+condition-wait on a real timestamp, 10/10 fresh-process green.
+
+## Determinism (priority 4)
+No barrier rewrites needed: audited concurrency tests already
+use WaitGroups over real DB transactions with persisted-outcome
+assertions (answer/yield coherence, outbox claims, dedup).
+Negative cases (stale-worker fencing, single-effect) preserved
+verbatim; all green on Docker.
+
+## Bounded waits (priority 5)
+Audit: runner paths ctx-bounded (CommandContext SIGKILL,
+deadlined readiness); probe_wait_serve bounded + death-aware;
+test wg.Wait/done-joins join finite RPCs under the package
+timeout; w1pilot sleeps documented above. No unbounded waits
+found requiring changes. Slow/dead/stuck/unreachable/failed
+distinction lives in probe_wait_serve + proof firstError.
+
+## SetVersion (priority 6)
+Investigated + specified, NOT implemented (approved default):
+p74-setversion-item-v1.md — bounded-commit-with-reconcile
+design, soundness argument (single-tx marker ⇒ read-based
+reconcile decisive), 5 acceptance tests. Production driver
+change needs its own mandate.
+
+## Catalog-first (priority 7)
+TruncateConversationTables now verifies FK-closure against LIVE
+pg_constraint before truncating (escapees fail by name); static
+migration-scan guard retained as DB-free defense-in-depth.
+Negative control (synthetic parent+outsider schema) green live
+in 0.13s. Precomputed closure from conversations covers 13/16
+tables — the static list correctly retains intent (blobs,
+bundles) catalogs cannot derive. Lesson recorded: single
+timing samples lie (12.3s→0.15s across runs).
+
+## Three lanes (priority 8)
+Mechanism implemented + unit-tested (registry validation,
+--lane flag, -skip generation, expiry fails closed); registry
+EMPTY (nothing qualifies: all deterministic on Docker; T2:
+declared-hosted skips are the hosted lane, distinct).
+
+## Repetition + measurements
+- Converted stub tests: 10x green. Poll-once: 10/10 fresh
+  processes (plus a documented -count=10 isolation artifact:
+  fixed tenant names collide on rerun in one process — use
+  fresh processes for DB repetition).
+- Final full gate: 956 pass / 0 fail / 16 skip / 19 / 126s
+  (studio 24→17s from stub fixes; variance from machine load).
+- policy:check green; gofmt/vet clean on all touched trees.
+- Zero Neon packets in P7-4 (loopback DSNs only).

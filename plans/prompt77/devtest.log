@@ -1,0 +1,830 @@
+2026/12/05 05:20:34 INFO migrate version=51 phase=run elapsed_ms=229 deadline_ms=60000 reusable=true class=ok
+panic: test timed out after 30m0s
+	running tests:
+		TestMigrateDownRoundTrip (7m6s)
+
+goroutine 3683 [running]:
+testing.(*M).startAlarm.func1()
+	/usr/local/go/src/testing/testing.go:2961 +0x34a
+created by time.goFunc
+	/usr/local/go/src/time/sleep.go:182 +0x2d
+
+goroutine 1 [chan receive, 7 minutes]:
+testing.(*T).Run(0x3260e1aaa6c8, {0x91aa87?, 0x3260e1b1faa0?}, 0xedb930)
+	/usr/local/go/src/testing/testing.go:2268 +0x4f2
+testing.runTests.func1(0x3260e1aaa6c8)
+	/usr/local/go/src/testing/testing.go:2744 +0x37
+testing.tRunner(0x3260e1aaa6c8, 0x3260e1b1fbc8)
+	/usr/local/go/src/testing/testing.go:2195 +0xea
+testing.runTests({0x92404d, 0x24}, {0x9290dc, 0x2a}, 0x3260e1914228, {0xf47968, 0x3f, 0x3f}, {0xc2bce988cd9c812c, 0x1a3186e2331, ...})
+	/usr/local/go/src/testing/testing.go:2742 +0x510
+testing.(*M).Run(0x3260e1b3d7c0)
+	/usr/local/go/src/testing/testing.go:2602 +0x6af
+main.main()
+	_testmain.go:170 +0x9b
+
+goroutine 2968 [IO wait]:
+internal/poll.runtime_pollWait(0x71ee780ad800, 0x72)
+	/usr/local/go/src/runtime/netpoll.go:351 +0x85
+internal/poll.(*pollDesc).wait(0x3260e1d1a700?, 0x3260e2022000?, 0x0)
+	/usr/local/go/src/internal/poll/fd_poll_runtime.go:84 +0x27
+internal/poll.(*pollDesc).waitRead(...)
+	/usr/local/go/src/internal/poll/fd_poll_runtime.go:89
+internal/poll.(*FD).Read(0x3260e1d1a700, {0x3260e2022000, 0x1980, 0x1980})
+	/usr/local/go/src/internal/poll/fd_unix.go:170 +0x2a8
+net.(*netFD).Read(0x3260e1d1a700, {0x3260e2022000?, 0x3260e207c8a0?, 0x3260e207c828?})
+	/usr/local/go/src/net/fd_posix.go:68 +0x25
+net.(*conn).Read(0x3260e1904298, {0x3260e2022000?, 0x3260e207c850?, 0xd?})
+	/usr/local/go/src/net/net.go:196 +0x45
+crypto/tls.(*Conn).readFromUntil(0x3260e1a2a808, {0xed3cb0, 0x3260e1904298}, 0x3260e207ca70?)
+	/usr/local/go/src/crypto/tls/conn.go:820 +0xf4
+crypto/tls.(*Conn).readRecordOrCCS(0x3260e1a2a808, 0x0)
+	/usr/local/go/src/crypto/tls/conn.go:626 +0x3fb
+crypto/tls.(*Conn).readRecord(...)
+	/usr/local/go/src/crypto/tls/conn.go:588
+crypto/tls.(*Conn).Read(0x3260e1a2a808, {0x3260e1e7c000, 0x2000, 0x3260e19e25a0?})
+	/usr/local/go/src/crypto/tls/conn.go:1392 +0x148
+github.com/jackc/pgx/v5/pgconn/internal/bgreader.(*BGReader).Read(0x3260e1bb6cc0, {0x3260e1e7c000, 0x2000, 0x2000})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/internal/bgreader/bgreader.go:117 +0xd8
+io.ReadAtLeast({0xed3970, 0x3260e1bb6cc0}, {0x3260e1e7c000, 0x2000, 0x2000}, 0x5)
+	/usr/local/go/src/io/io.go:335 +0x83
+github.com/jackc/pgx/v5/pgproto3.(*chunkReader).Next(0x3260e2188ea0, 0x5)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgproto3/chunkreader.go:80 +0x289
+github.com/jackc/pgx/v5/pgproto3.(*Frontend).Receive(0x3260e1a6f688)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgproto3/frontend.go:313 +0x3c
+github.com/jackc/pgx/v5/pgconn.(*PgConn).peekMessage(0x3260e1aba008)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:699 +0x155
+github.com/jackc/pgx/v5/pgconn.(*MultiResultReader).NextResult(0x3260e1aba140)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1705 +0x47
+github.com/jackc/pgx/v5.(*Conn).execSimpleProtocol(0x0?, {0xed97a0?, 0x3260e1b212d0?}, {0x910389?, 0x3260e207cff0?}, {0x0?, 0x3260e207d010?, 0x48bf5f?})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:598 +0xb0
+github.com/jackc/pgx/v5.(*Conn).exec(0x3260e1b403c0, {0xed97a0, 0x3260e1b212d0}, {0x910389, 0x6}, {0x0?, 0x3260e21899e0?, 0xe219e0?})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:583 +0x8d3
+github.com/jackc/pgx/v5.(*Conn).Exec(0x3260e1b403c0, {0xed97a0?, 0x3260e1b212d0?}, {0x910389, 0x6}, {0x0, 0x0, 0x0})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:490 +0x178
+github.com/jackc/pgx/v5.(*dbTx).Commit(0x3260e2189a10, {0xed97a0, 0x3260e1b212d0})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/tx.go:228 +0x65
+github.com/jackc/pgx/v5/stdlib.wrapTx.Commit(...)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/stdlib/sql.go:964
+database/sql.(*Tx).Commit.func1()
+	/usr/local/go/src/database/sql/sql.go:2318 +0x29
+database/sql.withLock({0xed6a98, 0x3260e1c90200}, 0x3260e207d2a8)
+	/usr/local/go/src/database/sql/sql.go:3621 +0x71
+database/sql.(*Tx).Commit(0x3260e1aa8cf0)
+	/usr/local/go/src/database/sql/sql.go:2317 +0xee
+github.com/PithomLabs/miniapp-studio/migratedb.(*Driver).SetVersion.func1({0xed97a0, 0x3260e1b212d0})
+	/home/chaschel/Documents/go/miniapp-studio/migratedb/ops.go:68 +0x3f2
+github.com/PithomLabs/miniapp-studio/migratedb.(*Driver).withDeadline(0x3260e1a52508, {0x912475, 0xa}, 0x33, 0xdf8475800, 0x3260e207d4f8)
+	/home/chaschel/Documents/go/miniapp-studio/migratedb/driver.go:135 +0x1e7
+github.com/PithomLabs/miniapp-studio/migratedb.(*Driver).SetVersion(0x3260e1a52508, 0x33, 0xa0?)
+	/home/chaschel/Documents/go/miniapp-studio/migratedb/ops.go:53 +0x65
+github.com/golang-migrate/migrate/v4.(*Migrate).runMigrations(0x3260e1d1a800, 0x3260e1ac53b0)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:750 +0x216
+github.com/golang-migrate/migrate/v4.(*Migrate).Up(0x3260e1d1a800)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:282 +0xe5
+github.com/PithomLabs/miniapp-studio/store.migrateTo({0xed9650, 0xf6f7a0}, {0x3260e1d9a370, 0xa9}, {{0x3260e19401c0, 0x16}, {0x3260e19401ef, 0x19}, {0x0, 0x0}, ...}, ...)
+	/home/chaschel/Documents/go/miniapp-studio/store/migrate.go:136 +0x7de
+github.com/PithomLabs/miniapp-studio/store.Migrate({0xed9650, 0xf6f7a0}, {0x3260e1d9a370, 0xa9}, {{0x3260e19401c0, 0x16}, {0x3260e19401ef, 0x19}, {0x0, 0x0}, ...})
+	/home/chaschel/Documents/go/miniapp-studio/store/migrate.go:76 +0x555
+github.com/PithomLabs/miniapp-studio/store.TestMigrateDownRoundTrip(0x3260e1aaab48)
+	/home/chaschel/Documents/go/miniapp-studio/store/migrate_down_test.go:142 +0x91e
+testing.tRunner(0x3260e1aaab48, 0xedb930)
+	/usr/local/go/src/testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	/usr/local/go/src/testing/testing.go:2260 +0x4d4
+
+goroutine 1004 [select, 23 minutes]:
+io.(*pipe).write(0x3260e1bd0120, {0x3260e1eda000, 0x17b, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0xc0?, {0x3260e1eda000?, 0x515737?, 0x3260e1b0ae30?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x3260e1f4ff18, {0x71ee30281fc8?, 0x3260e1bd0120?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x3260e1f4ff18, {0x71ee30281fc8, 0x3260e1bd0120})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x3260e19fc240)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1002
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 1008 [select, 23 minutes]:
+io.(*pipe).write(0x3260e1bd02a0, {0x3260e1e60000, 0xd1f, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0xd1f?, {0x3260e1e60000?, 0x515703?, 0x3260e1c60630?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x3260e19b1f18, {0x71ee30281fc8?, 0x3260e1bd02a0?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x3260e19b1f18, {0x71ee30281fc8, 0x3260e1bd02a0})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x3260e19fc540)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1002
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 3659 [select]:
+io.(*pipe).write(0x3260e1c66300, {0x3260e231c000, 0x113d, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x113d?, {0x3260e231c000?, 0x515703?, 0x3260e1bbd500?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x3260e1a56f18, {0x71ee30281fc8?, 0x3260e1c66300?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x3260e1a56f18, {0x71ee30281fc8, 0x3260e1c66300})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x3260e1b94780)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 3583
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 3644 [select]:
+io.(*pipe).write(0x3260e2012600, {0x3260e2336000, 0x1d4a, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x1d4a?, {0x3260e2336000?, 0x515703?, 0x3260e1e13040?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x3260e1f4df18, {0x71ee30281fc8?, 0x3260e2012600?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x3260e1f4df18, {0x71ee30281fc8, 0x3260e2012600})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x3260e19fd200)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 3583
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 1002 [chan send, 23 minutes]:
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp(0x3260e1c90d80, 0x6?, 0xffffffffffffffff, 0x3260e1ad5490)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:616 +0x305
+created by github.com/golang-migrate/migrate/v4.(*Migrate).Up in goroutine 871
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:281 +0xd1
+
+goroutine 1006 [select, 23 minutes]:
+io.(*pipe).write(0x3260e1bd01e0, {0x3260e1ec0000, 0x113, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x113?, {0x3260e1ec0000?, 0x515703?, 0x3260e1c62630?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x3260e1cfaf18, {0x71ee30281fc8?, 0x3260e1bd01e0?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x3260e1cfaf18, {0x71ee30281fc8, 0x3260e1bd01e0})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x3260e19fc3c0)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1002
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 2969 [select]:
+github.com/jackc/pgx/v5/pgxpool.(*Pool).backgroundHealthCheck(0x3260e1b7a1c0)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:523 +0xc8
+github.com/jackc/pgx/v5/pgxpool.NewWithConfig.func5()
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:350 +0x7a
+created by github.com/jackc/pgx/v5/pgxpool.NewWithConfig in goroutine 2968
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:347 +0x465
+
+goroutine 1005 [select, 23 minutes]:
+io.(*pipe).write(0x3260e1bd0180, {0x3260e1ea6000, 0x3ab, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x3ab?, {0x3260e1ea6000?, 0x515703?, 0x3260e1bf0630?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x3260e19acf18, {0x71ee30281fc8?, 0x3260e1bd0180?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x3260e19acf18, {0x71ee30281fc8, 0x3260e1bd0180})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x3260e19fc300)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1002
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 3572 [select, 1 minutes]:
+database/sql.(*DB).connectionOpener(0x3260e1a791e0, {0xed9730, 0x3260e1bfaf00})
+	/usr/local/go/src/database/sql/sql.go:1266 +0x89
+created by database/sql.OpenDB in goroutine 2968
+	/usr/local/go/src/database/sql/sql.go:846 +0x135
+
+goroutine 3548 [select]:
+github.com/jackc/pgx/v5/pgxpool.(*Pool).backgroundHealthCheck(0x3260e1f18000)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:523 +0xc8
+github.com/jackc/pgx/v5/pgxpool.NewWithConfig.func5()
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:350 +0x7a
+created by github.com/jackc/pgx/v5/pgxpool.NewWithConfig in goroutine 2968
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:347 +0x465
+
+goroutine 1009 [select, 23 minutes]:
+io.(*pipe).write(0x3260e1bd0300, {0x3260e1e8c000, 0x8d3, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x8d3?, {0x3260e1e8c000?, 0x515703?, 0x3260e1beb630?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x3260e1cfff18, {0x71ee30281fc8?, 0x3260e1bd0300?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x3260e1cfff18, {0x71ee30281fc8, 0x3260e1bd0300})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x3260e19fc600)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1002
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 1007 [select, 23 minutes]:
+io.(*pipe).write(0x3260e1bd0240, {0x3260e1f8a000, 0x7d8, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x3?, {0x3260e1f8a000?, 0x515737?, 0x3260e1c60e30?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x3260e1a54f18, {0x71ee30281fc8?, 0x3260e1bd0240?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x3260e1a54f18, {0x71ee30281fc8, 0x3260e1bd0240})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x3260e19fc480)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1002
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 1026 [select, 23 minutes]:
+io.(*pipe).write(0x3260e1bd0360, {0x3260e1f54000, 0xc74, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x6?, {0x3260e1f54000?, 0x515737?, 0x3260e1c63630?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x3260e1a55f18, {0x71ee30281fc8?, 0x3260e1bd0360?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x3260e1a55f18, {0x71ee30281fc8, 0x3260e1bd0360})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x3260e19fc6c0)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1002
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 1027 [select, 23 minutes]:
+io.(*pipe).write(0x3260e1bd03c0, {0x3260e1f32000, 0x19b, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x0?, {0x3260e1f32000?, 0x515737?, 0x3260e1f52e30?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x3260e1f52f18, {0x71ee30281fc8?, 0x3260e1bd03c0?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x3260e1f52f18, {0x71ee30281fc8, 0x3260e1bd03c0})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x3260e19fc780)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1002
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 1028 [select, 23 minutes]:
+io.(*pipe).write(0x3260e1bd0420, {0x3260e1ef8000, 0x421, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x0?, {0x3260e1ef8000?, 0x515737?, 0x3260e1b09e30?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x3260e1f4ef18, {0x71ee30281fc8?, 0x3260e1bd0420?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x3260e1f4ef18, {0x71ee30281fc8, 0x3260e1bd0420})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x3260e19fc840)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1002
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 1029 [select, 23 minutes]:
+io.(*pipe).write(0x3260e1bd0480, {0x3260e1e46000, 0x2b0, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x2b0?, {0x3260e1e46000?, 0x515703?, 0x3260e1b0b630?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x3260e1cfef18, {0x71ee30281fc8?, 0x3260e1bd0480?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x3260e1cfef18, {0x71ee30281fc8, 0x3260e1bd0480})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x3260e19fc900)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1002
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 3045 [select]:
+github.com/jackc/pgx/v5/pgxpool.(*Pool).backgroundHealthCheck(0x3260e1b7a0e0)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:523 +0xc8
+github.com/jackc/pgx/v5/pgxpool.NewWithConfig.func5()
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:350 +0x7a
+created by github.com/jackc/pgx/v5/pgxpool.NewWithConfig in goroutine 2968
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:347 +0x465
+
+goroutine 3662 [select]:
+io.(*pipe).write(0x3260e1c66360, {0x3260e2350000, 0x55e, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x55e?, {0x3260e2350000?, 0x515703?, 0x3260e1bbd790?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x3260e1a58f18, {0x71ee30281fc8?, 0x3260e1c66360?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x3260e1a58f18, {0x71ee30281fc8, 0x3260e1c66360})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x3260e1b94840)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 3583
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+FAIL	github.com/PithomLabs/miniapp-studio/store	1800.010s
+
+
+2026/12/05 05:50:22 INFO migrate version=54 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok
+panic: test timed out after 30m0s
+	running tests:
+		TestArtifactVerifyTamperedBlob (28s)
+
+goroutine 851 [running]:
+testing.(*M).startAlarm.func1()
+	/usr/local/go/src/testing/testing.go:2961 +0x34a
+created by time.goFunc
+	/usr/local/go/src/time/sleep.go:182 +0x2d
+
+goroutine 1 [chan receive, 1 minutes]:
+testing.(*T).Run(0x1ee8c6b14908, {0xe0fce5?, 0x1ee8c6f7faa0?}, 0x18aa988)
+	/usr/local/go/src/testing/testing.go:2268 +0x4f2
+testing.runTests.func1(0x1ee8c6b14908)
+	/usr/local/go/src/testing/testing.go:2744 +0x37
+testing.tRunner(0x1ee8c6b14908, 0x1ee8c6f7fbc8)
+	/usr/local/go/src/testing/testing.go:2195 +0xea
+testing.runTests({0xe196d9, 0x24}, {0xe2343d, 0x2a}, 0x1ee8c6f9e2d0, {0x1948b98, 0x72, 0x72}, {0xc2bcecdeb9e10093, 0x1a318d9719a, ...})
+	/usr/local/go/src/testing/testing.go:2742 +0x510
+testing.(*M).Run(0x1ee8c6b70a00)
+	/usr/local/go/src/testing/testing.go:2602 +0x6af
+main.main()
+	_testmain.go:272 +0x9b
+
+goroutine 845 [IO wait]:
+internal/poll.runtime_pollWait(0x78402868f800, 0x72)
+	/usr/local/go/src/runtime/netpoll.go:351 +0x85
+internal/poll.(*pollDesc).wait(0x1ee8c69da780?, 0x1ee8c704f980?, 0x0)
+	/usr/local/go/src/internal/poll/fd_poll_runtime.go:84 +0x27
+internal/poll.(*pollDesc).waitRead(...)
+	/usr/local/go/src/internal/poll/fd_poll_runtime.go:89
+internal/poll.(*FD).Read(0x1ee8c69da780, {0x1ee8c704f980, 0x1980, 0x1980})
+	/usr/local/go/src/internal/poll/fd_unix.go:170 +0x2a8
+net.(*netFD).Read(0x1ee8c69da780, {0x1ee8c704f980?, 0x3c?, 0x1ee8c6d631c8?})
+	/usr/local/go/src/net/fd_posix.go:68 +0x25
+net.(*conn).Read(0x1ee8c6986088, {0x1ee8c704f980?, 0x1ee8c6d631f0?, 0xd8ac95?})
+	/usr/local/go/src/net/net.go:196 +0x45
+crypto/tls.(*Conn).readFromUntil(0x1ee8c6e3a008, {0x189dba0, 0x1ee8c6986088}, 0x1ee8c6d63410?)
+	/usr/local/go/src/crypto/tls/conn.go:820 +0xf4
+crypto/tls.(*Conn).readRecordOrCCS(0x1ee8c6e3a008, 0x0)
+	/usr/local/go/src/crypto/tls/conn.go:626 +0x3fb
+crypto/tls.(*Conn).readRecord(...)
+	/usr/local/go/src/crypto/tls/conn.go:588
+crypto/tls.(*Conn).Read(0x1ee8c6e3a008, {0x1ee8c7030000, 0x2000, 0x1ee8c69da780?})
+	/usr/local/go/src/crypto/tls/conn.go:1392 +0x148
+github.com/jackc/pgx/v5/pgconn/internal/bgreader.(*BGReader).Read(0x1ee8c6d40100, {0x1ee8c7030000, 0x2000, 0x2000})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/internal/bgreader/bgreader.go:117 +0xd8
+io.ReadAtLeast({0x189ae80, 0x1ee8c6d40100}, {0x1ee8c7030000, 0x2000, 0x2000}, 0x5)
+	/usr/local/go/src/io/io.go:335 +0x83
+github.com/jackc/pgx/v5/pgproto3.(*chunkReader).Next(0x1ee8c6a6ce10, 0x5)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgproto3/chunkreader.go:80 +0x289
+github.com/jackc/pgx/v5/pgproto3.(*Frontend).Receive(0x1ee8c6e4e908)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgproto3/frontend.go:313 +0x3c
+github.com/jackc/pgx/v5/pgconn.(*PgConn).peekMessage(0x1ee8c6b72008)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:699 +0x155
+github.com/jackc/pgx/v5/pgconn.(*PgConn).receiveMessage(0x1ee8c6b72008)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:725 +0x77
+github.com/jackc/pgx/v5/pgconn.(*ResultReader).receiveMessage(0x1ee8c6b720c0)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1988 +0x37
+github.com/jackc/pgx/v5/pgconn.(*ResultReader).readUntilRowDescription(0x1ee8c6b720c0, 0x1ee8c6b350e0, {0x1ee8c6e2a300, 0x1, 0x10})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1955 +0x73
+github.com/jackc/pgx/v5/pgconn.(*PgConn).execExtendedSuffix(0x1ee8c6b72008, 0x1ee8c6b720c0, 0x1ee8c6b350e0, {0x1ee8c6e2a300, 0x1, 0x10})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1455 +0x1e5
+github.com/jackc/pgx/v5/pgconn.(*PgConn).ExecStatement(0x1ee8c6b72008, {0x18a54a8?, 0x1973300?}, 0x1ee8c6b350e0, {0x1ee8c6b0e480, 0x1, 0x10}, {0x1ee8c6e2a2e0, 0x1, 0x10}, ...)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1395 +0x17d
+github.com/jackc/pgx/v5.(*Conn).execPrepared(0x1ee8c6b9b180, {0x18a54a8, 0x1973300}, 0x1ee8c6b350e0, {0x1ee8c6e14090?, 0x42b21c?, 0x91e257?})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:622 +0xed
+github.com/jackc/pgx/v5.(*Conn).exec(0x1ee8c6b9b180, {0x18a54a8, 0x1973300}, {0xe24673, 0x2a}, {0x1ee8c6e14090?, 0x1974fe0?, 0xf80008?})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:559 +0x4b6
+github.com/jackc/pgx/v5.(*Conn).Exec(0x1ee8c6b9b180, {0x18a54a8?, 0x1973300?}, {0xe24673, 0x2a}, {0x1ee8c6e14090, 0x1, 0x1})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:490 +0x178
+github.com/jackc/pgx/v5.(*dbTx).Exec(0x17a9500?, {0x18a54a8?, 0x1973300?}, {0xe24673?, 0x490c25?}, {0x1ee8c6e14090?, 0x1ee8c6e14090?, 0x1ee8c6a5b008?})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/tx.go:269 +0x49
+github.com/jackc/pgx/v5/pgxpool.(*Tx).Exec(0x1ee8c70a1c50?, {0x18a54a8?, 0x1973300?}, {0xe24673?, 0xdf55b3?}, {0x1ee8c6e14090?, 0x1ee8c70a1ce0?, 0x24?})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/tx.go:70 +0x2f
+github.com/PithomLabs/miniapp/internal/store.LockEntity(...)
+	/home/chaschel/go/pkg/mod/github.com/!pithom!labs/miniapp@v0.0.0-20261123181255-73351a801fc5/internal/store/store.go:48
+github.com/PithomLabs/miniapp/executor/classa.(*Executor).Execute.func1({0x18a8dc8, 0x1ee8c7002168})
+	/home/chaschel/go/pkg/mod/github.com/!pithom!labs/miniapp@v0.0.0-20261123181255-73351a801fc5/executor/classa/classa.go:60 +0x16b
+github.com/PithomLabs/miniapp/internal/store.WithTenant[...]({0x18a54a8?, 0x1973300}, 0x12, {0xdf55b3?, 0x9}, 0x1ee8c6d63fc0)
+	/home/chaschel/go/pkg/mod/github.com/!pithom!labs/miniapp@v0.0.0-20261123181255-73351a801fc5/internal/store/store.go:88 +0x291
+github.com/PithomLabs/miniapp/executor/classa.(*Executor).Execute(_, {_, _}, {{0x1ee8c70a1ce0, 0x24}, {0xdf55b3, 0x9}, {{0xdf3b33, 0x7}, {{0xdf19cf, ...}, ...}, ...}, ...})
+	/home/chaschel/go/pkg/mod/github.com/!pithom!labs/miniapp@v0.0.0-20261123181255-73351a801fc5/executor/classa/classa.go:51 +0x138
+github.com/PithomLabs/miniapp/runtime.(*Service).executeSync(_, {_, _}, {{0xdf2eab, 0x6}, {0xdf235c, 0x5}, {0xdfe86c, 0x12}, {0x1ee8c7042990, ...}, ...}, ...)
+	/home/chaschel/go/pkg/mod/github.com/!pithom!labs/miniapp@v0.0.0-20261123181255-73351a801fc5/runtime/service.go:700 +0x6b6
+github.com/PithomLabs/miniapp/runtime.(*Service).dispatch(_, {_, _}, {{0xdf2eab, 0x6}, {0xdf235c, 0x5}, {0xdfe86c, 0x12}, {0x1ee8c7042990, ...}, ...}, ...)
+	/home/chaschel/go/pkg/mod/github.com/!pithom!labs/miniapp@v0.0.0-20261123181255-73351a801fc5/runtime/service.go:515 +0x7ea
+github.com/PithomLabs/miniapp/runtime.(*Service).Invoke(_, {_, _}, {{0xdf2eab, 0x6}, {0xdf235c, 0x5}, {0xdfe86c, 0x12}, {0x1ee8c7042990, ...}, ...})
+	/home/chaschel/go/pkg/mod/github.com/!pithom!labs/miniapp@v0.0.0-20261123181255-73351a801fc5/runtime/service.go:186 +0x14e5
+github.com/PithomLabs/miniapp-studio/tools.invoke(0x1ee8c72d0248, {0x1ee8c6bf0850?, 0x1ee8c70cb0a0?, 0x1ee8c6ba0dc0?, 0x1ee8c6dd2880?}, {0xdfe86c, 0x12}, {0x1744b80, 0x1ee8c6ca3410}, {0x1ee8c6ddfd98, ...}, ...)
+	/home/chaschel/Documents/go/miniapp-studio/tools/tools_test.go:125 +0x2cd
+github.com/PithomLabs/miniapp-studio/tools.ingest(0x1ee8c72d0248, {0x1ee8c6bf0850?, 0x1ee8c70cb0a0?, 0x1ee8c6ba0dc0?, 0x1ee8c6dd2880?}, {0x1ee8c6e2a5e0, 0x20}, {0x1ee8c6ddfda0, 0xa}, {0xdf9264, ...}, ...)
+	/home/chaschel/Documents/go/miniapp-studio/tools/conversation_build_test.go:48 +0x294
+github.com/PithomLabs/miniapp-studio/tools.runningBuild(0x1ee8c72d0248, {0x1ee8c6bf0850?, 0x1ee8c70cb0a0?, 0x1ee8c6ba0dc0?, 0x1ee8c6dd2880?}, {0xdf1043, 0x2}, {0xdf81f8, 0xc})
+	/home/chaschel/Documents/go/miniapp-studio/tools/ingest_answer_test.go:14 +0x317
+github.com/PithomLabs/miniapp-studio/tools.TestArtifactVerifyTamperedBlob(0x1ee8c72d0248)
+	/home/chaschel/Documents/go/miniapp-studio/tools/artifact_verify_test.go:388 +0x7a
+testing.tRunner(0x1ee8c72d0248, 0x18aa988)
+	/usr/local/go/src/testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	/usr/local/go/src/testing/testing.go:2260 +0x4d4
+
+goroutine 846 [select, 1 minutes]:
+github.com/jackc/pgx/v5/pgxpool.(*Pool).backgroundHealthCheck(0x1ee8c70cb0a0)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:523 +0xc8
+github.com/jackc/pgx/v5/pgxpool.NewWithConfig.func5()
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:350 +0x7a
+created by github.com/jackc/pgx/v5/pgxpool.NewWithConfig in goroutine 845
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:347 +0x465
+FAIL	github.com/PithomLabs/miniapp-studio/tools	1800.019s
+
+
+
+## separate run
+
+2026/12/05 07:10:11 INFO migrate version=50 phase=mark_clean elapsed_ms=1132 deadline_ms=60000 reusable=true class=ok
+panic: test timed out after 30m0s
+	running tests:
+		TestMigrateDownRoundTrip (6m59s)
+
+goroutine 3711 [running]:
+testing.(*M).startAlarm.func1()
+	/usr/local/go/src/testing/testing.go:2961 +0x34a
+created by time.goFunc
+	/usr/local/go/src/time/sleep.go:182 +0x2d
+
+goroutine 1 [chan receive, 7 minutes]:
+testing.(*T).Run(0x2cddfe77e6c8, {0x91aa87?, 0x2cddfe81faa0?}, 0xedb950)
+	/usr/local/go/src/testing/testing.go:2268 +0x4f2
+testing.runTests.func1(0x2cddfe77e6c8)
+	/usr/local/go/src/testing/testing.go:2744 +0x37
+testing.tRunner(0x2cddfe77e6c8, 0x2cddfe81fbc8)
+	/usr/local/go/src/testing/testing.go:2195 +0xea
+testing.runTests({0x92404d, 0x24}, {0x9290dc, 0x2a}, 0x2cddfe730210, {0xf47968, 0x3f, 0x3f}, {0xc2bceff501863e70, 0x1a3186dbb56, ...})
+	/usr/local/go/src/testing/testing.go:2742 +0x510
+testing.(*M).Run(0x2cddfe7cf720)
+	/usr/local/go/src/testing/testing.go:2602 +0x6af
+main.main()
+	_testmain.go:170 +0x9b
+
+goroutine 2987 [IO wait]:
+internal/poll.runtime_pollWait(0x723c84448000, 0x72)
+	/usr/local/go/src/runtime/netpoll.go:351 +0x85
+internal/poll.(*pollDesc).wait(0x2cddfe894580?, 0x2cddfea41980?, 0x0)
+	/usr/local/go/src/internal/poll/fd_poll_runtime.go:84 +0x27
+internal/poll.(*pollDesc).waitRead(...)
+	/usr/local/go/src/internal/poll/fd_poll_runtime.go:89
+internal/poll.(*FD).Read(0x2cddfe894580, {0x2cddfea41980, 0x1980, 0x1980})
+	/usr/local/go/src/internal/poll/fd_unix.go:170 +0x2a8
+net.(*netFD).Read(0x2cddfe894580, {0x2cddfea41980?, 0x3c?, 0x2cddfe6084e0?})
+	/usr/local/go/src/net/fd_posix.go:68 +0x25
+net.(*conn).Read(0x2cddfe702200, {0x2cddfea41980?, 0x2cddfe608508?, 0x8ae275?})
+	/usr/local/go/src/net/net.go:196 +0x45
+crypto/tls.(*Conn).readFromUntil(0x2cddfe970808, {0xed3cd0, 0x2cddfe702200}, 0x2cddfe608728?)
+	/usr/local/go/src/crypto/tls/conn.go:820 +0xf4
+crypto/tls.(*Conn).readRecordOrCCS(0x2cddfe970808, 0x0)
+	/usr/local/go/src/crypto/tls/conn.go:626 +0x3fb
+crypto/tls.(*Conn).readRecord(...)
+	/usr/local/go/src/crypto/tls/conn.go:588
+crypto/tls.(*Conn).Read(0x2cddfe970808, {0x2cddfe8f4000, 0x2000, 0x2cddfe894580?})
+	/usr/local/go/src/crypto/tls/conn.go:1392 +0x148
+github.com/jackc/pgx/v5/pgconn/internal/bgreader.(*BGReader).Read(0x2cddfe8ec500, {0x2cddfe8f4000, 0x2000, 0x2000})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/internal/bgreader/bgreader.go:117 +0xd8
+io.ReadAtLeast({0xed3990, 0x2cddfe8ec500}, {0x2cddfe8f4000, 0x2000, 0x2000}, 0x5)
+	/usr/local/go/src/io/io.go:335 +0x83
+github.com/jackc/pgx/v5/pgproto3.(*chunkReader).Next(0x2cddfea032f0, 0x5)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgproto3/chunkreader.go:80 +0x289
+github.com/jackc/pgx/v5/pgproto3.(*Frontend).Receive(0x2cddfe72d208)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgproto3/frontend.go:313 +0x3c
+github.com/jackc/pgx/v5/pgconn.(*PgConn).peekMessage(0x2cddfe796008)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:699 +0x155
+github.com/jackc/pgx/v5/pgconn.(*PgConn).receiveMessage(0x2cddfe796008)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:725 +0x77
+github.com/jackc/pgx/v5/pgconn.(*ResultReader).receiveMessage(0x2cddfe7960c0)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1988 +0x37
+github.com/jackc/pgx/v5/pgconn.(*ResultReader).readUntilRowDescription(0x2cddfe7960c0, 0x2cddfe85a460, {0x2cddfe8c63d0, 0x0, 0x4})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1955 +0x73
+github.com/jackc/pgx/v5/pgconn.(*PgConn).execExtendedSuffix(0x2cddfe796008, 0x2cddfe7960c0, 0x2cddfe85a460, {0x2cddfe8c63d0, 0x0, 0x4})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1455 +0x1e5
+github.com/jackc/pgx/v5/pgconn.(*PgConn).ExecStatement(0x2cddfe796008, {0xed97c0?, 0x2cddfe6803f0?}, 0x2cddfe85a460, {0x2cddfe90e1e0, 0x2, 0x2}, {0x2cddfe838288, 0x2, 0x4}, ...)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1395 +0x17d
+github.com/jackc/pgx/v5.(*Conn).execPrepared(0x2cddfe794140, {0xed97c0, 0x2cddfe6803f0}, 0x2cddfe85a460, {0x2cddfe986260?, 0x426ebc?, 0x2cddfe6803f0?})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:622 +0xed
+github.com/jackc/pgx/v5.(*Conn).exec(0x2cddfe794140, {0xed97c0, 0x2cddfe6803f0}, {0x2cddfe7540f0, 0x50}, {0x2cddfe986260?, 0x2cddfe8e0318?, 0x723c2c6bc708?})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:559 +0x4b6
+github.com/jackc/pgx/v5.(*Conn).Exec(0x2cddfe794140, {0xed97c0?, 0x2cddfe6803f0?}, {0x2cddfe7540f0, 0x50}, {0x2cddfe986260, 0x2, 0x2})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:490 +0x178
+github.com/jackc/pgx/v5/stdlib.(*Conn).ExecContext(0x2cddfeade000, {0xed97c0, 0x2cddfe6803f0}, {0x2cddfe7540f0, 0x50}, {0x2cddfe7820a0, 0x2, 0x2cddfe6093c0?})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/stdlib/sql.go:509 +0x16a
+database/sql.ctxDriverExec({0xed97c0?, 0x2cddfe6803f0?}, {0x723c3c04c580?, 0x2cddfeade000?}, {0x0?, 0x0?}, {0x2cddfe7540f0?, 0x2cddfe608fe0?}, {0x2cddfe7820a0, 0x2, ...})
+	/usr/local/go/src/database/sql/ctxutil.go:31 +0xbf
+database/sql.(*DB).execDC.func2()
+	/usr/local/go/src/database/sql/sql.go:1718 +0x15c
+database/sql.withLock({0xed6ab8, 0x2cddfe894000}, 0x2cddfe6091d0)
+	/usr/local/go/src/database/sql/sql.go:3621 +0x71
+database/sql.(*DB).execDC(0x8?, {0xed97c0, 0x2cddfe6803f0}, 0x2cddfe894000, 0x1a?, {0x2cddfe7540f0, 0x50}, {0x2cddfe6093b0, 0x2, 0x2})
+	/usr/local/go/src/database/sql/sql.go:1713 +0x1f6
+database/sql.(*Tx).ExecContext(0x2cddfe69e000, {0xed97c0, 0x2cddfe6803f0}, {0x2cddfe7540f0, 0x50}, {0x2cddfe6093b0, 0x2, 0x2})
+	/usr/local/go/src/database/sql/sql.go:2521 +0xad
+github.com/PithomLabs/miniapp-studio/migratedb.(*Driver).SetVersion.func1({0xed97c0, 0x2cddfe6803f0})
+	/home/chaschel/Documents/go/miniapp-studio/migratedb/ops.go:64 +0x308
+github.com/PithomLabs/miniapp-studio/migratedb.(*Driver).withDeadline(0x2cddfe7c0508, {0x91247f, 0xa}, 0x33, 0xdf8475800, 0x2cddfe6094f8)
+	/home/chaschel/Documents/go/miniapp-studio/migratedb/driver.go:135 +0x1e7
+github.com/PithomLabs/miniapp-studio/migratedb.(*Driver).SetVersion(0x2cddfe7c0508, 0x33, 0x20?)
+	/home/chaschel/Documents/go/miniapp-studio/migratedb/ops.go:53 +0x65
+github.com/golang-migrate/migrate/v4.(*Migrate).runMigrations(0x2cddfe894100, 0x2cddfe84c3f0)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:738 +0x122
+github.com/golang-migrate/migrate/v4.(*Migrate).Up(0x2cddfe894100)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:282 +0xe5
+github.com/PithomLabs/miniapp-studio/store.migrateTo({0xed9670, 0xf6f7a0}, {0x2cddfe600210, 0xa9}, {{0x2cddfe5f61c0, 0x16}, {0x2cddfe5f61ef, 0x19}, {0x0, 0x0}, ...}, ...)
+	/home/chaschel/Documents/go/miniapp-studio/store/migrate.go:136 +0x7de
+github.com/PithomLabs/miniapp-studio/store.Migrate({0xed9670, 0xf6f7a0}, {0x2cddfe600210, 0xa9}, {{0x2cddfe5f61c0, 0x16}, {0x2cddfe5f61ef, 0x19}, {0x0, 0x0}, ...})
+	/home/chaschel/Documents/go/miniapp-studio/store/migrate.go:76 +0x555
+github.com/PithomLabs/miniapp-studio/store.TestMigrateDownRoundTrip(0x2cddfe6d4008)
+	/home/chaschel/Documents/go/miniapp-studio/store/migrate_down_test.go:142 +0x91e
+testing.tRunner(0x2cddfe6d4008, 0xedb950)
+	/usr/local/go/src/testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	/usr/local/go/src/testing/testing.go:2260 +0x4d4
+
+goroutine 3006 [select, 1 minutes]:
+github.com/jackc/pgx/v5/pgxpool.(*Pool).backgroundHealthCheck(0x2cddfe6e40e0)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:523 +0xc8
+github.com/jackc/pgx/v5/pgxpool.NewWithConfig.func5()
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:350 +0x7a
+created by github.com/jackc/pgx/v5/pgxpool.NewWithConfig in goroutine 2987
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:347 +0x465
+
+goroutine 1034 [select, 23 minutes]:
+io.(*pipe).write(0x2cddfe68ae40, {0x2cddfebf4000, 0x19b, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x19b?, {0x2cddfebf4000?, 0x515703?, 0x2cddfe656630?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x2cddfe6b1f18, {0x723c2c710c68?, 0x2cddfe68ae40?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x2cddfe6b1f18, {0x723c2c710c68, 0x2cddfe68ae40})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x2cddfe74a840)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1009
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 1027 [select, 23 minutes]:
+io.(*pipe).write(0x2cddfe68aba0, {0x2cddfec28000, 0x17b, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x17b?, {0x2cddfec28000?, 0x515703?, 0x2cddfe91f630?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x2cddfe668f18, {0x723c2c710c68?, 0x2cddfe68aba0?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x2cddfe668f18, {0x723c2c710c68, 0x2cddfe68aba0})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x2cddfe74a300)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1009
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 3689 [select, 1 minutes]:
+io.(*pipe).write(0x2cddfe732360, {0x2cddff044000, 0x1d4a, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x1d4a?, {0x2cddff044000?, 0x515703?, 0x2cddfe9e7030?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x2cddfe80bf18, {0x723c2c710c68?, 0x2cddfe732360?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x2cddfe80bf18, {0x723c2c710c68, 0x2cddfe732360})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x2cddfe69a600)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 134
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 1031 [select, 23 minutes]:
+io.(*pipe).write(0x2cddfe68ad20, {0x2cddfeb46000, 0xd1f, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0xd1f?, {0x2cddfeb46000?, 0x515703?, 0x2cddfea04630?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x2cddfea6af18, {0x723c2c710c68?, 0x2cddfe68ad20?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x2cddfea6af18, {0x723c2c710c68, 0x2cddfe68ad20})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x2cddfe74a600)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1009
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 1029 [select, 23 minutes]:
+io.(*pipe).write(0x2cddfe68ac60, {0x2cddfebaa000, 0x113, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x113?, {0x2cddfebaa000?, 0x515703?, 0x2cddfe6bde30?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x2cddfea66f18, {0x723c2c710c68?, 0x2cddfe68ac60?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x2cddfea66f18, {0x723c2c710c68, 0x2cddfe68ac60})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x2cddfe74a480)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1009
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 1035 [select, 23 minutes]:
+io.(*pipe).write(0x2cddfe68aea0, {0x2cddfec0e000, 0x421, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x421?, {0x2cddfec0e000?, 0x515703?, 0x2cddfe91fe30?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x2cddfe667f18, {0x723c2c710c68?, 0x2cddfe68aea0?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x2cddfe667f18, {0x723c2c710c68, 0x2cddfe68aea0})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x2cddfe74a900)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1009
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 3710 [chan receive]:
+database/sql.(*Tx).awaitDone(0x2cddfe69e000)
+	/usr/local/go/src/database/sql/sql.go:2217 +0x2b
+created by database/sql.(*DB).beginDC in goroutine 2987
+	/usr/local/go/src/database/sql/sql.go:1930 +0x1ff
+
+goroutine 1033 [select, 23 minutes]:
+io.(*pipe).write(0x2cddfe68ade0, {0x2cddfeb7a000, 0xc74, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0xc74?, {0x2cddfeb7a000?, 0x515703?, 0x2cddfe920e30?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x2cddfe6acf18, {0x723c2c710c68?, 0x2cddfe68ade0?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x2cddfe6acf18, {0x723c2c710c68, 0x2cddfe68ade0})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x2cddfe74a780)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1009
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 3669 [select, 1 minutes]:
+io.(*pipe).write(0x2cddfe7ca300, {0x2cddff010000, 0x10a8, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x10a8?, {0x2cddff010000?, 0x515703?, 0x2cddfe604e50?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x2cddfe886f18, {0x723c2c710c68?, 0x2cddfe7ca300?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x2cddfe886f18, {0x723c2c710c68, 0x2cddfe7ca300})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x2cddfec6e600)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 134
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 1028 [select, 23 minutes]:
+io.(*pipe).write(0x2cddfe68ac00, {0x2cddfeb60000, 0x3ab, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x3ab?, {0x2cddfeb60000?, 0x515703?, 0x2cddfea09630?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x2cddfe80af18, {0x723c2c710c68?, 0x2cddfe68ac00?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x2cddfe80af18, {0x723c2c710c68, 0x2cddfe68ac00})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x2cddfe74a3c0)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1009
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 1036 [select, 23 minutes]:
+io.(*pipe).write(0x2cddfe68af00, {0x2cddfeb2c000, 0x2b0, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x2b0?, {0x2cddfeb2c000?, 0x515703?, 0x2cddfea35e30?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x2cddfe6b0f18, {0x723c2c710c68?, 0x2cddfe68af00?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x2cddfe6b0f18, {0x723c2c710c68, 0x2cddfe68af00})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x2cddfe74a9c0)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1009
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 1030 [select, 23 minutes]:
+io.(*pipe).write(0x2cddfe68acc0, {0x2cddfebda000, 0x7d8, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x7d8?, {0x2cddfebda000?, 0x515703?, 0x2cddfe923e30?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x2cddfe669f18, {0x723c2c710c68?, 0x2cddfe68acc0?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x2cddfe669f18, {0x723c2c710c68, 0x2cddfe68acc0})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x2cddfe74a540)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1009
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 1009 [chan send, 23 minutes]:
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp(0x2cddfe60e680, 0x6?, 0xffffffffffffffff, 0x2cddfe7b0f50)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:616 +0x305
+created by github.com/golang-migrate/migrate/v4.(*Migrate).Up in goroutine 889
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:281 +0xd1
+
+goroutine 1032 [select, 23 minutes]:
+io.(*pipe).write(0x2cddfe68ad80, {0x2cddfec42000, 0x8d3, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x8d3?, {0x2cddfec42000?, 0x515703?, 0x2cddfea04e30?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x2cddfe806f18, {0x723c2c710c68?, 0x2cddfe68ad80?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x2cddfe806f18, {0x723c2c710c68, 0x2cddfe68ad80})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x2cddfe74a6c0)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 1009
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 2988 [select, 1 minutes]:
+github.com/jackc/pgx/v5/pgxpool.(*Pool).backgroundHealthCheck(0x2cddfe6e4000)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:523 +0xc8
+github.com/jackc/pgx/v5/pgxpool.NewWithConfig.func5()
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:350 +0x7a
+created by github.com/jackc/pgx/v5/pgxpool.NewWithConfig in goroutine 2987
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:347 +0x465
+
+goroutine 3691 [select, 1 minutes]:
+io.(*pipe).write(0x2cddfeae45a0, {0x2cddff05e000, 0x55e, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x55e?, {0x2cddff05e000?, 0x515703?, 0x2cddfe9024b0?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x2cddfe665f18, {0x723c2c710c68?, 0x2cddfeae45a0?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x2cddfe665f18, {0x723c2c710c68, 0x2cddfeae45a0})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x2cddfeafcc00)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 134
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+
+goroutine 3602 [select, 1 minutes]:
+database/sql.(*DB).connectionOpener(0x2cddfe8e7a00, {0xed9750, 0x2cddfe8ea960})
+	/usr/local/go/src/database/sql/sql.go:1266 +0x89
+created by database/sql.OpenDB in goroutine 2987
+	/usr/local/go/src/database/sql/sql.go:846 +0x135
+
+goroutine 2636 [select, 1 minutes]:
+github.com/jackc/pgx/v5/pgxpool.(*Pool).backgroundHealthCheck(0x2cddfe78c0e0)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:523 +0xc8
+github.com/jackc/pgx/v5/pgxpool.NewWithConfig.func5()
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:350 +0x7a
+created by github.com/jackc/pgx/v5/pgxpool.NewWithConfig in goroutine 2987
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:347 +0x465
+
+goroutine 3703 [select, 1 minutes]:
+io.(*pipe).write(0x2cddfe7ca360, {0x2cddff02a000, 0x113d, 0x186a0})
+	/usr/local/go/src/io/pipe.go:86 +0x1e5
+io.(*PipeWriter).Write(0x113d?, {0x2cddff02a000?, 0x515703?, 0x2cddfe604ed0?})
+	/usr/local/go/src/io/pipe.go:161 +0x1a
+bufio.(*Reader).writeBuf(0x2cddfe6aef18, {0x723c2c710c68?, 0x2cddfe7ca360?})
+	/usr/local/go/src/bufio/bufio.go:563 +0x5e
+bufio.(*Reader).WriteTo(0x2cddfe6aef18, {0x723c2c710c68, 0x2cddfe7ca360})
+	/usr/local/go/src/bufio/bufio.go:520 +0x45
+github.com/golang-migrate/migrate/v4.(*Migration).Buffer(0x2cddfec6e6c0)
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migration.go:156 +0x30b
+github.com/golang-migrate/migrate/v4.(*Migrate).readUp.func2()
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:618 +0x25
+created by github.com/golang-migrate/migrate/v4.(*Migrate).readUp in goroutine 134
+	/home/chaschel/go/pkg/mod/github.com/golang-migrate/migrate/v4@v4.20.1/migrate.go:617 +0x366
+FAIL	github.com/PithomLabs/miniapp-studio/store	1800.012s
+
+

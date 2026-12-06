@@ -1,0 +1,104 @@
+# P3 module-boundary decision v1
+# Date: 2026-12-04 UTC. Recommendation: SEPARATE MODULE (below).
+
+## Observed precedents (ground the decision, not taste)
+
+- kernel/: own module miniapp-kernel, self-contained (stdlib+pgx),
+  importable by Minipps without Studio (kernel/doc.go).
+- t1/: own module miniapp-t1, relative replace to ../kernel,
+  "no Studio imports (compiler-enforced: separate module),
+  versioned as one module via tags" (t1/doc.go).
+- estimator: own module with RELATIVE replaces to ../../../t1 +
+  ../../../kernel (no root imports anywhere in t1/ or estimator —
+  verified zero hits for miniapp-studio/ imports in both trees).
+- Negative precedent: lane module's ABSOLUTE replace to this
+  checkout — the exact export-independence failure api/ must not
+  repeat (relative replaces for local dev only; versions for release).
+- internal/ holds ONLY schemaeval (Studio-side); nothing api/ needs.
+- No go.work at root; nested modules are excluded from parent
+  `go test ./...` by Go tooling (own-go.mod dirs are skipped).
+
+## Axis comparison
+
+1. Dependency direction. Same-module: api/ COULD import any root
+   package (admit, dbenv, server/…) — the boundary becomes policy
+   text fighting the compiler; every root refactor can break api/.
+   Separate: api/ can ONLY see kernel + t1 + third-party (plus
+   stdlib); leaf-ward direction is compiler-enforced, matching the
+   t1 precedent. Winner: separate.
+2. Internal package access. api/ needs NOTHING from root internal/
+   (schemaeval only, Studio-side) and nothing internal from kernel/
+   t1/ (no internal dirs there; all composition surfaces are
+   exported: minirun.*, pgstore.*, t1 pkg APIs). Neither option
+   gains or loses. Tie (no internal need either way).
+3. Import-cycle risk. Same-module: root→api imports are possible by
+   accident (a Studio package importing the facade), creating the
+   reverse dependency mandate rule 9 forbids; only policy gates
+   catch it. Separate: root importing api/ requires an explicit
+   require+replace — still possible, but a deliberate module act,
+   and api/→root is impossible without the same (forbidden by plan
+   rule: api/go.mod must never require miniapp-studio). Winner:
+   separate (cycles require deliberate module edits, not stray imports).
+4. Versioning/release. Same-module: api/ versions WITH Studio —
+   every Studio tag drags the developer API; Minipps cannot pin
+   the API independently. Separate: api/ tags independently (t1
+   precedent: "versioned as one module via tags"); Minipps pin
+   api vX with kernel/t1 versions. Winner: separate.
+5. Local dev + replaces. Same-module: no replaces needed, but that
+   convenience IS the coupling. Separate: relative replaces to
+   ../kernel + ../t1 for in-checkout dev (estimator precedent);
+   CI/release resolves versions. Cost is one `cd api` in task
+   recipes. Winner: separate (explicitness worth it).
+6. Root-suite discovery. Same-module: root `go test ./...` absorbs
+   api/ tests — mandate rule 10 violated in spirit (Studio suite
+   depends on api/ health merely because the folder exists).
+   Separate: nested module is SKIPPED by parent ./... — Studio
+   builds/tests exactly as today, zero interference. Winner:
+   separate (decisive for the v0.1.0-remediation non-interference rule).
+7. Independent api/ test runs. Separate: `cd api && go test ./...`
+   (+ future `task api:test` — a NEW taskfile, not a root edit… note:
+   adding a root Taskfile include WOULD touch root build files; plan
+   must keep api/ task wiring inside api/ until owner authorizes
+   root wiring). Same-module: runs are trivially shared — again the
+   coupling. Winner: separate.
+8. Studio consumption/generation. Both options let Studio GENERATE
+   Miniapp source targeting the api/ surface (string-level, no
+   import). Separate additionally lets generated Minipps REQUIRE
+   api/ as a normal versioned dependency. Studio NEVER imports api/
+   for its own build (rule 9). Winner: separate.
+9. Export independence (Miniapp without the Studio checkout).
+   Same-module: IMPOSSIBLE — importing api/ means requiring the
+   whole Studio module (control plane + all). Separate: possible —
+   api/ requires only kernel + t1 + third-party, all versioned
+   independently (kernel doc explicitly promises this shape).
+   Winner: separate (decisive for the "independently exported
+   Miniapp" mandate goal).
+
+## Two root-touching needs (resolved WITHOUT root imports)
+
+- R1 contract schema: api/ generates admit-compatible manifests.
+  api/ must NOT import admit/ (root). Resolution: api/ emits JSON
+  per a versioned schema doc; compatibility is proven ROOT-side
+  (admit test over a committed api/testdata fixture — root reads
+  api/, never the reverse; that test is future owner-authorized
+  work, listed as integration point, not silent scope).
+- R2 DSN verify-full: enforcement lives root-side (dbenv, bind.go);
+  api/ cannot import it. Resolution: api/ carries its own DSN
+  hygiene check (small, security-critical, parity-tested against
+  dbenv behavior from the root side). Explicit justified duplication
+  of a 10-line predicate — NOT a second authority (dbenv stays the
+  Studio-side owner; the api/ check is a leaf-ward guard with no
+  policy discretion).
+
+## Recommendation
+
+`api/` as a SEPARATE Go module (`api/go.mod`), requiring ONLY
+miniapp-kernel + miniapp-t1 (+ required third-party: pgx, river,
+otel — same pins as t1 where shared), with relative replaces for
+in-checkout development. Rationale: compiler-enforced leaf-ward
+direction, zero root-suite interference (nested-module skip),
+independent versioning, and export independence — the four
+mandate-critical properties, all following in-repo precedent
+(kernel/t1/estimator). Same-module fails #6 and #9 structurally.
+No go.mod/go.work/root-build changes in THIS track (plan states
+the exact future go.mod content; creation is implementation).

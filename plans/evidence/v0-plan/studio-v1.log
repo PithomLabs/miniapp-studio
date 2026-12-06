@@ -1,0 +1,27 @@
+# P4 Studio lifecycle stages — v1
+target: 9278e64 (main)
+date-utc: 2026-12-04
+method: package inventory (file counts, package-doc purpose
+lines). Depth of gap analysis belongs to the canonical plan's
+work units; this log establishes existence + shape.
+
+## Stage → implementation (all present, all tested)
+| stage | home | impl/test files | purpose (doc line) |
+|---|---|---|---|
+| requirements | intake/ (13/15) | W2 Box+Slack intake on W1 |
+| generation | generate/ (1/1) + geninput/ (2/2) | intent→validated; model-facing input contract |
+| validation | genbuild/ (1/1) + admit/ (6/7) | deterministic MiniappSpec build; static rails |
+| admission | admit/ + artifact/ (6/4, Phase D contract) | rails + frozen artifact contract |
+| approval | approve/ (3/3) | D3 owner-controlled ceremony |
+| build | genbuild/ + deploy/ (11/9) | construct + trusted broker packaging |
+| deployment | deploy/ + control/ (7/4) | broker + control socket |
+| handoff | approve/ ceremonies + deploy/ | (explicit handoff proof TBD in plan) |
+
+## Gaps the canonical plan must close per stage
+- Per-stage acceptance criteria do not exist as a matrix (only
+  scattered suite coverage) → plan writes them.
+- Handoff has no standalone proof (kill-studio independence
+  probe) → plan adds it (P3 criteria feed this).
+- No business-runtime responsibilities may hide in Studio stages
+  (plan audits generate/admit/approve/deploy for runtime creep,
+  esp. around river/durable relocation).

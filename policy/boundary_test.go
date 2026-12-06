@@ -49,14 +49,14 @@ func TestCheckBoundary_EngineDirectImportFailsOutsideAdapters(t *testing.T) {
 		t.Errorf("adapter-dir engine import must pass: %s", joinMessages(findings))
 	}
 	riverDir := []PackageImports{{
-		Dir:     "river",
+		Dir:     "t1/river",
 		Imports: []string{"github.com/riverqueue/river", "github.com/riverqueue/river/riverdriver/riverpgxv5"},
 	}}
 	if findings := CheckBoundary(riverDir, cfg); len(findings) != 0 {
 		t.Errorf("river adapter engine imports must pass: %s", joinMessages(findings))
 	}
 	sdkInRiver := []PackageImports{{
-		Dir:     "river",
+		Dir:     "t1/river",
 		Imports: []string{"github.com/slack-go/slack"},
 	}}
 	if findings := CheckBoundary(sdkInRiver, cfg); len(findings) == 0 {
@@ -64,11 +64,37 @@ func TestCheckBoundary_EngineDirectImportFailsOutsideAdapters(t *testing.T) {
 	}
 }
 
+func TestCheckBoundary_T1MustNotImportStudio(t *testing.T) {
+	cfg := DefaultBoundaryConfig()
+	bad := []PackageImports{{
+		Dir:     "t1/observe",
+		Imports: []string{"github.com/PithomLabs/miniapp-studio/store"},
+	}}
+	found := false
+	for _, f := range CheckBoundary(bad, cfg) {
+		if f.Rule == "boundary/t1-imports-studio" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("T1→Studio import must fail boundary/t1-imports-studio and did not")
+	}
+	good := []PackageImports{{
+		Dir:     "t1/observe",
+		Imports: []string{"go.opentelemetry.io/otel", "github.com/PithomLabs/miniapp-kernel/idempotency"},
+	}}
+	for _, f := range CheckBoundary(good, cfg) {
+		if f.Rule == "boundary/t1-imports-studio" {
+			t.Errorf("approved T1 imports flagged: %s", f.Message)
+		}
+	}
+}
+
 func TestCheckBoundary_DurableIsCore(t *testing.T) {
 	cfg := DefaultBoundaryConfig()
 	// SDK in durable/ must fail (framework userland stays provider-neutral).
 	sdk := []PackageImports{{
-		Dir:     "durable",
+		Dir:     "t1/durable",
 		Imports: []string{"github.com/slack-go/slack"},
 	}}
 	if findings := CheckBoundary(sdk, cfg); len(findings) == 0 {
@@ -76,7 +102,7 @@ func TestCheckBoundary_DurableIsCore(t *testing.T) {
 	}
 	// Non-pgx driver in durable/ must fail.
 	driver := []PackageImports{{
-		Dir:     "durable",
+		Dir:     "t1/durable",
 		Imports: []string{"github.com/lib/pq"},
 	}}
 	if findings := CheckBoundary(driver, cfg); len(findings) == 0 {
@@ -85,7 +111,7 @@ func TestCheckBoundary_DurableIsCore(t *testing.T) {
 	// Engine SDK in durable/ must fail (one-way ruling: river imports
 	// durable, never the reverse — durable stays engine-agnostic).
 	engine := []PackageImports{{
-		Dir:     "durable",
+		Dir:     "t1/durable",
 		Imports: []string{"github.com/riverqueue/river"},
 	}}
 	if findings := CheckBoundary(engine, cfg); len(findings) == 0 {
@@ -93,7 +119,7 @@ func TestCheckBoundary_DurableIsCore(t *testing.T) {
 	}
 	// pgx + kernel in durable/ must pass (the stores it actually uses).
 	good := []PackageImports{{
-		Dir: "durable",
+		Dir: "t1/durable",
 		Imports: []string{
 			"github.com/jackc/pgx/v5/pgxpool",
 			"github.com/PithomLabs/miniapp-kernel/idempotency",

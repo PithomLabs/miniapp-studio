@@ -10,6 +10,22 @@ import (
 	"github.com/PithomLabs/miniapp-studio/dbenv"
 )
 
+// TestDefaultConfigJSON pins the repo-external home for Studio JSON
+// state: nothing Studio-owned lives at the repo root (N1).
+func TestDefaultConfigJSON(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		t.Skip("no home dir; fallback path untestable here")
+	}
+	want := filepath.Join(home, ".config", "miniapp-studio", "dev-serve.json")
+	if got := defaultConfigJSON("dev-serve.json"); got != want {
+		t.Fatalf("defaultConfigJSON = %q, want %q", got, want)
+	}
+	if got := defaultConfigJSON("dev-neon.json"); !strings.HasSuffix(got, filepath.Join(".config", "miniapp-studio", "dev-neon.json")) {
+		t.Fatalf("defaultConfigJSON unexpected: %q", got)
+	}
+}
+
 func TestServeDSNs(t *testing.T) {
 	owner, app, err := serveDSNs("postgres://neon_owner:pw@ep-1/x.neon.tech:5432/neondb?sslmode=verify-full", "studio_dev_ui", "apw")
 	if err != nil {

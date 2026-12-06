@@ -57,6 +57,9 @@ func TenantResetHook() func(*pgx.Conn) bool {
 // NewPool (test DSNs predate policy binding and are covered by testdb
 // conventions instead). The policy error never echoes the DSN.
 func NewPoolChecked(ctx context.Context, dsn string, maxConns int32, pol dbenv.EndpointPolicy) (*pgxpool.Pool, error) {
+	if err := pol.RequireNeon(); err != nil {
+		return nil, err
+	}
 	if _, err := dbenv.CheckEndpoint(dsn, pol); err != nil {
 		return nil, err
 	}

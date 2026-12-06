@@ -1,0 +1,16 @@
+# H0-APP runner app record — v1
+date-utc: 2026-12-05T10:35:00Z
+auth: H0-AUTH as amended by owner (personal org — pithomlabs creation
+refused by account risk flag; personal in good standing).
+
+- App: studio-hosted-runner, org personal, machine-host only.
+- NEVER deployed (no `fly deploy`, no services, no volumes, no IPs).
+- Region for runs: iad (Ashburn — verified in platform regions).
+- Image: docker.io/library/golang:1.27-bookworm, resolved digest
+  sha256:6860a573025fcd35aba4f1b23e858b1c1dcd425d53fa73562e169a6ab1c2339a
+  (recorded per-run in transcripts; drift visible).
+- Image toolchain: go1.27.4 (meets go.mod floor 1.27.3 both modules;
+  verified via local docker run — no toolchain download on runners).
+- VM: shared-cpu-1x/1GB (race-detector floor). Cost basis (list, iad):
+  $6.70/mo → ~$0.0026/1000 machine-seconds; maxed 45m run ≈ $0.007.
+- Spend authorized: bounded test-only, one ephemeral machine at a time.

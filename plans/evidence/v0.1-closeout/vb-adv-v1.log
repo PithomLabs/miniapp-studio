@@ -1,0 +1,63 @@
+# VB-ADV adversarial battery record — v1
+date-utc: 2026-12-05T04:40:00Z
+harness: pgproxy_test.go (Docker PG18.7 self-provisioned per package;
+per-conn scriptable TCP proxy: pass / hold-acks / drop-needle /
+blackhole / zombie; case-insensitive needle match with overlap +
+idle-flush; COMMIT counters; FIN propagation switch).
+
+## §B.3 bullet → test mapping (14 tests)
+- Normal commit: TestSetVersionNormalDocker (+ 13 pre-existing green).
+- Failure before persistence: TestSetVersionRollbackTimeoutAbandons
+  (42P01 forces rollback path) + TestSetVersionBlackholedBeginDefinite
+  (definite Begin timeout, no UNKNOWN).
+- Lost confirmation after commit: TestAmbiguousCommitAppliedReportsCommitted
+  (nil + server marker + pid change + held-bytes self-check).
+- Lost connection before persistence: TestAmbiguousCommitNeverSentRetriesOnce
+  (nil via single retry; swallowed==1, forwarded==1).
+- Independent-conn reconcile: pid-change assertions in both above.
+- Unestablishable → UNKNOWN: TestReconcileUnreadableUnknown
+  (typed, poisoned, no retry, applied-marker no-rollback-lie proof).
+- Still-running at reconcile start: TestAmbiguousStillRunningResolves
+  (terminate → death → retry → nil; zero zombie backends after).
+- Concurrent callers: TestSetVersionConcurrentSameDriver (8-way,
+  single row, coherent marker, exactly 8 COMMITs) +
+  TestAmbiguousConcurrentNoInterleave (through one ambiguity).
+- Safe retry after non-commit: NeverSent (above).
+- No poisoned reuse: Unreadable (Version fail-fast + conn nil).
+- Deadline/cancel cleanup: BlackholedBegin (definite bound) +
+  TestBackendGateTimeoutUnknown (white-box gate bound) +
+  TestSetVersionAmbiguousNoLeak (goroutine accounting over 4 cycles).
+- Crash recovery: TestAmbiguousCrashEquivalence (fresh driver reads
+  consistent marker) + NormalDocker fresh-reader leg.
+- Extras: TestSetVersionTruncateOnlyVacuous (convergent edge),
+  TestAmbiguousRetryExhaustedUnknown (no third attempt),
+  TestConfigDefaults extension (ConnectTimeout default/explicit).
+
+## Forcing evidence found during implementation
+- pgx aborts commit on tx-ctx expiry ("conn closed"/ctx errors) —
+  but the server may have applied first ⟹ ctx-expired commit errors
+  reconcile (ambiguous), only live-ctx errors are definite.
+- pgx prepared-stmt cache hides repeat COMMITs (first prepare carries
+  text) ⟹ concurrency count test forces simple protocol (property
+  is protocol-independent; documented in-test).
+- pgx handshake IGNORES query ctx (BlackholedBegin hung 60s) ⟹
+  ConnectTimeout default (load-bearing for Open AND reconcile dials).
+- sql Conn.Close does not guarantee socket death ⟹ abandon alone
+  cannot free server locks ⟹ ACTIVE termination (atomic conditional)
+  is a liveness requirement, not an optimization (vb-inv v2).
+- Proxy faults must be conn-index-robust (pgx CancelRequests consume
+  indexes) and needle-safe (DB names travel through the matcher).
+
+## Accepted residuals (documented, not waived)
+- Production total-blackhole: wedged Commit goroutine + socket persist
+  until TCP keepalive death or process exit (no client-side destroy
+  exists; migrator runs are short-lived CLI; tests FIN and assert
+  full cleanup — NoLeak green).
+- Terminate-denied → UNKNOWN mapping: composition of covered branches
+  (terminate attempt + poll timeout + UNKNOWN shape) without a
+  dedicated end-to-end test (would require killing postmaster-adjacent
+  states — unsafe to simulate; the 3-line mapping mirrors 6 covered
+  siblings).
+- pid==0 path (manual test wiring only): present→COMMITTED covered
+  by design review, absent→UNKNOWN defensive; production always has
+  pid (Open fails without it).

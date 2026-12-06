@@ -1,0 +1,34 @@
+# V0 reading list + open obligations — v1
+date-utc: 2026-12-05T03:10:00Z
+branch: release-v0.1.0-closeout @ be32665 (commit 0)
+
+## Read (all on disk, closeout branch)
+- plans/prompt77/prompt8.md (mandate, frozen)
+- plans/prompt77/todo.md (canonical tracker; R10-LIVE + S5 open)
+- plans/evidence/test-overhaul/p76-report-v1.md (§8/§12: R10
+  kernel/mcp:t2/verdict open; P7 authorizes nothing beyond itself)
+- plans/evidence/test-overhaul/p74-setversion-item-v1.md (SetVersion
+  spec: unbounded Commit proven live; naive-timer warning; fix shape)
+- plans/evidence/v0-impl/rem-report-v1.md (§Owner legs: R3-NEON done,
+  R4-PROBE done, R10-LIVE = kernel suites + MCP T2 + CI dry-run +
+  release migrations)
+- plans/evidence/v0-impl/sb5-r10-kernel-analysis-v1.log (3 named
+  timing failures, deterministic x4; k16-rec-BIND rec SUPERSEDED by
+  k18-only owner decision)
+- Taskfile.mcp.yml t2:tools/t2:mcp/t2 + scripts/mcp/t2-run.sh
+  (contract: TestAgent pattern on tools leg, TestLive on mcp leg,
+  via `studio dev test --db-only`, redacted versioned logs)
+- plans/evidence/wu-mcp2/m3-closeout.md (T2 25+4 PASS — but against
+  the prompt74-era tree; staleness re-proof required, see VC-SCOPE)
+- migratedb/ops.go (SetVersion via withDeadline("version",...);
+  full driver-semantics inspection is VB-INV work)
+
+## Open obligations (nothing else carries)
+1. VA: kernel hosted-timing (3 tests) — investigate, fix, local +
+   hosted proof.
+2. VB: SetVersion bounded commit + UNKNOWN/reconcile — implement spec.
+3. VC: MCP T2 re-proof on closeout source + R10 tracker closure.
+4. V4: 2 publication flakes (owner-confirmed) + full §8 verification.
+5. V5/V6: commits, push, draft PR, final report, verdict.
+6. R10-LIVE box flips only from prompt8 evidence; S5 box likewise.
+7. Suspend-induction: accepted residual (p76 §9) — NOT reopened.

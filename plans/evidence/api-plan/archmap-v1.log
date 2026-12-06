@@ -1,0 +1,213 @@
+# P2 existing-architecture map v1
+# Date: 2026-12-04 UTC. Method: direct source inspection (no test runs).
+# Status key: DONE = implemented + owned; PART = primitives exist, composition
+# missing; ADAPT = novel api/-side composition over existing authorities (no
+# frozen change); GAP = no mechanism; requires owner decision (see §gaps).
+
+## Frozen authorities (observed)
+
+- Kernel K1–K8 (`kernel/`, module miniapp-kernel, self-contained stdlib+pgx):
+  K1 identity/ · K2 tenant/ · K3 authz/ · K4 audit/ · K5 journal/ ·
+  K6 idempotency/ · K7 retry/ (pure) · K8 receipts/ · pgstore/ (THE
+  canonical PG adapter: K4/K5/K6/K8 stores + Class C cursors) ·
+  minirun/ (Tick, RunBatch, DoEffect, AdoptAndDecide, DoReconcile,
+  DoResolve, quarantine, cancel) · kerneltest/ (conformance suites).
+  Per kernel/doc.go + kernel/README.md.
+- D1 = Owner decision D1 (docs/architecture/minirun-river-composition-
+  v1.md): River owns delivery/scheduling/queue-retries; minirun/K5–K8
+  own execution safety. NOT a code module — a composition ruling.
+- T1 locked catalogue: exactly 15 packages (scripts/release/
+  catalogue-lock.sh): approvals config durable evalkit evidence
+  httpbound identity lifecycle observe policy providerkit resilience
+  river runlib webauth. minirun's T1 slot is satisfied DIRECTLY by
+  frozen kernel/minirun (t1/doc.go) — no wrapper allowed.
+- Class D engine: t1/durable (Runtime: Define/Register/Create/Resume/
+  Signal/Cancel/AdoptVersion/DueWakeups/StuckWorkflows; Store:
+  InstallFence/CAS/Checkpoint/IncrementAttempts/InsertSignal/
+  LastConsumedSignal/ParkWait/DueWakeups/StuckWorkflows/AdoptVersion/
+  ListSteps; migrations 000001–000003) + t1/river drivers
+  (ResumeWorker/SweepWorker, FencingMiddleware, Enqueue/EnqueueTx).
+- Reference Miniapp: miniapps/mom_n_pop/estimator (OWN module,
+  relative replaces to ../../../t1 + ../../../kernel) — hand-rolled
+  main.go/wire.go/server/usecase/worker/persist; the pattern api/
+  must generalize. NOTE: sibling lane module uses an ABSOLUTE
+  replace to this checkout (export-independence gap, P3/P4 matter).
+
+## Capability → mechanism → authority → status
+
+### Identity, tenancy, authorization (engine: YES per §5 test)
+
+- Tenant+principal generation: K1/K2 + t1/identity (Identity,
+  WithIdentity/FromContext, RequireTenant, Delegate, carrier
+  Inject/Extract). DONE. Authority: K1/K2.
+- Permission check: K3 authz.Check + CheckTx (in-tx policy) +
+  StaticPolicy/DenyAll; minirun TickPermission/BatchPermission
+  constructors for B/C; estimator/policy.go = Miniapp policy-data
+  precedent. DONE (mechanism); per-op policy DATA stays Miniapp-
+  supplied by design. Authority: K3.
+- Session ingress (A over HTTP): t1/webauth (Memory sessions;
+  PG sessions explicitly keep-memory per prompt77 R3) + t1/httpbound
+  (Server/Mux/Serve/Shutdown/secureHeaders). PART —
+  session→Identity→Permission wiring is Miniapp-hand-rolled today
+  (estimator server/); ADAPT standardizes it.
+
+### Class A sync executor (engine: YES — tx open/commit)
+
+- NO engine-owned sync-op executor exists: today the Miniapp opens
+  its own tx and calls use-case code directly. ADAPT: api/ owns the
+  Query/Command executor (open tx → identity → K3 check → handler
+  → commit/rollback), composed of K1/K2/K3 + pgx. No frozen change.
+- Read-only Query enforcement: PART — pgx read-only tx mode is
+  available to the adapter (SET TRANSACTION READ ONLY); compiler
+  separation via distinct Reader/Writer types is ADAPT (novel
+  types). Least-privilege DB ROLES are deployment, not code (per
+  authority §5 — plan must say so).
+
+### LogicalKey / KeyedBy / Uses (Spec fields)
+
+- LogicalKey→idempotency composition: K6 Key/Claim/Complete/Fail/
+  Adopt/Renew + Fence ✓ DONE (mechanism); the composition rule
+  (tenant+op+exec+site→Key) is ADAPT (novel rule; EffectKey
+  length-prefix precedent in t1/durable/runtime.go StepCtx).
+- KeyedBy aggregate serialization: GAP-mechanism — advisory locks
+  used ONLY for migrations (kernel/pgstore, t1/evidence). ADAPT-
+  feasible via pg_advisory_xact_lock keyed by hash(KeyedBy) inside
+  the api/ executor: no new primitive, but needs design + proof.
+  Status: ADAPT (adapter-owned, must be proven; P4).
+- Uses allowlist: no mechanism; ADAPT (registry check at Effect
+  entry + admission rule). No frozen change.
+
+### Class B Job (engine: YES — schedule/deliver; River per D1)
+
+- Delivery/scheduling/retries: River + t1/river Runner/Client,
+  FencingMiddleware, MaxAttempts default, sweep redrive. DONE.
+  Authority: River (D1); execution safety: minirun/K5–K8.
+- Job handler context (Task: Load+Tx+Effect): ADAPT — no Task type
+  exists; verbs compose K6/DoEffect/providerkit (see Effects).
+- Job identity/dedup: River job identity + K6 claims via middleware.
+  DONE (mechanism); LogicalKey binding is ADAPT.
+
+### Class C Batch (engine: YES — progress/cursors)
+
+- RunBatch (claims, fencing, attempts, BatchPolicy bounds,
+  BatchReport) + pgstore CursorStore (Load/Save/reconcileCursorMiss)
+  + cancel. DONE. Authority: kernel/minirun + pgstore.
+- Source/digest/record-identity standardization: Miniapp-userland
+  precedent ONLY (estimator/contacts digestOf + evidence record).
+  ADAPT: api/ defines the Source contract + digest rule. No second
+  batch engine: adapter calls RunBatch.
+- Batch launch op (Start→C): PART — no "create batch run" primitive;
+  ADAPT via River job driving RunBatch (precedent pattern exists in
+  estimator worker wiring).
+
+### Class D Flow (engine: YES — durability; PG-native, WU-RTD done)
+
+- Step engine: Define/Register/Create/Resume with InstallFence
+  linearization, CAS, fenced Checkpoint, Park/Signal/Timer,
+  DueWakeups/StuckWorkflows sweeps, Cancel, AdoptVersion,
+  version-skew hold. DONE. Authority: t1/durable + t1/river drivers.
+- Flow-AS-A-FUNCTION with inline verb sites: GAP (structural —
+  engine is forward-only STEP-INDEX; history is per-step
+  (Prior/StepRecord), not per-verb-site; Run functions re-invoke
+  whole steps). ADAPT options exist (single-step replay host,
+  builder-style declaration) but EACH changes either the proposed
+  API or requires adapter-owned verb journaling. TOP P4 §d item;
+  probable owner decision. NO silent choice allowed.
+- Tx-verb (app-writes + checkpoint in ONE tx): GAP (structural —
+  Store exposes NO tx participation; steps write via their own
+  pool, checkpoint separately). Precedents for tx-participation:
+  approvals.DecideTx + river.EnqueueTx (in-tx variants exist for
+  THOSE stores). Durable-tx would be a frozen-contract change →
+  BLOCKED unless owner authorizes; else plan must specify the
+  honest weaker semantic (see Start/Deliver relay below).
+- Wait/Sleep: Park (single channel OR timer; deterministic-channel
+  rule; stored-deadline-wins; µs truncation) + Signal/InsertSignal
+  + DueWakeups. DONE (mechanism). OR-waits deliberately unsupported
+  (engine rule — api/ must not promise them).
+- Version: Definition.Version + AdoptVersion (held→pending) +
+  skew-hold. DONE. Cross-version step-reorder stays human-reviewed
+  (known residual from prompt76).
+
+### Effects + UNKNOWN (engine: YES per §5 test)
+
+- DoEffect (claim→attempt→journal CONFIRMED/FAILED/UNKNOWN;
+  EffectUnknownError) + AdoptAndDecide + quarantineAbandoned +
+  DoReconcile (UNKNOWN→resolved on ReconcileEvidence ONLY) +
+  K5 journal + K8 receipts + providerkit.Ambiguous (fail-safe
+  classify: unknown shapes ⇒ ambiguous) + Sender.Issue/Query.
+  DONE (mechanism). Authority: minirun/K5–K8 + providerkit.
+- Engine-DRIVEN reconcile loop + parked-execution resumption: today
+  Miniapp-userland (estimator followup/ + approval/). ADAPT: api/
+  owns the loop (Capability.Reconcile → Query evidence →
+  DoReconcile → resume/hold-for-intervention). No new primitive.
+- Generic Capability[Req,Resp]: MISSING as such — Sender is
+  email-shaped (to/subject/body/key). ADAPT: api/ defines the
+  generic face (recall F-D1: non-generic registration face
+  required) mapping onto the Sender/DoEffect pattern.
+
+### Start / Deliver atomicity (engine: YES — "cannot disconnect")
+
+- Start→B: river.EnqueueTx (enqueue inside the caller's pgx.Tx).
+  DONE — true same-tx continuation for Commands.
+- Start→C/D + Deliver→D: durable Create/InsertSignal have NO tx
+  variant → same-tx UNAVAILABLE (frozen-contract change to add).
+  Honest alternative (no frozen change): RELAYED continuation —
+  EnqueueTx a durable-create/signal River job in the Command tx
+  (commit ⇒ guaranteed continuation via at-least-once River +
+  idempotent Create-by-derived-ID / signal dedup). Weaker than
+  same-tx (visible pending window; relay-job failure modes) but
+  uses ONLY existing authorities. P4 §tx must specify + prove;
+  plan must NOT claim same-tx for D paths. (No existing Miniapp
+  tx-outbox: gateway/outbox.go is a Studio-side JSON-file callback
+  queue — unrelated.)
+- approvals.DecideTx precedent shows the tx-participation SHAPE the
+  codebase already accepts (querier iface over Pool-or-Tx).
+
+### Contract / dispatch / entry ( Studio handoff boundary)
+
+- admit.Manifest (miniapp.json: id/owner/workflows[class+files+
+  crash_tests]+substrate+adr_ref+allow/deny) + classbind + substrate
+  + crashproof + coverage checks. DONE (Studio-side admission).
+  "Registrations ⇒ derived Contract" is ADAPT: api/ generates
+  manifest+spec FROM the registry (must match admit schema; Drift =
+  fail). Authority for TRUTH stays admit/Studio; api/ is a
+  generator, not a second authority.
+- Runtime dispatch: River Kind() (B), durable registry by name (D),
+  hand-rolled server routes (A), direct calls (C). PART — ADAPT
+  unifies behind operation refs. No name registry exists; api/
+  owns duplicate-registration behavior.
+- miniapp.Run(app) entry: MISSING — estimator main.go/wire.go is the
+  hand-rolled precedent. ADAPT (novel; lifecycle/shutdown via
+  t1/lifecycle + observe.Setup).
+
+### Cross-cutting (observe, lifecycle, conformance, DSN)
+
+- observe (OTel Setup/Start/Emit/Counter/correlation) + lifecycle
+  (Hook) + httpbound serve/shutdown. DONE. Authority: T1.
+- Conformance: kernel/kerneltest suites (per-K) + t1/evalkit
+  (Clock/Failer/AdversarialStrings = test HELPERS, not a runner).
+  PART — api/ conformance suites are ADAPT (new suites, existing
+  helpers + patterns).
+- verify-full: enforced STUDIO-side ONLY (cmd/studio/bind.go
+  normalizeDSNFile, dbenv/neon.go). NO Miniapp-side enforcement
+  found (zero hits in t1/kernel/estimator). api/ MUST carry DSN
+  hygiene itself: import dbenv (root-module dep — P3 direction
+  matter) or re-implement the check (tiny, but second-implementation
+  tension). P4/P5 decision item; production verify-full stays
+  mandatory either way.
+
+## Technology-boundary conformance (mandate §3)
+
+- Go application framework ✓ (go 1.27.3; kernel self-contained
+  stdlib+pgx so Minipps require it without Studio).
+- PostgreSQL ✓ (pgx/v5; pgstore canonical adapter; migrations
+  per store; Docker-first for future API tests per mandate §H —
+  plan content, not this track).
+- Neon approved hosted/prod ✓ (dbenv/neon.go; verify-full Studio-side).
+- River + DBOS within approved decisions ✓ (River v0.51.2 pinned,
+  t1/river; DBOS confined to w1pilot, untouched).
+- Class D PG-native ✓ (t1/durable + 000001–000003; no Restate;
+  no second durable engine proposed).
+- No second authorities proposed in this map: every ADAPT item
+  composes existing owners; the two GAPs (Flow-function replay,
+  durable-tx) are marked for honest disposition, not workarounds.

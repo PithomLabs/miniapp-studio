@@ -1,0 +1,127 @@
+== R10-LIVE kernel PG18 leg (k18 only per owner disposition) ==
+date: 20261205T141844Z
+mode: FLY (same-region ephemeral runner; qualifies VA-HOST on green)
+commit: 2330c78511d8ed7593e5b697148ef8a7cecb907d (branch release-v0.1.0-closeout, verified on origin)
+runner: app=studio-hosted-runner org=personal region=iad image=docker.io/library/golang:1.27-bookworm vm=shared-cpu-1x mem=1024MB machine=kleg-20261205T141838Z-2549384 ceiling=2700s
+secret: KERNEL_TEST_DATABASE_URL staged on studio-hosted-runner (removal verified post-run)
+Searching for image 'docker.io/library/golang:1.27-bookworm' remotely...
+image found: img_nlo9435ye8z0vwxz
+Image: docker-hub-mirror.fly.io/library/golang:1.27-bookworm@sha256:6860a573025fcd35aba4f1b23e858b1c1dcd425d53fa73562e169a6ab1c2339a
+Image size: 301 MB
+
+Success! A Machine has been successfully launched in app studio-hosted-runner
+ Machine ID: 82dd667ae916e8
+ Version: 01M9394XTZ0A4W1XGZ0RVXKFKA
+ State: created
+
+ Attempting to start machine...
+
+==> Monitoring health checks
+No health checks found
+
+Machine started, you can connect via the following private ip
+  fdaa:0:115f:a7b:34d:944a:589:2
+job kleg-20261205T141838Z-2549384: image sha256:6860a573025fcd35aba4f1b23e858b1c1dcd425d53fa73562e169a6ab1c2339a
+--- remote output (kleg-20261205T141838Z-2549384) ---
+2026-12-05T14:48:52Z app[82dd667ae916e8] iad [info]    --- PASS: TestBatchBoundsPostgres/overall-timeout (0.88s)
+2026-12-05T14:48:52Z app[82dd667ae916e8] iad [info]    --- PASS: TestBatchBoundsPostgres/item-timeout-continue (0.17s)
+2026-12-05T14:48:52Z app[82dd667ae916e8] iad [info]    --- PASS: TestBatchBoundsPostgres/item-timeout-abort-noncooperative (0.65s)
+2026-12-05T14:48:52Z app[82dd667ae916e8] iad [info]=== RUN   TestTickEffectCompositionPostgres
+2026-12-05T14:48:52Z app[82dd667ae916e8] iad [info]=== RUN   TestTickEffectCompositionPostgres/replay-never-refires
+2026-12-05T14:48:53Z app[82dd667ae916e8] iad [info]=== RUN   TestTickEffectCompositionPostgres/crash-adopt-single-charge
+2026-12-05T14:48:53Z app[82dd667ae916e8] iad [info]--- PASS: TestTickEffectCompositionPostgres (0.44s)
+2026-12-05T14:48:53Z app[82dd667ae916e8] iad [info]    --- PASS: TestTickEffectCompositionPostgres/replay-never-refires (0.15s)
+2026-12-05T14:48:53Z app[82dd667ae916e8] iad [info]    --- PASS: TestTickEffectCompositionPostgres/crash-adopt-single-charge (0.20s)
+2026-12-05T14:48:53Z app[82dd667ae916e8] iad [info]=== RUN   TestTickTenantPostgres
+2026-12-05T14:48:53Z app[82dd667ae916e8] iad [info]=== RUN   TestTickTenantPostgres/independent-ticks
+2026-12-05T14:48:53Z app[82dd667ae916e8] iad [info]=== RUN   TestTickTenantPostgres/k3-binds-tenant
+2026-12-05T14:48:53Z app[82dd667ae916e8] iad [info]--- PASS: TestTickTenantPostgres (0.18s)
+2026-12-05T14:48:53Z app[82dd667ae916e8] iad [info]    --- PASS: TestTickTenantPostgres/independent-ticks (0.10s)
+2026-12-05T14:48:53Z app[82dd667ae916e8] iad [info]    --- PASS: TestTickTenantPostgres/k3-binds-tenant (0.00s)
+2026-12-05T14:48:53Z app[82dd667ae916e8] iad [info]=== RUN   TestBatchTenantPostgres
+2026-12-05T14:48:53Z app[82dd667ae916e8] iad [info]=== RUN   TestBatchTenantPostgres/independent-batches
+2026-12-05T14:48:53Z app[82dd667ae916e8] iad [info]=== RUN   TestBatchTenantPostgres/no-cross-resume
+2026-12-05T14:48:53Z app[82dd667ae916e8] iad [info]--- PASS: TestBatchTenantPostgres (0.33s)
+2026-12-05T14:48:53Z app[82dd667ae916e8] iad [info]    --- PASS: TestBatchTenantPostgres/independent-batches (0.12s)
+2026-12-05T14:48:53Z app[82dd667ae916e8] iad [info]    --- PASS: TestBatchTenantPostgres/no-cross-resume (0.12s)
+2026-12-05T14:48:53Z app[82dd667ae916e8] iad [info]=== RUN   TestItemSingleChargePostgres
+2026-12-05T14:48:54Z app[82dd667ae916e8] iad [info]--- PASS: TestItemSingleChargePostgres (0.38s)
+2026-12-05T14:48:54Z app[82dd667ae916e8] iad [info]=== RUN   TestDuplicateItemDeliveryPostgres
+2026-12-05T14:48:54Z app[82dd667ae916e8] iad [info]--- PASS: TestDuplicateItemDeliveryPostgres (0.17s)
+2026-12-05T14:48:54Z app[82dd667ae916e8] iad [info]=== RUN   TestItemRenewalStanddownPostgres
+2026-12-05T14:48:54Z app[82dd667ae916e8] iad [info]--- PASS: TestItemRenewalStanddownPostgres (0.33s)
+2026-12-05T14:48:54Z app[82dd667ae916e8] iad [info]=== RUN   TestConflictRedriveConvergePostgres
+2026-12-05T14:48:54Z app[82dd667ae916e8] iad [info]--- PASS: TestConflictRedriveConvergePostgres (0.34s)
+2026-12-05T14:48:54Z app[82dd667ae916e8] iad [info]=== RUN   TestConflictingListsPostgres
+2026-12-05T14:48:55Z app[82dd667ae916e8] iad [info]--- PASS: TestConflictingListsPostgres (0.17s)
+2026-12-05T14:48:55Z app[82dd667ae916e8] iad [info]=== RUN   TestOrderingEnforcedPostgres
+2026-12-05T14:48:55Z app[82dd667ae916e8] iad [info]=== RUN   TestOrderingEnforcedPostgres/tick-swallow-fails
+2026-12-05T14:48:55Z app[82dd667ae916e8] iad [info]=== RUN   TestOrderingEnforcedPostgres/batch-swallow-aborts
+2026-12-05T14:48:55Z app[82dd667ae916e8] iad [info]=== RUN   TestOrderingEnforcedPostgres/batch-swallow-continue-records
+2026-12-05T14:48:55Z app[82dd667ae916e8] iad [info]=== RUN   TestOrderingEnforcedPostgres/confirmed-advances
+2026-12-05T14:48:55Z app[82dd667ae916e8] iad [info]--- PASS: TestOrderingEnforcedPostgres (0.40s)
+2026-12-05T14:48:55Z app[82dd667ae916e8] iad [info]    --- PASS: TestOrderingEnforcedPostgres/tick-swallow-fails (0.11s)
+2026-12-05T14:48:55Z app[82dd667ae916e8] iad [info]    --- PASS: TestOrderingEnforcedPostgres/batch-swallow-aborts (0.06s)
+2026-12-05T14:48:55Z app[82dd667ae916e8] iad [info]    --- PASS: TestOrderingEnforcedPostgres/batch-swallow-continue-records (0.07s)
+2026-12-05T14:48:55Z app[82dd667ae916e8] iad [info]    --- PASS: TestOrderingEnforcedPostgres/confirmed-advances (0.07s)
+2026-12-05T14:48:55Z app[82dd667ae916e8] iad [info]=== RUN   TestRetryExhaustionReportPostgres
+2026-12-05T14:48:55Z app[82dd667ae916e8] iad [info]--- PASS: TestRetryExhaustionReportPostgres (0.17s)
+2026-12-05T14:48:55Z app[82dd667ae916e8] iad [info]=== RUN   TestCheckConstraintsEnforced
+2026-12-05T14:48:55Z app[82dd667ae916e8] iad [info]--- PASS: TestCheckConstraintsEnforced (0.11s)
+2026-12-05T14:48:55Z app[82dd667ae916e8] iad [info]=== RUN   TestPurePathsLeaveNoRows
+2026-12-05T14:48:55Z app[82dd667ae916e8] iad [info]--- PASS: TestPurePathsLeaveNoRows (0.16s)
+2026-12-05T14:48:55Z app[82dd667ae916e8] iad [info]=== RUN   TestCancelLifecyclePostgres
+2026-12-05T14:48:56Z app[82dd667ae916e8] iad [info]=== RUN   TestCancelLifecyclePostgres/tick-preemptive
+2026-12-05T14:48:56Z app[82dd667ae916e8] iad [info]=== RUN   TestCancelLifecyclePostgres/tick-request-refuses-record
+2026-12-05T14:48:56Z app[82dd667ae916e8] iad [info]=== RUN   TestCancelLifecyclePostgres/tick-settle-quiesces-holder
+2026-12-05T14:48:56Z app[82dd667ae916e8] iad [info]=== RUN   TestCancelLifecyclePostgres/tick-terminal-replay
+2026-12-05T14:48:56Z app[82dd667ae916e8] iad [info]=== RUN   TestCancelLifecyclePostgres/tick-failed-then-cancel-replays-generic
+2026-12-05T14:48:56Z app[82dd667ae916e8] iad [info]=== RUN   TestCancelLifecyclePostgres/tick-deny-and-tenant
+2026-12-05T14:48:56Z app[82dd667ae916e8] iad [info]=== RUN   TestCancelLifecyclePostgres/batch-preemptive
+2026-12-05T14:48:56Z app[82dd667ae916e8] iad [info]=== RUN   TestCancelLifecyclePostgres/batch-cancel-mid-run
+2026-12-05T14:48:56Z app[82dd667ae916e8] iad [info]=== RUN   TestCancelLifecyclePostgres/batch-aborted-direct-close
+2026-12-05T14:48:56Z app[82dd667ae916e8] iad [info]=== RUN   TestCancelLifecyclePostgres/batch-completed-replay
+2026-12-05T14:48:56Z app[82dd667ae916e8] iad [info]=== RUN   TestCancelLifecyclePostgres/gated-claim-adopt-determinism
+2026-12-05T14:48:56Z app[82dd667ae916e8] iad [info]=== RUN   TestCancelLifecyclePostgres/cancel-vs-complete-race
+2026-12-05T14:48:57Z app[82dd667ae916e8] iad [info]=== RUN   TestCancelLifecyclePostgres/revoke-vs-cancel-serialized
+2026-12-05T14:48:57Z app[82dd667ae916e8] iad [info]--- PASS: TestCancelLifecyclePostgres (1.83s)
+2026-12-05T14:48:57Z app[82dd667ae916e8] iad [info]    --- PASS: TestCancelLifecyclePostgres/tick-preemptive (0.03s)
+2026-12-05T14:48:57Z app[82dd667ae916e8] iad [info]    --- PASS: TestCancelLifecyclePostgres/tick-request-refuses-record (0.05s)
+2026-12-05T14:48:57Z app[82dd667ae916e8] iad [info]    --- PASS: TestCancelLifecyclePostgres/tick-settle-quiesces-holder (0.13s)
+2026-12-05T14:48:57Z app[82dd667ae916e8] iad [info]    --- PASS: TestCancelLifecyclePostgres/tick-terminal-replay (0.04s)
+2026-12-05T14:48:57Z app[82dd667ae916e8] iad [info]    --- PASS: TestCancelLifecyclePostgres/tick-failed-then-cancel-replays-generic (0.04s)
+2026-12-05T14:48:57Z app[82dd667ae916e8] iad [info]    --- PASS: TestCancelLifecyclePostgres/tick-deny-and-tenant (0.02s)
+2026-12-05T14:48:57Z app[82dd667ae916e8] iad [info]    --- PASS: TestCancelLifecyclePostgres/batch-preemptive (0.02s)
+2026-12-05T14:48:57Z app[82dd667ae916e8] iad [info]    --- PASS: TestCancelLifecyclePostgres/batch-cancel-mid-run (0.06s)
+2026-12-05T14:48:57Z app[82dd667ae916e8] iad [info]    --- PASS: TestCancelLifecyclePostgres/batch-aborted-direct-close (0.03s)
+2026-12-05T14:48:57Z app[82dd667ae916e8] iad [info]    --- PASS: TestCancelLifecyclePostgres/batch-completed-replay (0.04s)
+2026-12-05T14:48:57Z app[82dd667ae916e8] iad [info]    --- PASS: TestCancelLifecyclePostgres/gated-claim-adopt-determinism (0.05s)
+2026-12-05T14:48:57Z app[82dd667ae916e8] iad [info]    --- PASS: TestCancelLifecyclePostgres/cancel-vs-complete-race (0.97s)
+2026-12-05T14:48:57Z app[82dd667ae916e8] iad [info]    --- PASS: TestCancelLifecyclePostgres/revoke-vs-cancel-serialized (0.24s)
+2026-12-05T14:48:57Z app[82dd667ae916e8] iad [info]=== RUN   TestLifecycleDeniedRollbackPostgres
+2026-12-05T14:48:57Z app[82dd667ae916e8] iad [info]--- PASS: TestLifecycleDeniedRollbackPostgres (0.13s)
+2026-12-05T14:48:57Z app[82dd667ae916e8] iad [info]=== RUN   TestLifecycleCommitFailureRollbackPostgres
+2026-12-05T14:48:58Z app[82dd667ae916e8] iad [info]--- PASS: TestLifecycleCommitFailureRollbackPostgres (0.18s)
+2026-12-05T14:48:58Z app[82dd667ae916e8] iad [info]=== RUN   TestEvidenceFailureTickFailedPostgres
+2026-12-05T14:48:58Z app[82dd667ae916e8] iad [info]--- PASS: TestEvidenceFailureTickFailedPostgres (0.14s)
+2026-12-05T14:48:58Z app[82dd667ae916e8] iad [info]PASS
+2026-12-05T14:48:59Z app[82dd667ae916e8] iad [info]ok  	github.com/PithomLabs/miniapp-kernel/pgstore	45.601s
+2026-12-05T14:48:59Z app[82dd667ae916e8] iad [info]shard S4: exit=0
+2026-12-05T14:48:59Z app[82dd667ae916e8] iad [info]=== SHARD TALLY ===
+2026-12-05T14:48:59Z app[82dd667ae916e8] iad [info]S1: exit=0 pass=11 fail=0 race=0 panic=0 suites=TestPauseBetweenVerifyAndDecide TestBundleHookErrorRollsBack TestDownThenMigrateConverges TestK4AuditPostgres TestK6IdempotencyPostgres TestMigrateIdempotent TestK6FencesPostgres TestAdoptSQLUsesDBTime TestMigrateConcurrentFirstBoot TestK5JournalPostgres TestK8ReceiptsPostgres
+2026-12-05T14:48:59Z app[82dd667ae916e8] iad [info]S2: exit=0 pass=4 fail=0 race=0 panic=0 suites=TestTickPostgres TestBatchPostgres TestDoEffectPostgres TestCursorPostgres
+2026-12-05T14:48:59Z app[82dd667ae916e8] iad [info]S3: exit=0 pass=2 fail=0 race=0 panic=0 suites=TestTickRedrivePostgres TestDoEffectFencesPostgres
+2026-12-05T14:48:59Z app[82dd667ae916e8] iad [info]S4: exit=0 pass=29 fail=0 race=0 panic=0 suites=TestBatchRedrivePostgres TestEvidenceFailurePostgres TestBatchKeyIsolationPostgres TestTickClosedPool TestAuthorizedLifecyclePostgres TestAtomicRacePostgres TestAtomicCrashPostgres TestSuccessReadbacksPostgres TestTickAuthzPostgres TestBatchAuthzPostgres TestDecideRecheckPostgres TestTickTimeoutPostgres TestBatchBoundsPostgres TestTickEffectCompositionPostgres TestTickTenantPostgres TestBatchTenantPostgres TestItemSingleChargePostgres TestDuplicateItemDeliveryPostgres TestItemRenewalStanddownPostgres TestConflictRedriveConvergePostgres TestConflictingListsPostgres TestOrderingEnforcedPostgres TestRetryExhaustionReportPostgres TestCheckConstraintsEnforced TestPurePathsLeaveNoRows TestCancelLifecyclePostgres TestLifecycleDeniedRollbackPostgres TestLifecycleCommitFailureRollbackPostgres TestEvidenceFailureTickFailedPostgres
+2026-12-05T14:48:59Z app[82dd667ae916e8] iad [info]tally: combined=0
+2026-12-05T14:48:59Z app[82dd667ae916e8] iad [info]runner: shards done (exit 0)
+2026-12-05T14:48:59Z app[82dd667ae916e8] iad [info]RUNNER_EXITCODE=0
+2026-12-05T14:48:59Z app[82dd667ae916e8] iad [info] INFO Main child exited normally with code: 0
+2026-12-05T14:48:59Z app[82dd667ae916e8] iad [info] INFO Starting clean up.
+2026-12-05T14:48:59Z app[82dd667ae916e8] iad [info] INFO All remaining guest processes reaped
+2026-12-05T14:48:59Z app[82dd667ae916e8] iad [info] INFO Starting filesystem shutdown
+2026-12-05T14:48:59Z app[82dd667ae916e8] iad [info] INFO Guest filesystem shutdown complete
+2026-12-05T14:48:59Z app[82dd667ae916e8] iad [info] WARN can't run hallpass: an unhandled IO error occurred: No child process (os error 10)
+2026-12-05T14:48:59Z app[82dd667ae916e8] iad [info][ 1787.352847] reboot: Restarting system
+2026-12-05T14:49:00Z runner[82dd667ae916e8] iad [info]machine restart policy set to 'no', not restarting
+--- end remote output ---
+runner: remote exit code 0

@@ -1,0 +1,88 @@
+# R6 M3 remediation (specbuild disposition) — v1
+date-utc: 2026-12-04
+
+## Finding
+M3: v1-spec-consumer offender sets changed without running the
+acceptance-remediation plan §2 disposition process (new importer
+specbuild + guard-test failures).
+
+## Root cause
+Two distinct causes, not one: (1) the dbenv guard's exclusion
+list predates four legitimate policy-only importers (test fails
+since HEAD, never green); (2) three spec importers postdate the
+29-file §2 sweep (two at HEAD, one untracked pre-R-track) and
+were never dispositioned. No E6 code change altered either set
+(the review's drift claim traces to uncommitted-era skew, not to
+an E6 edit — both sets reproduce identically minus the one
+untracked file).
+
+## Baseline reproduction (clean HEAD 9278e64 worktree)
+- TestNoProdDbenvImport @HEAD: {cmd/studio/configcred.go,
+  cmd/studio/dsncheck.go, cmd/studio/mcp.go, store/pool.go} —
+  IDENTICAL to current tree. Pre-existing, untouched by v0.1.0.
+- TestV1ImporterAllowlist @HEAD: {admit/classbind.go,
+  admit/summary.go}; current adds miniapps/mom_n_pop/
+  specbuild/main.go (untracked, pre-R-track Copy-B-era file).
+- The §2.2 corrected sweep re-run on the current tree yields
+  the same 29 + these 3 (32 total; specbuild replaces none).
+
+## §2-table (supplement; plan v2 immutable, record lives here)
+dbenv (exclusion + symbol confinement, migrate.go precedent):
+- store/pool.go — dbenv.Pool/CheckEndpoint/EndpointPolicy.
+  Legitimate: audited base constructor (policy registry
+  entry); boundary test contradicts the blessed path.
+- cmd/studio/dsncheck.go — CheckEndpoint/EndpointPolicy/
+  PolicyFromEnv. Legitimate: TB7 CLI boundary validation.
+- cmd/studio/configcred.go — dbenv.Pool. Legitimate:
+  credential-check connectivity probe (pinned pool).
+- cmd/studio/mcp.go — CheckEndpoint/PolicyFromFile/
+  RefuseProductionBranch. Legitimate: dev-serve endpoint
+  guarding. All main-package (unimportable by request paths);
+  zero test-credential/provisioning symbols (audited).
+spec (Deferred-with-reason, §4 rows):
+- admit/classbind.go (spec.ClassA, spec.Validate) — R6.
+  Reason: class/substrate binding enforcement consumes
+  execution-class labels pending the D6 owner decision +
+  capability-registry landing zone.
+- admit/summary.go (spec.MiniappSpec, RiskIrreversible,
+  TrustConfirm) — R7. Reason: review-card rendering of the
+  v1 model pending a v4-native presentation target.
+- miniapps/mom_n_pop/specbuild/main.go (spec.Validate) — R1.
+  Reason: deterministic v1 generation lane pending a
+  v4-native generation target + D6.
+Refactor alternative rejected for all seven: removing the
+imports would duplicate endpoint policy (dbenv) or force the
+v4 migration/cutover (spec) — both out of scope and gated
+elsewhere (D6, cutover approval).
+
+## Correction
+- store/provision_guard_test.go: 4 dbenv exclusions with
+  per-file justification + TestPolicyOnlyDbenvSymbolRestriction
+  (banned symbols + positive controls); 3 spec allowlist
+  entries citing this record + positive controls; extracted
+  specOffenders + TestV1ImporterAllowlistFixture (allowed +
+  blocked + test-file directions).
+- Docstring scope list updated to match.
+
+## RED evidence
+- Pre-disposition transcripts (this session): both tests fail
+  naming exactly the 7 files above (dbenv 4, spec 3).
+- Fixture test pins the blocked direction permanently.
+
+## GREEN evidence
+- `go test ./store/` green (incl. 2 new tests).
+- task policy:check green (unchanged registry still holds).
+
+## Broader gates
+- walkGo already excludes vendor (§2.5 satisfied, verified).
+- No production code touched (test + disposition records only).
+
+## Remaining limitations
+- The 3 spec Deferred rows still need D6 + landing zones
+  (promotion conditions in the remediation plan, not here).
+- dbenv exclusions are narrow by test; any widening fails.
+
+## Disposition
+MAJOR CLOSED. Invariant holds: every production spec importer
+is dispositioned and enforced; every dbenv importer is
+audited-or-excluded with symbol confinement.

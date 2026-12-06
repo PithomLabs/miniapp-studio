@@ -29,7 +29,7 @@ resolve() {
     *) printf '%s\n' "$ROOT/$_p" ;;
   esac
 }
-METADATA="$(resolve "${MCP_DEV_METADATA:-./dev-neon.json}")"
+METADATA="$(resolve "${MCP_DEV_METADATA:-$HOME/.config/miniapp-studio/dev-neon.json}")"
 DSN_FILE="$(resolve "${MCP_DEV_DSN:-$HOME/.config/miniapp-studio/dev.dsn}")"
 for _f in "$METADATA" "$DSN_FILE"; do
   [ -f "$_f" ] || { mcp_err "missing dev binding file: $_f (run task dev:bind first)"; exit 2; }

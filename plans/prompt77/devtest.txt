@@ -1,0 +1,36 @@
+    -- 1. What is every backend doing right now?
+    SELECT state, wait_event_type, wait_event, count(*)
+    FROM pg_stat_activity GROUP BY 1,2,3 ORDER BY 4 DESC;
+    
+#	state	wait_event_type	wait_event	count
+1	idle	Client	ClientRead	10
+2		Extension	Extension	2
+3		Activity	AutovacuumMain	1
+4		Activity	CheckpointerMain	1
+5		Activity	WalWriterMain	1
+6		Activity	BgwriterHibernate	1
+7	active			1
+8		Activity	LogicalLauncherMain	1
+
+    -- 2. Any long-running queries?
+    SELECT pid, now() - query_start AS running_for, state, left(query, 120)
+    FROM pg_stat_activity WHERE state != 'idle' ORDER BY query_start;
+
+#	pid	running_for	state	left
+1	1811	00:00:00	active	SELECT pid, now() - query_start AS running_for, state, left(query, 120) FROM pg_stat_activity WHERE state != 'idle'
+
+
+-- 3. Lock contention / deadlocks on neondb?
+    SELECT numbackends, xact_commit, xact_rollback, conflicts, deadlocks
+    FROM pg_stat_database WHERE datname = 'neondb';
+
+
+#	numbackends	xact_commit	xact_rollback	conflicts	deadlocks
+1	1	464	4	0	0
+
+
+    -- 4. Leftover run databases from killed runs?
+    SELECT count(*) FROM pg_database WHERE datname LIKE 'studio_test_run_%';
+
+
+count 0    

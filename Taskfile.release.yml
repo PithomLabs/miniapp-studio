@@ -1,0 +1,19 @@
+# Release gate umbrella (v0.1.0 §12). Runs every hermetic gate
+# with per-gate evidence; owner-terminal legs are named, not run.
+version: "3"
+
+tasks:
+  gates:
+    desc: Run all hermetic §12 gates with evidence pack
+    cmds:
+      - ./scripts/release/gates.sh
+
+  gates:ci-parity:
+    desc: Assert CI jobs mirror Taskfile gates (static check)
+    cmds:
+      - ./scripts/release/ci-parity.sh
+
+  catalogue-lock:
+    desc: Assert the T1 catalogue matches the locked set (freeze gate)
+    cmds:
+      - ./scripts/release/catalogue-lock.sh

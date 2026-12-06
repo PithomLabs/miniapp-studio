@@ -1,0 +1,43 @@
+# S1 SB1 serve lifecycle — v1
+date-utc: 2026-12-04
+
+## RED (old behavior, new tests)
+`go test . -run 'TestServeStaysAliveAndServes|
+TestServeOccupiedPortFails|TestServeRunnerStartErrorPropagates|
+TestServeCancelBeforeReady' -count=1`:
+- FAIL TestServeStaysAliveAndServes: "serve exited early
+  with code 0; want still alive" — the SB1 defect exactly
+  (nil Start return treated as termination).
+- FAIL TestServeOccupiedPortFails: "exited 0; want
+  failure" — bind failure masked by the same race.
+- PASS TestServeRunnerStartErrorPropagates (guard).
+- PASS TestServeCancelBeforeReady (guard).
+Method: genuine runServe path + real httpbound server +
+semantics-faithful runner (nil-on-started per pinned
+River v0.51.2 source); unauthenticated GET /login probe.
+
+## FIX (main.go runServe + t1/httpbound)
+- Start called synchronously; startup error fails fast.
+  Nil Start return is never read as a lifetime signal.
+- net.Listen before "serving on" print (bind failure
+  fails before any serving claim; workers drained).
+- Serve/ServeTLS on the bound listener (new httpbound
+  API; TLS pair loads before serving).
+- Main select: srvErr (drain workers; ErrServerClosed
+  is clean, anything else fails) vs ctx.Done
+  (graceful Shutdown then runner.Stop, exit 0).
+- httpbound gains Shutdown/Serve/ServeTLS (same-package
+  T1 improvement, no catalogue change). ListenAndServe
+  kept (compat); no production callers remain.
+
+## GREEN
+- estimator: 7/7 TestServe* incl. -race
+  (liveness+HTTP200+no-early-exit+graceful+listener-
+  closed, occupied-port, start-error, pre-ready
+  cancel, internal-stop drain, repeated start/stop).
+- t1/httpbound: 8/8 incl. -race (incl. new Serve +
+  Shutdown + ServeTLS-pair tests).
+## SB1 acceptance: root cause corrected; RED→GREEN
+proven; serve stays alive + reachable; failures
+honest; shutdown graceful; race green; no false
+serving claim (bind precedes print).

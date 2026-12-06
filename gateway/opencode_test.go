@@ -281,9 +281,8 @@ func TestAdapterStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Drain one event tick so the pump classifies the scripted lines, then
-	// check status while the run is still live.
-	_ = ch
+	// Poll status (not the event stream) while the run is live; the
+	// stream is drained after Cancel below to join the pump.
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		st, err := adapter.Status(ctx, ref)
@@ -304,6 +303,11 @@ func TestAdapterStatus(t *testing.T) {
 	if err := adapter.Cancel(ctx, ref); err != nil {
 		t.Fatal(err)
 	}
+	// Join the pump before TempDir cleanup: Cancel may return via the
+	// Kill path while the pump still runs, and close(events) follows
+	// the session write — draining proves the write landed first
+	// (undrained, cleanup raced the write: "directory not empty").
+	_ = drain(t, ch)
 }
 
 // TestAssignmentPromptStatesContract (§7): every assignment restates

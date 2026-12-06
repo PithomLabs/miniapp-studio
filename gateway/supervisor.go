@@ -3,6 +3,7 @@ package gateway
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -63,7 +64,8 @@ type Supervisor struct {
 type Process struct {
 	ID     string
 	cmd    *exec.Cmd
-	stdout io.ReadCloser
+	replay *replayBuffer
+	copied chan struct{}
 	ring   *tailBuffer
 	drain  chan struct{}
 	done   chan struct{}
@@ -71,6 +73,71 @@ type Process struct {
 	code   int
 	err    error
 }
+
+// replayBuffer retains everything written so readers arriving at any
+// time — live during the run or after exit — observe the full stream
+// plus EOF. The child pipe supports exactly one timely reader and is
+// destroyed by exec on Wait; the buffer decouples reader timing from
+// child lifetime. Memory is proportional to retained-run output,
+// consistent with the process registry keeping runs by design (a
+// future registry eviction bounds both together).
+type replayBuffer struct {
+	mu     sync.Mutex
+	cond   *sync.Cond
+	buf    []byte
+	closed bool
+}
+
+func newReplayBuffer() *replayBuffer {
+	b := &replayBuffer{}
+	b.cond = sync.NewCond(&b.mu)
+	return b
+}
+
+func (b *replayBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		return 0, errors.New("gateway: write to closed replay buffer")
+	}
+	b.buf = append(b.buf, p...)
+	b.cond.Broadcast()
+	return len(p), nil
+}
+
+func (b *replayBuffer) Close() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.closed = true
+	b.cond.Broadcast()
+	return nil
+}
+
+func (b *replayBuffer) newReader() *replayReader {
+	return &replayReader{b: b}
+}
+
+type replayReader struct {
+	b   *replayBuffer
+	off int
+}
+
+func (r *replayReader) Read(p []byte) (int, error) {
+	b := r.b
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for r.off >= len(b.buf) && !b.closed {
+		b.cond.Wait()
+	}
+	if r.off < len(b.buf) {
+		n := copy(p, b.buf[r.off:])
+		r.off += n
+		return n, nil
+	}
+	return 0, io.EOF
+}
+
+func (r *replayReader) Close() error { return nil }
 
 // NewSupervisor returns an empty supervisor. Identity must be assigned
 // before Start or every spawn refuses.
@@ -165,7 +232,8 @@ func (s *Supervisor) Start(ctx context.Context, id, dir, name string, args []str
 		return nil, fmt.Errorf("gateway: start %s: %w", name, err)
 	}
 	p := &Process{
-		ID: id, cmd: cmd, stdout: stdout,
+		ID: id, cmd: cmd,
+		replay: newReplayBuffer(), copied: make(chan struct{}),
 		ring: &tailBuffer{max: maxStderrTail}, drain: make(chan struct{}),
 		done: make(chan struct{}), code: -1,
 	}
@@ -174,6 +242,15 @@ func (s *Supervisor) Start(ctx context.Context, id, dir, name string, args []str
 		_, _ = io.Copy(p.ring, stderr)
 		_ = stderr.Close()
 		close(p.drain)
+	}()
+	// The stdout copier owns the pipe end-to-end (symmetric with the
+	// stderr drain): it consumes every byte from spawn, so reader
+	// timing can never lose output to exec's Wait-time pipe close.
+	go func() {
+		defer close(p.copied)
+		defer func() { _ = p.replay.Close() }()
+		_, _ = io.Copy(p.replay, stdout)
+		_ = stdout.Close()
 	}()
 	go p.reap()
 	return p, nil
@@ -199,10 +276,13 @@ func (s *Supervisor) Lookup(id string) (Proc, bool) {
 	return p, ok
 }
 
-// Stdout streams the child's standard output. The adapter scans NDJSON
-// events from it; EOF arrives when the child exits.
-func (p *Process) Stdout() io.Reader {
-	return p.stdout
+// Stdout returns a reader over the child's full standard output from
+// position zero: live readers block for new bytes (streaming), and
+// readers starting after exit still get everything plus EOF. Each
+// call gets an independent reader. Close when done (no-op today;
+// the supervisor owns the pipe). Never "file already closed".
+func (p *Process) Stdout() io.ReadCloser {
+	return p.replay.newReader()
 }
 
 // Stderr replays the bounded retained tail of the child's standard
@@ -248,7 +328,11 @@ func (p *Process) Wait() (int, error) {
 
 func (p *Process) reap() {
 	defer close(p.done)
-	defer func() { _ = p.stdout.Close() }()
+	// Copier first: its EOF proves every byte was consumed (pipe EOF
+	// delivers all prior bytes), so exec's Wait-time pipe close below
+	// cannot destroy readability. Same blocking profile as Wait alone
+	// (both unblock on child exit; Kill unblocks both).
+	<-p.copied
 	err := p.cmd.Wait()
 	<-p.drain
 	if err == nil {

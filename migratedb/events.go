@@ -17,7 +17,10 @@ type Event struct {
 	// NilVersion (-1) for lifecycle operations outside any version.
 	Version int
 	// Phase names the operation: open, ping, lock, unlock, version,
-	// run, set_version, drop, close, invalidate.
+	// run, set_version, drop, close, invalidate, plus the ambiguity
+	// sub-phases set_version_ambiguous, set_version_reconcile,
+	// set_version_terminate, set_version_gate, set_version_reconnect,
+	// set_version_retry, set_version_pool_drain.
 	Phase string
 	// Elapsed is wall time spent in the operation.
 	Elapsed time.Duration
@@ -105,6 +108,10 @@ func classify(err error) string {
 	case errors.Is(err, context.Canceled):
 		return "canceled"
 	default:
+		var unknown *VersionUnknownError
+		if errors.As(err, &unknown) {
+			return "unknown"
+		}
 		return "error"
 	}
 }

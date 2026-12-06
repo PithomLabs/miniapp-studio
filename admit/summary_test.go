@@ -31,8 +31,9 @@ func TestSummarizePinsRows(t *testing.T) {
 	if len(s.Approvals) != 1 || !strings.Contains(s.Approvals[0], "durable workflow flow") {
 		t.Fatalf("approvals = %v", s.Approvals)
 	}
-	// The D+pgnative marker import is a real (stub-resolved) module edge.
-	if len(s.Modules) != 1 || s.Modules[0] != "github.com/PithomLabs/miniapp-studio" {
+	// The D+pgnative marker imports are real (stub-resolved) module
+	// edges (WU-RIVER-MOVE: durable marker now resolves via t1).
+	if len(s.Modules) != 2 || s.Modules[0] != "github.com/PithomLabs/miniapp-studio" || s.Modules[1] != "github.com/PithomLabs/miniapp-t1" {
 		t.Fatalf("modules = %v", s.Modules)
 	}
 	var buf bytes.Buffer

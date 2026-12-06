@@ -1,0 +1,16 @@
+# E1 Copy-B import evidence — v1
+target: 9278e64 (main) + worktree
+date-utc: 2026-12-04
+source (frozen provenance, untouched):
+  /home/chaschel/Documents/go/mom_pop_miniapp/
+dest: miniapps/mom_n_pop/
+command: cp -r NOTE-m2-estimator.md specbuild Taskfile.yml go.mod
+  spec estimator PLAN.md miniapp-studio/miniapps/mom_n_pop/
+
+## Byte-identity (observed)
+- NOTE-m2-estimator.md, Taskfile.yml, go.mod, PLAN.md: OK (cmp).
+- spec/, specbuild/, estimator/: OK (diff -rq, no output).
+- Pre-existing miniapps/mom_n_pop/plans/ (4 files) retained
+  untouched alongside the import (26 files total in dest).
+- Source tree unmodified (read-only copy; out-of-repo path now
+  frozen as provenance per ratification).

@@ -79,4 +79,11 @@ func (c *Config) withDefaults() {
 	if c.Sink == nil {
 		c.Sink = SlogSink(nil)
 	}
+	// Bound dial+handshake: pgx's handshake does not honor query
+	// contexts, so a server that never answers it would hang Open
+	// (and reconcile dials) past every deadline. Explicit caller
+	// values win; otherwise the op bound applies.
+	if c.ConnConfig.Config.ConnectTimeout <= 0 {
+		c.ConnConfig.Config.ConnectTimeout = c.OpTimeout
+	}
 }

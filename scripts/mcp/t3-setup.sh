@@ -22,13 +22,13 @@ resolve() {
     *) printf '%s\n' "$ROOT/$_p" ;;
   esac
 }
-METADATA="$(resolve "${MCP_DEV_METADATA:-./dev-neon.json}")"
+METADATA="$(resolve "${MCP_DEV_METADATA:-$HOME/.config/miniapp-studio/dev-neon.json}")"
 DSN="$(resolve "${MCP_DEV_DSN:-$HOME/.config/miniapp-studio/dev.dsn}")"
 OPERATORS="$(resolve "${MCP_DEV_OPERATORS:-$HOME/.config/miniapp-studio/operators.json}")"
 KEYS="$(resolve "${MCP_DEV_KEYS:-$HOME/.config/miniapp-studio/miniapp-keys.json}")"
 GRANTS="$(resolve "${MCP_DEV_GRANTS:-$HOME/.config/miniapp-studio/miniapp-grants.json}")"
 APPPW="$(resolve "${MCP_DEV_APP_PASSWORD:-$HOME/.config/miniapp-studio/app-role.pw}")"
-MARKER="$(resolve "${MCP_DEV_MARKER:-./dev-serve.json}")"
+MARKER="$(resolve "${MCP_DEV_MARKER:-$HOME/.config/miniapp-studio/dev-serve.json}")"
 for _f in "$METADATA" "$DSN"; do
   [ -f "$_f" ] || { mcp_err "missing dev binding file: $_f (run task dev:bind first)"; exit 2; }
 done

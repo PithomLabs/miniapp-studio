@@ -1,0 +1,74 @@
+# R3 M4 remediation (durable production state) — v1
+date-utc: 2026-12-04
+
+## Finding
+M4: production wiring used memory approvals/evidence; the
+recovery test rebuilt objects over the SAME memory stores
+(vacuous restart); real restart orphaned workflows permanently.
+
+## Root cause
+No durable implementations existed for the T1 approvals/evidence
+Store contracts, so production wired Memory; the recovery test
+then proved object reconstruction, not state survival.
+
+## Correction
+1. T1 evidence PGStore + migration + MigrateUp (advisory lock,
+   version table, idempotent rerun) + live Conformance test.
+2. Digest/timezone trap closed in the shared contract:
+   normTime (microsecond UTC) applied by BOTH backends, so
+   digests verify identically after PG round-trips.
+3. evidence.Conformance namespaced by tag (rerun-safe on
+   shared run DBs; only own-package callers existed).
+4. wire.go: evidence.MigrateUp + PGStore (memory evidence
+   purged from prod); openOps bootstrap test now asserts
+   durable + approvals + evidence migration tables.
+5. Deleted vacuous TestRecoveryAcrossRuntimes, superseded by
+   genuine live proofs (B1/B2 fresh-connection restart over
+   the full PG stack — owner Neon transcript pending).
+
+## Production wiring audit (post-fix)
+- approvals: PGStore (R1) ✓ durable
+- evidence: PGStore (this unit) ✓ durable
+- durable workflows/signals: PGStore (pre-existing) ✓ durable
+- minirun journal/idempotency/receipts: kernel pgstore (wired
+  in openOps) ✓ durable
+- leads/contacts/estimates/inbox: persist PG ✓ durable
+- river claims/queues: kpg idempotency + river tables ✓ durable
+- webauth sessions: MEMORY (explicit disposition below)
+
+## Sessions disposition (explicit, not silent)
+Memory sessions stay for v0.1.0: a restart forces operator
+re-login (safe, self-evident degradation); no durable record
+references a session, so nothing orphans; no user data is lost.
+A PG sessions port is future work, promoted by multi-replica
+serve (single process cannot share in-memory sessions).
+Recorded here + in release-notes limitations (R7-m2/R10).
+
+## Files changed
+- t1/evidence/{evidence.go,pgstore.go,migrate.go,
+  migrations/000001_evidence.{up,down}.sql,
+  pgstore_live_test.go,evidence_test.go}
+- estimator/{wire.go,main_test.go,approval/approval_test.go}
+- Taskfile.t1.yml (evidence live leg)
+
+## RED/GREEN evidence
+- PGStore is new code: hermetic suite green (Memory incl.
+  namespaced conformance); PG legs SKIP honestly.
+- Vacuous test deleted only after live replacements exist
+  (live_b1 + live_b2 restart tests, same package).
+- task mompop:test 10/10, task t1:test 15/15, policy green.
+
+## Broader gates
+- openOps bootstrap test extended (3 migration tables).
+- Neon legs NOT RUN (owner R3-NEON): evidence conformance
+  on PG, rerun-idempotency, full-stack restart proofs.
+
+## Remaining limitations
+- Sessions memory-only (see disposition above).
+- Live proofs pending owner transcript (nothing claimed).
+
+## Disposition
+MAJOR CLOSED agent-side; durability proofs pending owner
+R3-NEON transcript. Invariant holds by construction: every
+restart-critical record (approval, evidence, signal, effect)
+lives on Miniapp-owned Postgres.

@@ -1,0 +1,127 @@
+== T2 tools leg on iad ephemeral runner (path-a placement) ==
+date: 20261206T010638Z
+mode: FLY (same-region ephemeral runner; argv mirrors t2-run.sh exactly)
+commit: 7e11444034ac6b6c5c38c09d4258307fd2cf223b (branch release-v0.1.0-closeout, verified on origin)
+runner: app=studio-hosted-runner org=personal region=iad image=docker.io/library/golang:1.27-bookworm vm=performance-2x mem=4096MB machine=t2leg-20261206T010632Z-2641031 ceiling=2700s
+secret: TEST_DATABASE_URL staged on studio-hosted-runner (removal verified post-run)
+Searching for image 'docker.io/library/golang:1.27-bookworm' remotely...
+image found: img_nlo9435ye8z0vwxz
+Image: docker-hub-mirror.fly.io/library/golang:1.27-bookworm@sha256:6860a573025fcd35aba4f1b23e858b1c1dcd425d53fa73562e169a6ab1c2339a
+Image size: 301 MB
+
+Success! A Machine has been successfully launched in app studio-hosted-runner
+ Machine ID: 82d1e62f477678
+ Version: 01M94E78MYM4GNN4HDC0N9G8PZ
+ State: created
+
+ Attempting to start machine...
+
+==> Monitoring health checks
+No health checks found
+
+Machine started, you can connect via the following private ip
+  fdaa:0:115f:a7b:1ff:a965:eba5:2
+job t2leg-20261206T010632Z-2641031: image sha256:6860a573025fcd35aba4f1b23e858b1c1dcd425d53fa73562e169a6ab1c2339a
+--- remote output (t2leg-20261206T010632Z-2641031) ---
+2026-12-06T01:09:42Z app[82d1e62f477678] iad [info]PASS
+2026-12-06T01:09:43Z app[82d1e62f477678] iad [info]ok  	github.com/PithomLabs/miniapp-studio/runner	1.055s [no tests to run]
+2026-12-06T01:09:44Z app[82d1e62f477678] iad [info]testing: warning: no tests to run
+2026-12-06T01:09:44Z app[82d1e62f477678] iad [info]PASS
+2026-12-06T01:09:45Z app[82d1e62f477678] iad [info]ok  	github.com/PithomLabs/miniapp-studio/spike	1.050s [no tests to run]
+2026-12-06T01:09:46Z app[82d1e62f477678] iad [info]testing: warning: no tests to run
+2026-12-06T01:09:46Z app[82d1e62f477678] iad [info]PASS
+2026-12-06T01:09:47Z app[82d1e62f477678] iad [info]ok  	github.com/PithomLabs/miniapp-studio/sandbox	1.024s [no tests to run]
+2026-12-06T01:10:02Z app[82d1e62f477678] iad [info]=== RUN   TestAgentLaunchSpoolMode
+2026-12-06T01:10:02Z app[82d1e62f477678] iad [info]--- PASS: TestAgentLaunchSpoolMode (0.01s)
+2026-12-06T01:10:02Z app[82d1e62f477678] iad [info]=== RUN   TestAgentLaunchCollectFailureShowsTranscript
+2026-12-06T01:10:02Z app[82d1e62f477678] iad [info]--- PASS: TestAgentLaunchCollectFailureShowsTranscript (0.01s)
+2026-12-06T01:10:02Z app[82d1e62f477678] iad [info]=== RUN   TestAgentLaunchSpoolRefusals
+2026-12-06T01:10:02Z app[82d1e62f477678] iad [info]--- PASS: TestAgentLaunchSpoolRefusals (0.01s)
+2026-12-06T01:10:02Z app[82d1e62f477678] iad [info]=== RUN   TestAgentLaunchCommand
+2026-12-06T01:10:02Z app[82d1e62f477678] iad [info]--- PASS: TestAgentLaunchCommand (0.02s)
+2026-12-06T01:10:02Z app[82d1e62f477678] iad [info]=== RUN   TestAgentUnitAssetPins
+2026-12-06T01:10:02Z app[82d1e62f477678] iad [info]--- PASS: TestAgentUnitAssetPins (0.00s)
+2026-12-06T01:10:02Z app[82d1e62f477678] iad [info]PASS
+2026-12-06T01:10:03Z app[82d1e62f477678] iad [info]ok  	github.com/PithomLabs/miniapp-studio/cmd/studio	1.107s
+2026-12-06T01:10:05Z app[82d1e62f477678] iad [info]testing: warning: no tests to run
+2026-12-06T01:10:05Z app[82d1e62f477678] iad [info]PASS
+2026-12-06T01:10:06Z app[82d1e62f477678] iad [info]ok  	github.com/PithomLabs/miniapp-studio/broker	1.024s [no tests to run]
+2026-12-06T01:10:07Z app[82d1e62f477678] iad [info]testing: warning: no tests to run
+2026-12-06T01:10:07Z app[82d1e62f477678] iad [info]PASS
+2026-12-06T01:10:08Z app[82d1e62f477678] iad [info]ok  	github.com/PithomLabs/miniapp-studio/invite	1.024s [no tests to run]
+2026-12-06T01:10:09Z app[82d1e62f477678] iad [info]testing: warning: no tests to run
+2026-12-06T01:10:09Z app[82d1e62f477678] iad [info]PASS
+2026-12-06T01:10:10Z app[82d1e62f477678] iad [info]ok  	github.com/PithomLabs/miniapp-studio/capability	1.036s [no tests to run]
+2026-12-06T01:10:11Z app[82d1e62f477678] iad [info]testing: warning: no tests to run
+2026-12-06T01:10:11Z app[82d1e62f477678] iad [info]PASS
+2026-12-06T01:10:12Z app[82d1e62f477678] iad [info]ok  	github.com/PithomLabs/miniapp-studio/attest	1.024s [no tests to run]
+2026-12-06T01:10:14Z app[82d1e62f477678] iad [info]testing: warning: no tests to run
+2026-12-06T01:10:14Z app[82d1e62f477678] iad [info]PASS
+2026-12-06T01:10:15Z app[82d1e62f477678] iad [info]ok  	github.com/PithomLabs/miniapp-studio/automation	1.038s [no tests to run]
+2026-12-06T01:10:16Z app[82d1e62f477678] iad [info]testing: warning: no tests to run
+2026-12-06T01:10:16Z app[82d1e62f477678] iad [info]PASS
+2026-12-06T01:10:17Z app[82d1e62f477678] iad [info]ok  	github.com/PithomLabs/miniapp-studio/availability	1.035s [no tests to run]
+2026-12-06T01:10:19Z app[82d1e62f477678] iad [info]testing: warning: no tests to run
+2026-12-06T01:10:19Z app[82d1e62f477678] iad [info]PASS
+2026-12-06T01:10:20Z app[82d1e62f477678] iad [info]ok  	github.com/PithomLabs/miniapp-studio/w1pilot	1.035s [no tests to run]
+2026-12-06T01:10:21Z app[82d1e62f477678] iad [info]testing: warning: no tests to run
+2026-12-06T01:10:21Z app[82d1e62f477678] iad [info]PASS
+2026-12-06T01:10:22Z app[82d1e62f477678] iad [info]ok  	github.com/PithomLabs/miniapp-studio/orch	1.030s [no tests to run]
+2026-12-06T01:10:24Z app[82d1e62f477678] iad [info]testing: warning: no tests to run
+2026-12-06T01:10:24Z app[82d1e62f477678] iad [info]PASS
+2026-12-06T01:10:25Z app[82d1e62f477678] iad [info]ok  	github.com/PithomLabs/miniapp-studio/intake	1.030s [no tests to run]
+2026-12-06T01:10:27Z app[82d1e62f477678] iad [info]=== RUN   TestAgentIdentityInjection
+2026-12-06T01:10:27Z app[82d1e62f477678] iad [info]--- PASS: TestAgentIdentityInjection (0.04s)
+2026-12-06T01:10:27Z app[82d1e62f477678] iad [info]=== RUN   TestAgentReadScope
+2026-12-06T01:10:27Z app[82d1e62f477678] iad [info]--- PASS: TestAgentReadScope (0.09s)
+2026-12-06T01:10:27Z app[82d1e62f477678] iad [info]=== RUN   TestAgentSchemasMatchCanonicalMinusAgentID
+2026-12-06T01:10:27Z app[82d1e62f477678] iad [info]--- PASS: TestAgentSchemasMatchCanonicalMinusAgentID (0.00s)
+2026-12-06T01:10:27Z app[82d1e62f477678] iad [info]PASS
+2026-12-06T01:10:28Z app[82d1e62f477678] iad [info]ok  	github.com/PithomLabs/miniapp-studio/mcp	1.198s
+2026-12-06T01:10:30Z app[82d1e62f477678] iad [info]testing: warning: no tests to run
+2026-12-06T01:10:30Z app[82d1e62f477678] iad [info]PASS
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]ok  	github.com/PithomLabs/miniapp-studio/grants	1.029s [no tests to run]
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]=== T2 TALLY (pattern TestAgent) ===
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]ok github.com/PithomLabs/miniapp-studio/tools 17.440s
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]ok github.com/PithomLabs/miniapp-studio/cmd/studio 1.107s
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]ok github.com/PithomLabs/miniapp-studio/mcp 1.198s
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]tests: pass=25 fail=0 race=0 panic=0
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]per-test results:
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentAssignmentDigest (0.00s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentBoundsSane (0.00s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentClaimRound (3.89s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentClaimNoWork (0.28s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentClaimSkipsGatewayOwned (0.69s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentClaimSameKey (0.61s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentClaimSingleWinnerDistinctKeys (0.83s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentHeartbeatCancelAck (0.95s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentAckDenials (0.84s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentProgressRound (0.96s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentFencingReclaim (0.94s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentPostExpirySelfRenew (0.76s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentSubmitLifecycle (1.00s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentSubmitRedelivery (0.83s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentSubmitDenials (1.47s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentAssignmentStatus (1.07s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentContentScrubbedOnRead (1.26s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentLaunchSpoolMode (0.01s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentLaunchCollectFailureShowsTranscript (0.01s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentLaunchSpoolRefusals (0.01s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentLaunchCommand (0.02s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentUnitAssetPins (0.00s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentIdentityInjection (0.04s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentReadScope (0.09s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]--- PASS: TestAgentSchemasMatchCanonicalMinusAgentID (0.00s)
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]failed suites:
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]tally: combined=0
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info]RUNNER_EXITCODE=0
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info] INFO Main child exited normally with code: 0
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info] INFO Starting clean up.
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info] INFO All remaining guest processes reaped
+2026-12-06T01:10:31Z app[82d1e62f477678] iad [info] INFO Starting filesystem shutdown
+2026-12-06T01:10:32Z app[82d1e62f477678] iad [info] INFO Guest filesystem shutdown complete
+2026-12-06T01:10:32Z app[82d1e62f477678] iad [info] WARN can't run hallpass: an unhandled IO error occurred: No child process (os error 10)
+2026-12-06T01:10:32Z app[82d1e62f477678] iad [info][  213.314462] reboot: Restarting system
+2026-12-06T01:10:33Z runner[82d1e62f477678] iad [info]machine restart policy set to 'no', not restarting
+--- end remote output ---
+runner: remote exit code 0

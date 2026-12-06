@@ -116,7 +116,17 @@ func TestEndpointRejectionPrecedesDial(t *testing.T) {
 	cmd := exec.CommandContext(ctx, "go", "test",
 		"-run", "TestRunDSNRejectsUnapprovedChild", "-count=1", ".")
 	cmd.Dir = filepath.Dir(thisFile)
-	env := os.Environ()
+	// This test proves the NEON branch policy refuses pre-dial, so
+	// the child must not inherit a local-test binding (under the
+	// local gate the parent env carries one, and the local refusal
+	// wording legitimately differs). Strip it explicitly.
+	var env []string
+	for _, kv := range os.Environ() {
+		if strings.HasPrefix(kv, LocalBindingEnv+"=") {
+			continue
+		}
+		env = append(env, kv)
+	}
 	env = append(env, "U512_ENDPOINT_CHILD=1",
 		"NEON_PROJECT_ID=proj_test_123",
 		"NEON_BRANCH_ID=br_test_abc",

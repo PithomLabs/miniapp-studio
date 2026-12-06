@@ -96,7 +96,7 @@ func TestAppValidateAdmission(t *testing.T) {
 		}
 		return root
 	}
-	clean := `{"id":"cleanapp","owner":"acme-workspace","workflows":[{"id":"run","class":"A","files":["*.go"]}]}`
+	clean := `{"id":"cleanapp","owner":"acme-workspace","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}]}`
 	root := writeGoWorkspace(t, "cleanapp", clean, "package main\n\nfunc main() {}\n")
 	var buf bytes.Buffer
 	err := runAppTo([]string{"validate", "--app-id", "cleanapp", "--owner", "acme-workspace",
@@ -108,7 +108,7 @@ func TestAppValidateAdmission(t *testing.T) {
 		t.Fatalf("admission = %q, want passed", env.Admission)
 	}
 
-	dirty := `{"id":"dirtyapp","owner":"acme-workspace","workflows":[{"id":"run","class":"A","files":["*.go"]}]}`
+	dirty := `{"id":"dirtyapp","owner":"acme-workspace","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}]}`
 	badMain := "package main\n\nimport _ \"github.com/PithomLabs/miniapp-studio/store\"\n\nfunc main() {}\n"
 	root2 := writeGoWorkspace(t, "dirtyapp", dirty, badMain)
 	var buf2 bytes.Buffer
@@ -208,7 +208,7 @@ func TestAppReviewCard(t *testing.T) {
 func TestAppReviewSummarySection(t *testing.T) {
 	root := setupWorkspace(t, "invoice-review")
 	dir := filepath.Join(root, "invoice-review")
-	manifest := `{"id":"invoice-review","owner":"acme-workspace","workflows":[{"id":"nightly","class":"C","files":["*.go"]}]}`
+	manifest := `{"id":"invoice-review","owner":"acme-workspace","workflows":[{"id":"nightly","class":"C","substrate":"go","database":"neon","files":["*.go"]}]}`
 	if err := os.WriteFile(filepath.Join(dir, "miniapp.json"), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -401,13 +401,17 @@ func h1Workspace(t *testing.T, appID string, files map[string]string) string {
 	root := setupWorkspace(t, appID)
 	dir := filepath.Join(root, appID)
 	if _, ok := files["miniapp.json"]; !ok {
-		files["miniapp.json"] = `{"id":"` + appID + `","owner":"acme-workspace","workflows":[{"id":"run","class":"A","files":["*.go"]}]}`
+		files["miniapp.json"] = `{"id":"` + appID + `","owner":"acme-workspace","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}]}`
 	}
 	if _, ok := files["go.mod"]; !ok {
 		files["go.mod"] = "module fixture.local/" + appID + "\n\ngo 1.24\n"
 	}
 	for name, body := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -662,12 +666,17 @@ func TestH1ApproveHappyPath(t *testing.T) {
 // flow and a crash suite (pass body per case).
 func dWorkspace(t *testing.T, appID, crashBody string) string {
 	t.Helper()
-	manifest := `{"id":"` + appID + `","owner":"acme-workspace","workflows":[{"id":"flow","class":"D","files":["flow.go"],"crash_tests":["crash_test.go"]}]}`
+	manifest := `{"id":"` + appID + `","owner":"acme-workspace","workflows":[{"id":"flow","class":"D","substrate":"pgnative","database":"neon","files":["flow.go"],"crash_tests":["crash_test.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-t1"]}`
 	return h1Workspace(t, appID, map[string]string{
 		"miniapp.json": manifest,
-		"flow.go":      "package main\n\nfunc Stable(x int) int { return x * 2 }\n",
+		"go.mod":       "module fixture.local/" + appID + "\n\ngo 1.24\n\nrequire github.com/PithomLabs/miniapp-t1 v0.0.0\n\nreplace github.com/PithomLabs/miniapp-t1 => ./stubs/t1\n",
+		// Durable marker import (blank): D+pgnative requires a
+		// studio-durable edge in a workflow file.
+		"flow.go": "package main\n\nimport _ \"github.com/PithomLabs/miniapp-t1/durable\"\n\nfunc Stable(x int) int { return x * 2 }\n",
 		"crash_test.go": "package main\n\nimport \"testing\"\n\nfunc TestCrashRestart(t *testing.T) {\n" +
 			crashBody + "\n}\n",
+		"stubs/t1/go.mod":         "module github.com/PithomLabs/miniapp-t1\n\ngo 1.24\n",
+		"stubs/t1/durable/doc.go": "package durable\n",
 	})
 }
 
@@ -879,7 +888,7 @@ func TestH1ValidateManifestStrict(t *testing.T) {
 	})
 	t.Run("identity", func(t *testing.T) {
 		root := h1Workspace(t, "m11ident", map[string]string{
-			"miniapp.json": `{"id":"someone-else","owner":"acme-workspace","workflows":[{"id":"run","class":"A","files":["*.go"]}]}`,
+			"miniapp.json": `{"id":"someone-else","owner":"acme-workspace","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}]}`,
 			"main.go":      "package main\n\nfunc main() {}\n",
 		})
 		var buf bytes.Buffer

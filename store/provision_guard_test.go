@@ -74,7 +74,10 @@ func TestAppRoleNameLiteral(t *testing.T) {
 // out of production request paths. Only the test harness itself, the
 // `studio dev` command surface (dev.go, bind.go, devserve.go,
 // devbroker.go, devinvite.go, devrefresh.go, devattest.go), the
-// migrate boundary-enforcement point (migrate.go),
+// migrate boundary-enforcement point (migrate.go), the audited
+// pool constructor (pool.go), the CLI boundary/policy commands
+// (dsncheck.go, configcred.go, mcp.go — main package, endpoint
+// policy surface only, see TestPolicyOnlyDbenvSymbolRestriction),
 // and tests may import dbenv: it carries the fixed test credential
 // and branch provisioning primitives.
 func TestNoProdDbenvImport(t *testing.T) {
@@ -115,6 +118,17 @@ func TestNoProdDbenvImport(t *testing.T) {
 		if rel == filepath.Join("cmd", "studio", "migrate.go") {
 			return
 		}
+		// devtestlocal.go/devtestneon.go are the `studio dev` test
+		// runner (local Docker gate + narrow hosted proof). Main
+		// package, unimportable from request paths, same as above;
+		// dbenv use is confined to policy construction, the
+		// endpoint guard, and server-identity collection.
+		if rel == filepath.Join("cmd", "studio", "devtestlocal.go") {
+			return
+		}
+		if rel == filepath.Join("cmd", "studio", "devtestneon.go") {
+			return
+		}
 		// devbroker.go is the same `studio dev` command surface
 		// (owner-terminal broker-init-kek/enroll/revoke/leases);
 		// identical justification as devserve.go. It touches only
@@ -146,6 +160,36 @@ func TestNoProdDbenvImport(t *testing.T) {
 		if rel == filepath.Join("store", "migrate.go") {
 			return
 		}
+		// store/pool.go: the audited base pool constructor (policy
+		// registry entry: tenant hook + NewPoolChecked policy path).
+		// Endpoint policy + pinned pools only, enforced by
+		// TestPolicyOnlyDbenvSymbolRestriction below. Dispositioned
+		// R6 (rem-m3-v1.log): the technology-boundary policy
+		// blesses what this guard flagged — contradiction resolved
+		// in favor of the audited constructor.
+		if rel == filepath.Join("store", "pool.go") {
+			return
+		}
+		// cmd/studio/dsncheck.go: CLI boundary DSN validation (TB7).
+		// Endpoint policy surface only, enforced by
+		// TestPolicyOnlyDbenvSymbolRestriction below; main package,
+		// unimportable from request paths. Dispositioned R6.
+		if rel == filepath.Join("cmd", "studio", "dsncheck.go") {
+			return
+		}
+		// cmd/studio/configcred.go: credential-check command probing
+		// broker-provided DSNs via a pinned pool. Pinned-pool
+		// construction only, enforced below; main package.
+		// Dispositioned R6.
+		if rel == filepath.Join("cmd", "studio", "configcred.go") {
+			return
+		}
+		// cmd/studio/mcp.go: `mcp serve --dev` endpoint validation
+		// + production-branch refusal. Endpoint policy surface
+		// only, enforced below; main package. Dispositioned R6.
+		if rel == filepath.Join("cmd", "studio", "mcp.go") {
+			return
+		}
 		offenders = append(offenders, rel)
 	})
 	if len(offenders) > 0 {
@@ -174,14 +218,61 @@ func TestMigrateDbenvSymbolRestriction(t *testing.T) {
 	}
 }
 
+// TestPolicyOnlyDbenvSymbolRestriction extends the migrate-runner
+// confinement to the R6-dispositioned policy-only importers: the
+// exclusion holds ONLY while these files touch endpoint policy,
+// policy loaders, and pinned-pool construction. Any new reach
+// into test credentials, provisioning, or run-database
+// management fails here (and the exclusion must be revisited,
+// not silently widened).
+func TestPolicyOnlyDbenvSymbolRestriction(t *testing.T) {
+	root := repoRoot(t)
+	files := []string{
+		filepath.Join("store", "pool.go"),
+		filepath.Join("cmd", "studio", "dsncheck.go"),
+		filepath.Join("cmd", "studio", "configcred.go"),
+		filepath.Join("cmd", "studio", "mcp.go"),
+	}
+	banned := []string{
+		"TestRoleName", "TestRolePassword", "EnsureClusterRoles",
+		"GrantTestPrivileges", "CreateRunDB", "NewRunDBName", "IsRunDB",
+	}
+	for _, f := range files {
+		raw, err := os.ReadFile(filepath.Join(root, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := string(raw)
+		for _, b := range banned {
+			if strings.Contains(body, "dbenv."+b) {
+				t.Errorf("%s reaches dbenv.%s (test-only surface; R6 exclusion void)", f, b)
+			}
+		}
+		// Positive control: each file must still import dbenv, so
+		// the exclusion cannot outlive its justification silently
+		// (a refactor removing the import should remove the entry).
+		if !strings.Contains(body, "miniapp-studio/dbenv\"") {
+			t.Errorf("%s no longer imports dbenv (remove its R6 exclusion)", f)
+		}
+	}
+}
+
 // TestV1ImporterAllowlist enforces the V4-F1 consumer record: every
 // production file importing miniapp-studio/spec must already be
 // dispositioned (Implemented/Deferred/Closed) in the acceptance-remediation
 // plan §2. A new importer fails closed here until it is dispositioned there.
+// R6 dispositions (Deferred, see rem-m3-v1.log §2-table: plan v2 is
+// immutable, so the supplement record lives there): admit/classbind.go
+// (R6, execution-class binding pending D6), admit/summary.go (R7,
+// v1-model review rendering), miniapps/mom_n_pop/specbuild/main.go
+// (R1, v1 generation lane pending v4-native target).
 func TestV1ImporterAllowlist(t *testing.T) {
 	needle := "miniapp-studio/spec\""
 	allowed := map[string]bool{}
 	for _, p := range []string{
+		"admit/classbind.go",
+		"admit/summary.go",
+		"miniapps/mom_n_pop/specbuild/main.go",
 		"agentlaunch/agentlaunch.go",
 		"approve/approve.go",
 		"approve/review.go",
@@ -215,6 +306,32 @@ func TestV1ImporterAllowlist(t *testing.T) {
 		allowed[filepath.FromSlash(p)] = true
 	}
 	root := repoRoot(t)
+	if offenders := specOffenders(t, root, needle, allowed); len(offenders) > 0 {
+		t.Errorf("undispositioned spec importers (disposition in acceptance-remediation plan §2 first):\n  - %s", strings.Join(offenders, "\n  - "))
+	}
+	// Positive control: every R6 entry must still import spec, so
+	// the disposition cannot outlive its justification silently
+	// (a refactor removing the import should remove the entry).
+	for _, p := range []string{
+		"admit/classbind.go",
+		"admit/summary.go",
+		"miniapps/mom_n_pop/specbuild/main.go",
+	} {
+		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), needle) {
+			t.Errorf("%s no longer imports spec (remove its R6 entry)", p)
+		}
+	}
+}
+
+// specOffenders lists production files under root importing spec
+// that are not in the disposition allowlist (extracted for the
+// fixture regression below; same walk semantics as the repo test).
+func specOffenders(t *testing.T, root, needle string, allowed map[string]bool) []string {
+	t.Helper()
 	var offenders []string
 	walkGo(t, root, func(path string, isTest bool, body string) {
 		if isTest || !strings.Contains(body, needle) {
@@ -228,8 +345,32 @@ func TestV1ImporterAllowlist(t *testing.T) {
 			offenders = append(offenders, rel)
 		}
 	})
-	if len(offenders) > 0 {
-		t.Errorf("undispositioned spec importers (disposition in acceptance-remediation plan §2 first):\n  - %s", strings.Join(offenders, "\n  - "))
+	return offenders
+}
+
+// TestV1ImporterAllowlistFixture pins both directions on an isolated
+// tree: allowlisted importers pass, undispositioned importers fail
+// closed, and test files never count.
+func TestV1ImporterAllowlistFixture(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	imp := "import _ \"github.com/PithomLabs/miniapp-studio/spec\"\n"
+	write(filepath.Join("ok", "a.go"), "package ok\n"+imp)
+	write(filepath.Join("new", "b.go"), "package new\n"+imp)
+	write(filepath.Join("ok", "c_test.go"), "package ok\n"+imp)
+	allowed := map[string]bool{filepath.Join("ok", "a.go"): true}
+	offenders := specOffenders(t, root, "miniapp-studio/spec\"", allowed)
+	if len(offenders) != 1 || offenders[0] != filepath.Join("new", "b.go") {
+		t.Fatalf("offenders = %v, want [new/b.go]", offenders)
 	}
 }
 
@@ -367,5 +508,106 @@ func TestNoGeneratorDBImport(t *testing.T) {
 	})
 	if len(offenders) > 0 {
 		t.Errorf("generator packages import database surfaces:\n  - %s", strings.Join(offenders, "\n  - "))
+	}
+}
+
+// TestLocalPolicyReferenceConfinement pins the third enforcement
+// layer of the test-local endpoint policy (P7-2): the local
+// constructor and handoff variable may appear ONLY in dbenv
+// (authority), testdb (consumer), the `studio dev` test runner,
+// and test files. Any production reference is a fail-closed
+// violation caught here, before any runtime gate is needed.
+func TestLocalPolicyReferenceConfinement(t *testing.T) {
+	needles := []string{"LocalTestPolicy(", "STUDIO_TEST_LOCAL_BINDING"}
+	root := repoRoot(t)
+	var offenders []string
+	walkGo(t, root, func(path string, isTest bool, body string) {
+		if isTest {
+			return
+		}
+		hit := false
+		for _, n := range needles {
+			if strings.Contains(body, n) {
+				hit = true
+				break
+			}
+		}
+		if !hit {
+			return
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sep := string(filepath.Separator)
+		if strings.HasPrefix(rel, "dbenv"+sep) {
+			return
+		}
+		if strings.HasPrefix(rel, "testdb"+sep) {
+			return
+		}
+		// The local test runner lives in the `studio dev` command
+		// surface (owner-terminal tooling, never imported by
+		// production request paths — same justification as the
+		// dbenv allowlist entries it mirrors).
+		if rel == filepath.Join("cmd", "studio", "dev.go") {
+			return
+		}
+		if rel == filepath.Join("cmd", "studio", "devtestlocal.go") {
+			return
+		}
+		offenders = append(offenders, rel)
+	})
+	if len(offenders) > 0 {
+		t.Fatalf("test-local policy referenced outside confinement:\n%s",
+			strings.Join(offenders, "\n"))
+	}
+}
+
+// TestMigrationTestsStayFresh pins the P7-3 fresh-path invariant:
+// dedicated migration tests stage explicit versions on bare
+// scratch databases and must never silently switch to cloned
+// template databases (templates optimize ordinary provisioning;
+// they must not replace migration verification).
+func TestMigrationTestsStayFresh(t *testing.T) {
+	root := repoRoot(t)
+	for _, f := range []string{"migrate_down_test.go", "migrate_cycle_test.go"} {
+		raw, err := os.ReadFile(filepath.Join(root, "store", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), "scratchDB(t,") {
+			t.Errorf("%s no longer stages scratch databases; migration tests must stay on the fresh path", f)
+		}
+		if strings.Contains(string(raw), "STUDIO_TEST_TEMPLATE") {
+			t.Errorf("%s references the template fast path; migration tests must stay on the fresh path", f)
+		}
+	}
+}
+
+// TestMigrateOnceTestOnly pins the P7-2 caller split: MigrateOnce
+// (policy-agnostic, shared with the local-test template flow) may
+// be referenced only from its own implementation and from test
+// files. Production/owner-terminal code migrates through Migrate,
+// whose callers enforce RequireNeon at the CLI boundary.
+func TestMigrateOnceTestOnly(t *testing.T) {
+	root := repoRoot(t)
+	var offenders []string
+	walkGo(t, root, func(path string, isTest bool, body string) {
+		if isTest || !strings.Contains(body, "MigrateOnce(") {
+			return
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rel == filepath.Join("store", "migrate.go") {
+			return
+		}
+		offenders = append(offenders, rel)
+	})
+	if len(offenders) > 0 {
+		t.Fatalf("MigrateOnce referenced outside tests:\n%s",
+			strings.Join(offenders, "\n"))
 	}
 }

@@ -8,9 +8,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/PithomLabs/miniapp-studio/dbenv"
 	"github.com/PithomLabs/miniapp-studio/gateway"
 	"github.com/PithomLabs/miniapp-studio/store"
 )
+
+// requireNeonBinding skips owner-terminal verb tests that genuinely
+// need a bound Neon branch (provision/gateway flows resolve policy
+// through ownerPolicy). Declared-hosted: the local gate exempts
+// T2:-prefixed skips, and the narrow Neon suite runs these.
+func requireNeonBinding(t *testing.T) {
+	t.Helper()
+	if _, err := dbenv.PolicyFromEnv(); err != nil {
+		t.Skipf("T2: owner-terminal verb needs a bound Neon branch: %v", err)
+	}
+}
 
 func TestGatewayUsage(t *testing.T) {
 	if err := runGateway([]string{}); err == nil {
@@ -126,6 +138,7 @@ func seedBuildRow(t *testing.T, dsn, tenant, conv, build, sprite, url string) (s
 }
 
 func TestGatewayProvisionUnconfigured(t *testing.T) {
+	requireNeonBinding(t)
 	dsn := provisionDB(t)
 	cliEnv(t, dsn)
 	seedBuildRow(t, dsn, "t-prov", "cli-conv", "cli-build", "", "")
@@ -150,6 +163,7 @@ func (k derivedKeys) KeyFor(buildID string) ([]byte, error) {
 }
 
 func TestGatewayCommandRoundTrip(t *testing.T) {
+	requireNeonBinding(t)
 	dsn := provisionDB(t)
 	cliEnv(t, dsn)
 	secret := "cli-org-secret-0123456789abcdef"

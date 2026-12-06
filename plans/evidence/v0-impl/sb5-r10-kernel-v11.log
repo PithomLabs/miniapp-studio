@@ -1,0 +1,59 @@
+== R10-LIVE kernel PG18 leg (k18 only per owner disposition) ==
+date: 20261205T132100Z
+mode: FLY (same-region ephemeral runner; qualifies VA-HOST on green)
+commit: 3dbfd175435e55d33092ef04ed02f9921b3d46a6 (branch release-v0.1.0-closeout, verified on origin)
+runner: app=studio-hosted-runner org=personal region=iad image=docker.io/library/golang:1.27-bookworm vm=shared-cpu-1x mem=1024MB machine=kleg-20261205T132055Z-2537569 ceiling=2700s
+secret: KERNEL_TEST_DATABASE_URL staged on studio-hosted-runner (removal verified post-run)
+Searching for image 'docker.io/library/golang:1.27-bookworm' remotely...
+image found: img_nlo9435ye8z0vwxz
+Image: docker-hub-mirror.fly.io/library/golang:1.27-bookworm@sha256:6860a573025fcd35aba4f1b23e858b1c1dcd425d53fa73562e169a6ab1c2339a
+Image size: 301 MB
+
+Success! A Machine has been successfully launched in app studio-hosted-runner
+ Machine ID: 8d97942be33648
+ Version: 01M935V5WK07BDDWJY2CY4XQG1
+ State: created
+
+ Attempting to start machine...
+
+==> Monitoring health checks
+No health checks found
+
+Machine started, you can connect via the following private ip
+  fdaa:0:115f:a7b:386:8185:71f4:2
+job kleg-20261205T132055Z-2537569: image sha256:6860a573025fcd35aba4f1b23e858b1c1dcd425d53fa73562e169a6ab1c2339a
+--- remote output (kleg-20261205T132055Z-2537569) ---
+2026-12-05T13:21:08Z runner[8d97942be33648] iad [info]Pulling container image docker-hub-mirror.fly.io/library/golang@sha256:6860a573025fcd35aba4f1b23e858b1c1dcd425d53fa73562e169a6ab1c2339a
+2026-12-05T13:21:22Z runner[8d97942be33648] iad [info]Successfully prepared image docker-hub-mirror.fly.io/library/golang@sha256:6860a573025fcd35aba4f1b23e858b1c1dcd425d53fa73562e169a6ab1c2339a (13.527394909s)
+2026-12-05T13:21:23Z runner[8d97942be33648] iad [info]Configuring firecracker
+2026-12-05T13:21:23Z app[8d97942be33648] iad [info]2026-12-05T13:21:23.445790930 [01M935V5WK07BDDWJY2CY4XQG1:main] Running Firecracker v1.17.0
+2026-12-05T13:21:23Z app[8d97942be33648] iad [info]2026-12-05T13:21:23.446059632 [01M935V5WK07BDDWJY2CY4XQG1:main] Listening on API socket ("/fc.sock").
+2026-12-05T13:21:23Z app[8d97942be33648] iad [info] INFO Starting init (commit: 66451545)...
+2026-12-05T13:21:23Z app[8d97942be33648] iad [info] WARN could not enable checksum offload 0x15 on eth0: an unhandled error occurred: EOPNOTSUPP: Operation not supported on transport endpoint
+2026-12-05T13:21:23Z app[8d97942be33648] iad [info] INFO Preparing to run: `sh -c trap 'echo RUNNER_EXITCODE=$?' EXIT; set -e
+2026-12-05T13:21:23Z app[8d97942be33648] iad [info]command -v git >/dev/null || (apt-get update -qq && apt-get install -y -qq git >/dev/null 2>&1)
+2026-12-05T13:21:23Z app[8d97942be33648] iad [info]command -v go >/dev/null || { echo 'runner: no go toolchain in image' >&2; exit 3; }
+2026-12-05T13:21:23Z app[8d97942be33648] iad [info]rm -rf /src && git clone -q --no-checkout https://github.com/PithomLabs/miniapp-studio.git /src
+2026-12-05T13:21:23Z app[8d97942be33648] iad [info]cd /src && git checkout -q 3dbfd175435e55d33092ef04ed02f9921b3d46a6
+2026-12-05T13:21:23Z app[8d97942be33648] iad [info]test "$(git rev-parse HEAD)" = "3dbfd175435e55d33092ef04ed02f9921b3d46a6" || { echo 'runner: fingerprint mismatch' >&2; exit 3; }
+2026-12-05T13:21:23Z app[8d97942be33648] iad [info]trap - EXIT
+2026-12-05T13:21:23Z app[8d97942be33648] iad [info]exec scripts/hosted-runner/remote-run.sh` as root
+2026-12-05T13:21:23Z app[8d97942be33648] iad [info] INFO [fly api proxy] listening at /.fly/api
+2026-12-05T13:21:24Z runner[8d97942be33648] iad [info]Machine created and started in 15.326s
+2026-12-05T13:21:24Z app[8d97942be33648] iad [info]2026/12/05 13:21:24 INFO SSH listening listen_address=[fdaa:0:115f:a7b:386:8185:71f4:2]:22
+2026-12-05T13:21:31Z app[8d97942be33648] iad [info]go: downloading go1.27.3 (linux/amd64)
+2026-12-05T13:21:47Z app[8d97942be33648] iad [info]runner: commit 3dbfd175435e55d33092ef04ed02f9921b3d46a6 image-go go1.27.3 floor 1.27.3
+2026-12-05T13:21:47Z app[8d97942be33648] iad [info]runner: endpoint ep-quiet-grass-bbo6gcvc.c-15.us-east-1.aws.neon.tech
+2026-12-05T13:21:47Z app[8d97942be33648] iad [info]runner: tls verify-full confirmed
+2026-12-05T13:21:47Z app[8d97942be33648] iad [info]go: downloading github.com/jackc/pgx/v5 v5.13.0
+2026-12-05T13:21:48Z app[8d97942be33648] iad [info]go: downloading github.com/jackc/pgpassfile v1.0.0
+2026-12-05T13:21:48Z app[8d97942be33648] iad [info]go: downloading github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761
+2026-12-05T13:21:48Z app[8d97942be33648] iad [info]go: downloading golang.org/x/text v0.41.0
+2026-12-05T13:23:38Z app[8d97942be33648] iad [info]runner: server_version_num=180007 major=18
+2026-12-05T13:23:38Z app[8d97942be33648] iad [info]runner: warming module cache
+2026-12-05T13:28:17Z app[8d97942be33648] iad [info]runner: shard guard
+2026-12-05T13:31:36Z app[8d97942be33648] iad [info]runner: guard clean, starting 4 shards
+2026-12-05T13:31:36Z app[8d97942be33648] iad [info]--- shard S1 (20261205T133136Z) ---
+--- end remote output ---
+job kleg-20261205T132055Z-2537569: wait failed (1)
+dispatch: runner job failed (see log)

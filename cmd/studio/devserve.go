@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -52,7 +53,7 @@ func serveFlags(fs *flag.FlagSet) *servePaths {
 	fs.StringVar(&p.grants, "grants-file", "", "Miniapp grants JSON file (required)")
 	fs.StringVar(&p.appPassword, "app-password-file", "", "file holding the studio_app role password (required)")
 	fs.StringVar(&p.token, "token-file", "", "file holding the dev login token (required)")
-	fs.StringVar(&p.marker, "marker-file", "./dev-serve.json", "init record proving serve-init ran")
+	fs.StringVar(&p.marker, "marker-file", defaultConfigJSON("dev-serve.json"), "init record proving serve-init ran")
 	return p
 }
 
@@ -116,6 +117,19 @@ func dirOf(path string) string {
 		return path[:i]
 	}
 	return "."
+}
+
+// defaultConfigJSON returns the repo-external home for Studio JSON
+// state (bindings, markers, diagnostics):
+// $HOME/.config/miniapp-studio/<name>. Nothing Studio-owned lives at
+// the repo root (owner directive 2026-12-05). Callers may override
+// via flags/env; the "./" fallback below is unreachable unless $HOME
+// is entirely absent.
+func defaultConfigJSON(name string) string {
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return filepath.Join(home, ".config", "miniapp-studio", name)
+	}
+	return "./" + name
 }
 
 func genHex(n int) (string, error) {
@@ -334,6 +348,9 @@ func runDevServeInit(args []string) error {
 	marker := serveMarker{DB: *dbName, Tenant: *tenant, Binding: *binding,
 		Credential: *credential, CreatedAt: time.Now().UTC().Format(time.RFC3339)}
 	raw, _ := json.MarshalIndent(marker, "", "  ")
+	if err := os.MkdirAll(dirOf(p.marker), 0o700); err != nil {
+		return fmt.Errorf("dev serve-init: marker mkdir: %w", err)
+	}
 	if err := os.WriteFile(p.marker, append(raw, '\n'), 0o600); err != nil {
 		return fmt.Errorf("dev serve-init: marker: %w", err)
 	}

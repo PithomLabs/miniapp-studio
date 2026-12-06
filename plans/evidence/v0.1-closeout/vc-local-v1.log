@@ -1,0 +1,19 @@
+# VC-LOCAL §C.2 prerequisites — v1
+date-utc: 2026-12-05T05:00:00Z
+tree: closeout branch @ 8dafe93 + policy entry (uncommitted at run;
+content-identical for all gates below — policy/endpoint.go comment
++ registry entry only; re-verified at V4-GATES on exact HEAD).
+
+- dev:check: gofmt/vet/build clean.
+- dev:test: 960/0/19, 19 pkgs, exit 0 —
+  localgate-20261205T043434Z-p2321753 (VB tree; T2-pattern tests
+  included via Docker RunDSN).
+- mcp:test (race): green, zero data races.
+- tools + gateway (race): green, zero data races.
+- policy:check: green AFTER adding the justified
+  migratedb/ambiguity.go registry entry (reconcile pools reuse the
+  Open-time vetted ConnConfig; caught live by the gate, dispositioned
+  by mechanism — not waived).
+- T2-pattern inventory (today): TestAgent ×25 (tools 17 + mcp 3 +
+  cmd/studio 5), TestLive ×4 — all green on Docker; hosted
+  substrate + bindings proof outstanding (VC-T2 owner leg).

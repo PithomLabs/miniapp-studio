@@ -1,0 +1,47 @@
+# V4-FLAKES publication flakes — root causes + fixes — v1
+date-utc: 2026-12-05T05:30:00Z
+
+## F1: TestAdapterStatus TempDir race (gateway/opencode_test.go)
+Symptom (publication, ~1-in-3 under parallel load): TempDir
+RemoveAll "sessions: directory not empty".
+Mechanism (proven by inspection + 1 local repro under `go test
+./...`): Cancel may return via the Kill path while the pump still
+runs; close(events) provably follows the session write (deferred),
+but the test discarded `ch` (`_ = ch`) instead of draining — TempDir
+cleanup raced Sessions.Update. Sibling CancelHungRun drains (no
+flake); product Cancel-join alone would be unsafe (pump send blocks
+without a receiver), so drain is the established contract.
+Fix (test-only, 3 lines + comment): drain(t, ch) after Cancel —
+close-observed ⟹ write-landed, ordering airtight.
+Proof: 10/10 isolated reps + 2 full parallel `./...` runs (54 pkgs)
+with zero failures post-fix (vs 1-in-3 pre-fix repro rate).
+
+## F2: TestCheckAgentSpawnIdentity pipe race (cmd/gateway)
+Symptom (publication): `read |0: file already closed` at ReadAll.
+Mechanism (product defect, proven): reap closed the stdout pipe on
+child exit; worse, exec.Wait() closes StdoutPipe unconditionally —
+any reader starting after a fast child exits loses buffered output
+(a test-ordering fix is impossible: no ordering wins the race
+deterministically). Same latent race in 4 supervisor read sites.
+Fix (product, minimal coherent shape):
+- Proc.Stdout: io.Reader → io.ReadCloser (caller closes; HTTP-body
+  pattern); fake wraps NopCloser.
+- Supervisor runs an always-on stdout copier (symmetric with the
+  existing stderr drain) into a replay buffer; Stdout() returns
+  independent full-stream readers (live block for new bytes;
+  post-exit get history + EOF). Memory proportional to retained-run
+  output, consistent with the registry keeping runs by design.
+- reap waits copier-done BEFORE cmd.Wait (pipe EOF delivers all
+  prior bytes — kernel guarantee — so Wait-time close cannot
+  destroy readability). Same blocking profile as before.
+- Adapter pump owns its reader end-to-end (closes at stream end +
+  on launch-failure paths); all 5 test sites close after read.
+- New deterministic regression TestSupervisorStdoutReadableAfterExit
+  (read-after-Wait): FAILS on old code (proven by temporary
+  restore: eager close), PASSES now.
+Proof: gateway + cmd/gateway suites green incl. -race (zero data
+races); 10/10 reps of the originally-flaky test; 2 full parallel
+`./...` runs zero-fail; new regression test red→green demonstrated.
+Residual noted (pre-existing, out of scope): s.procs registry never
+evicts (by design per Lookup-after-exit test); replay buffers ride
+the same retention (a future eviction bounds both together).

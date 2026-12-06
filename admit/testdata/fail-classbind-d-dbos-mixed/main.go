@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/PithomLabs/miniapp-studio/durable"
+	"github.com/PithomLabs/miniapp-t1/durable"
 	dbos "github.com/dbos-inc/dbos-transact-golang/dbos"
 )
 

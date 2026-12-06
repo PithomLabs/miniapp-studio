@@ -1,0 +1,30 @@
+# S5 R4 wait-instrument fix — v1
+date-utc: 2026-12-04
+
+## Failure (sb5-r4-probe-v1.log + indep-probe-20261204T190241Z.json)
+- Neon leg: pass=4 fail=9 (serve-clean-env-tls + all
+  downstream; CLI legs pass with the same DSN).
+- serve.log tail EMPTY: server printed nothing in 30s+
+  (no "serving on", no error). No leftover process or
+  port hold found afterward.
+- Assessment: instrument gap, not product regression —
+  serve startup (pool + migrate + river MigrateUp on
+  cold/slow Neon; R3 suites took 161s/228s/35s) exceeds
+  the probe's fixed 30s readiness loop. Empty log is
+  consistent with "still starting", but the old loop
+  could not distinguish slow from dead.
+
+## Correction (probe instrument; pass criteria unchanged)
+- New probe_wait_serve helper (URL/PID/timeout):
+  ready (0) / died-fast (1) / timeout-alive (2).
+- Probe waits up to 150s bounded, aborts fast on
+  process death, and on failure prints elapsed,
+  process state (ALIVE vs DEAD + exit code) and
+  serve.log tail-20. A 200 remains required to pass.
+
+## Validation (no Neon from here)
+- scripts: 8/8 (3 new wait tests: ready/died/timeout).
+- Docker re-run vs export: "ready-after 1s", 13/13,
+  exit 0 — fast path unaffected.
+- Next: owner re-runs task mompop:indep:probe:neon;
+  v1 retained as the instrument-gap record.

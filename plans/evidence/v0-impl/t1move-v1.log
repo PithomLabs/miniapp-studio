@@ -1,0 +1,56 @@
+# E2 WU-RIVER-MOVE + WU-DURABLE-MOVE evidence — v1
+target: 9278e64 (main) + worktree
+date-utc: 2026-12-04
+method: git mv (history preserved) + rewire + gate comparison
+against a HEAD worktree baseline (temp, removed after).
+
+## Move
+- `git mv river t1/river`, `git mv durable t1/durable`.
+- Import rewrite: 5 t1-internal files + admit/classbind.go
+  marker strings + runnerengines_test.go consts + 12 fixture
+  flows → miniapp-t1/{river,durable}.
+- Fixtures: per-fixture `.stubs/t1/` (go.mod + durable/doc.go,
+  doc-only like studio stubs) + require/replace in 12 fixture
+  go.mods + miniapp-t1 added to 12 allow_modules (single-line
+  format preserved; 76 insertions total across 36 files).
+- policy/boundary.go: CorePrefixes river/durable → t1 (covers
+  t1/*); AdapterDirs river → t1/river; new rule
+  boundary/t1-imports-studio (t1 prod code must not import
+  Studio root; test-only live-harness imports stay permitted)
+  + fixture test.
+- admit/admit.go: studioContractPkgs drops /durable (moved out
+  of module; rationale relocated in comment).
+- admit_test.go M13 pins: deniedTop drops river; contract trio
+  → pair (spec, genbuild); summary modules assertion gains t1.
+- Taskfile.live.yml: dir: t1 (decision1 suites run in module).
+- t1/go.mod: riverqueue v0.51.2 + pgx v5.13.0 (root mirrors).
+- migrateLockKey: VALUE FROZEN (comment records pre-move
+  derivation; changing it would fork lock domains).
+
+## Conformance re-green (observed)
+- `cd t1 && go test ./river/ ./durable/`: ok both (memory
+  legs; live legs skip without Neon — owner re-proof listed
+  below, same as all TB8 live work).
+- admit suite: EXACTLY the 7 pre-existing HEAD failures
+  (RawStores, MinirunUse, ClassBindPass, AWithRunner,
+  SpecMismatch, SkippedWithoutSpec, CoverageKernelProbe —
+  fixture go.sum gaps, owner item since prompt76). Zero new.
+- `task policy:check`: gates passed (incl. new t1 rule).
+- Root `go build/vet ./...`: clean.
+
+## Accepted test-only edge (documented, gated)
+t1 live tests import Studio testdb/store harness (Neon
+provisioning). No cycle (root never requires t1); prod
+separation enforced by boundary/t1-imports-studio (fails
+closed on any prod-file Studio import).
+
+## Owner follow-up (live, not runnable here)
+Re-run Taskfile.live.yml decision1 (RT5+RTD5 Neon) post-move.
+Pre-existing evidence (rt5-live, rtd5-live) stays valid for
+pre-move behavior only.
+
+## Observation (not a finding)
+The boundary comment claims a one-way river→durable rule
+"enforced by rule (b)" but no such rule exists in
+CheckBoundary — pre-existing gap, out of unit scope.
+Recorded for H2/backlog triage (FW-POL1 recommended).

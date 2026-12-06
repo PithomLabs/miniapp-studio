@@ -1,0 +1,125 @@
+# VA-INV kernel hosted-timing — investigation v1
+date-utc: 2026-12-05T03:25:00Z
+transcripts: sb5-r10-kernel-v1..v4.log (k18-only from v3; deterministic
+across all runs); Docker PG16+PG18 green (S3).
+
+## Failure 1: TestTickRedrivePostgres/renewal-keeps-alive
+Site: kernel/kerneltest/fences.go:300 (`Lease: 150ms`, handler 400ms).
+Error (v4): `fences.go:313: pg: slow tick: kernel: idempotency
+generation fenced`.
+Invariant: renewal keeps ownership alive across a slow handler
+(gen-1 completes despite handler > lease).
+Mechanism (test-orchestration defect, proven by code):
+startRenewal (kernel/minirun/lease.go:43) caps EACH renewal RPC at
+ttl/3 = 50ms. Neon renewal RTT (100ms–5s) always exceeds the cap,
+so every renewal self-times out → latchLost → fenced. The 150ms
+lease encodes a false substrate assumption (RTT << 50ms) that holds
+on Docker (sub-ms) and never on Neon. Production leases are
+minute-scale (renewal budget 20s+); no product change needed.
+Fix: lease 150ms → 15s (renewal budget 5s = 10–50x healthy-Neon
+RTT), handler 400ms → sleep(lease+2s) with Renew-counting wrapper
+asserting ≥1 renewal engaged. Deterministic given RTT < 5s; the
+count assertion keeps sensitivity (0 renewals = loud fail).
+
+## Failure 2: TestDoEffectFencesPostgres single-charge pair
+Sites: fences.go:556 key-honoring (specFor Lease 300ms), :626 keyless.
+Errors (v4): `fences.go:598/656: pg: winner charges = 0` after 5.3s.
+Invariant: exactly-once provider effect across fence-loss + recovery
+(key-honoring), resp. zero re-fire with UNKNOWN quarantine (keyless).
+Mechanism (test-orchestration defect, proven by code + timing):
+DoEffect setup (claim + journal, Neon DB) takes ~5s, all inside the
+300ms lease window; renewal RPCs capped at ttl/3 = 100ms all
+self-timeout during setup. By capability entry the attempt is
+already fence-lost, so the instrumented client correctly refuses to
+fire (fenced workers must not fire — the renewal-stand-down
+guarantee) → 0 charges vs expected 1. The expectation encodes a
+fire-before-fence TIMING assumption. Product behavior (refusal) is
+correct; the test is wrong.
+Fix: per-subtest inline spec with Lease 15s (shared specFor
+untouched — joined-keys/pre-claim/ancestor-cancel unaffected);
+barrier orchestration: SetFail(false) initially → poll until
+charges==1 → THEN SetFail(true) → fence is causally-after-charge
+(no wall-clock race remains); waitLeaseExpired → adopter legs
+unchanged. Renewal budget 5s keeps setup alive (renewals succeed).
+
+## Failure 3: batch wedge (v4: keyless-redrive; v1: concurrent-drivers)
+Site: batch item path; stuck stack (v4): RunBatch → runItem →
+AdoptAndDecide → DoEffect → recordDecision → DecideAtomic, [IO wait]
+10m despite BatchPolicy MaxDuration=1m.
+Invariant: every wait is bounded; MaxDuration bounds the run.
+Mechanism (GENUINE PRODUCT DEFECT + incident trigger): batch.go:386
+checks runDeadline by POLLING between items, but batch.go:425 passes
+the raw outer ctx (Background in tests) into runItem, so a single
+item's DB waits are UNBOUNDED. Trigger = S5 incident slowness (a
+Decide that never answered). Tick path is correct (leaseCtx deadline
++ 30s recordCtx, tick.go:144/155) — batch is the sole hole.
+Fix (production, within frozen K-contracts — no API change):
+derive per-item ctx `WithTimeout(ctx, time.Until(runDeadline)+30s)`
+(without WithoutCancel: caller cancel still propagates into the
+handler per the documented F1 rule) and pass to runItem. Worst-case
+batch bound = MaxDuration + 30s + final record. recordCtx path
+(cursor/emit) unchanged — durable truth still lands after item
+timeout. Standalone DoEffect keeps caller-owned deadlines (API-
+frozen; documented, not a defect). statement_timeout considered and
+rejected (risks legit long queries; ctx bound is complete).
+
+## Untouched neighbors (verified timing-insensitive)
+- renewal-stand-down (300ms), audit-failure (100ms),
+  ancestor-cancel-stands-down: fence-expected assertions, same outcome
+  early or late; recovery legs use minute leases. PASS hosted.
+- CheckFencedLeases store-level short leases: direct Renew with
+  unbounded ctx (ttl/3 cap lives in the runner loop, not the store).
+  PASS hosted.
+- abortPol 150ms (redrive.go:352/391): abort-path coverage, PASS hosted.
+
+## RED → GREEN plan
+- F1/F2 RED = v4 transcript on disk (deterministic x4). GREEN =
+  VA-HOST k18 re-run + Docker mem/pg suites (no-regression).
+- F3 RED (local, no Neon): new blocking-Decide wrapper test proves
+  current RunBatch hangs (shell `timeout`, exit 124 expected).
+  GREEN: same test fails bounded with a loud item error after the
+  batch.go fix; runs on mem + pg-Docker + pg-Neon (fast: small
+  MaxDuration test policy).
+
+## Correction appendix — F3 mechanism v2 (supersedes F3 above)
+Exact-stack analysis overturned the first F3 reading:
+- runItem ALREADY bounds its handler (itemCtx/ItemTimeout,
+  proofCtx 30s) and records (recordCtx ~90s). The "runItem gets
+  raw ctx" claim was wrong (frames conflated across goroutines).
+- v4 wedge (keyless-redrive): the TEST handler discards its
+  HandlerCtx and passes Background into DoEffect
+  (redrive.go:260) → DecideAtomic on unbounded ctx → hang is a
+  TEST defect (defeats the kernel's item bound). Product cannot
+  force handler code to use the provided ctx (no such mechanism
+  in Go; watchdog-with-leak would be worse). Fix: thread
+  HandlerCtx in the test; document the rule on DoEffect.
+- v1 wedge (concurrent-drivers): acquireItem takes the raw
+  outer ctx (batch.go:403) — the sole unbounded PRODUCT wait on
+  the batch path (claim/adopt/read; no cancel-dependent logic).
+  A wedged claim hangs the driver past every bound. Fix:
+  acquireItem(recordCtx,...) — F1-parity (withdrawal gate above
+  already handles cancel-before-claim; a claim completing past
+  a mid-claim cancel is adopted by redrive, never lost).
+- Standalone DoEffect with caller Background: API contract
+  (caller owns deadlines; 38 in-suite sites); freezing the API
+  forbids imposing a kernel-side bound. statement_timeout
+  considered and rejected (beyond observed failures; would need
+  advisory-lock audit). No tick-path hole (leaseCtx+recordCtx).
+RED→GREEN: v4 transcript = test-defect RED; new wedged-claim
+conformance test = product RED (shell-timeout hang) → GREEN
+(loud bounded error) after the acquireItem fix.
+
+## Correction appendix #2 — claim ctx choice (self-review reversal)
+The committed acquireItem(recordCtx) fix was WRONG in one respect:
+recordCtx is detached from caller cancel, so a cancel landing during
+acquire would still run one item past withdrawal (behavior change),
+and the cited "F1 parity" was record-parity, misapplied to claims —
+tick claims on caller ctx, proving claim paths honor cancel by
+design. Corrected to caller-derived + 30s bound (cancel aborts as
+before; wedges fail loudly). The same review found tick claim +
+awaitOrAdopt shared the unbounded hole (fixed identically, with
+diagnostic wraps + 2 wedge tests). Deferred with rationale (see
+v4-adv-v1.log): denial-audit emit (dual-fault), cancel/settle paths
+(separate subsystem), authz-userland (caller-owned), tickResult
+(bounded/API callers), kernel statement_timeout (needs
+advisory-lock audit; ctx bounds complete).

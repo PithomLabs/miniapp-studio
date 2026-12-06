@@ -1,0 +1,60 @@
+# V4-ADV focused adversarial review — v1 (agent-side work)
+date-utc: 2026-12-05T05:35:00Z
+Scope: VA + VB + VC-local + V4-FLAKES diffs (code + tests). Method:
+hostile re-read of every production hunk (resource ownership on all
+paths, ctx/cancel semantics, error-shape preservation, test
+discrimination). Hosted evidence (VA-HOST, VC-T2) arrives separately
+and is reviewed at V4-GATES against this baseline.
+
+## Findings fixed in review (structural)
+1. VB rollback-timeout orphaned its pool (cleaner goroutine leaked;
+   Close skipped nil d.db): merged drain into abandonConn (version-
+   threaded). Battery re-green.
+2. VA batch-acquire recordCtx broke cancel-during-acquire (one item
+   past withdrawal) and miscited F1 (record parity ≠ claim parity;
+   tick claims on caller ctx): corrected to caller-derived + 30s
+   claimCtx. Same-hole sweep found tick claim + awaitOrAdopt
+   unbounded → claimCtx/actx + diagnostic wraps + 2 wedge tests
+   (30.1s/31.1s). Full kernel reproof (mem 145s, pg-Docker race
+   150s, zero races).
+
+## Verified sound (challenged, held)
+- VB reconcile: all 11 exits audited (conn/pool ownership, poison
+  transitions, version-cache stores, event emission); retry-once
+  guard; pid==0 degradation; closed-during-reconcile refusal;
+  withDeadline interplay (poison idempotent; Reusable truthful).
+- VB terminate-first order: death precedes reads (re-read correctly
+  dropped); conditional-terminate atomicity (innocent kill
+  impossible); liveness argument (zombie locks auto-released).
+- VA test-parameter fixes: ttl/3 rule documented at each site;
+  barrier causality (fence provably after charge); shared specFor
+  untouched; neighbor subtests verified timing-insensitive.
+- Flakes F1 (drain-join provably follows the write) and F2 (copier-
+  before-Wait ordering proof; replay memory model consistent with
+  registry retention; fake + adapter + test sites all closed).
+
+## Considered and explicitly deferred (residuals, not waivers)
+- Denial-audit emit on caller ctx: needs dual fault (denial AND
+  sick store); 5-line fix identified (detached+bound inside
+  denyTick/denyBatch); left for a follow-up with its slow test.
+- Cancel/settle paths (cancel.go): separate K-cancel subsystem with
+  own ADR/gates; inherit caller ctx by API contract; not implicated
+  by any observed failure.
+- effect.go internals: contract-correct (caller owns deadlines;
+  batch/tick pass bounded ctxs; standalone rule documented).
+- tickResult replay: callers bounded-or-API (HandlerCtx/contract).
+- authz userland policies: caller-owned code (in-tree impls all
+  local; IO policies inherit caller ctx by documented contract).
+- Kernel statement_timeout backstop: rejected (needs advisory-lock
+  audit; per-op ctx bounds are complete and tested).
+- VB terminate-denied→UNKNOWN composition: branches covered
+  separately; end-to-end would risk signaling postmaster-adjacent
+  states (unsafe to simulate); 3-line mapping mirrors 6 covered
+  siblings.
+- VB production total-blackhole: wedged commit goroutine + socket
+  until keepalive/process-end (no client-side destroy exists);
+  migrator runs are short-lived CLI; tests FIN and assert cleanup.
+
+No cosmetic loops; no speculative refactoring. Remaining V4 work is
+evidence-gated (VA-HOST, VC-T2 transcripts), not code-gated, unless
+the hosted runs implicate new defects.

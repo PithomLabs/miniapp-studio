@@ -39,6 +39,11 @@ type BranchBinding struct {
 	Protected  *bool  `json:"protected"`
 	// ProjectName is display-only (operator messages), never a guard input.
 	ProjectName string `json:"project_name,omitempty"`
+	// Kind selects the policy family: "" (absent, legacy) means the
+	// Neon path; "local-test" means a marked test-local policy
+	// (loopback hosts allowed). Any other value fails closed.
+	// Added P7-2; old files parse unchanged.
+	Kind string `json:"kind,omitempty"`
 }
 
 // PolicyFromFile loads and validates a branch binding file.
@@ -70,13 +75,21 @@ func PolicyFromFile(path string) (EndpointPolicy, error) {
 	if len(b.EndpointHosts) == 0 {
 		return EndpointPolicy{}, fmt.Errorf("dbenv: binding %q: endpoint_hosts required", path)
 	}
+	kind := strings.ToLower(strings.TrimSpace(b.Kind))
+	if kind != "" && kind != "local-test" {
+		return EndpointPolicy{}, fmt.Errorf("dbenv: binding %q: unknown kind %q (want \"local-test\" or absent)", path, b.Kind)
+	}
 	hosts := make([]string, 0, len(b.EndpointHosts))
 	for _, h := range b.EndpointHosts {
 		h = strings.ToLower(strings.TrimSpace(h))
 		if h == "" || strings.ContainsAny(h, " \t\n/@:") || strings.Contains(h, "://") {
 			return EndpointPolicy{}, fmt.Errorf("dbenv: binding %q: bad endpoint host %q (want a bare hostname)", path, h)
 		}
-		if isLocalOrPrivate(h) {
+		if kind == "local-test" {
+			if h != "127.0.0.1" && h != "localhost" {
+				return EndpointPolicy{}, fmt.Errorf("dbenv: binding %q: local-test host %q is not loopback", path, h)
+			}
+		} else if isLocalOrPrivate(h) {
 			return EndpointPolicy{}, fmt.Errorf("dbenv: binding %q: endpoint host %q is not a remote branch endpoint", path, h)
 		}
 		hosts = append(hosts, h)
@@ -89,5 +102,6 @@ func PolicyFromFile(path string) (EndpointPolicy, error) {
 		ProjectName:  strings.TrimSpace(b.ProjectName),
 		BranchName:   strings.TrimSpace(b.BranchName),
 		Protected:    *b.Protected,
+		localTest:    kind == "local-test",
 	}, nil
 }
