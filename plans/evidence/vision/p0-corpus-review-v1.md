@@ -10,7 +10,17 @@
 ## Owner decision (V2P0-14)
 
 - [ ] APPROVED as corpus v1
-- [ ] CHANGES REQUIRED (list below)
+- [x] CHANGES REQUIRED (list below)
 
 Changes / notes:
+
+2026-12-06 owner review (`plans/vision/phase0_imp.md`):
+corpus v1 NOT approved. Required: (1) add Slack-notifier
+golden intent, (2) clarify summarizer/extraction provider
+processing + budget semantics, (3) gi-007 CRM writes as
+effects, (4) distinguish Studio vs business approval in
+gi-009, (5) tighten gi-006 recipient scope. Preserve the
+12 examples' coverage, A/B boundary, C/D negatives, lint.
+Revision delivered as corpus v2; see
+`p0-corpus-review-v2.md` for the pending final approval.
 

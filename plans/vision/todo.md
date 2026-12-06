@@ -47,11 +47,14 @@ merge; owner dirty/untracked files preserved untouched).
   good; TestSkillsMalformedVariants; filed in
   plans/evidence/vision/p0-skills-v3.log)
 - [x] [agent] V2P0-08 golden-intent corpus v1 (10–20 reviewed) —
-  proven by corpus file + review record (agent assembly DONE:
-  12 intents, gi-001/gi-002 golden, A/B + C/D negatives +
-  adversarial; lint green + mutation-caught; semantic APPROVAL
-  awaits owner V2P0-14; filed p0-corpus-v1.log +
-  p0-corpus-review-v1.md)
+  proven by corpus file + review record (v1 assembly: 12
+  intents; owner review CHANGES REQUIRED per phase0_imp.md;
+  v2 revision DONE per approved phase0_imp_plan.md: 13
+  intents, golden gi-001 + gi-013 Slack notifier,
+  provider/budget/effects/approval corrections, conventions
+  pinned; lint green v2 + v1 + 3 mutations caught; final
+  semantic APPROVAL awaits owner V2P0-14 on v2; filed
+  p0-corpus-v2.log + p0-corpus-review-v2.md)
 - [x] [agent] V2P0-09 O1 spike (presence mechanism comparison +
   decision) — proven by spike report with ADR verdict (P1:
   pty AUTOMATED current ceremony; P2: no polkit agent
@@ -83,7 +86,10 @@ merge; owner dirty/untracked files preserved untouched).
   connection after — proven by connection transcript
 - [ ] [owner] V2P0-14 review V2P0-08 corpus (intent text,
   expected IR/class/permissions/scenarios); record approval or
-  required changes — proven by review record
+  required changes — proven by review record (v1: CHANGES
+  REQUIRED recorded; v2 candidate ready at
+  testdata/golden-intent/corpus-v2.json with record
+  p0-corpus-review-v2.md PENDING)
 
 ## Phase 1 — Intent, plan, state, approvals. Verdict: NOT RUN
 

@@ -28,8 +28,13 @@ for k in ("corpus", "version", "contract_rev", "intents"):
         fail(f"missing envelope key {k!r}")
 if c.get("corpus") != "golden-intent":
     fail("corpus != golden-intent")
-if c.get("version") != 1:
-    fail("version != 1")
+if c.get("version") not in (1, 2):
+    fail(f"version {c.get('version')!r} not in (1, 2)")
+if c.get("version") == 2:
+    conv = c.get("conventions", {})
+    for k in ("budget", "writes_vs_effects", "capabilities", "golden_set", "retries"):
+        if not (conv.get(k) or "").strip():
+            fail(f"v2 conventions missing {k!r}")
 intents = c.get("intents", [])
 if not isinstance(intents, list) or not (10 <= len(intents) <= 20):
     fail(f"intent count {len(intents) if isinstance(intents, list) else '?'} outside 10-20")
@@ -59,6 +64,8 @@ for i, it in enumerate(intents):
         fail(f"{tag}: capabilities not a list")
     if not isinstance(exp.get("budget_minor"), int):
         fail(f"{tag}: budget_minor not int")
+    if exp.get("determinism") not in ("deterministic", "durable-job", "batch", "durable-flow", "provider-mediated"):
+        fail(f"{tag}: bad determinism {exp.get('determinism')!r}")
     sc = it.get("scenarios", [])
     if not isinstance(sc, list) or not sc:
         fail(f"{tag}: no scenarios")
