@@ -596,7 +596,7 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   proven by the §VB logs above; separately reviewable
   commit per §B.5
 
-## VC MCP T2 + R10 closure (Workstream C). Verdict: VC-T2 RED (infra, cumulative timeout)
+## VC MCP T2 + R10 closure (Workstream C). Verdict: tools leg GREEN hosted (mcp leg pending GO)
 
 - [x] [agent] VC-SCOPE: inventory T2 evidence
   (t2-tools-v3 25 PASS, t2-mcp-v1 4 PASS) and prove
@@ -627,6 +627,18 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   v5's fingerprint predates the BUG-C fix — final VC proof must
   bind the release candidate. Proven by
   `plans/evidence/wu-mcp2/t2-tools-v5.log` (+ v4 stub).
+  PATH-A HOSTED (per architect GO): v1 (fingerprint 1aee8b7) =
+  placement proof, 25/25 in ~4min; v2 (fingerprint 7e11444,
+  current candidate incl. BUG-C fix) = QUALIFYING: 25/25 pass
+  (all names + per-test timings in-window), 0 fail/race/panic,
+  exit 0, wall ~3.9min, cleanup verified. Unchanged argv (same 19
+  pkgs, TestAgent, -timeout 30m — no inflation/sharding); tests +
+  t2-run.sh byte-identical; harness = dispatch-t2/remote-run-t2
+  + task mcp:t2:hosted. Proven by
+  `plans/evidence/wu-mcp2/t2-tools-hosted-v1.log` (placement) +
+  `t2-tools-hosted-v2.log` (qualifying). REMAINING: t2-mcp leg
+  (TestLive pattern, never run hosted — same command LEG=mcp,
+  needs GO) for full VC-T2 closure.
 - [ ] [agent] VC-R10: close R10 tracker boxes from
   actual evidence only (history preserved; old
   timeouts never rewritten as passed; new proofs
