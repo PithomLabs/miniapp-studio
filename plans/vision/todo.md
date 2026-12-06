@@ -46,8 +46,12 @@ merge; owner dirty/untracked files preserved untouched).
   skills-author meta-skill; lint red-on-5-fixtures green-on-2
   good; TestSkillsMalformedVariants; filed in
   plans/evidence/vision/p0-skills-v3.log)
-- [ ] [agent] V2P0-08 golden-intent corpus v1 (10–20 reviewed) —
-  proven by corpus file + review record
+- [x] [agent] V2P0-08 golden-intent corpus v1 (10–20 reviewed) —
+  proven by corpus file + review record (agent assembly DONE:
+  12 intents, gi-001/gi-002 golden, A/B + C/D negatives +
+  adversarial; lint green + mutation-caught; semantic APPROVAL
+  awaits owner V2P0-14; filed p0-corpus-v1.log +
+  p0-corpus-review-v1.md)
 - [ ] [agent] V2P0-09 O1 spike (presence mechanism comparison +
   decision) — proven by spike report with ADR verdict
 - [ ] [agent] V2P0-10 O2 spike (honesty matrix with probes) —

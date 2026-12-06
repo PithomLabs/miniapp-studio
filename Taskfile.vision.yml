@@ -11,3 +11,8 @@ tasks:
     desc: V2P0-07 skill compatibility lint (schema, fingerprint, framework floor)
     cmds:
       - ./scripts/vision/skill-lint.sh '{{.SKILLS_DIR | default "skills/catalog"}}'
+
+  corpus:lint:
+    desc: V2P0-08 golden-intent corpus structural lint (NOT semantic review)
+    cmds:
+      - ./scripts/vision/corpus-lint.sh '{{.CORPUS | default "testdata/golden-intent/corpus-v1.json"}}'
