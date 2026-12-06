@@ -12,10 +12,11 @@ merge; owner dirty/untracked files preserved untouched).
 - [x] [agent] V2P0-01 canonical-reference sweep; v2.2 cited
   everywhere, superseded docs pointer-noted — proven by
   review diff + `plans/evidence/vision/p0-sweep-v1.log`
-- [ ] [agent] V2P0-02 Phase 0 ADRs (agent-owned agent, MCP-first,
+- [x] [agent] V2P0-02 Phase 0 ADRs (agent-owned agent, MCP-first,
   CLI boundary, promotion, SOS separation, skills governance,
   T0/T1/K1–K8, exact-artifact, manifest schema, D7, D8) —
-  proven by `docs/adr/00NN-*.md` files land
+  proven by `docs/adr/0004-0015` landed (D7→admit/, D8→build-new
+  after inspection, D2-fence in 0015)
 - [ ] [agent] V2P0-03 freeze MCP contract v1 + conformance
   harness — proven by contract doc + harness green run
 - [ ] [agent] V2P0-04 SOS core migrations + Docker
@@ -164,3 +165,5 @@ merge; owner dirty/untracked files preserved untouched).
   origin/main; Phase 0 execution started (V2P0-01 in progress).
 - 2026-12-06: V2P0-01 DONE (5 pointer notes, zero tracked
   staleness, evidence filed); V2P0-02 (Phase 0 ADRs) next.
+- 2026-12-06: V2P0-02 DONE (ADR-0004–0015 committed);
+  V2P0-03 (MCP contract freeze) next.
