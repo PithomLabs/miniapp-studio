@@ -16,3 +16,8 @@ tasks:
     desc: V2P0-08 golden-intent corpus structural lint (NOT semantic review)
     cmds:
       - ./scripts/vision/corpus-lint.sh '{{.CORPUS | default "testdata/golden-intent/corpus-v1.json"}}'
+
+  o1:spike:
+    desc: V2P0-09 O1 presence spike probes (pty-attack, polkit, localhost-button)
+    cmds:
+      - ./scripts/vision/o1-spike.sh

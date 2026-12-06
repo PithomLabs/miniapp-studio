@@ -1,0 +1,21 @@
+=== O1 SPIKE 2026-12-06T05:39:44Z ===
+--- P1: pty automation of approve.Ceremony ---
+You are authorizing a consequential operation.
+  app:        spike-app
+  operation:  spike-op
+  target:     spike-target
+  spec:       abc123def456
+  fingerprint: 4ef1e34a2f11
+Any change to the spec, target, permissions, or operation voids this approval.
+Type 'approve 4ef1e34a2f11' to authorize: approve 4ef1e34a2f11
+SPIKE-VICTIM: APPROVED fp=4ef1e34a2f11
+
+P1 RESULT: AUTOMATED — same-user script approved via pty
+--- P2: polkit availability (bounded, non-interactive) ---
+pkexec: present (pkexec version 124)
+auth-agent: RUNNING: 2770184 /usr/lib/polkit-1/polkit-agent-helper-1 chaschel;
+pkexec-probe: exit=124
+--- P3: localhost-button attack ---
+P3 RESULT: localhost approver answered 200: {"approved":true}
+P3 RESULT: AUTOMATED — plain HTTP client approved with no credential
+=== O1 SPIKE DONE ===

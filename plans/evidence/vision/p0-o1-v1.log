@@ -1,0 +1,12 @@
+=== O1 SPIKE 2026-12-06T05:39:29Z ===
+--- P1: pty automation of approve.Ceremony ---
+  File "<stdin>", line 5
+SyntaxError: keyword argument repeated: stdout
+--- P2: polkit availability (bounded, non-interactive) ---
+pkexec: present (pkexec version 124)
+auth-agent: NONE FOUND
+pkexec-probe: exit=124
+--- P3: localhost-button attack ---
+P3 RESULT: localhost approver answered 200: {"approved":true}
+P3 RESULT: AUTOMATED — plain HTTP client approved with no credential
+=== O1 SPIKE DONE ===

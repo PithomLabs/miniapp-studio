@@ -52,8 +52,13 @@ merge; owner dirty/untracked files preserved untouched).
   adversarial; lint green + mutation-caught; semantic APPROVAL
   awaits owner V2P0-14; filed p0-corpus-v1.log +
   p0-corpus-review-v1.md)
-- [ ] [agent] V2P0-09 O1 spike (presence mechanism comparison +
-  decision) — proven by spike report with ADR verdict
+- [x] [agent] V2P0-09 O1 spike (presence mechanism comparison +
+  decision) — proven by spike report with ADR verdict (P1:
+  pty AUTOMATED current ceremony; P2: no polkit agent
+  headless; P3: localhost+button AUTOMATED; verdict:
+  WebAuthn primary, companion fallback, ADR-0016; live
+  proof deferred to Phase 1; p0-o1-v2.log +
+  p0-o1-spike-v1.md)
 - [ ] [agent] V2P0-10 O2 spike (honesty matrix with probes) —
   proven by matrix + probe transcripts
 - [ ] [agent] V2P0-11 Neon schema-compat proof + manifest ADR —
