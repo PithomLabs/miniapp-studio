@@ -658,7 +658,7 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   TempDir race, cmd/gateway TestCheckAgentSpawnIdentity
   pipe race) — owner-confirmed in scope 2026-12-05;
   proven by `plans/evidence/v0.1-closeout/v4-flakes-v1.log`
-- [ ] [agent] V4-GATES: full §8 sequence on the exact
+- [x] [agent] V4-GATES: full §8 sequence on the exact
   candidate HEAD (dev:check, dev:test, race gates,
   release:gates, catalogue-lock, MCP T2, kernel
   hosted, SetVersion acceptance, CI parity + CI
@@ -666,15 +666,25 @@ BLOCKED — no tag/release/deploy/promote (§2, §10, §12).
   policy) with source-bound proofs; stale proofs
   re-run after every material change — proven by
   `plans/evidence/v0.1-closeout/v4-gates-v1.log`
+  EXECUTED on candidate 1bad563: dev:check ✓, dev:test 961/0/19
+  ✓, race gates ✓ (release:gates + pgstore/migratedb race),
+  release:gates 12/12 ✓, catalogue-lock 15/15 ✓, MCP T2 hosted
+  25/25+7/7 ✓, kernel hosted 53/53 ×3 ✓, SetVersion 27/27+race
+  re-run ✓, CI parity ✓ + CI result UNPROVEN (Actions silent),
+  migration compat ✓ (cross-substrate), policy ✓. Per-gate log
+  filed as `plans/evidence/v0.1-closeout/v4-gates-v1.log`.
 - [x] [agent] V4-ADV: one focused adversarial review
   (§9 standard: invariant → root cause → mechanism
   fix → regression + negative controls → real-
   substrate proof → reps → evidence); structural
   blockers fixed, no cosmetic loops — proven by
   `plans/evidence/v0.1-closeout/v4-adv-v1.log`
-- [ ] [agent] V4-LEDGER: §8 release ledger (9 rows,
+- [x] [agent] V4-LEDGER: §8 release ledger (9 rows,
   PASS/FAIL/UNPROVEN/UNRUN/BLOCKED/N-A only, no
   inferred passes) — table in final-report-v1.md §ledger
+  FILED as `plans/evidence/v0.1-closeout/ledger-v1.md`
+  (8 PASS + 1 UNPROVEN [CI result]; V5 embeds/links it into
+  final-report-v1.md §ledger).
 
 ## V5 Branch, PR, final report. Verdict: NOT RUN
 

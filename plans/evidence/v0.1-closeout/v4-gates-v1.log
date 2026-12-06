@@ -1,0 +1,46 @@
+# V4-GATES execution record (v1) — candidate 1bad563
+
+Executed 2026-12-06 ~01:40-01:55Z on release-v0.1.0-closeout.
+Each gate ran on the exact candidate unless a fingerprint + empty
+executed-code delta is cited (then current by transfer).
+
+1. dev:check — PASS (exit 0; gofmt+vet+build). Ran on candidate.
+2. dev:test — PASS (961/0/19, 122s, proof.json exit 0).
+   Transcript: plans/evidence/test-overhaul/localgate-20261206T014637Z-p2683543/
+3. race gates — PASS. release:gates race-kernel/race-t1/race-mompop
+   + kernel pgstore race 153/0 (/tmp/full_pgstore.log) +
+   migratedb race 27/27. Zero data races observed.
+4. release:gates — PASS 12/12.
+   Evidence: plans/evidence/v0-impl/gates-20261206T013959Z.log
+5. catalogue-lock — PASS (15/15 intact).
+6. MCP T2 — PASS. tools hosted v2: 25/25 names+timings, exit 0
+   (fingerprint 7e11444; T2-surface delta to candidate verified
+   empty). mcp hosted v1: 7/7 names, exit 0 (fingerprint c2bb9f7;
+   delta to candidate: this log + tracker, verified empty on code).
+   Transcripts: plans/evidence/wu-mcp2/t2-tools-hosted-v2.log,
+   t2-mcp-hosted-v1.log. Cleanup verified both legs.
+7. kernel hosted — PASS. v24/v25/v26: 53/53 ×3 sequential,
+   fingerprint 8750215 (delta to candidate: evidence-only,
+   verified empty on kernel-executed surface). Cleanup verified.
+   Transcripts: plans/evidence/v0-impl/sb5-r10-kernel-v2{4,5,6}.log
+8. SetVersion acceptance — PASS. migratedb 27/27 + race, 0 skip,
+   re-run on candidate (49s). Supersedes vb-adv-v1.log.
+9. CI parity — PASS (ci-parity.sh exit 0). CI result: UNPROVEN —
+   no Actions execution exists for this branch (repo-wide silence
+   since Nov 27; main red/stale; cannot trigger: no
+   workflow_dispatch). Environmental, flagged, not code.
+10. migration compat — PASS (property). Fresh/versioned/round-trip
+    migrates green on Docker (dev:test) + Neon run-DBs ×30+
+    (hosted T2 v2, kernel v24-26) + SetVersion migration tests.
+    Standalone shared-branch dev:migrate UNRUN (owner-terminal per
+    gate defs; shared-state mutation needs explicit GO).
+11. policy — PASS (release:gates policy gate = canonical
+    task policy:check mirror). policy.yml CI unexecuted (see 9).
+12. evidence completeness — PASS. Every PASS above links a
+    transcript + fingerprint in ledger-v1.md; no inferred passes.
+
+Ledger: plans/evidence/v0.1-closeout/ledger-v1.md (8 PASS + 1 UNPROVEN).
+Out-of-§8 notes: mompop/t1 Neon legs (SB5 evidence stale by
+f37f03c/af777ab; hermetic race gates green; Neon re-proof
+owner-terminal on demand); prior mixed-size/shared-CPU hosted runs
+superseded (kept on disk).
