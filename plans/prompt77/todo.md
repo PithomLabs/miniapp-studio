@@ -878,18 +878,14 @@ evidence, no timeout inflation, no weakened assertions.
   fault injection (fire-then-fence + fence-before-start, 10/10 each
   on +2ms proxy) + fail-closed + conserved-charge proofs, confirmed
   on 3 consecutive hosted greens.
-- BUG-C (PRODUCT, OPEN, PRE-EXISTING — discovered by VF-B, not
-  caused by it): PENDING journal row (or missing row) + expired K6
-  has NO adopt path — doEffectUnheld reports EffectInProgressError
-  forever ("duplicate in flight" though nobody flies). Crash (or
-  fence-loss) between Open-commit and Begin wedges the op
-  permanently (proven: PENDING/v1 + gen-1-expired rows + infinite
-  DriverConflict resumes). Fix spec: in doEffectUnheld's PENDING /
-  NoEffect cases, attempt K6 Adopt — adopted(expired) proceeds as
-  winner (Attempts:0 proves nothing ever executed — adoption cannot
-  double-fire); lease-held keeps InProgress (genuine duplicate
-  preserved). NEEDS ITS OWN MANDATE + fencing review. Judged
-  release-blocking; explicitly out of the VA-follow-up scope.
+- BUG-C (PRODUCT, FIXED pending BW-HOST): PENDING journal row
+  (or missing row) + expired K6 had NO adopt path — fixed by
+  adopt-if-expired in doEffectUnheld (Attempts:0 gate per mandate
+  condition 1; shared doEffectOwned winner body per condition 2).
+  Proven: 14 deterministic tests (7 memory + 7 PG) RED pre-fix /
+  GREEN post (controls green both sides); all six condition-3
+  properties pinned both backends; BW-ADV ACCEPT; full gates
+  green. Hosted proof (3x perf-2x) outstanding.
 - [x] [agent] VF-RED: fresh RED baselines for both shapes via +2ms
   proxy (bash + pipefail; exit codes verified) — proven by
   `/tmp/red_baseline.log` (+ preserved proxy at `/tmp/pgdelay.py`):
@@ -921,6 +917,19 @@ evidence, no timeout inflation, no weakened assertions.
   margins 5-120x per shard, T_healthy ≈ 5.2min vs 45min ceiling.
   Release still BLOCKED on: BUG-C (own mandate needed), MCP T2
   re-proof (VC-T2 owner transcript outstanding).
+- [x] [agent] BW-RED: 14 deterministic RED tests (memory manual-
+  clock + PG SQL-expiry): adopt-path tests RED pre-fix, live-lease
+  + nonzero controls green both sides
+- [x] [agent] BW-FIX: adopt-if-expired (Attempts:0 gate; shared
+  doEffectOwned body; ErrNoClaim re-claim; decided→replay)
+- [x] [agent] BW-PROOF: RED→GREEN all 14; kernel:test race green;
+  full pgstore Docker race green; dev:test exit 0 (19 pkgs,
+  980 pass, 0 fail); dev:check green
+- [x] [agent] BW-ADV: adversarial fencing review — ACCEPT, all six
+  condition-3 properties established — proven by
+  `plans/evidence/v0.1-closeout/bw-adv-v1.md`
+- [ ] [agent] BW-HOST: 3 sequential perf-2x hosted greens
+- [ ] [agent] BW-FILE: close BUG-C with filed evidence
 
 ## N0-track scope (Neon hygiene + JSON relocation; unblocks H4)
 
