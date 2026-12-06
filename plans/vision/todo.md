@@ -71,8 +71,13 @@ merge; owner dirty/untracked files preserved untouched).
   RLS-forced, grants ok, 255s; joined narrow suite per
   anti-drift guard; manifest half satisfied by existing
   ADR-0012 — no duplicate ADR; p0-neoncompat-v1.log)
-- [ ] [agent] V2P0-12 no-agent-invocation probe — proven by
-  static + runtime check output
+- [x] [agent] V2P0-12 no-agent-invocation probe — proven by
+  static + runtime check output (HARD GATE GREEN: static
+  package fence control/agentlaunch/generate + transitive
+  os/exec allowlist gateway/dbenv(`go`-pinned) + gateway
+  spawn-symbol fence over full closure; runtime 24/24 tools
+  via wire path, 8/6/4 delegations, no child spawn, spool
+  unwritable-impossible; 2 negative controls; p0-noinvoke-v1.log)
 - [ ] [owner] V2P0-13 edit own agent's MCP config to point at
   Studio (exact snippet in setup output); agent proves live
   connection after — proven by connection transcript

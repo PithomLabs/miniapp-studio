@@ -1,0 +1,14 @@
+=== RUN   TestNoInvokeStaticFence
+--- PASS: TestNoInvokeStaticFence (0.10s)
+=== RUN   TestNoInvokeRuntimeProbe
+    noinvoke_test.go:403: spool dir /var/lib/miniapp-studio/spool not writable by euid 1000 (permission denied): job writes impossible
+    noinvoke_test.go:420: tool results: conversation_list isError=false; spec_get isError=false; activity_list isError=false; agent_submit_result isError=false; conversation_create isError=false; build_cancel isError=false; skills_get isError=false; framework_get isError=false; build_packet isError=false; conversation_get isError=false; build_create isError=false; skills_list isError=false; skill_list isError=false; skill_get isError=false; project_state isError=true; build_status isError=false; agent_heartbeat isError=false; agent_report_progress isError=false; agent_assignment_status isError=false; message_send isError=false; conversation_stream isError=false; artifact_status isError=false; agent_claim_next isError=false; agent_ack_cancel isError=false; 
+    noinvoke_test.go:426: spool dir /var/lib/miniapp-studio/spool not writable by euid 1000 (permission denied): job writes impossible
+    noinvoke_test.go:431: no-invoke runtime probe: 24 tools exercised, no spawn, no spool
+--- PASS: TestNoInvokeRuntimeProbe (0.05s)
+=== RUN   TestNoInvokeSymbolFenceCatchesFixture
+--- PASS: TestNoInvokeSymbolFenceCatchesFixture (0.00s)
+=== RUN   TestNoInvokeChildPIDDetectsKnownChild
+--- PASS: TestNoInvokeChildPIDDetectsKnownChild (0.02s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/mcp	0.183s
