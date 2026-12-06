@@ -39,6 +39,11 @@ tasks:
       - task: t2:tools
       - task: t2:mcp
 
+  t2:hosted:
+    desc: T2 leg on the iad ephemeral runner (path-a placement; argv mirrors t2-run.sh exactly, no inflation/sharding). LEG=tools|mcp (default tools). VM/MEM override the perf-2x/4096 default. DSN via Fly Secrets, removed after.
+    cmds:
+      - HOSTED_RUNNER_VM='{{.VM}}' HOSTED_RUNNER_MEM='{{.MEM}}' MCP_DEV_METADATA={{.METADATA_FILE}} MCP_DEV_DSN={{.DSN_FILE}} ./scripts/hosted-runner/dispatch-t2.sh '{{.LEG}}'
+
   t3:setup:
     desc: T3 setup — build binary, mint disposable credential, write opencode project (file-driven, no manual exports)
     cmds:
