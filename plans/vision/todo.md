@@ -17,8 +17,11 @@ merge; owner dirty/untracked files preserved untouched).
   T0/T1/K1–K8, exact-artifact, manifest schema, D7, D8) —
   proven by `docs/adr/0004-0015` landed (D7→admit/, D8→build-new
   after inspection, D2-fence in 0015)
-- [ ] [agent] V2P0-03 freeze MCP contract v1 + conformance
+- [x] [agent] V2P0-03 freeze MCP contract v1 + conformance
   harness — proven by contract doc + harness green run
+  (`docs/mcp-framework-contract-v1.md`, `mcp/contract.go`,
+  7/7 harness, full mcp green; filed in
+  `plans/evidence/vision/p0-contract-v1.log`)
 - [ ] [agent] V2P0-04 SOS core migrations + Docker
   bootstrap/health/migrate/backup/restore from empty volume —
   proven by migration chain + bootstrap transcript
@@ -167,3 +170,5 @@ merge; owner dirty/untracked files preserved untouched).
   staleness, evidence filed); V2P0-02 (Phase 0 ADRs) next.
 - 2026-12-06: V2P0-02 DONE (ADR-0004–0015 committed);
   V2P0-03 (MCP contract freeze) next.
+- 2026-12-06: V2P0-03 DONE (contract v1 frozen, 7/7 harness,
+  mcp green); V2P0-04 (SOS core) next.
