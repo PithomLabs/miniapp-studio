@@ -150,3 +150,60 @@ func TestSkillsToolsEndToEnd(t *testing.T) {
 		t.Fatal("unknown field accepted")
 	}
 }
+
+func TestSkillsMalformedVariants(t *testing.T) {
+	root := t.TempDir()
+	mk := func(name, manifest, body string) {
+		t.Helper()
+		dir := filepath.Join(root, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if manifest != "" {
+			if err := os.WriteFile(filepath.Join(dir, "skill.json"), []byte(manifest), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if body != "" {
+			if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	mk("badjson", "{not json", "# x\n")
+	mk("badname", `{"name":"other","version":"1.0.0","description":"x"}`, "# x\n")
+	mk("badver", `{"name":"badver","version":"v1","description":"x"}`, "# x\n")
+	mk("newfw", `{"name":"newfw","version":"1.0.0","description":"x","framework_min":"mcp-framework/2"}`, "# x\n")
+	mk("noboby", `{"name":"noboby","version":"1.0.0","description":"x"}`, "")
+	cat := NewCatalog(root)
+	for _, n := range []string{"badjson", "badname", "badver", "noboby", "newfw"} {
+		if _, err := cat.Get(n); err == nil {
+			t.Fatalf("get(%s): want error, got nil", n)
+		}
+	}
+	// List fails closed when any well-named dir is unloadable.
+	if _, err := cat.List(); err == nil {
+		t.Fatal("list over malformed catalog: want error, got nil")
+	}
+	good := t.TempDir()
+	mk2 := func(name, manifest, body string) {
+		dir := filepath.Join(good, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "skill.json"), []byte(manifest), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk2("good", `{"name":"good","version":"1.0.0","description":"x"}`, "# x\n")
+	listed, err := NewCatalog(good).List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 1 || listed[0].Meta.Name != "good" {
+		t.Fatalf("list = %+v, want [good]", listed)
+	}
+}

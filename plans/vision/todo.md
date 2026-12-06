@@ -38,9 +38,14 @@ merge; owner dirty/untracked files preserved untouched).
   (4 tools on wire sessions; schema parity; zero-write ×3;
   server state shapes + table-diff; 24-tool surface; dev:test
   19/0; filed in `plans/evidence/vision/p0-skeleton-v1.log`)
-- [ ] [agent] V2P0-07 skills home + schema v2 + fingerprint +
+- [x] [agent] V2P0-07 skills home + schema v2 + fingerprint +
   lint + meta-skill stub — proven by lint run rejecting bad
-  fixtures
+  fixtures (home = in-repo skills/catalog/; v2 schema with
+  framework_min/api_v3/classes lint-enforced; Go loader aligned
+  to refuse non-semver + newer-framework; seed skill v2-ified;
+  skills-author meta-skill; lint red-on-5-fixtures green-on-2
+  good; TestSkillsMalformedVariants; filed in
+  plans/evidence/vision/p0-skills-v3.log)
 - [ ] [agent] V2P0-08 golden-intent corpus v1 (10–20 reviewed) —
   proven by corpus file + review record
 - [ ] [agent] V2P0-09 O1 spike (presence mechanism comparison +

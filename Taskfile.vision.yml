@@ -6,3 +6,8 @@ tasks:
     desc: V2P0-04 SOS bootstrap proof (empty Docker PG18 → migrate → health → backup/restore)
     cmds:
       - ./scripts/vision/sos-bootstrap.sh
+
+  skills:lint:
+    desc: V2P0-07 skill compatibility lint (schema, fingerprint, framework floor)
+    cmds:
+      - ./scripts/vision/skill-lint.sh '{{.SKILLS_DIR | default "skills/catalog"}}'
