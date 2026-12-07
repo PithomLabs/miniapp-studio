@@ -49,7 +49,7 @@ $FLY_API_TOKEN` (owner credential, never logged).
 2. `config.image` accepts digest form `repo@sha256:...`; read-back `image_ref.digest` equals the pushed digest.
 3. Secrets set/list/delete shapes + `version` echo + digest-only listing (no values without `show_secrets`).
 4. `min_secrets_version` honored (stale version refuses or waits — record actual behavior, adopt it, never assume).
-5. `ip_assignments` + services → publicly reachable health URL.
-6. Name non-uniqueness: two creates with the same name (record accept/reject; either way the plan does not rely on it).
+5. `ip_assignments` allocates (end-to-end public HTTP reachability is proven later by the W10 live deploy, which runs a real service).
+6. Duplicate-name behavior: two creates with the same name (record accept/reject; either way the plan does not rely on name uniqueness).
 
 Any divergence → typed finding, gate stays closed, no silent substitution.

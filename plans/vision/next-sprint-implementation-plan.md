@@ -1022,10 +1022,13 @@ done, (13) Risks and fallback behavior.
    manual ops / docs; `appdeploy.go` has approval-
    resolved refusal typing but no Machine calls;
    `FakeSpriteManager` pattern exists to mirror.
-5. Required change: new `fly/machines.go`: `MachinesAPI`
-   interface (CreateMachine/Get/Delete/Wait,
+5. Required change: new `fly/machines/` package:
+   `MachinesAPI` interface (CreateApp/DeleteApp —
+   app-per-miniapp needs app creation, OD-5 needs an
+   isolated throwaway; CreateMachine/Get/Delete/Wait,
    ListMachines-by-metadata, SecretsSet/SecretsList-
-   names+digests, HealthCheck, EnsurePublicNetworking)
+   names+digests, SecretsDelete, HealthCheck,
+   EnsurePublicNetworking)
    + HTTP client (token from secrets workflow, never
    logged) + `FakeMachinesManager` mirroring the
    Sprite fake. PINNED FLY CONTRACT (verified against
