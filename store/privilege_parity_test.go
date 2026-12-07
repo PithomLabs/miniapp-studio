@@ -107,6 +107,25 @@ func TestPrivilegeParity(t *testing.T) {
 		}
 		check("table", "studio."+table, "DELETE", false)
 	}
+	// v2.2 SOS mirror: live verb shapes from
+	// 000055/000058/000060/000061; the dbenv test-role mirror must
+	// match every verb or RLS-enforced tests observe phantom
+	// denials.
+	for _, table := range []string{"projects", "intents", "plans", "approval_requests", "skill_versions", "validation_runs", "webauthn_credentials"} {
+		for _, priv := range []string{"SELECT", "INSERT", "UPDATE"} {
+			check("table", "studio."+table, priv, true)
+		}
+		check("table", "studio."+table, "DELETE", false)
+		check("table", "studio."+table, "TRUNCATE", false)
+	}
+	for _, table := range []string{"source_snapshots", "snapshot_files", "validation_checks"} {
+		for _, priv := range []string{"SELECT", "INSERT"} {
+			check("table", "studio."+table, priv, true)
+		}
+		check("table", "studio."+table, "UPDATE", false)
+		check("table", "studio."+table, "DELETE", false)
+		check("table", "studio."+table, "TRUNCATE", false)
+	}
 	for _, priv := range []string{"SELECT", "INSERT", "UPDATE"} {
 		check("table", "studio.capability_grants", priv, true)
 	}
