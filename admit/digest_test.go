@@ -44,10 +44,9 @@ func TestDigestTreeSkipsDotfiles(t *testing.T) {
 	// archive, which the PR correspondence check relies on).
 	plain := writeDigestTree(t, map[string]string{"a.go": "package a\n"})
 	dotted := writeDigestTree(t, map[string]string{
-		"a.go":          "package a\n",
-		".git/HEAD":     "ref: refs/heads/main\n",
-		".hidden":       "x",
-		"vendor/v/v.go": "package v\n",
+		"a.go":      "package a\n",
+		".git/HEAD": "ref: refs/heads/main\n",
+		".hidden":   "x",
 	})
 	a, err := DigestTree(plain)
 	if err != nil {
@@ -58,6 +57,41 @@ func TestDigestTreeSkipsDotfiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	if a.Digest != b.Digest {
-		t.Fatalf("dotfiles/vendor changed the digest: %s vs %s", a.Digest, b.Digest)
+		t.Fatalf("dotfiles changed the digest: %s vs %s", a.Digest, b.Digest)
+	}
+}
+
+func TestDigestTreeCoversVendor(t *testing.T) {
+	// vendor/ ENTERS identity (offline-vendor model): a
+	// 1-byte vendor change is a different snapshot. (Go
+	// itself does not hash vendor file contents — Studio's
+	// digest is the tamper binding; the sandbox pair-test
+	// proves both halves.)
+	base := writeDigestTree(t, map[string]string{
+		"a.go":          "package a\n",
+		"vendor/v/v.go": "package v\n",
+	})
+	a, err := DigestTree(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tampered := writeDigestTree(t, map[string]string{
+		"a.go":          "package a\n",
+		"vendor/v/v.go": "package v // x\n",
+	})
+	b, err := DigestTree(tampered)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Digest == b.Digest {
+		t.Fatal("1-byte vendor change invisible to the digest (identity hole)")
+	}
+	unvendored := writeDigestTree(t, map[string]string{"a.go": "package a\n"})
+	c, err := DigestTree(unvendored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Digest == c.Digest {
+		t.Fatal("adding vendor/ invisible to the digest (identity hole)")
 	}
 }

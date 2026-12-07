@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -23,7 +25,16 @@ func dockerAvailable(t *testing.T) {
 func TestSandboxFlagsPinned(t *testing.T) {
 	// Hermetic: no engine needed. Pins the exact containment
 	// flags — any weakening fails here, not in production.
-	args := sandboxArgs("/work", "/src", dockerImage, "go", "version")
+	// Both module modes pinned (vendor trees must not
+	// inherit -mod=mod, which would ignore vendor/).
+	for _, mod := range []string{"mod", "vendor"} {
+		args := sandboxArgs("/work", "/src", dockerImage, mod, "go", "version")
+		joined := strings.Join(args, " ")
+		if !strings.Contains(joined, "GOFLAGS=-mod="+mod) {
+			t.Fatalf("mod %s: flags lack GOFLAGS pin: %s", mod, joined)
+		}
+	}
+	args := sandboxArgs("/work", "/src", dockerImage, "mod", "go", "version")
 	joined := strings.Join(args, " ")
 	for _, want := range []string{
 		"--rm", "--network=none",
@@ -53,7 +64,7 @@ func TestSandboxSpecDigest(t *testing.T) {
 	// Hermetic: the spec record is complete and its digest is
 	// self-consistent (recomputes from the body — no golden
 	// bytes, since uid/gid vary by runner).
-	spec := sandboxSpec(dockerImage, "sha256:"+strings.Repeat("0", 64))
+	spec := sandboxSpec(dockerImage, "sha256:"+strings.Repeat("0", 64), "mod")
 	for _, want := range []string{"network=none", "golang:1.24-bookworm", "GOPROXY=off", "spec_sha256:"} {
 		if !strings.Contains(spec, want) {
 			t.Fatalf("spec lacks %q:\n%s", want, spec)
@@ -248,6 +259,105 @@ func TestSandboxSpecRecorded(t *testing.T) {
 		if !strings.Contains(spec.Evidence, want) {
 			t.Fatalf("spec lacks %q:\n%s", want, spec.Evidence)
 		}
+	}
+}
+
+func TestSandboxVendoredBuildsOffline(t *testing.T) {
+	// The offline-vendor model, proven: a tree with a REAL
+	// external dependency (x/mod/semver, vendored) builds +
+	// vets + tests GREEN inside the network-less sandbox
+	// with GOPROXY=off. Together with the fetch-attack test
+	// (unvendored external fails closed), this is the
+	// complete dependency story: vendor it or fail.
+	dockerAvailable(t)
+	abs, err := filepath.Abs("testdata/vendored-semver")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &dockerSandbox{image: dockerImage, timeout: 3 * time.Minute}
+	checks, err := b.Run(context.Background(), abs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"go-vet", "go-test"} {
+		c := findCheck(checks, want)
+		if c == nil || c.Verdict != "pass" {
+			t.Fatalf("vendored %s = %+v (want pass — evidence:\n%s)", want, c, c.Evidence)
+		}
+	}
+	spec := findCheck(checks, "sandbox.spec")
+	if spec == nil || !strings.Contains(spec.Evidence, "GOFLAGS=-mod=vendor") {
+		t.Fatalf("spec must record vendor mode: %+v", spec)
+	}
+}
+
+func TestSandboxVendorModulesInconsistent(t *testing.T) {
+	// Go enforces the modules.txt binding: a vendor tree
+	// whose modules.txt no longer matches go.mod fails the
+	// checks (with a vendor-named cause), never builds
+	// something unintended.
+	dockerAvailable(t)
+	dir := t.TempDir()
+	copyTree(t, "testdata/vendored-semver", dir)
+	mt := filepath.Join(dir, "vendor", "modules.txt")
+	raw, err := os.ReadFile(mt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(string(raw), "\n")
+	var kept []string
+	for _, l := range lines {
+		if !strings.Contains(l, "golang.org/x/mod/semver") {
+			kept = append(kept, l)
+		}
+	}
+	if len(kept) == len(lines) {
+		t.Fatal("tamper missed (package line not found)")
+	}
+	if err := os.WriteFile(mt, []byte(strings.Join(kept, "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b := &dockerSandbox{image: dockerImage, timeout: 3 * time.Minute}
+	checks, err := b.Run(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vet := findCheck(checks, "go-vet")
+	if vet == nil || vet.Verdict != "fail" {
+		t.Fatalf("inconsistent vendor vetted %+v (want fail)", vet)
+	}
+	if !strings.Contains(vet.Evidence, "vendor") {
+		t.Fatalf("failure hides the vendor cause:\n%s", vet.Evidence)
+	}
+}
+
+func TestSandboxVendorContentTamperUndetectedByGo(t *testing.T) {
+	// HONEST NEGATIVE, paired with
+	// TestDigestTreeCoversVendor: Go does NOT hash vendor
+	// file contents — a 1-byte content change (still
+	// compiling) builds GREEN here. Tamper-evidence for
+	// vendor bytes comes from Studio's snapshot digest
+	// (which covers vendor/), never from the toolchain.
+	// Claiming otherwise would be manufactured assurance.
+	dockerAvailable(t)
+	dir := t.TempDir()
+	copyTree(t, "testdata/vendored-semver", dir)
+	vf := filepath.Join(dir, "vendor", "golang.org", "x", "mod", "semver", "semver.go")
+	raw, err := os.ReadFile(vf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(vf, append(raw, []byte("\n// tamper: still compiles\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b := &dockerSandbox{image: dockerImage, timeout: 3 * time.Minute}
+	checks, err := b.Run(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	test := findCheck(checks, "go-test")
+	if test == nil || test.Verdict != "pass" {
+		t.Fatalf("content-tampered vendor test = %+v (want pass — Go trusts vendor bytes)", test)
 	}
 }
 

@@ -108,21 +108,34 @@ func (b *dockerSandbox) Available(ctx context.Context) error {
 // metadata-service reach), ro source (builds cannot alter
 // the snapshot), disposable scratch, bounded CPU/RAM/PIDs
 // (fork bombs and miners starve), GOPROXY=off (any external
-// module fetch fails closed inside the run — a "successful"
-// build mechanically proves a hermetic tree), explicit
-// GOSUMDB default for fetched-module checksums, host
-// uid/gid (no root-owned files, no host credential mounts).
-// Pure (no engine) so tests pin the flags hermetically.
-func sandboxArgs(workdir, treeDir, image string, args ...string) []string {
+// module fetch fails closed inside the run), explicit
+// GOSUMDB default, host uid/gid (no root-owned files, no
+// host credential mounts). mod selects the module mode
+// (W6-followup): "vendor" when the tree vendors
+// (offline-vendor model — external deps resolve from
+// vendor/, never the network), else "mod" (a successful
+// -mod=mod build mechanically proves a dependency-free
+// tree). Pure (no engine) so tests pin the flags hermetically.
+func sandboxArgs(workdir, treeDir, image, mod string, args ...string) []string {
 	full := append([]string{"run", "--rm", "--network=none",
 		"--memory=2g", "--cpus=2", "--pids-limit=256",
 		"--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
 		"-v", treeDir + ":/src:ro", "-v", workdir + ":/work",
 		"-w", "/src",
-		"-e", "GOCACHE=/work/cache", "-e", "GOFLAGS=-mod=mod",
+		"-e", "GOCACHE=/work/cache", "-e", "GOFLAGS=-mod=" + mod,
 		"-e", "GOPROXY=off", "-e", "GOSUMDB=sum.golang.org",
 		image}, args...)
 	return full
+}
+
+// vendorMode reports whether the tree vendors (Go's own
+// rule: vendor/modules.txt present). Decided host-side from
+// the materialized tree (a stat, not an execution) so the
+// flag is explicit rather than relying on toolchain
+// defaulting inside the sandbox.
+func vendorMode(treeDir string) bool {
+	st, err := os.Stat(filepath.Join(treeDir, "vendor", "modules.txt"))
+	return err == nil && !st.IsDir()
 }
 
 // sandboxSpec renders the canonical sandbox record bound to
@@ -130,7 +143,7 @@ func sandboxArgs(workdir, treeDir, image string, args ...string) []string {
 // what image content (observed digest, not the tag). The
 // trailing spec_sha256 line digests the body above it so
 // reviewers recompute instead of trusting.
-func sandboxSpec(image, imageID string) string {
+func sandboxSpec(image, imageID, mod string) string {
 	lines := []string{
 		"backend=docker",
 		"image=" + image,
@@ -138,7 +151,7 @@ func sandboxSpec(image, imageID string) string {
 		"network=none",
 		"mounts=/src:ro,/work:rw",
 		"user=" + fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
-		"env=GOCACHE=/work/cache,GOFLAGS=-mod=mod,GOPROXY=off,GOSUMDB=sum.golang.org",
+		"env=GOCACHE=/work/cache,GOFLAGS=-mod=" + mod + ",GOPROXY=off,GOSUMDB=sum.golang.org",
 		"caps=memory=2g,cpus=2,pids=256",
 	}
 	body := strings.Join(lines, "\n")
@@ -168,8 +181,8 @@ func (b *dockerSandbox) resolveImageID(ctx context.Context) (string, error) {
 
 // dockerRun executes one sandboxed docker invocation via
 // sandboxArgs (the only run-argument assembly point).
-func (b *dockerSandbox) dockerRun(ctx context.Context, workdir, treeDir string, args ...string) ([]byte, error) {
-	return exec.CommandContext(ctx, "docker", sandboxArgs(workdir, treeDir, b.image, args...)...).CombinedOutput()
+func (b *dockerSandbox) dockerRun(ctx context.Context, workdir, treeDir, mod string, args ...string) ([]byte, error) {
+	return exec.CommandContext(ctx, "docker", sandboxArgs(workdir, treeDir, b.image, mod, args...)...).CombinedOutput()
 }
 
 func (b *dockerSandbox) Run(ctx context.Context, treeDir string) ([]CheckOutput, error) {
@@ -184,9 +197,13 @@ func (b *dockerSandbox) Run(ctx context.Context, treeDir string) ([]CheckOutput,
 	if err != nil {
 		return nil, err
 	}
+	mod := "mod"
+	if vendorMode(treeDir) {
+		mod = "vendor"
+	}
 	run := func(name string, args ...string) CheckOutput {
 		out := CheckOutput{Name: name, Version: b.image}
-		raw, err := b.dockerRun(ctx, workdir, treeDir, args...)
+		raw, err := b.dockerRun(ctx, workdir, treeDir, mod, args...)
 		out.Evidence = truncateEvidence(string(raw))
 		if err != nil {
 			out.Verdict = "fail"
@@ -201,7 +218,7 @@ func (b *dockerSandbox) Run(ctx context.Context, treeDir string) ([]CheckOutput,
 	// carries Verdict pass so a passing run cannot be
 	// mistaken for an unconfined one, and a failing run
 	// still shows what confined it.
-	spec := CheckOutput{Name: "sandbox.spec", Version: b.image, Verdict: "pass", Evidence: sandboxSpec(b.image, imageID)}
+	spec := CheckOutput{Name: "sandbox.spec", Version: b.image, Verdict: "pass", Evidence: sandboxSpec(b.image, imageID, mod)}
 	return append([]CheckOutput{spec},
 		run("go-version", "go", "version"),
 		run("go-vet", "go", "vet", "./..."),

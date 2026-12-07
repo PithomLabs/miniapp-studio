@@ -145,10 +145,14 @@ func TestEvidenceBlockRoundTrip(t *testing.T) {
 func TestDigestTreeArchiveCorrespondence(t *testing.T) {
 	// Foundation of PrepareBranch: a git-archived tree
 	// digests EXACTLY like the worktree (shared traversal
-	// excludes .git/dotfiles/vendor on both sides).
+	// excludes .git/dotfiles on both sides and INCLUDES
+	// vendor/ on both sides — committed vendor bytes are
+	// identity on each end).
 	dir, _ := testRepo(t, map[string]string{
-		"miniapp.json": "{\"id\":\"c\"}\n",
-		"main.go":      "package main\n",
+		"miniapp.json":       "{\"id\":\"c\"}\n",
+		"main.go":            "package main\n",
+		"vendor/v/v.go":      "package v\n",
+		"vendor/modules.txt": "modules\n",
 	})
 	want, err := admit.DigestTree(dir)
 	if err != nil {

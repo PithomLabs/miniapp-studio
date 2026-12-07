@@ -384,15 +384,18 @@ const maxSymlinkHops = 8
 // skipped. Paths report via the LINK (workspace-relative, glob
 // matchable); content reads follow the link.
 func goFiles(dir string) ([]string, error) {
-	return walkFiltered(dir, func(name string) bool { return strings.HasSuffix(name, ".go") })
+	return walkFiltered(dir, func(name string) bool { return strings.HasSuffix(name, ".go") }, false)
 }
 
 // walkFiltered shares goFiles' traversal (root evaluation,
-// symlink/loop/escape rules, vendor/dot-dir skips) with a
-// caller-chosen file predicate. The snapshotter lists every
-// file through it, so intake and admission never disagree on
-// membership or containment.
-func walkFiltered(dir string, keep func(name string) bool) ([]string, error) {
+// symlink/loop/escape rules, dot-dir skips) with a
+// caller-chosen file predicate. vendor/ is skipped UNLESS
+// includeVendor: linters must not judge third-party code,
+// but the identity digest must cover every shipped byte
+// (W6-followup: offline-vendor model — vendored deps are
+// snapshot content, excluded from judgment, included in
+// identity).
+func walkFiltered(dir string, keep func(name string) bool, includeVendor bool) ([]string, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -419,7 +422,7 @@ func walkFiltered(dir string, keep func(name string) bool) ([]string, error) {
 		}
 		for _, e := range entries {
 			name := e.Name()
-			if name == "vendor" || strings.HasPrefix(name, ".") {
+			if (!includeVendor && name == "vendor") || strings.HasPrefix(name, ".") {
 				continue
 			}
 			p := filepath.Join(fs, name)

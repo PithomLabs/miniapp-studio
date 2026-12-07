@@ -28,11 +28,12 @@ type TreeFile struct {
 
 // TreeDigest is the canonical snapshot digest over a tree:
 // sha256 over {"files":[{path,sha256,size}]} with files in
-// ListAllFiles order (sorted). Byte-identical for
-// byte-identical trees regardless of location (dotfiles,
-// .git, and vendor/ excluded by the shared traversal — so
-// a git-archived tree digests exactly like the worktree it
-// came from, which the PR adapter relies on).
+// ListTreeFiles order (sorted). Byte-identical for
+// byte-identical trees regardless of location (dotfiles
+// and .git excluded by the shared traversal — so a
+// git-archived tree digests exactly like the worktree it
+// came from, which the PR adapter relies on; vendor/
+// INCLUDED — shipped bytes enter identity).
 type TreeDigest struct {
 	Digest string
 	Files  []TreeFile
@@ -48,7 +49,7 @@ type TreeDigest struct {
 // pins it.
 func DigestTree(dir string) (TreeDigest, error) {
 	var zero TreeDigest
-	rels, err := ListAllFiles(dir)
+	rels, err := ListTreeFiles(dir)
 	if err != nil {
 		return zero, err
 	}

@@ -524,7 +524,7 @@ func TestM13Completeness(t *testing.T) {
 		"flowtranslate": true,
 		"gateway":       true, "generate": true, "geninput": true, "grants": true,
 		"hostexec": true, "intake": true, "internal": true, "invite": true,
-		"mcp": true, "migratedb": true, "models": true, "orch": true, "preflight": true,
+		"mcp": true, "migratedb": true, "models": true, "orch": true, "pr": true, "preflight": true,
 		"proxy": true, "r0": true, "receipts": true, "runner": true,
 		"sandbox": true, "scripts": true, "secrets": true, "secretspan": true,
 		"server": true, "spike": true, "store": true, "testdb": true, "policy": true,

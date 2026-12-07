@@ -110,8 +110,8 @@ func TestRegisterCode(t *testing.T) {
 	if rec.SnapshotID != rec.Digest || len(rec.Digest) != 71 {
 		t.Fatalf("receipt = %+v", rec)
 	}
-	if rec.FileCount != 4 {
-		t.Fatalf("file_count = %d, want 4 (vendor + dotfiles excluded)", rec.FileCount)
+	if rec.FileCount != 5 {
+		t.Fatalf("file_count = %d, want 5 (vendor INCLUDED in identity, dotfiles excluded)", rec.FileCount)
 	}
 	var man struct {
 		Files []struct {
@@ -123,13 +123,13 @@ func TestRegisterCode(t *testing.T) {
 	if err := json.Unmarshal([]byte(rec.Manifest), &man); err != nil {
 		t.Fatal(err)
 	}
-	if len(man.Files) != 4 || man.Files[0].Path != "go.mod" {
-		t.Fatalf("manifest = %+v (want sorted, vendor-free)", man.Files)
+	if len(man.Files) != 5 || man.Files[0].Path != "go.mod" {
+		t.Fatalf("manifest = %+v (want sorted, vendor included)", man.Files)
 	}
 	// Bytes persisted and audit written.
 	var n int
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM studio.snapshot_files
-		WHERE tenant_id = $1 AND snapshot_digest = $2`, tenant, rec.Digest).Scan(&n); err != nil || n != 4 {
+		WHERE tenant_id = $1 AND snapshot_digest = $2`, tenant, rec.Digest).Scan(&n); err != nil || n != 5 {
 		t.Fatalf("file rows = %d (err=%v)", n, err)
 	}
 	var audits int
