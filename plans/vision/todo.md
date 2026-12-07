@@ -653,3 +653,10 @@ NSP-*). Execution authorized 2026-12-07 (owner GO).
   (c9c2feb; B1/F audit table in plan §13 with zero
   surviving knobs; 9 RLS predicates + regression;
   suites green).
+- 2026-12-07: W6 DONE + pushed (de48882; hardened docker
+  sandbox: --memory=2g/--cpus=2/--pids-limit=256,
+  GOPROXY=off + explicit GOSUMDB, observed image digest
+  bound to run evidence as sandbox.spec; 7 tests incl.
+  live-detector exfil control + 20s kill proof;
+  server/cmd suites + policy green; Sprite stub
+  retained, restore UNPROVEN).
