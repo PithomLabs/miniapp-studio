@@ -38,7 +38,7 @@ func (s *Server) ProjectState(ctx context.Context, tenant, projectID string) (mc
 	}
 	err := store.InTenantTx(ctx, s.pool, tenant, func(tx pgx.Tx) error {
 		var workspace, profile string
-		err := tx.QueryRow(ctx, `SELECT workspace, profile FROM studio.projects WHERE id = $1`, projectID).Scan(&workspace, &profile)
+		err := tx.QueryRow(ctx, `SELECT workspace, profile FROM studio.projects WHERE id = $1 AND tenant_id = $2`, projectID, tenant).Scan(&workspace, &profile)
 		if err != nil {
 			return fmt.Errorf("server: unknown project: %w", err)
 		}
@@ -61,7 +61,7 @@ func (s *Server) ProjectState(ctx context.Context, tenant, projectID string) (mc
 		out.Blockers, out.AllowedNext = []string{}, []string{}
 		// Budget envelope summary (detail belongs to the future
 		// budget.status tool; state carries presence + totals).
-		rows, err := tx.Query(ctx, `SELECT scope, unit, ceiling, consumed FROM studio.orch_budgets`)
+		rows, err := tx.Query(ctx, `SELECT scope, unit, ceiling, consumed FROM studio.orch_budgets WHERE tenant_id = $1`, tenant)
 		if err != nil {
 			return err
 		}
@@ -88,8 +88,8 @@ func (s *Server) ProjectState(ctx context.Context, tenant, projectID string) (mc
 		// identical bytes regardless of session timezone.
 		arows, err := tx.Query(ctx, `SELECT id, subject_type, subject_id, subject_digest,
 			to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
-			FROM studio.approval_requests WHERE project_id = $1 AND state = 'pending'
-			ORDER BY created_at`, projectID)
+			FROM studio.approval_requests WHERE project_id = $1 AND tenant_id = $2 AND state = 'pending'
+			ORDER BY created_at`, projectID, tenant)
 		if err != nil {
 			return err
 		}
@@ -111,7 +111,7 @@ func (s *Server) ProjectState(ctx context.Context, tenant, projectID string) (mc
 		var intentID, intentState, intentDigest string
 		var intentVersion int64
 		err = tx.QueryRow(ctx, `SELECT id, state, version, digest FROM studio.intents
-			WHERE project_id = $1 ORDER BY created_at DESC LIMIT 1`, projectID).Scan(&intentID, &intentState, &intentVersion, &intentDigest)
+			WHERE project_id = $1 AND tenant_id = $2 ORDER BY created_at DESC LIMIT 1`, projectID, tenant).Scan(&intentID, &intentState, &intentVersion, &intentDigest)
 		if err != nil {
 			out.Blockers = []string{"no intent submitted"}
 			out.AllowedNext = []string{"intent.submit"}
@@ -126,7 +126,7 @@ func (s *Server) ProjectState(ctx context.Context, tenant, projectID string) (mc
 		var planID, planState, planDigest string
 		var planVersion int64
 		err = tx.QueryRow(ctx, `SELECT id, state, version, plan_digest FROM studio.plans
-			WHERE intent_id = $1 ORDER BY version DESC LIMIT 1`, intentID).Scan(&planID, &planState, &planVersion, &planDigest)
+			WHERE intent_id = $1 AND tenant_id = $2 ORDER BY version DESC LIMIT 1`, intentID, tenant).Scan(&planID, &planState, &planVersion, &planDigest)
 		if err != nil {
 			out.Blockers = []string{"no plan submitted"}
 			out.AllowedNext = []string{"plan.submit"}

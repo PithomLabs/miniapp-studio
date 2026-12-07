@@ -1132,8 +1132,47 @@ contract: `needs-approval`); validator-incomplete→INCOMPLETE
 (R9, in held-out Verify — lands in W0); Neon-down→typed
 halt (exists as connection error; W9 makes it typed);
 state-conflict→`conflict` deny (exists in plan_submit —
-verify in W5); toolkit-mismatch→refuse at `code_register`
-(new in W3); policy-unreadable N/A (no policy file).
+verified: supersession rotation tested in plan_test.go);
+toolkit-mismatch→refuse in validate-local (W3 as built —
+a register-side refusal needs frozen-contract fields that
+do not exist; contract minor explicitly deferred, needs
+ADR + owner trigger); policy-unreadable N/A (no policy
+file).
+
+### W5 audit table (executed 2026-12-07, default-reject)
+
+| Proposed knob (B1/F) | Verdict | Existing authority / evidence |
+|---|---|---|
+| Allowed MCP tools (per-project) | REJECT | Frozen 17-name contract IS the surface (`mcp/contract.go`); no per-project variance consumer exists |
+| Permitted execution classes (policy) | REJECT | Classes ride each submission, validated vs contract (`SubmitPlan`, `admit.Verify`); no project-level policy needed |
+| Capability envelope | EXISTS | `capability_grants` + `grants/` + broker; enforced at plan submit (`TenantCapabilityCovered`) |
+| Approval requirements per type | EXISTS-AS-FLOW | Universal human ceremony for all completions (`server/ceremony.go`, localhost-only); no second approval type exists → no matrix (trigger if one appears) |
+| Sandbox policy file | REJECT | Single sandbox; knobs are code constants + W6 evidence; per-project variance has no consumer |
+| Model allowlist | REJECT | Zero model calls in Studio decision paths (verified by grep over gateway/server/mcp/approve/); an allowlist with no enforcement point is theater |
+| Degraded-mode settings | REJECT as config | Degraded rows are code behavior + tests (B5 mapping above); configurable degradation = fail-open risk |
+| Shared gate helper (B2) | NO EXTRACTION | Uniformity verified across all 17 framework handlers (class gate + strict decode + Validate + nil-check + principal attribution); dispatch generation differs by frozen design; trigger: behavioral divergence |
+| B5 degraded rows | MAPPED | approval-absent→deny (contract + unbound-unproven, tested); validator-incomplete→INCOMPLETE (R9, tested); policy-unreadable N/A; Neon-down→W9 typed; state-conflict→deny (tested); toolkit-mismatch→validate-local refusal (W3) |
+
+Surviving knobs requiring new state: ZERO.
+
+### W5 RLS/bare-ID audit (executed 2026-12-07)
+
+Finding: 9 server/ reads relied solely on RLS (bare-id
+`EXISTS`/lookups, one unfiltered budget scan), correct only
+under non-bypassing roles. Test pools run as superuser (RLS
+bypassed), which produced a deterministic order-dependent
+cross-tenant read in W1 (bisected + root-caused). Fix
+applied (same authority, second layer — the codebase's own
+dominant pattern, not duplicate authority): explicit
+`tenant_id` predicates in `intent.go`, `register.go`,
+`budget.go` (EXISTS + measured scan), `projectstate.go`
+(5 queries), `audit.go`. `orch/freeze.go` excluded by
+design (scope-keyed, not tenant-keyed). Regression:
+`TestProjectStateCrossTenantExplicit` (same project id,
+two tenants, owner pool) — proven 5/5 red pre-fix, green
+post-fix; full server/mcp/store suites green. Prod posture
+unchanged and safe (FORCE RLS + NOBYPASSRLS app role);
+tests no longer depend on RLS to pass.
 
 ## 14. Sprite/Machine credential custody and threat model
 

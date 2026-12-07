@@ -44,8 +44,8 @@ func (s *Server) AuditEvents(ctx context.Context, tenant, projectID string, limi
 	}
 	err := store.InTenantTx(ctx, s.pool, tenant, func(tx pgx.Tx) error {
 		var exists bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM studio.projects WHERE id = $1)`,
-			projectID).Scan(&exists); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM studio.projects WHERE id = $1 AND tenant_id = $2)`,
+			projectID, tenant).Scan(&exists); err != nil {
 			return err
 		}
 		if !exists {

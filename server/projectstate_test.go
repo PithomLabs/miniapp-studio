@@ -228,3 +228,34 @@ func equalStrings(a, b []string) bool {
 	}
 	return true
 }
+
+// TestProjectStateCrossTenantExplicit pins defense-in-depth:
+// reads carry explicit tenant predicates, so they stay correct
+// even under RLS-bypassing roles (superuser/owner pools used
+// in tests). Same project id in two tenants must resolve to
+// each tenant's own rows. Regression test for the W1
+// order-dependent cross-read (unfiltered query + tie-break).
+func TestProjectStateCrossTenantExplicit(t *testing.T) {
+	s := workspaceTestServer(t)
+	ctx := context.Background()
+	seedBudgetAndProject(t, s, "t-xa", "p-shared")
+	seedBudgetAndProject(t, s, "t-xb", "p-shared")
+	if _, err := s.pool.Exec(ctx, `UPDATE studio.projects SET workspace = '/tmp/wsb'
+		WHERE tenant_id = 't-xb' AND id = 'p-shared'`); err != nil {
+		t.Fatal(err)
+	}
+	a, err := s.ProjectState(ctx, "t-xa", "p-shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.ProjectState(ctx, "t-xb", "p-shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Workspace != "/tmp/ws" {
+		t.Fatalf("tenant A workspace = %q, want own row", a.Workspace)
+	}
+	if b.Workspace != "/tmp/wsb" {
+		t.Fatalf("tenant B workspace = %q, want own row (cross-tenant read)", b.Workspace)
+	}
+}

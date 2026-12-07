@@ -368,7 +368,10 @@ NSP-*). Execution authorized 2026-12-07 (owner GO).
 - [x] [agent] W4/NSP-04 audit chain — proven by
   commit (000062 trigger+verify + wrapper + 9 tests;
   store/server suites + policy green)
-- [ ] [agent] W5/NSP-05 policy audit — NOT RUN
+- [x] [agent] W5/NSP-05 policy audit — proven by
+  commit (B1/F audit table in plan §13, zero surviving
+  knobs; 9 RLS predicates + regression test; suites
+  green)
 - [ ] [agent] W6/NSP-06 sandbox proof — NOT RUN
 - [ ] [agent] W15/NSP-15 Machines adapter — NOT RUN
 - [ ] [agent] W7/NSP-07 Tier-2 credentials — NOT RUN

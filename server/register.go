@@ -64,8 +64,8 @@ func (s *Server) RegisterCode(ctx context.Context, tenant string, sub mcp.CodeSu
 	}
 	var workspace string
 	if err := store.InTenantTx(ctx, s.pool, tenant, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT workspace FROM studio.projects WHERE id = $1`,
-			sub.ProjectID).Scan(&workspace); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT workspace FROM studio.projects WHERE id = $1 AND tenant_id = $2`,
+			sub.ProjectID, tenant).Scan(&workspace); err != nil {
 			return fmt.Errorf("server: unknown project")
 		}
 		var planState string

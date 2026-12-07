@@ -26,8 +26,8 @@ func (s *Server) BudgetStatus(ctx context.Context, tenant, projectID string) (mc
 	}
 	err := store.InTenantTx(ctx, s.pool, tenant, func(tx pgx.Tx) error {
 		var projectExists bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM studio.projects WHERE id = $1)`,
-			projectID).Scan(&projectExists); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM studio.projects WHERE id = $1 AND tenant_id = $2)`,
+			projectID, tenant).Scan(&projectExists); err != nil {
 			return err
 		}
 		if !projectExists {

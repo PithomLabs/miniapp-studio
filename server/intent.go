@@ -90,7 +90,7 @@ func (s *Server) SubmitIntent(ctx context.Context, tenant string, sub mcp.Intent
 			return fmt.Errorf("server: no budget envelope for tenant")
 		}
 		var projExists bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM studio.projects WHERE id = $1)`, sub.ProjectID).Scan(&projExists); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM studio.projects WHERE id = $1 AND tenant_id = $2)`, sub.ProjectID, tenant).Scan(&projExists); err != nil {
 			return err
 		}
 		if !projExists {
