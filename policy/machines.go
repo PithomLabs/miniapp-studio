@@ -33,12 +33,13 @@ type MachinesFenceConfig struct {
 // DefaultMachinesFenceConfig carries the current allowlists.
 // Adapter: the secrets wrapper (narrowing design) +
 // cmd/od5prove (the OD-5 live probe — the sole unproven-
-// client holder; W15). W7/W10 dirs extend these lists with
-// reason when they land (never preemptively).
+// client holder; W15). Secrets: deploy/creds (the Tier-2
+// injector; W7). W10 dirs extend these lists with reason
+// when they land (never preemptively).
 func DefaultMachinesFenceConfig() MachinesFenceConfig {
 	return MachinesFenceConfig{
 		AdapterImporters: []string{"fly/machines/secrets", "cmd/od5prove"},
-		SecretsImporters: []string{},
+		SecretsImporters: []string{"deploy/creds"},
 	}
 }
 

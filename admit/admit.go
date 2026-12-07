@@ -41,6 +41,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/PithomLabs/miniapp-studio/secrets"
 	"golang.org/x/mod/modfile"
 )
 
@@ -54,6 +55,16 @@ type Manifest struct {
 	AllowModules []string          `json:"allow_modules"`
 	DenyImports  []string          `json:"deny_imports"`
 	Contract     *DeclaredContract `json:"contract,omitempty"`
+	Credentials  *CredentialsDecl  `json:"credentials,omitempty"`
+}
+
+// CredentialsDecl names the secrets a Miniapp needs at
+// deploy time (W7). NAMES ONLY — no value field exists, so
+// values cannot be smuggled through the manifest (the
+// strict decoder rejects any value-shaped key); the owner
+// provides values at deploy time outside agent context.
+type CredentialsDecl struct {
+	Required []string `json:"required"`
 }
 
 // WorkflowDecl binds workflow files to a declared class.
@@ -225,6 +236,7 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 				Fix:     "declare the execution class the code actually implements"})
 		}
 	}
+	out = append(out, checkCredentials(m)...)
 	files, err := goFiles(srcDir)
 	if err != nil {
 		return nil, err
@@ -280,6 +292,44 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 	// moving it would churn exact-assertion tests for zero verdict change.
 	out = append(out, checkSubstrate(m, srcDir)...)
 	return out, nil
+}
+
+// checkCredentials validates the deploy-time credentials
+// clause (W7): absent is fine (no secrets needed); present
+// requires a non-empty deduped list of well-formed secret
+// names (the shared secrets rule). Values can never appear
+// here — the struct has no value field and the strict
+// decoder rejects value-shaped keys.
+func checkCredentials(m Manifest) []Finding {
+	if m.Credentials == nil {
+		return nil
+	}
+	var out []Finding
+	seen := map[string]bool{}
+	for _, name := range m.Credentials.Required {
+		switch {
+		case name == "":
+			out = append(out, Finding{File: "miniapp.json", Rule: "manifest/credentials",
+				Message: "credentials.required holds an empty name",
+				Fix:     "remove it or name the secret the deploy must inject"})
+		case !secrets.ValidName(name):
+			out = append(out, Finding{File: "miniapp.json", Rule: "manifest/credentials",
+				Message: fmt.Sprintf("credentials.required name %q malformed (want ^[A-Z][A-Z0-9_]*$)", name),
+				Fix:     "rename to a well-formed secret variable name"})
+		case seen[name]:
+			out = append(out, Finding{File: "miniapp.json", Rule: "manifest/credentials",
+				Message: fmt.Sprintf("credentials.required names %q twice", name),
+				Fix:     "list each secret once"})
+		default:
+			seen[name] = true
+		}
+	}
+	if len(m.Credentials.Required) == 0 {
+		out = append(out, Finding{File: "miniapp.json", Rule: "manifest/credentials",
+			Message: "credentials clause present but required is empty",
+			Fix:     "drop the clause or list the secrets the deploy must inject"})
+	}
+	return out
 }
 
 // DecodeManifest parses one manifest strictly: unknown fields

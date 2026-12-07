@@ -50,11 +50,19 @@ type Registry struct {
 
 var rxVarName = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 
+// ValidName reports whether a name is a well-formed secret
+// variable name (the single rule shared by the registry,
+// admission's credentials clause, and deploy bindings —
+// define once, reference everywhere, drift nowhere).
+func ValidName(name string) bool {
+	return rxVarName.MatchString(name)
+}
+
 // NewRegistry validates and freezes a variable inventory.
 func NewRegistry(vars []Variable) (*Registry, error) {
 	r := &Registry{vars: map[string]Variable{}}
 	for _, v := range vars {
-		if !rxVarName.MatchString(v.Name) {
+		if !ValidName(v.Name) {
 			return nil, fmt.Errorf("secrets: invalid variable name %q", v.Name)
 		}
 		if _, dup := r.vars[v.Name]; dup {
