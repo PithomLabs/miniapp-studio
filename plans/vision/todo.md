@@ -399,8 +399,10 @@ DEPENDENCY-GATED (needs W8+W9+W6fetch+OD-2+OD-5).
   commit (typed gh adapter + merge checks + refusal
   battery; pr gate 24/0/0; server 136/0/0; policy
   green; never-merges by construction)
-- [ ] [agent] W9/V2P3-03 promotion — GO TODO (owner
-  authorized; operator + rehearsal, no unproven cutover)
+- [x] [agent] W9/V2P3-03 promotion — proven by
+  commit (governed operator + Docker rehearsal green;
+  Neon T2 skip-honest; no cutover path exists; policy
+  green; audit-chain failure pre-existing, reported)
 - [ ] [agent] W6-followup fetch reproducibility — OPEN
   GATE (approved-proxy proof OR offline-vendor model
   with reproducibility evidence; restore UNPROVEN)
@@ -699,3 +701,12 @@ DEPENDENCY-GATED (needs W8+W9+W6fetch+OD-2+OD-5).
   NOTE: plain `go test` SKIPS all testdb suites (no
   binding) — gates must run via task dev:test* (the
   W6 8-check change is retro-proven by this gate).
+- 2026-12-07: W9 DONE + pushed (0d53a8c; promotion
+  operator + 13-test battery + Docker rehearsal;
+  000063 ledger; Neon T2 skip-honest). FINDING (pre-
+  existing, proven on untouched base f52c58f):
+  TestAuditChainConcurrentAppends fails — W4 chains
+  in commit order but verifies in BIGSERIAL id
+  order (higher id can chain before lower commits).
+  Fix direction: verify must follow prev_hash links.
+  Left for W4-followup (out of W9 scope).
