@@ -1,0 +1,20 @@
+# v3 contract content baseline (v1) — 2026-12-07
+
+P7-REM-M-12: the frozen v3 contract never had a recorded
+baseline (the file is git-untracked), so no "zero diffs"
+claim about it was verifiable. This file RECORDS one.
+Future zero-diff claims compare against this digest
+(independently verifiable: sha256sum the file below).
+
+File:   plans/api/interface_consolidated_v3.md
+SHA256: 4fbbd83b1651b49e91846efafc944f70178262f6617a8dfd8fc7e4f67061ff8e
+Bytes:  121363
+Lines:  1921
+Method: `sha256sum <file>` (this log quotes the output)
+
+Scope: the v3 contract TEXT only (kernel/T1 boundaries are
+verified by tree diff against the pinned baseline commit,
+Target SHA b978ead — a separate, git-backed check). A
+contract AMENDMENT (owner-ratified, e.g. v3 §16.3/OD
+decisions) records a v2 baseline here with rationale — never
+edits this entry.

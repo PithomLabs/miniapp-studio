@@ -1,0 +1,117 @@
+# NF-03 fast-follow: order-independent forced-mark admission — 2026-12-07
+
+Verdict: PASS.
+
+## Root cause
+
+F-03's `requireApplyingTx` ran ONLY from `BindApproval` over
+already-bound flows. `BindFlow` performed no reciprocal check,
+so binding approval first and then an unmarked flow version
+admitted a combination that bypasses the mandatory apply-time
+subject-revision check (window-2; window-1 delivery lock was
+never affected). Latent: all in-repo call sites are test-only
+and flow-first; mom has no approvals (re-verified by grep —
+zero non-test bind callers).
+
+## Invariant established
+
+Binding order never changes whether an invalid approval/flow
+combination is accepted. Both binds serialize on the single
+`flowsMu` write lock, and whichever bind completes the pair
+validates it with the unchanged shared predicate
+`requireApplyingTx`: `BindApproval` checks the new approval
+against all bound versions; `BindFlow` checks the new version
+against all bound approvals. Every (version, approval) pair
+is therefore checked by the second bind to land, in every
+order and interleave; rejection precedes insertion on both
+paths, so no invalid combination is ever registered — hence
+never usable by `DefinitionFor`/resolve/serve.
+
+## Files changed
+
+- `runtime/execb/flow.go`: `BindFlow` builds the `boundFlow`
+  value, runs the reciprocal mark check against bound
+  approvals under the held write lock (direct access), then
+  inserts. Removed now-dead `flowBound` helper (zero callers;
+  M-16 precedent).
+- `runtime/execb/signals.go`: `BindApproval` + `BindSignal`
+  restructured into pure preamble (decl/mirror/binder —
+  outside the lock, so it never spans the sdk registry
+  lock) + one atomic `flowsMu` registry section (flow
+  reads, mark check, signals insert — direct access, no
+  helpers). Added `lookupSignal` (RLock) for worker paths.
+- `runtime/execb/taskverbs.go`, `runtime/execb/wait.go`:
+  apply-time revalidation + wait paths use `lookupSignal`.
+- `runtime/execb/execb.go`: `flowsMu` comment updated to
+  the extended discipline.
+- `runtime/execb/bind_order_test.go` (new): 7-leg battery.
+- No sdk/miniapp/CI/task/contract/kernel/t1 changes.
+
+## Lock-safety proof (race-safety, not a note)
+
+- Single lock (`flowsMu`); no new mutex, no lock ordering.
+- No helper-called-under-lock on any bind/define path
+  (audited: sections contain direct map access +
+  `requireApplyingTx`/`eraseKey`/`longestFlow`, all pure;
+  `DefinitionFor`'s `tdurable.Define` is a pure builder).
+- `SignalDeclOf` (sdk-internal mutex) runs OUTSIDE `flowsMu`
+  — no cross-package lock edge at all.
+- `h.signals` writers (`BindSignal`, `BindApproval`) hold
+  `Lock`; the 4 worker readers (delivery, apply-time
+  revalidation, wait-timeout, wait-park) use RLock
+  `lookupSignal`. No freeze point exists, so all are
+  guarded; none of the reader call chains holds `flowsMu`
+  (verified — binds/define are the only Lock takers and
+  worker paths never call them).
+- `boundSignal` immutable after insert (census: reads only).
+- `mkHost`-style zero-value `Host` literals remain safe
+  (RWMutex zero usable; nil maps initialized under lock).
+
+## Both binding-order test results (TDD red-then-green)
+
+RED (`task runtime:test:db`, targeted, exit 201): exactly
+the 4 approval-first legs failed with "admitted" while the
+3 flow-first/valid legs passed — the defect reproduced.
+GREEN (`-race`, exit 0): 7/7 —
+TestNF03FlowFirstRejectsUnmarked / FlowFirstAcceptsMarked /
+ApprovalFirstRejectsUnmarked / ApprovalFirstAcceptsMarked /
+FailedBindLeavesNoTrace / ValidAfterInvalid /
+ConcurrentBindRace (8-goroutine barrier race; registry
+exactly {v1} after; deterministic, no sleeps).
+Each leg states its pre-fix failure mode in-file.
+
+## Neighbors + full gates (exact commands, true exit codes)
+
+- F-03 battery + registry/OQ proofs (`TestApprovalAdmission
+  RequiresApplyingTx`, `TestApprovalMarkPosition/Mirror`,
+  `TestSignalRace202{NoLock,DeliveryFirst}`,
+  `TestFlowRegistryConcurrentBindAndServe`,
+  `TestScheduleSubSecondDistinct`, `TestFlowAdoptMidFlight`,
+  `-race`): 8/8, exit 0. Both original race orderings green;
+  apply-time revalidation untouched + green.
+- `go test ./flowtranslate/ -count=1`: exit 0.
+- `task runtime:test`: 8/8 ok (gofmt+vet clean), exit 0.
+- `task runtime:test:db` FULL: 8/8 ok `-race`
+  (execb 177.0s incl. kill batteries), exit 0.
+- `task policy:check`: exit 0.
+- `./scripts/release/ci-parity.sh`: NOT warranted (no CI or
+  task surface changed) — recorded explicitly, not skipped
+  silently.
+- `task sdk:test` / mom host: NOT warranted (no sdk/miniapp
+  surface change) — recorded explicitly.
+
+## Contract digest and frozen-boundary checks
+
+- v3 digest `4fbbd83b…ff8e`: MATCHES (1/1 grep hit).
+- `git status --short kernel/ t1/`: empty (untouched).
+- No new Kernel primitive, registry, policy/approval
+  authority, or parallel store (single-lock extension only).
+- No public-contract change (same signatures, same errors;
+  preamble reorder verified safe: all refusal legs are
+  single-defect, confirmed by the green suite).
+
+## Remaining limitations
+
+- None introduced. Standing AP1 futures unchanged (R-ACC1
+  drain/migrate, one real Actions run of nested-db, Neon/
+  live-role owner gates).

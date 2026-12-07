@@ -1,0 +1,35 @@
+# AP1 remediation P0 — baseline, tracker correction, residual registration (v1) — 2026-12-07
+
+## Baseline (no destructive commands; verified read-only)
+
+- Branch: `vision-v2.2`; HEAD: `b978ead82fc78731ca14bdf9cdbe706bf1506e81`.
+- `git status --short`: 290 entries (251 untracked `??`, 39 modified `M`).
+- `kernel/`, `t1/` clean (no tracked diffs); frozen v3 contract untouched.
+- All pre-existing dirty/untracked work preserved. No stash (per owner correction — forbidden even temporarily), no reset, no clean.
+- Read: `AGENTS.md` (+ zero-CLI/model companions by reference), `AGENTS_TODO.md` conventions, `plans/vision/todo.md`, `plans/vision/prompt7.md` (full), `plans/evidence/vision/ap1-adversarial-v1.md` (full, 696 lines, read-only).
+
+## Tracker correction (`plans/vision/todo.md`, history preserved)
+
+- AP1-OP box: `[x]` → `[ ]`, annotated REMEDIATION IN PROGRESS (prior log stands except F-01/F-05 intersections, under re-verification).
+- AP1-ACC box: `[x]` → `[ ]`, annotated REMEDIATION IN PROGRESS; COMPLETE declaration WITHDRAWN pending `ap1-remediation-*.log` proofs + narrow re-review.
+- M-11 fixed: AP1-D box checked (milestone reached) with F-02/F-03/F-04 remediation note; stale AP1-B "awaits C proofs" text corrected to CHECKED.
+- Registered: P7-REM-F01, P7-REM-F02, P7-REM-F03, P7-REM-F04, P7-REM-F05, P7-REM-KEYLESS, P7-REM-M, P7-REM-ACC.
+- Dated log entries appended; no second tracker created.
+
+## Residual registration
+
+- KEYLESS-RESIDUAL REGISTERED (Critical): keyless-provider crash-window blind resend (F-02). Close condition: keyless kill test asserting applied-external-mutations == 1 + Held/reconciliation proof green.
+- R-ACC3 EXPANDED (pending remediation evidence): must disclose (a) grant plane tenant-free — grants are NOT tenant-filtered (F-01), (b) release migration ownership absent (F-05), (c) remaining RLS/database-role + provisioning limits (OQ-3). Full text lands in the reconciliation evidence; this log records the expansion obligation.
+- R-ACC1 note: held-work accumulation bound question (OQ-1) carried to reconciliation phase.
+
+## F-01..F-05 vs R-ACC reconciliation (preliminary; finalized in P7-REM-ACC)
+
+- F-01 → R-ACC3 amendment (grant tenancy) + §20.9/§20.12 re-verdict.
+- F-02 → KEYLESS-RESIDUAL (new) + §20.4/§20.8 re-verdict.
+- F-03 → new residual or closure (BindTo condition) + §20.2 re-verdict.
+- F-04 → new residual or closure (input schemas) + §20.7 B/C re-verdict.
+- F-05 → R-ACC3 amendment (migrations) + §22/§24.6 re-verdict.
+
+## Verdict
+
+P0 DONE. No code changed. Tracker reflects NOT-COMPLETE. Proceeding to F-05 migrator framework (owns F-01 DDL).

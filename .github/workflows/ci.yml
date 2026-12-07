@@ -64,11 +64,33 @@ jobs:
       - run: task t1:test
       - run: task mompop:test
       - run: task mcp:test
+      - run: task runtime:test
+      - run: task sdk:test
+      - run: task sdk:offline
       - run: go test ./scripts/ -count=1
+
+  nested-db:
+    # AP1 nested DB suites (M-14): module boundaries stop root
+    # `go test ./...`, so each nested suite runs explicitly. The
+    # tasks self-provision disposable Docker PG (reaped after)
+    # via scripts/runtime/test-db.sh — no workflow service, no
+    # provisioned database, nothing for the T1 notice to cover.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+      - uses: arduino/setup-task@v2
+        with:
+          version: 3.x
+      - run: task runtime:test:db
+      - run: task mompop:host:test
 
   release:
     runs-on: ubuntu-latest
-    needs: [verify, modules]
+    needs: [verify, modules, nested-db]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

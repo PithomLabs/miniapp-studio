@@ -1,0 +1,125 @@
+# AP1-D-01 Flow host per OD-1 (v1) — 2026-12-07
+
+## Implementation
+
+- `sdk/run.go` (new): Run context + RunHooks (embedded TaskHooks
+  + Wait/Sleep) + *Park/*StepDone control signals + typed
+  *DivergenceError + ReplayCursor (encounter-vs-definition
+  order, first-error-wins wedge — error-swallowing handlers
+  cannot recover into executing). Wait/Sleep dispatch Run-ONLY
+  (Task/Item refused — v3 §2.4 enforced at dispatch, tested);
+  Load/Tx/Effect dispatch through Run via hookCarrier (cursor
+  enforcement woven runtime-side, not in sdk dispatch).
+- `flowtranslate/` (new, main module, stdlib-only leaf):
+  default-deny subset verifier + ordered site-manifest
+  extractor + `studio flow check` CLI. Subset: straight-line +
+  err-returns (+if-init) + pure lets + verb calls (literal/
+  Site() sites, ctx-first) + verb-fn callbacks (handle-methods
+  + taint tracking + cleanup-only defer) + pure same-file
+  helpers (acyclic, depth ≤ 8, VERB-FREE — site order stays
+  visible) + allowlisted pure calls (closed member sets;
+  time.Since-class traps closed by ConvTargets, not heuristics)
+  + cap/signal literal pins (package vars, pinned locals,
+  direct literals). Every rule has accept + reject fixtures
+  (30 rejects); duplicate sites rejected (§8.2); Start allowed
+  ONLY inside Tx callbacks (continuations aren't replay sites);
+  Deliver rejected (D-03 owns the subset delta).
+- `runtime/execb/flow.go` (new): BindFlow (registry/permission/
+  key/version + manifest flow-name/subset/fingerprint
+  re-verification — tamper-evident), DefinitionFor (one step
+  per site + synthetic return step), replay-cursor step
+  wrappers (pre-checks: behind-pointer recorded else
+  CORRUPTION (loud, SG-1 analog); current recorded ⇒
+  fast-path complete), Wait/Sleep hooks (Prior short-circuit,
+  pin enforcement, sleep marker with stored-due re-park +
+  duration-divergence), return step (postlude + bounded
+  output), DriveFlow (divergence/corruption → FAILED + audit;
+  effect-failed → HELD (operator redrives via OP);
+  business-error → FAILED; NOTHING redrives deterministically).
+- Row-authoritative keys (red-then-green fix): prepareStep takes
+  the key from the durable row (== intake key), NEVER re-derived
+  (detached starts namespace away from the callee LogicalKey;
+  re-derivation forked marker identity — caught by E2E).
+- D1 composition (verified, not assumed): miniapp.flow worker
+  (Start ingress: intake-gated Create-if-absent + first turn)
+  + T1's ResumeWorker/SweepWorker (wakes) + ONE facade wrapper
+  runtime (flowRuntime: same outcome mapping for facade AND T1
+  turns — divergence/held/biz/Held→Busy) + EnqueueResumeFor
+  (durable-resume jobs, tenant stamped from the ROW).
+  T1's fencing middleware (fake auth in tests): every D
+  job carries tenant_id (Start-stamped); B/C keep their proven
+  unfenced posture on separate clients (noted for D-04/OP —
+  uniformity would revisit closed B/C).
+- `runtime/execa/start.go`: BindFlow + FlowArgs (miniapp.flow
+  kind + TenantArgs embed) + class routing (one intake table,
+  three workers; class pinned at bind).
+- Module edges (zero policy impact): runtime→t1 (durable),
+  runtime→main for flowtranslate ONLY (leaf, cycle-impossible —
+  noted in go.mod); mom host tidied (t1+main replaces). An
+  earlier root-require attempt was FULLY unwound (policy gate's
+  per-tree staleness makes root-only replaces unrecordable
+  without touching frozen files — documented here instead).
+  M13: flowtranslate classified denied (studio-side tooling).
+
+## Proof
+
+- Translator: accept fixture (5 verbs + helper + Tx/Start +
+  taint + literal flow + string pin) with exact sites/pins +
+  fingerprint stability + byte-reproducibility; 30 reject
+  fixtures (one per rule); CLI proven on scratch
+  (2 flows extracted).
+- sdk: Run dispatch + Flow-only refusals + cursor rules
+  (order/verb/beyond/wedge/nil) + control assertions.
+- Host (9): bind refusals (incl. tamper/subset/version),
+  happy path (park→signal→timer→complete→output→no-op
+  redrive), deliver-before-wait, duplicate wakeups (consume
+  exactly once, first payload stable), divergence (skewed
+  handler → failed, zero provider hits, audited, attempts==1),
+  version skew (two runtimes sharing a store → hold;
+  compatible AdoptVersion proceeds), sleep duration flip →
+  failed, marker-deletion corruption → failed + audited,
+  oversized output → bound rejection (loud, no truncation).
+- Worker/delivery (4): dispositions (no-intake/fp/unbound/
+  skew/undecodable/overlong-key/create-converge), kind routing
+  (+ tenant_id stamp asserted in river_job), Held→Busy mapping
+  (revoke → Busy; restore → proceeds, nothing burned),
+  FENCED E2E (Start→worker→park→Signal→auto-resume via T1
+  worker→timer→complete; zero canceled jobs; 1 business row).
+- §20.4 kill battery (7): callback parks (Load/Tx pre-commit),
+  ambiguity (post-response kill → adopt-rerun same-ID, 2 sends
+  / 1 effect — coordinated, NOT blind), recorded-unknown
+  (reset → UNKNOWN → held → flip → reconcile, ZERO resend),
+  wait-park + settle-park kills (single consumption, SAME
+  timer across restart), definite failure (K7 budget → HELD,
+  stable across resume, audited). Every leg ends completed-
+  or-held-with-reason (never driverless).
+- §20.5 coverage: same-input→same-sequence (replay legs),
+  static rejection (30 translator fixtures), order/verb/schema
+  divergence (skew + backdoor legs), fail-closed-no-mutation
+  (zero-hit asserts), new-Version rule (skew-hold + AdoptVersion
+  legs). Branch-change sub-rows VACATED per ADR-0019 (register:
+  branches inexpressible in the subset — nothing to change).
+- Full neighbors: runtime:test:db (execb 98s incl. -race),
+  sdk, flowtranslate, admit (incl. M13), server-drift,
+  policy:check, mompop:host:test, miniapps incl. offline,
+  contracts MATCH (zero churn): ALL green.
+- Target SHA: b978ead (branch vision-v2.2; work uncommitted).
+
+## Residuals (carried, never claimed)
+
+- KEYLESS-RESIDUAL: fx does not branch on NoProviderIdempotency;
+  kernel adopt-and-run re-calls with the same EffectID after
+  crash-adopt (safe IFF the provider honors IDs — the declared,
+  admission-tracked, stub-modeled contract). True keyless-
+  irreversible owner-path needs a kernel no-adopt knob (frozen;
+  owner decision). No §20 row requires it.
+- Production client topology (fenced D queue vs unfenced B/C)
+  is a D-04/OP deployment decision (tests use per-suite clients).
+- Sweep registration (timer/stuck wakeups in production) is D-04.
+
+## Verdict
+
+AP1-D-01 DONE. Translator, host, cursors, Wait/Sleep, divergence,
+version routing, worker, fenced delivery, and the §20.4 battery
+are PROVEN. Tx windows deepen in D-02 (mechanism already in place
+via marker-first verbs + runtime Checkpoint composition).

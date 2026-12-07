@@ -1,0 +1,72 @@
+# AP1-OP operator actions (T-150, v3 §15): thin repeatable wrappers over
+# runtime/cmd/studio-op (all authority + audit lives in runtime/operator).
+# Human operators run these directly (exact commands per the zero-CLI rule).
+# Connection + roles come from the ENVIRONMENT (never CLI flags — no secret
+# or DSN material in shell history):
+#   STUDIO_OP_DSN   Miniapp database DSN
+#   STUDIO_OP_AUTH  operator grants JSON path ([{subject,object,operation}])
+# Examples:
+#   task op:explain TENANT=ten1 ACTOR=op-alice REF=v1:abc123
+#   task op:list-held TENANT=ten1 ACTOR=op-alice
+#   task op:resolve TENANT=ten1 ACTOR=op-alice NS=ns KEY=eff1 OUTCOME=CONFIRMED EVIDENCE="receipt R-1"
+#   task op:redrive TENANT=ten1 ACTOR=op-alice REF=o.flow/k1
+#   task op:cancel TENANT=ten1 ACTOR=op-alice REF=v1:abc123 REASON="operator halt"
+#   task op:contract-check ACTOR=op-alice DIR=miniapps/mom-n-pop
+#   task op:contract-diff ACTOR=op-alice OLD=v1dir NEW=v2dir TENANT=ten1
+version: "3"
+
+tasks:
+  build:
+    desc: Build the studio-op CLI binary
+    dir: runtime
+    cmds:
+      - go build -o /tmp/studio-op ./cmd/studio-op
+  explain:
+    desc: Explain one execution (read-only, shapes only)
+    dir: runtime
+    requires:
+      vars: [TENANT, ACTOR, REF]
+    cmds:
+      - go run ./cmd/studio-op -actor '{{.ACTOR}}' explain -tenant '{{.TENANT}}' -ref '{{.REF}}'
+  list-held:
+    desc: List held/unresolved work (read-only, no mutation)
+    dir: runtime
+    requires:
+      vars: [TENANT, ACTOR]
+    cmds:
+      - go run ./cmd/studio-op -actor '{{.ACTOR}}' list-held -tenant '{{.TENANT}}'
+  resolve:
+    desc: Resolve an UNKNOWN effect with evidence (attested)
+    dir: runtime
+    requires:
+      vars: [TENANT, ACTOR, NS, KEY, OUTCOME, EVIDENCE]
+    cmds:
+      - go run ./cmd/studio-op -actor '{{.ACTOR}}' resolve -tenant '{{.TENANT}}' -ns '{{.NS}}' -key '{{.KEY}}' -outcome '{{.OUTCOME}}' -evidence '{{.EVIDENCE}}'
+  redrive:
+    desc: Re-enter eligible work (identity reused, no bypass)
+    dir: runtime
+    requires:
+      vars: [TENANT, ACTOR, REF]
+    cmds:
+      - go run ./cmd/studio-op -actor '{{.ACTOR}}' redrive -tenant '{{.TENANT}}' -ref '{{.REF}}'
+  cancel:
+    desc: Cancel eligible execution (attested reason required)
+    dir: runtime
+    requires:
+      vars: [TENANT, ACTOR, REF, REASON]
+    cmds:
+      - go run ./cmd/studio-op -actor '{{.ACTOR}}' cancel -tenant '{{.TENANT}}' -ref '{{.REF}}' -reason '{{.REASON}}'
+  contract-check:
+    desc: Admission check over a Miniapp dir (read-only)
+    dir: runtime
+    requires:
+      vars: [ACTOR, DIR]
+    cmds:
+      - go run ./cmd/studio-op -actor '{{.ACTOR}}' contract-check -dir '{{.DIR}}'
+  contract-diff:
+    desc: Classify contract changes + affected work (tenant-scoped)
+    dir: runtime
+    requires:
+      vars: [ACTOR, OLD, NEW, TENANT]
+    cmds:
+      - go run ./cmd/studio-op -actor '{{.ACTOR}}' contract-diff -old '{{.OLD}}' -new '{{.NEW}}' -tenant '{{.TENANT}}'

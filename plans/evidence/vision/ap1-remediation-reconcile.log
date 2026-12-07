@@ -1,0 +1,163 @@
+# P7-REM-ACC reconciliation (v1) — 2026-12-07
+
+Reconciles R-ACC1–10, slice residuals, and OQ-1–6 against
+post-remediation facts. Supersedes the ap1-acc-v1.log
+register wordings where noted; acceptance itself is
+reassessed separately (this log establishes facts only).
+
+## Reconciled residual register
+
+R-ACC1 B/C held-work accumulation — AMENDED. No sweeper
+deletes held miniapp sets (intake/markers/workflow rows);
+River job rows ARE bounded (River v0.51.2 cleaner defaults,
+24h post-terminal, no overrides in our clients — verified
+source + grep). Accumulation is O(held executions): one
+intake row per execution, no per-retry amplification
+(BusyError redrives reuse the same rows; attempts++ only).
+Every held execution is operator-visible (OP surfaces
+unservable work) and adoptable (AdoptVersion). Interim
+bound: NONE for miniapp rows — stated explicitly, not
+hidden. Future: drain/migrate (unchanged). NOT a defect
+(no correctness failure; availability-hardening future).
+
+R-ACC2 deployment-stricter bounds — UNCHANGED (accepted).
+
+R-ACC3 RLS/database roles — REWRITTEN (was understated;
+F-01/F-05 folded in, remaining limits explicit):
+(a) Grant plane: FIXED by F-01 — grants are tenant-scoped
+(tenant, subject, object, operation), trusted-tenant
+arrival proven, confused-deputy denies tested. Grants are
+NO LONGER part of this residual.
+(b) RLS policies on runtime tables: NONE EXIST (zero
+CREATE POLICY / ENABLE RLS in runtime migrations —
+verified; the only RLS in-repo is store/broker, a
+different subsystem). Isolation today = trustee model
+(pool role + disciplined per-statement tenant filtering).
+(c) Least-privilege production role: UNDEFINED — no role
+DDL/doc exists; "pool role" names a DSN slot, not a
+privilege set. Release-vs-runtime role split (migrator
+needs DDL) also undefined.
+(d) All suites run as the postgres SUPERUSER (disposable
+Docker default — verified test-db.sh). Restricted-role
+compatibility is UNPROVEN (no restricted-role leg exists).
+(e) Owner-terminal: role design + provisioning + any Neon
+proof belong to V2P3-04 (unchanged gate). Production MUST
+NOT run on the test posture.
+
+R-ACC4..R-ACC10 — UNCHANGED (accepted as challenged;
+R-ACC10 owner-terminal legs stay NOT RUN by design).
+
+## F-framings (prompt7 §10)
+
+- F-01: tenant-bound authorization is a PROVEN runtime
+guarantee (f01 log), no longer inside any RLS deferral.
+- F-02 KEYLESS-RESIDUAL: CLOSED on the kill proof (f02
+log) — was registered Critical, now closed-or-accepted
+with evidence.
+- F-03: serialization is ENGINE-enforced (subject row
+lock + marked-Tx apply rule + forced-mark admission),
+not application-author locking (f03 log).
+- F-04: schema compatibility is a REAL runtime guarantee
+(bind capture + persisted shapes + worker/replay holds),
+not advisory (f04 log).
+- F-05: test migrations (MigrateTestDB, zero non-test
+callers — re-verified) vs release migrations (versioned
+migrator + drift gate) are DISTINCT mechanisms with
+distinct owners (f05 log).
+
+## Open questions
+
+OQ-1 held-work bound — RESOLVED as R-ACC1 above (no
+miniapp-row bound; River rows 24h-bounded; O(held),
+operator-visible). NOT a defect.
+
+OQ-2 adoption vs in-flight turn — RESOLVED, no defect.
+Per-step pin re-resolution (runResolvedStep) bounds
+staleness to within one step; a within-step completion is
+EQUIVALENT to adoption landing between steps (same
+records, same pointer advance, same first-wins markers).
+Structural alignment engine-enforced (frontier + prefix
+checks); semantic alignment operator-attested (actor +
+reason mandatory). The replay-divergence net is
+defense-in-depth, not the sole net. PROVEN by NEW
+TestFlowAdoptMidFlight (adopt a parked mid-execution flow
+v1→v2; completes; provider hits stay 1 — no re-execution;
+pin moves 1→2) — green.
+
+OQ-3 prod DB role model — OWNER-TERMINAL. Established:
+no role defined, no RLS on runtime tables, tests as
+superuser, restricted-role legs absent. Unproven without
+Neon/live provisioning: role definition, restricted-role
+function (incl. River needs + DDL split), RLS policies if
+chosen. Recorded in R-ACC3(d)(e). NOT a defect (no
+normative AP1 guarantee names the role).
+
+OQ-4 schedule binding — CONVERTED TO DEFECT (minor),
+FIXED. Tenant binding VERIFIED SOUND (static binding +
+Work re-verification + F-01 identity + revoke leg; NEW
+forgery legs pin tenant/target mismatch → terminal
+cancel). Occurrence binding: wall-second mint CONVERGED
+same-second fires — DEMONSTRATED (57 fires → 29
+executions, RED). Fix: nanosecond mint (occurrence is
+opaque downstream — hashed key + caller string — so this
+strictly strengthens). NEW TestScheduleSubSecondDistinct
+GREEN (4 fires == 4 intake). Residual note: River's
+periodic factory exposes no scheduled-tick time, so
+occurrence ≈ tick time (slot drift under delayed ticks);
+v3 §13's "scheduled occurrence" is approximated, honestly.
+
+OQ-5 Load tx lifetime — RESOLVED, no defect. Provider
+hang is IMPOSSIBLE by construction (NewConn fails closed
+on non-positive client.Timeout — every read bounded).
+Fence-loss mid-read is wasteful-but-harmless (Background
+ctx ignores workCtx cancel; commit then fails; read is
+side-effect-free by contract; ≤Timeout waste). PG side
+bounded (statement/lock timeouts per tx). Cancellation
+threading stays a disclosed AP1-X follow-up (already
+commented at taskverbs.go:74-77), an optimization, not a
+guarantee gap. signals.go:345 Background covers local PG
+only (statement-timeout bounded) — benign.
+
+OQ-6 sampling gaps — CLOSED by targeted review:
+- §20.1 legs re-run green (converge/concurrent/
+distinct-keys; SiteFor/ids goldens; restore legs at
+final gate with kills).
+- B1 race legs re-run green (both committed orders via
+REAL AuthorizeAttempt; both live interleavings). FOUND
+AND FIXED a test-fidelity decay: LiveRace hand-rolled
+SQL mirrored PRE-F-01 shape (no tenant predicate);
+re-scoped to tenant (4 statements); legs green. The
+"same statements" claim is true again.
+- OP redrive/cancel legs READ + green: thorough
+(terminal/jobless/cross-tenant/unroled refuses;
+same-row retry identity; business survival; reason
+required; idempotent re-cancel). SOUND.
+- C source driver READ: SOUND (tenant-bound resolver,
+revocation-stable lazy grant, bounded inline paging,
+dup-ID conflicts terminal, SG-1 verbs reused, minirun
+owns the loop, MaxConcurrency 1, worker-ctx reads).
+- T-210 §22 load-bearing claims re-verified: zero tenant
+setters in non-test code (HOLDS; the log's "SetTenantID"
+wording is stale — field stamping now); zero non-test
+MigrateTestDB callers (HOLDS — F-05b purge verified).
+- §20.6 CLI proof RE-EXECUTED for real (scratch Batch
+app /tmp/bcli): MATCH sha256:58b9… → mutate source →
+MISMATCH "operation b.run source changed (fingerprint
+mismatch)". Matches the ap1-csrc claim exactly.
+
+## Attack-claim audit
+
+ap1-acc-v1.log correctly splits runtime-applicable
+A01/A03/A04/A06/A07/A09/A10/A11/A12/A15/A16/A17 (PASS
+observed) from product/UX-owned A02/A05/A08/A13/A14
+(NOT RUN, owning tracks named). No acceptance text
+claims product-owned attacks ran. R-ACC10 production
+gates retained. No correction needed.
+
+## Deltas requiring evidence files
+
+- triggers.go nanosecond mint + comment (OQ-4 fix).
+- triggers_test.go: everyHalfSecond + TestScheduleSubSecondDistinct + TestScheduleArgsForgery.
+- flow_test.go: TestFlowAdoptMidFlight (OQ-2 proof).
+- fx/authorize_test.go: tenant-scoped LiveRace mirrors (OQ-6 fidelity fix).
+- /tmp/bcli (CLI proof scratch; outside repo by design).

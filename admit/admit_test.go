@@ -512,7 +512,7 @@ func TestM13Completeness(t *testing.T) {
 		t.Fatalf("go list ./...: %v (toolchain required for the completeness gate)", err)
 	}
 	// Known-denied top-level areas (everything except the contract
-	// pair: spec, genbuild). A package here must be denied;
+	// triple: spec, genbuild, sdk). A package here must be denied;
 	// anything unlisted fails. (river/ and durable/ left the root
 	// module with WU-RIVER-MOVE; they now live under t1/.)
 	deniedTop := map[string]bool{
@@ -521,14 +521,15 @@ func TestM13Completeness(t *testing.T) {
 		"availability": true, "broker": true, "capability": true, "clicontract": true,
 		"cmd": true, "connector": true, "control": true, "dbenv": true,
 		"deploy": true, "e2e": true, "envelope": true, "fly": true,
-		"gateway": true, "generate": true, "geninput": true, "grants": true,
+		"flowtranslate": true,
+		"gateway":       true, "generate": true, "geninput": true, "grants": true,
 		"hostexec": true, "intake": true, "internal": true, "invite": true,
 		"mcp": true, "migratedb": true, "models": true, "orch": true, "preflight": true,
 		"proxy": true, "r0": true, "receipts": true, "runner": true,
 		"sandbox": true, "scripts": true, "secrets": true, "secretspan": true,
 		"server": true, "spike": true, "store": true, "testdb": true, "policy": true,
 		"testrun": true, "testrunner": true, "tools": true, "w1pilot": true,
-		"wizard": true,
+		"wireschema": true, "wizard": true,
 	}
 	seen := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
@@ -552,7 +553,7 @@ func TestM13Completeness(t *testing.T) {
 		}
 		seen[top] = true
 		switch top {
-		case "spec", "genbuild":
+		case "spec", "genbuild", "sdk":
 			if !studioContractPkgs[p] {
 				t.Fatalf("unpinned %s subpackage %q (classify explicitly)", top, p)
 			}

@@ -6,6 +6,7 @@ version: "3"
 includes:
   dev: ./Taskfile.dev.yml
   ops: ./Taskfile.ops.yml
+  op: ./Taskfile.op.yml
   w0: ./Taskfile.w0.yml
   cred: ./Taskfile.cred.yml
   w1: ./Taskfile.w1.yml
@@ -19,3 +20,5 @@ includes:
   policy: ./Taskfile.policy.yml
   live: ./Taskfile.live.yml
   vision: ./Taskfile.vision.yml
+  sdk: ./Taskfile.sdk.yml
+  runtime: ./Taskfile.runtime.yml

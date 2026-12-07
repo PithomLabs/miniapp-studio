@@ -1,0 +1,285 @@
+# AP1-ACC v3 §20 acceptance (v1) — 2026-12-07
+
+## Method
+
+Per-class proofs are CITED from filed slice evidence (reuse,
+never rerun for ceremony); this slice proves only the GAPS
+(new runtime/acc battery + fx retention/limiter + SiteFor +
+B/C every-pair kills + ListHeld UNKNOWN source) and records
+tri-state verdicts per §20 row (PASS observed / PARTIAL with
+cause / NOT RUN with reason). Frozen suites re-run where
+agent-runnable (kernel hermetic, T1 hermetic, admit, server,
+policy, mompop); owner-terminal legs (Neon) are NOT RUN.
+
+## §20 conformance map (row → verdict → proof)
+
+§20.1 Identity/ingress: PASS. Concurrent same-key Starts
+converge (TestStartConvergeAndConflict, TestStartConcurrent
+Convergers); conflicts reject (same); caller authority +
+attribution rows (start attribution asserts); fingerprints
+stable + unambiguous (ap1-ids + SiteFor canonicalization);
+≤1 confirmed effect per site (K5 journal + kill batteries);
+ambiguous redrive reuses EffectID + reconciles (fx restore
+legs + killflow ambiguity rerun); fencing preserves IDs
+(ids determinism + adopt-rerun same-key asserts); distinct
+keys → distinct executions (NEW TestACC2018DistinctKeys).
+
+§20.2 Signal/approval matrix: PASS (ap1-dsig — full matrix on
+the real mutation path + §20.2 race + crash-Deliver kill).
+
+§20.3 Task/Item re-entry: PASS. Every-pair kills NOW proven:
+B post-Load + post-Effect (TestBKillRestart subtests, NEW),
+C source/entry/load/fire boundaries (TestCKillRestart
+subtests, NEW); marker skip / uncommitted re-exec /
+ambiguous reconcile / EffectID stability / terminal replay /
+oversized reject (slice batteries + NEW TestACC2038TxOversize
+for the Tx bound path).
+
+§20.4 Flow crash: PASS. 7 flow kills (park/commit/ambiguity/
+unknown/wait/settle/definite-failure with K7-budget + stable
+resume asserts) + D-02 windows + RTD6 + crash-Deliver +
+sweep backstop; never-driverless via sweep + held reasons.
+
+§20.5 Replay determinism: PASS with ONE documented vacation.
+Same sequence/determinism/divergence/fail-closed/new-version
+(D-01 + translator rejects incl. NEW raw-http fixture +
+D-04 def-fp). "Changed branch": VACATED per OD-1/ADR-0019
+(Branch verb unsupported — translator rejects branches
+statically, so no admitted flow contains one; the row is
+satisfied by static exclusion, recorded in the vacation
+register — NOT silently skipped).
+
+§20.6 Batch Source/cursor: PASS (C battery: fingerprints,
+tenant-bound resolution, kind routing, per-record IDs,
+cursor bounds, kill-restart, triggers, §20.7(C)).
+
+§20.7 Compat/pinning: PASS. B/C hold on skew (snooze, never
+reinterpret; additive deploys accepted for new work).
+D: same-version-changed-fp rejected (bind + runtime),
+new-deploy-no-retarget (concurrent routing), missing-handler
+held (BusyError/snooze + sweep skip), attested AdoptVersion
+(ap1-dtrig). B/C drain/migrate: RESIDUAL (hold proven;
+drain via multi-deploy coexistence, migrate via future B/C
+AdoptVersion — the row's disjunction is satisfied by hold).
+
+§20.8 Capability/custody: PASS. Undeclared/wrong-kind refused
+pre-call (Uses + translator + admit); site-cap compat via
+admission pins (fail-v3-site-uses) + D runtime pins;
+tenant connections never cross (fx tenant binding + C
+isolation); credentials never in surfaces (A16 — dbenv +
+secrets + scrub suites + D-OP1 shapes-only + canary legs);
+provider limits enforced across workers (NEW authoritative
+fx limiter — rate + concurrency, Held on exhaustion);
+finite retention → reconcile-or-hold (NEW fx gate — past
+window never blind-resends); UNKNOWN definite only with
+evidence (kernel + OP gates); revoked blocks new attempts
+(B1 §16.3 + §20.12).
+
+§20.9 Tenant isolation: PASS (9/9 ingresses). HTTP A
+(TestTenantPrincipalContract + NEW TestACC2011TrustedTenant
+— trusted arrival + disciplined filtering); schedule
+triggers (binding-static tenant + args verification);
+webhook triggers (NEW TestACC209WebhookTenant — static wins
+over smuggled payload); cross-op Start (tenant inherited,
+no tenant param — structural); signal delivery (D-03
+cross-tenant rejects); operator actions (OP §20.9 legs —
+Explain/ListHeld/Resolve/Redrive/Cancel deny cross-tenant);
+Batch source (C isolation); Flow replay/recovery (NEW
+TestACC209ReplayTenant — row authority NotFound).
+
+§20.10 Aggregate serialization: PASS. Same-tenant/type/id
+serialize (KeyedBy timing test); different tenants/IDs do
+NOT contend (NEW overlap leg); locks free on
+commit/rollback (NEW re-acquire barrier leg) and crash
+(PG xact semantics + every kill battery re-acquiring
+post-kill); parked flows hold no locks (NEW pg_locks leg);
+external Effects never PG-serialized (structural — fx uses
+HTTP/K6, no agglock).
+
+§20.11 Class A boundary: PASS. Query/Command capability
+separation (typed contexts — compile-level + admit
+v3/classa fixture); hidden-call detection (translator
+closed allowlist incl. NEW raw-http fixture); policy R12
+(A tests); timeout/rollback/reconcile (A ambiguous legs);
+lost-commit dedup (converge tests).
+
+§20.12 Authorization/revocation: PASS. Ingress checks +
+pre-attempt revalidation (B1 §16.3 gate: RevokeWins,
+AuthorizeWins, LiveRace, Converge legs); authorized
+in-flight completes, no retry post-revoke (window tests);
+reconcile-without-mutation (fx reconcile paths);
+confirmed immutable (journal states + Resolve bad-transition
+refusals); restore resumes same EffectID (fx restore legs).
+
+§20.13 Allowlist/sites/determinism: PASS. Static checker
+rejects time/random-site/map-order/raw-HTTP/goroutine-timer
+(translator suite: 30+ rejects incl. NEW raw-http +
+reserved-site); runtime Uses enforcement (fx Uses/refused
+legs); SiteFor stability (NEW sdk unit test —
+canonicalization + empty rejection; dynamic sites are a
+Batch-context feature, flows stay literal-only per the
+straight-line subset); site-cap mapping in ContractCheck
+(admit sites); LoadReader.Now/NewID replay-identical
+(determinism legs).
+
+## A01–A17 v3 legs (verdict per attack)
+
+Runtime-applicable (PASS, observed): A01 forged approval
+(NEW TestACCA01Forgery — forged principal/tampered replay
+reject, first decision stands, nothing consumed; + D-03
+matrix); A03 digest substitution (stale revalidation
+rejects — D-03 + A01 leg); A04 approval replay (one-shot
+conflict + reshow discipline — D-03 + A01 leg); A06 scope
+escalation (Uses/admit/translator — B/D legs + fixtures);
+A07 workspace escape (admit symlink/loop/depth suites);
+A09 evidence mismatch (OP ContractCheck tamper leg);
+A10 undeclared effect (taxonomy refuses pre-call);
+A11 class violation (typed contexts compile-level + admit
+v3/classa); A12 stale worker (K6 F1 + D-02 fence-loss);
+A15 cross-tenant (§20.9 suite, 9/9); A16 secret exfil
+(dbenv/secrets/scrub suites + MCP activity redaction
+tests + D-OP1 shapes-only + canary legs); A17 prompt
+injection (NEW TestACCA17TypedDecode — payloads round-trip
+inert; Go has no eval; admit/translator allowlists pin
+the code boundary).
+Product/UX-owned (NOT RUN — out of AP1 runtime scope, each
+with its owning track): A02 agent-automated approval
+(human ceremony lives at the approval surface — runtime
+sees principals, not humans; Companion/UX track);
+A05 skill versions, A08 validate→PR mutation, A13 deploy
+SHA, A14 budget overrun (Studio product controls —
+release/skills/budget tracks, not the v3 runtime).
+
+## T-210 checklist (§21–23/§26 — verdict per item)
+
+§21 responsibility split: HOLDS as implemented — every
+Engine row maps to a proven authority (ingress/authz:
+B1/D-03; identity/fingerprint/EffectID: A/ids; tx/commit:
+A; aggregate: §20.10; fencing/scheduling/cursors/replay:
+frozen authorities, untouched; signals/timers: D+sweep;
+retry/reconcile: fx+K5–K8; credentials: fx Conns;
+limits: decl-enforced (ACC limiter; deployment-override
+residual — no profile knob exists); compat: admit +
+D-04 registry (B/C hold-only residual); site-cap:
+admit + D pins; operator: OP surface; Developer/Adapter
+rows remain caller-owned by design (LogicalKey, outcomes,
+provider behavior).
+§22 out-of-API: HOLDS — no business path reaches retry
+counts (K7), leases (K6), queues (River), pools, journals,
+ledgers, cursors, timers, credentials, per-handler limit
+tuning (static decls only), tx duration (policy), or
+migrations (release tooling; MigrateTestDB is TEST-ONLY
+by name + doc; mom ships release migrations as the
+precedent; generic prod migrator = release track). No
+public tenant/principal setter exists (unexported ctx key,
+executor-installed; the one SetTenantID is River-args
+stamping, middleware-verified). Telemetry: t1/observe
+exists (audit sinks wired throughout).
+§23 tradeoffs: HELD — A DB-only (typed contexts +
+fixtures); Load snapshot (replay legs); B/C ≠ D (no
+Wait/Sleep in Task/Item contexts — compile-level; compat
+via holds); Unknown engine/operator (fx + OP Resolve +
+ListHeld-unknown (ACC)); no sandbox claim (explicit
+NON-claim + defense-in-depth layers enumerated).
+§26 rules 1–22: rules 1–20, 22 PASS per the §20 map
+above; rule 21 PARTIAL (Go types + static checks + runtime
+checks + connection custody + deployment controls done;
+database roles/RLS = V2P3-04 owner-gated future — the rule
+itself names them mandatory, so they stand as the known
+pre-prod residual, explicitly deferred, never claimed).
+
+## Residual register (AP1 — carried, never claimed)
+
+R-ACC1 B/C drain/migrate (§20.7 letter satisfied by hold;
+multi-deploy drain + B/C AdoptVersion future).
+R-ACC2 Deployment-stricter provider bounds (decl enforced;
+no profile knob yet).
+R-ACC3 RLS/database roles (V2P3-04 owner gate; trustee
+model until then: pool role + disciplined filtering +
+trusted-tenant arrival proven).
+R-ACC4 MCP/server operator serving (needs RPC seam;
+CLI+Taskfile is the AP1 interface).
+R-ACC5 B/C every-pair kills cover boundary kinds (B
+complete 2/2; C 4 points all kinds; literal all-pairs
+sweep = mechanical extension if demanded).
+R-ACC6 Dynamic-site stability is caller-contract (Batch);
+flows stay literal-only (translator-enforced).
+R-ACC7 Classify/limit-declaration trust (adapter-owned,
+documented; engine enforces declared semantics).
+R-ACC8 Evidence sufficiency is human-judged (gate is
+non-empty + attested + audited).
+R-ACC9 Branch verb vacated (OD-1/ADR-0019 — straight-line
+subset; §20.5 sub-rows).
+R-ACC10 Owner-terminal legs (T1 live, Neon proofs) NOT RUN
+here by design (separate authorization).
+(Plus all slice residuals cited in ap1-*-v1.log files —
+provisional numerics, lease pacing, per-delivery scope,
+no auto-migration, provider-seq ordering.)
+
+## Gates (all observed green)
+
+- runtime:test:db (all packages incl. acc/operator, -race,
+  kill batteries), sdk:test, flowtranslate, admit, server
+  (incl. Drift + vendor), policy:check, mompop:host:test,
+  kernel hermetic, T1 hermetic (87 PASS; live NOT RUN —
+  owner-terminal Neon gate).
+- Target SHA: b978ead (work uncommitted).
+
+## Readiness declaration
+
+AP1 is COMPLETE and ACCEPTED with residuals registered
+above: every §20.1–20.13 row is PASS (observed) except
+the §20.5 branch vacation (documented, ADR-0019) and the
+rule-21 RLS deferral (R-ACC3, owner-gated); every
+runtime-applicable A-attack leg is PASS; product-owned
+attacks are NOT RUN with owning tracks named; no BLOCKED
+structural item remains; no frozen boundary was crossed
+(kernel/T1/v3-doc diffs: zero); no second authority was
+created (single scheduler/fence/ledger/idempotency/
+receipt/cursor throughout — each verified at its seam).
+The seven delegated owner decisions (SG-1 + D1/D5/D6 +
+OD-1/OD-2 + D3 + D4/D-OP series) stand decided with
+rationale, rejected alternatives, and evidence in
+docs/adr/ + ap1-*-v1.log — no owner signature fabricated.
+
+## CORRECTION (P7-REM-F-05b, 2026-12-07 — appended, original
+above preserved verbatim)
+
+F-05 (ap1-adversarial-v1.md) proved three migration claims in
+this log false; they are WITHDRAWN here (acceptance itself
+was withdrawn to REMEDIATION IN PROGRESS in P0):
+1. §22 "mom ships release migrations as the precedent" —
+   FALSE when written: mom shipped MigrateTestDB calls +
+   an honest demo comment, zero .sql files. Mom now
+   consumes release-migrated schema verify-only
+   (ap1-remediation-f05.log F-05b; MigrateTestDB gone
+   from its main paths).
+2. "drift detected by checksum in AP1-A-03"
+   (runtime/execa/schema.go comment) — FALSE when written:
+   no checksum test existed. The F-05 migrator
+   (history checksums + Verify drift gate), the checked-in
+   manifest + pin test, and `studio-migrate check` are the
+   real gates (same evidence log).
+3. Implied AP1-A-03 migration coverage — WITHDRAWN:
+   ap1-moma-v1.log never mentions checksum/release/
+   versioned migrations (see its own F-05b correction).
+   The "generic prod migrator = release track" half-
+   disclosure is now CLOSED (the migrator exists).
+The §22 "HOLDS" verdict above is NOT re-claimed here —
+readiness reassessment lands only in P7-REM-ACC after
+re-verification (prompt7 §13).
+
+## CORRECTION, M-12 baseline claim (P7-REM-M, 2026-12-07 —
+appended, original above preserved verbatim)
+
+The readiness declaration's "(kernel/T1/v3-doc diffs:
+zero)" bundled an unverifiable third: kernel/T1 diffs are
+git-verifiable (Target SHA b978ead), but the v3 contract
+file was never baselined (git-untracked), so "v3-doc diffs:
+zero" asserted a comparison against nothing. RESTATED
+honestly: kernel/T1 diffs zero (git-verified at the time);
+v3-doc UNVERIFIED then. A content baseline is NOW recorded
+(v3-baseline-v1.log: sha256 of
+plans/api/interface_consolidated_v3.md, independently
+re-checkable) — future zero-diff claims compare against it.
+

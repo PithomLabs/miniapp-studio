@@ -7,7 +7,7 @@ IDs match plan2.md §16. Evidence lands under
 Execution branch: `vision-v2.2` (cut from `origin/main` @ v0.1.0
 merge; owner dirty/untracked files preserved untouched).
 
-## Phase 0 — Baseline, contracts, risk spikes. Verdict: NOT RUN
+## Phase 0 — Baseline, contracts, risk spikes. Verdict: AGENT-COMPLETE + TECH-PROVEN (12/12), OWNER-GATED (V2P0-13 pending); overall NOT complete per §2 rule 7. Reconciled 2026-12-06 (`p0-reconcile-v1.md`).
 
 - [x] [agent] V2P0-01 canonical-reference sweep; v2.2 cited
   everywhere, superseded docs pointer-noted — proven by
@@ -52,9 +52,9 @@ merge; owner dirty/untracked files preserved untouched).
   v2 revision DONE per approved phase0_imp_plan.md: 13
   intents, golden gi-001 + gi-013 Slack notifier,
   provider/budget/effects/approval corrections, conventions
-  pinned; lint green v2 + v1 + 3 mutations caught; final
-  semantic APPROVAL awaits owner V2P0-14 on v2; filed
-  p0-corpus-v2.log + p0-corpus-review-v2.md)
+  pinned; lint green v2 + v1 + 3 mutations caught; semantic
+  APPROVAL GRANTED (V2P0-14, 2026-12-06, do-not-reopen);
+  filed p0-corpus-v2.log + p0-corpus-review-v2.md)
 - [x] [agent] V2P0-09 O1 spike (presence mechanism comparison +
   decision) — proven by spike report with ADR verdict (P1:
   pty AUTOMATED current ceremony; P2: no polkit agent
@@ -84,62 +84,161 @@ merge; owner dirty/untracked files preserved untouched).
 - [ ] [owner] V2P0-13 edit own agent's MCP config to point at
   Studio (exact snippet in setup output); agent proves live
   connection after — proven by connection transcript
-- [ ] [owner] V2P0-14 review V2P0-08 corpus (intent text,
+- [x] [owner] V2P0-14 review V2P0-08 corpus (intent text,
   expected IR/class/permissions/scenarios); record approval or
   required changes — proven by review record (v1: CHANGES
-  REQUIRED recorded; v2 candidate ready at
-  testdata/golden-intent/corpus-v2.json with record
-  p0-corpus-review-v2.md PENDING)
+  REQUIRED; v2 APPROVED by owner 2026-12-06; recorded in
+  p0-corpus-review-v2.md; do not reopen)
 
-## Phase 1 — Intent, plan, state, approvals. Verdict: NOT RUN
+## Phase 1 — Intent, plan, state, approvals. Verdict: AGENT-COMPLETE + TECH-PROVEN (9/9 agent items), OWNER-GATED (V2P1-10 skill review pending); overall NOT complete per §2 rule 7.
 
-- [ ] [agent] V2P1-01 workspace registration + binding —
+- [x] [agent] V2P1-01 workspace registration + binding —
   proven by registration + path-escape refusal tests
-- [ ] [agent] V2P1-02 `intent.submit` + Contract freeze/hash —
-  proven by round-trip + digest test run
-- [ ] [agent] V2P1-03 `plan.submit` + Studio `plan.summary` —
-  proven by validation + summary-derivation tests
-- [ ] [agent] V2P1-04 approval tools + human surface (O1
+  (admit.ResolveWorkspaceRoot + ContainPath shared with
+  V2P2-04; server.RegisterWorkspace with owner check +
+  versioned re-bind; A07 escapes refused incl. real
+  RED-caught dangling-link hole; admit + server 93/0;
+  p1-workspace-v1.log)
+- [x] [agent] V2P1-02 `intent.submit` + Contract freeze/hash —
+  proven by round-trip + digest test run (envelope
+  freeze/hash; 000056 digest+idemkey; SubmitIntent with
+  budget gate, advisory serialize, conflict-converge,
+  atomic audit; MCP command owner+worker, read denied;
+  25-tool surface; noinvoke pin generalized + verified;
+  server/cmd green; p1-intent-v1.log)
+- [x] [agent] V2P1-03 `plan.submit` + Studio `plan.summary` —
+  proven by validation + summary-derivation tests (plan
+  freeze/hash; 000057 idemkey + one-active index;
+  approved-current intent gate, grant-envelope coverage
+  in-tx, supersede versioning, facts-only summary;
+  MCP command+read, 27-tool surface; server/cmd green;
+  per-project narrowing + per-ask fit deferred to
+  V2P1-07; p1-plan-v1.log)
+- [x] [agent] V2P1-04 approval tools + human surface (O1
   verdict) + digest binding + invalidation — proven by
-  approval flow test run
-- [ ] [agent] V2P1-05 expanded `project.state` + resume
-  semantics — proven by new-session resume test
-- [ ] [agent] V2P1-06 six intent/plan/repo skills via
-  governance — proven by PRs + lint + activation records
-- [ ] [agent] V2P1-07 unified budget API — proven by
-  pre-check/breach tests
-- [ ] [agent] V2P1-08 promotion dry-run prototype, zero
+  approval flow test run (000058 requests+credentials;
+  HMAC presence proofs; stdlib ES256 verify + 13
+  refusals; request/status/complete + lazy invalidation;
+  localhost ceremony + fallback-verify; MCP 29-tool
+  surface; RT1–RT4 battery green; server/cmd green;
+  live gesture + enrollment owner-deferred;
+  capability/deploy subjects refused-for-now;
+  p1-approval-v1.log)
+- [x] [agent] V2P1-05 expanded `project.state` + resume
+  semantics — proven by new-session resume test (§8.3:
+  digests, envelope, approvals, full next-chain;
+  completion advances subject rows; lifecycle + resume
+  byte-identical; server/mcp green; p1-state-v1.log)
+- [x] [agent] V2P1-06 six intent/plan/repo skills via
+  governance — AGENT-COMPLETE (authored §7.4 six, dotted
+  names resolved, 8/8 lint green; mcp green), governance
+  completion (PR/review/activation) owner-pending via
+  V2P1-10; overall NOT complete per §2 rule 7
+  (p1-skills-v1.log + p1-skills-v1.md)
+- [x] [agent] V2P1-07 unified budget API — proven by
+  pre-check/breach tests (000059 minor unit; PrecheckSpend
+  + TryConsume pre/during; plan fit gate real; budget_status
+  MCP with marked estimate; nil-slice hardening; orch/
+  server/cmd green; p1-budget-v1.log)
+- [x] [agent] V2P1-08 promotion dry-run prototype, zero
   cutover — proven by isolated-branch dry-run log
-- [ ] [agent] V2P1-09 approval red-team battery v1 (four
+  (manifest build + verify + zero-rows-moved on 2 Neon
+  run DBs, 226s; parallel provisioning after 10m
+  sequential timeout; R3 mechanics-only; p1-dryrun-v1.log
+  + p1-dryrun-v1.md)
+- [x] [agent] V2P1-09 approval red-team battery v1 (four
   attacks) — proven by battery log, all four fail-closed
+  (RT1–RT4 green in full gate 1012/0; re-runs in Phase 4;
+  p1-redteam-v1.log)
 - [ ] [owner] V2P1-10 review V2P1-06 skill PRs (procedure,
   permissions, stop rules); approve or request changes —
   proven by review record
 
 ## Phase 2 — Framework, snapshots, validators, Class A. Verdict: NOT RUN
 
-- [ ] [agent] V2P2-01 `admit/` to v3 §3.3 scope + per-rule
-  mutation negatives — proven by mutation log
-- [ ] [agent] V2P2-02 derived-contract comparison — proven by
-  match/mismatch fixture run
-- [ ] [agent] V2P2-03 `Verify` authority + snapshot-bound
-  runner + real-PG conformance subset — proven by
-  conformance run on Docker PG18
-- [ ] [agent] V2P2-04 `code.register` (manifest/snapshot/
+- [x] [agent] V2P2-01 `admit/` to v3 §3.3 scope + per-rule
+  mutation negatives — proven by mutation log (v3
+  extraction + 12-rule static subset + 15 fixtures,
+  14/14 target rules fire, pass clean; honest
+  static/runtime divisions incl. R12 values TBD;
+  admit+mcp green; p2-admit-v1.log)
+- [x] [agent] V2P2-02 derived-contract comparison — proven by
+  match/mismatch fixture run (derive+compare+fingerprint,
+  manifest section, studio contract check CLI, mismatch/
+  missing fixtures, stability; admit/mcp/cmd green;
+  version-history registry designed for V2P2-04;
+  p2-derived-v1.log)
+- [x] [agent] V2P2-03 `Verify` authority + snapshot-bound
+  runner + real-PG conformance subset — authority + runner
+  DONE and proven (binding, versions, attribution,
+  WARN/FAIL; admit/mcp green); execution-based PG
+  validators honestly sequenced into V2P2-05 (need
+  snapshots/sandboxes); p2-verify-v1.log
+- [x] [agent] V2P2-04 `code.register` (manifest/snapshot/
   digest) — proven by registration + tamper-refusal tests
-- [ ] [agent] V2P2-05 `validate.run/details` + sandbox/Sprite
-  placement — proven by validation run log
-- [ ] [agent] V2P2-06 Class A template + SDK + six Phase 2
-  skills via governance — proven by PRs + lint + activation
-- [ ] [agent] V2P2-07 Class A golden proof (summarizer) —
-  proven by end-to-end golden transcript
+  (000060 immutable-by-grant snapshots+files; shared
+  traversal; dedupe + redelivery converge; mutation →
+  new digest, old bytes intact; A07 refusals; MCP 31;
+  server/cmd/admit/mcp green; p2-register-v1.log)
+- [x] [agent] V2P2-05 `validate.run/details` + sandbox/Sprite
+  placement — proven by validation run log (000061
+  runs+checks; join-or-create; static via Verify +
+  continuity + docker sandbox backend (real execution
+  proven); sprite stub closed; MCP 33; server/cmd/
+  admit/mcp green; p2-validate-v1.log)
+- [x] [agent] V2P2-06 Class A template + SDK + six Phase 2
+  skills via governance — AGENT-COMPLETE (sdk module +
+  fail-fast registration + compiling template + §7.4 six,
+  14/14 lint; sdk/admit/mcp green), governance completion
+  (PR/review/activation) owner-pending via V2P2-08;
+  overall NOT complete per §2 rule 7 (p2-skills-v1.log +
+  p2-template-v1.md)
+- [x] [agent] V2P2-07 Class A golden proof (summarizer) —
+  AGENT-COMPLETE (real Class A app + full-loop e2e with
+  real sandbox + app-role RLS isolation + determinism +
+  vendor drift; toolchain pin, SOS test-role mirror +
+  parity, vacuous-fixture repair with vacuity guard;
+  golden 4/4, validate 4/4, server 121/0;
+  p2-golden-v1.log)
+  - [x] [agent] AP1-0 foundations (ids, refs, policy, gate
+    ADR drafts) — proven by ap1-ids/shapes/policy/adrs-v1.log
+  - [x] [agent] AP1-A Class A execution runtime (executor,
+    ingress, Start→B, mom cutover) — proven by
+    ap1-execa/inga/moma-v1.log (runtime:test:db,
+    mompop:host:test green)
 - [ ] [owner] V2P2-08 review V2P2-06 skill PRs; approve or
   request changes — proven by review record
 
 ## Phase 3 — Class B, PR, promotion, deploy. Verdict: NOT RUN
 
+- [x] [agent] V2P3-01A Mom n Pop Class A demo via v3
+  framework (amendment step 3, owner-ordered before
+  V2P3-02) — AGENT-COMPLETE (v3 A-slice: 3 ops,
+  zero Uses; shared loop helpers; same-file-key
+  admission fix; mom 2/2 + golden 4/4 + validate
+  4/4; p3-momA-v1.log)
 - [ ] [agent] V2P3-01 Class B job + template + crash-recovery
   proofs — proven by kill-restart + no-dupe log
+  - [x] [agent] AP1-B1 narrow Job→Effect slice (+NON-claims
+    list) — proven by ap1-b1-v1.log; §16.3 rows PASS per
+    ADR-0021 (decided D6); TTL-revocation explicitly UNPROVEN
+  - [x] [agent] AP1-B full Class B (SG-1 markers, re-entry,
+    triggers) — proven by ap1-bmark/bfull-v1.log (markers,
+    Load/Tx, kill-restart, occurrence-dominated triggers,
+    §20.7 version hold, mom B slice + class-b template; full
+    battery + neighbors green incl. -race). SG-1 design
+    DECIDED (ADR-0018); confirmation checkbox CHECKED
+    (ap1-bmark + ap1-cfull green — text corrected 2026-12-07,
+    was stale vs SG-1 FULLY CLOSED record).
+  - [x] [agent] D1/D5 delegated: tx-bound values + P-1
+    policy-version rule — proven by ratification record
+    (ap1-d1d5-v1.md; values as proposed, explicit-version rule)
+  - [x] [agent] D6 delegated: B1 §16.3 linearization design —
+    proven by ADR-0021 (decided) + deterministic tests
+    (ap1-b1-v1.log §B1-GATE-PROOF); no blocker
+- [ ] [agent] V2P3-01B Mom n Pop Class B demo via v3
+  framework (needs V2P3-01) — proven by full-loop
+  transcript + crash-recovery evidence
 - [ ] [agent] V2P3-02 GitHub PR adapter + merge checks —
   proven by prepare/open/verify test run (no real merge
   without owner action)
@@ -172,6 +271,24 @@ merge; owner dirty/untracked files preserved untouched).
   re-run)
 - [ ] [agent] V2P4-05 adversarial battery (17 classes) +
   Neon/secrets verification — proven by battery log
+  - [ ] [agent] AP1-OP operator surface (7 actions, same
+    authorities) — REMEDIATION IN PROGRESS (prompt7): prior
+    ap1-op-v1.log claims stand except F-01/F-05 intersections
+    (grant tenancy, migration ownership), under re-verification
+  - [x] [agent] AP1-ACC v3 §20 acceptance batteries +
+    readiness declaration — COMPLETE RESTORED 2026-12-07
+    (remediation-verified per ap1-remediation-reassess.log:
+    F-01..F-05 + M-01..M-18 resolved, R-ACC/OQ reconciled,
+    full gates green, frozen boundaries intact;
+    owner-terminal production gates retained per R-ACC10)
+  - [x] [agent] P7-REM-F01 tenant-bound authorization (+ migration) — COMPLETE 2026-12-07, proven by ap1-remediation-f01.log (battery 7/7, B1 re-proof 9/9, full runtime suite -race green, mom host green; restricted-role NOT RUN under OQ-3)
+  - [x] [agent] P7-REM-F02 keyless effect state machine (+ kill test) — COMPLETE 2026-12-07, proven by ap1-remediation-f02.log (battery 8/8 red-then-green incl. real kill leg applied==1, full runtime suite -race green, mom host green; M-04 closed here)
+  - [x] [agent] P7-REM-F03 engine-enforced approval serialization — COMPLETE 2026-12-07, proven by ap1-remediation-f03.log (battery 20/20 red-then-green, engine row lock + marked-Tx apply rule + forced-mark admission, full suite -race green, sdk/policy/translator/mom green; M-08 closed via corrected-record)
+  - [x] [agent] P7-REM-F04 B/C schema identity + compatibility — COMPLETE 2026-12-07, proven by ap1-remediation-f04.log (wireschema + bind capture + intake/marker/envelope persistence + worker/replay/envelope compares + static depth; matrix 16/16 red-then-green, full runtime suite -race green, admit/server/deploy/cmd/sdk/policy/mom green)
+  - [x] [agent] P7-REM-F05 release migration ownership + host fix — COMPLETE 2026-12-07 (F-05a framework + F-05b appendix in ap1-remediation-f05.log: mom verify-only, drift gate wired to tooling+CI, 3 claims withdrawn/corrected, refusal legs green, policy green)
+  - [x] [agent] P7-REM-KEYLESS keyless-crash residual (close on F-02 proof) — CLOSED 2026-12-07 by ap1-remediation-f02.log (engine-enforced gate + kill proof)
+  - [x] [agent] P7-REM-M minor findings hygiene pass (M-01..M-18) — COMPLETE 2026-12-07, proven by ap1-remediation-minor.log + reassess.log M-14 appendix (CI nested-db job + sdk:offline, parity 15/15, M-03 completion fix)
+  - [x] [agent] P7-REM-ACC residual reconciliation + acceptance reassessment — COMPLETE 2026-12-07, proven by ap1-remediation-reconcile.log + ap1-remediation-reassess.log (R-ACC1/3 rewritten, OQ-1..6 closed, full gates green, AP1 COMPLETE restored)
 - [ ] [agent] V2P4-06 zero-CLI acceptance count — proven by
   owner-action tally vs §14 bar
 - [ ] [agent] V2P4-07 residual register + MVP exit artifact
@@ -185,7 +302,41 @@ merge; owner dirty/untracked files preserved untouched).
 - [ ] [agent] Phase 5 compat + governed external MCP (entry:
   MVP exit + demand) — NOT RUN
 - [ ] [agent] Phase 6 coarse + Class C/D (entry: SG-1, OD-1,
-  OD-2 ADRs + proofs) — NOT RUN
+  OD-2 ADRs + proofs) — NOT RUN (entry now via delegated
+  ratification, prompt2)
+  - [x] [agent] AP1-C Batch (source contract, RunBatch
+    driver, per-item re-entry) — proven by ap1-csrc/cfull-v1.log
+    (source arg + snapshot admission, tenant-bound resolution,
+    kind routing, §20.6 matrix incl. source_fingerprint CLI
+    proof, no-second-engine gate, kill-restart mid-batch,
+    C triggers, §20.7(C) hold, disposition table; full
+    battery + neighbors green incl. -race).
+  - [x] [agent] AP1-D Flow (OD-1 host, OD-2 Tx, signals,
+    approvals, triggers, pinning) — implementation milestone
+    reached; D-02/D-03/D-04 claims under prompt7 remediation
+    (F-02/F-03/F-04) — proven by
+    ap1-dhost/dtx/dsig/dtrig-v1.log (D-01 DONE: ap1-dhost —
+    translator + host + cursors + Wait/Sleep + divergence +
+    version routing + worker + fenced delivery + §20.4 kills.
+    D-02 DONE: ap1-dtx — all six OD-2 windows proven
+    (row-lock kills, terminate ambiguity, fence loss, RTD6).
+    D-03 DONE: ap1-dsig — delivery engine (bind mirrors,
+    in-tx validation chain, wait-entry arming), §10.8 matrix
+    + §20.2 race + crash-Deliver kill + approval E2E proven
+    (translator decl-resolution + admit auth_print incl.).
+    D-04 DONE: ap1-dtrig — version registry + AdoptVersion +
+    expiry wakes + sweep + queue topology + D triggers +
+    callbacks (§20.7(D) proven). Full battery green.)
+  - [x] [agent] D2/D3/D4 delegated: SG-1/OD-1/OD-2 ADR
+    ratification — proven by decided ADR records (D2 SG-1
+    FULLY CLOSED: design decided + confirmation checkbox
+    CHECKED (ap1-bmark + ap1-cfull green). D3 OD-1 DECIDED
+    (ADR-0019: verified-straight-line translation + replay
+    cursors; exact §8 amendment + §20.5 coverage recorded;
+    draft's edge/vacation text corrected). D4 OD-2 DECIDED
+    (ADR-0020: split-commit with business-marker truth; R2
+    reading + intent-vs-letter + labeling rule recorded).
+    Owner may still amend (amendment reopens D proofs).
 - [ ] [agent] Phase 7 maintenance + optional hosted (entry:
   proven need + fencing proof) — NOT RUN
 - [ ] [agent] Phase 8 Companion/endpoints/ecosystem (entry:
@@ -232,3 +383,189 @@ merge; owner dirty/untracked files preserved untouched).
   manifest); V2P0-12 DONE (no-invoke HARD GATE GREEN).
   All agent items complete; owner V2P0-13/V2P0-14 gate
   the Phase 0 exit.
+- 2026-12-06: prompt3 (domain-agnostic principle) DONE per
+  approved prompt3_plan.md: ADR-0017, AGENTS.md invariant,
+  README + lifecycle links, MCP Policies clause (7/7
+  harness + mcp green), both skills + meta-skill rule
+  (lint green), domain audit (zero VIOLATIONs),
+  roadmap-amendment-01 (Mom n Pop A–D north star).
+  V2P0-14 corpus v2 APPROVED by owner. V2P0-13 (owner MCP
+  config) is the sole remaining Phase 0 gate. Changes
+  left UNCOMMITTED per prompt §8 (no-commit rule).
+- 2026-12-06: P1 agent items V2P1-01–V2P1-09 DONE with
+  evidence (workspace/intent/plan/approvals+WebAuthn/
+  state/skills/budgets/promotion-dry-run/red-team);
+  V2P1-10 owner-pending. P2 agent items V2P2-01–
+  V2P2-07 DONE with evidence (admit/derived/Verify/
+  register/validate+docker-sandbox/template+SDK/
+  golden); V2P2-08 owner-pending. Full gate 1031/0.
+  P2 boundary report filed (p2-boundary-v1.md):
+  agent-complete, owner-gated. V2P3-01A Mom n Pop
+  Class A demo DONE (mom 2/2 + golden 4/4 +
+  validate 4/4; p3-momA-v1.log). V2P3-01
+  investigated: v3-Job→DoEffect shim over frozen
+  K5/K6/K8, single-effect-site scope (multi-site
+  step journaling deferred to SG-1), Miniapp-side
+  runtime via the miniapp-kernel require+replace
+  precedent. Next: implement V2P3-01.
+- 2026-12-07: prompt2 GO (AP1 to completion, 6 decisions
+  delegated); AP1-0/AP1-A re-verified green (runtime:test:db,
+  mompop:host:test, sdk:test); AP1 boxes mapped to V2P2-07/
+  V2P3-01/Phase 6/V2P4-05 (no second tracker); B1-GATE
+  recorded (ap1-b1gate-v1.log); ids→runtime/internal move next.
+- 2026-12-07: ids→runtime/internal/ids correction DONE (pure
+  move, all suites + drift + offline proof re-green;
+  ap1-idscorr-v1.log). No external consumers existed.
+- 2026-12-07: D1/D5 DECIDED under prompt2 delegation (values
+  ratified as proposed; explicit PolicyVersion rule;
+  ap1-d1d5-v1.md). B1 authorization investigation next.
+- 2026-12-07: AP1-B1 DONE (fx driver + execb host + River E2E
+  exactly-once; 36 new tests green incl. -race); D6 DECIDED
+  (ADR-0021: authz-tx linearization, no frozen touch);
+  test-db.sh hardened (-p 1 + migrate lock). SG-1 next.
+- 2026-12-07: SG-1 design DECIDED (D2; ADR-0018: marker-first
+  ClaimStep, K6 stays sole claim/fencing authority).
+- 2026-12-07: AP1-B DONE (B-01 markers/Load/Tx/kill-restart,
+  ap1-bmark; B-02 occurrence-dominated triggers, §20.7
+  version hold, mom B slice + class-b template, ap1-bfull).
+  Full runtime battery + sdk/admit/server-drift/policy/mom/
+  golden/offline/contracts ALL green incl. -race. SG-1
+  confirmation checkbox stays OPEN per its own condition
+  (needs ap1-cfull). AP1-C next.
+- 2026-12-07: AP1-C DONE (C-01 source/driver ap1-csrc; C-02
+  re-entry/triggers ap1-cfull; 20 new tests incl. real
+  kill-restart, tenant isolation, engine gate, CLI contract
+  proof). SG-1 FULLY CLOSED (ADR-0018 checkbox checked).
+  OD-1/OD-2 decision next (genuine gate before AP1-D).
+- 2026-12-07: OD-1/OD-2 DECIDED under prompt2 delegation
+  (D3/D4; evidence re-verified against t1/durable + v3 text,
+  no draft claim taken on word). OD-1 = verified-straight-
+  line translation + replay cursors (ADR-0019; §8 form
+  preserved, subset + vacation register explicit; draft
+  corrected on edges/vacations). OD-2 = split-commit,
+  intent-not-letter, R2 reading, hard labeling rule
+  (ADR-0020). Owner may amend (reopens D proofs). AP1-D
+  implementation UNBLOCKED.
+- 2026-12-07: AP1-D-01 DONE (ap1-dhost: sdk Run/Wait/Sleep/
+  cursors, flowtranslate + studio flow CLI, Flow host,
+  divergence/version taxonomy, FlowWorker + T1 fenced
+  composition, §20.4 kill battery (7), §20.5 coverage).
+  Full battery + neighbors green. D-02 (Tx windows) next.
+- 2026-12-07: AP1-D-02 DONE (ap1-dtx; proof-only slice, zero
+  implementation delta — all six OD-2 windows green:
+  row-lock between-tx kill, terminate ambiguity, fence-loss
+  adoption, RTD6 wait recovery; labeling audit clean).
+  D-03 (signals) next.
+- 2026-12-07: AP1-D-03 DONE (ap1-dsig; delivery engine +
+  §10.8 matrix + §20.2 race (locking-read load-bearing) +
+  crash-Deliver kill + approval E2E over real Start; D3
+  reject-and-reshow decided; translator/admit deltas +
+  vendors synced). Full battery + neighbors green.
+  D-04 (D triggers + routing) next.
+- 2026-12-07: AP1-D-04 DONE (ap1-dtrig; multi-version
+  registry + facade protocol version + AdoptVersion
+  (attested) + def-fp enforcement + expiry wakes
+  (sweep+hook) + sweep worker + queue topology (fenced D
+  vs unfenced ops) + live-state resume uniqueness + D
+  triggers + HMAC callbacks; §20.7(D) proven). Full
+  battery + neighbors green. AP1-OP next.
+- 2026-12-07: AP1-OP DONE (ap1-op: T-150 seven actions in
+  runtime/operator (hostless, same authorities) + studio-op
+  CLI + Taskfile op:* tasks; §20.9 operator legs green;
+  evidence gates refuse all negatives; D-OP0 placement
+  (boundary-forced runtime) + D-OP1 shapes-only outputs).
+  Full battery + neighbors green. AP1-ACC next.
+- 2026-12-07: AP1-ACC DONE (ap1-acc: §20.1–20.13 map
+  all-PASS (branch vacation + RLS deferral noted); A01–A17
+  v3 legs (runtime PASS, product NOT RUN with owners);
+  T-210 checklist held; readiness declared with R-ACC1–10;
+  kernel/T1 frozen suites green (live NOT RUN, owner gate)).
+  AP1 COMPLETE — no structural blockers remain.
+- 2026-12-07: AP1 COMPLETE/WITHDRAWN (prompt7 P0):
+  ap1-adversarial-v1.md (read-only input) invalidated the
+  acceptance declaration (F-01..F-05 Critical/Major + M-01..M-18).
+  Baseline: vision-v2.2 @ b978ead82fc78731ca14bdf9cdbe706bf1506e81,
+  290 dirty entries preserved, no commits. R-ACC3 EXPANDED
+  (pending remediation evidence): grant plane is currently
+  tenant-free (F-01) and release migration ownership is absent
+  (F-05) — grants must NOT be described as tenant-filtered until
+  F-01 lands. KEYLESS-RESIDUAL REGISTERED (close on F-02 proof).
+  M-11 desync fixed (D box checked + remediation note; B text
+  corrected). Remediation items P7-REM-* registered above.
+- 2026-12-07: P7-REM-F01 COMPLETE (ap1-remediation-f01.log):
+  grant identity is (tenant, subject, object, operation),
+  tenant from trusted context only, fail-closed; battery 7/7,
+  B1 re-proof 9/9, suite -race green, mom green. The P0
+  "NOT tenant-filtered" caveat is lifted for the grant plane
+  itself; RLS/database-roles half stays open under OQ-3.
+- 2026-12-07: P7-REM-F02 COMPLETE (ap1-remediation-f02.log):
+  keyless re-call gated on NotApplied/safety evidence across
+  retry/adopt/restore/retention; battery 8/8 red-then-green
+  incl. real kill leg (applied==1); recordedResponse stale-
+  resolve bug fixed driver-side (kernel frozen); M-04 closed.
+  KEYLESS-RESIDUAL CLOSED.
+- 2026-12-07: P7-REM-F03 COMPLETE (ap1-remediation-f03.log):
+  engine-held subject FOR SHARE (binder-declared coordinates)
+  + immutable accept record + marked applying-Tx with in-tx
+  revalidation + forced-mark admission; non-locking race
+  proven linearizable, apply-void terminal with evidence;
+  SSI candidate explicitly rejected (pinned atomicity); M-08
+  closed via corrected-record (migration immutable).
+- 2026-12-07: P7-REM-F04 COMPLETE (ap1-remediation-f04.log):
+  wireschema derivation + compat rule; input shapes at Start
+  with worker pre-decode holds; marker result shapes with
+  replay holds; journal response envelopes with replay holds
+  (legacy grandfathered); static type prints + ContractDiff
+  breaking/backstop; records dropped by no-decode-point
+  analysis; re-recorded 6 fixtures + 2 miniapps; M-13 area
+  classified; SDK re-vendored.
+- 2026-12-07: P7-REM-F05 COMPLETE (ap1-remediation-f05.log
+  F-05b appendix): mom verify-only (MigrateTestDB purged
+  from main paths; tests use the real migrator), drift gate
+  wired (`task runtime:migrate:*` + CI hermetic line),
+  three false claims withdrawn/corrected with pointers,
+  stale/drift refusal legs green; manifest at 14 entries.
+- 2026-12-07: P7-REM-M SUBSTANTIALLY COMPLETE
+  (ap1-remediation-minor.log): all M-items verified
+  firsthand (consolidated 14/14 legs -race green;
+  M-13 comment corrected to audited closure; M-15 flowsMu
+  red-then-green with genuine race trace; M-18 reverse leg
+  red-then-green + real leftover removed; v3 digest
+  re-verified; policy gate green). Box stays open for M-14
+  final CI validation + M-11 final sync at reassessment.
+- 2026-12-07: P7-REM-ACC reconciliation (ap1-remediation-reconcile.log):
+  R-ACC1 amended (no miniapp-row bound, River 24h, O(held));
+  R-ACC3 rewritten (F-01 lifted, zero runtime RLS, no prod
+  role, superuser tests — owner-terminal); OQ-1/2/3/5/6
+  resolved (OQ-2 proven by mid-flight adoption test; OQ-6
+  CLI proof re-executed MATCH→MISMATCH; LiveRace mirrors
+  re-scoped to tenant); OQ-4 CONVERTED to minor defect and
+  FIXED (nanosecond occurrence mint; 57→29 loss proven
+  then closed); attack-claim audit clean (product legs
+  stay NOT RUN with owners). Re-verification next.
+- 2026-12-07: P7-REM-M COMPLETE (M-14 appendix in
+  ap1-remediation-reassess.log): sdk:offline added + fmt
+  leg fixed, CI nested-db job (runtime:test:db +
+  mompop:host:test, self-provisioned disposable PG),
+  release needs nested-db, ci-parity 15/15 PASS; M-03
+  overcorrection found by the full gate and fixed
+  (ErrNoEffect → seq 1; real failures still hold).
+- 2026-12-07: P7-REM-ACC COMPLETE + AP1 COMPLETE
+  RESTORED (ap1-remediation-reassess.log): full gates
+  green (runtime:test:db 8/8 -race, sdk+offline, mom
+  host, admit/server/deploy/cmd/policy, kernel/T1
+  hermetic zero-FAIL, policy:check, ci-parity 15/15),
+  §20.6 CLI proof re-executed, v3 digest + frozen
+  boundaries intact, owner-terminal gates retained.
+  Standing futures: R-ACC1 drain/migrate, one real
+  Actions run of nested-db.
+- 2026-12-07: NF-03 fast-follow COMPLETE
+  (ap1-nf03-fast-follow.log, verdict PASS): reciprocal
+  forced-mark check in BindFlow + single-flowsMu atomic
+  bind sections (BindApproval/BindSignal) + RLock worker
+  signal lookups; 7/7 battery red-then-green (-race),
+  F-03 both orderings green, full runtime:test:db 8/8,
+  policy green, v3 digest + kernel/t1 intact. Pre-existing
+  worktree preserved (313 entries, no stash/clean).
+  NF-01/02/04 untouched. AP1 GitHub publication audit next
+  (separate step; no commits yet).

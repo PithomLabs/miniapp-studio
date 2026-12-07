@@ -1,0 +1,37 @@
+{
+ "allow_modules": [
+  "github.com/PithomLabs/miniapp-studio/sdk"
+ ],
+ "contract": {
+  "fingerprint": "sha256:6ca093b7a5d5e2d7d943e4d4ee3881a1ce686f3f344189273a3dd209b65d66a8",
+  "operations": [
+   {
+    "class": "A",
+    "input_type": "In",
+    "key_fingerprint": "sha256:93e19218eaf7a9b940a2c7ad8f612421604bf4c7cc87ae5dfb1f4e98c6cb5860",
+    "logical_key": true,
+    "name": "estimate.create",
+    "permission": "",
+    "result_type": "string",
+    "sites": [],
+    "uses": [],
+    "version": 0
+   }
+  ],
+  "serialization": "json/v1",
+  "signals": []
+ },
+ "id": "fail-v3-permission",
+ "owner": "t",
+ "workflows": [
+  {
+   "class": "A",
+   "database": "neon",
+   "files": [
+    "*.go"
+   ],
+   "id": "main",
+   "substrate": "go"
+  }
+ ]
+}

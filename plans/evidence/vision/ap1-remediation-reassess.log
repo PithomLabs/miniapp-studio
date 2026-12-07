@@ -1,0 +1,85 @@
+# P7-REM-ACC reassessment (v1) — 2026-12-07
+
+Targeted adversarial re-verification over all remediated
+areas + acceptance verdict. Method: full gates (not
+targeted legs alone) + internals review of previously
+unsampled paths. This phase FOUND real defects (below) —
+it was not a rubber stamp.
+
+## Re-verification findings (all fixed + green)
+
+1. M-03 OVERCORRECTION (found by the full gate, missed by
+targeted M-legs): nextAttemptSeq propagated ALL journal
+errors, including ErrNoEffect — but "no such journaled
+effect" is authoritatively EMPTY history (first attempt),
+not unavailable history. TestFxAttemptDenyAfterEntryCheck
+failed deterministically (UNKNOWN instead of denied).
+Fix: ErrNoEffect → seq 1 (true identity); genuine
+failures still propagate to the unreadable-identity hold.
+Both legs green (deny-restored + M-03 hold intact).
+Lesson recorded: the M-batch never ran the full suite;
+this gate exists for exactly that reason.
+
+2. OQ-4 occurrence loss (found by code inspection):
+57 fires → 29 executions under sub-second schedules.
+Fixed (nanosecond mint) + regression + forgery legs.
+
+3. LiveRace SQL staleness (found by OQ-6 audit): mirrors
+predated F-01 tenancy. Re-scoped (4 statements), green.
+
+4. Vendor leftover (found by M-18 reverse leg):
+policy/profile_test.go in both trees. Removed.
+
+5. Vacuous sdk fmt leg (found by M-14 work): `gofmt -l`
+without `test -z` never fails. Fixed + offline task added.
+
+6. Untracked ingress fmt drift (found by runtime:test):
+import order in prior-session files. gofmt -w (no
+semantic change).
+
+## Final gate results (all observed, disposable Docker PG)
+
+- task runtime:test:db — 8/8 ok (-race; execb 172.9s incl.
+all kill batteries; fx/acc/execa/ingress/ids/migrate/
+operator green).
+- task runtime:test — 8/8 ok (hermetic; gofmt+vet clean).
+- task sdk:test + task sdk:offline — green (stdlib-only
+proven: empty cache + GOPROXY=off build/vet/test).
+- task mompop:host:test — green (4.3s).
+- go test admit/flowtranslate/server/deploy/cmd/policy —
+all ok (incl. bidirectional drift gates).
+- task policy:check — green.
+- task kernel:test + task t1:test — zero FAILs (frozen
+suites; live legs NOT RUN, owner-terminal).
+- ./scripts/release/ci-parity.sh — 15/15 PASS (M-14
+mirrors included).
+- v3 digest re-verified identical (4fbbd83b…ff8e);
+kernel/ + t1/ clean (frozen boundaries intact).
+- §20.6 CLI proof re-executed (MATCH → MISMATCH "source
+changed", /tmp/bcli).
+
+## M-14 closeout
+
+CI wires task sdk:test + sdk:offline (modules job) and a
+new nested-db job (task runtime:test:db +
+mompop:host:test — self-provisioning disposable Docker,
+reaped; no workflow service, T1 notice respected).
+release job now needs nested-db. ci-parity.sh covers all
+four mirrors. LIMIT (honest): validated by parity + local
+task runs, not by an actual Actions run.
+
+## Verdict: AP1 COMPLETE RESTORED (remediation-verified)
+
+F-01–F-05 resolved with red-then-green proofs; M-01–M-18
+closed (M-14 above); R-ACC1–10 reconciled with explicit
+bounds (R-ACC1 no-miniapp-bound, R-ACC3 rewritten);
+OQ-1–6 resolved (OQ-4 fixed) or owner-terminal (OQ-3);
+product-owned attacks stay NOT RUN with owners (audit
+clean); frozen boundaries intact; full gates green.
+
+Restoration is evidence-based (every finding: failing
+proof + fix + green gate + filed log), not asserted.
+Owner-terminal gates (Neon/live roles, T1 live, prod
+provisioning) still gate PRODUCTION, not this verdict —
+exactly as R-ACC10 requires. The one standing future:
+R-ACC1 drain/migrate + a real Actions run of nested-db.

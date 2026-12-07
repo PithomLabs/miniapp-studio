@@ -1,0 +1,52 @@
+# B1 §16.3 authorization gate (record v1) — 2026-12-06
+
+## Mandate
+
+Owner GO (AP1-0): the plan's "B1 needs no gate" label CONFLICTS
+with its own K3-tx-gap record. v3 §16.3 requires authorization
+AND creation of the effect-attempt claim to have a DEFINED
+transaction/linearization point. Reconciled position (binding):
+
+**AP1-B1 must not claim §16.3 conformance or pass revocation
+linearization tests until the linearization point is resolved
+using an approved authority. AP1-0/AP1-A are unaffected
+(no effect attempts in Class A scope).**
+
+## Verified gap (against current interfaces, not docs)
+
+- `minirun.DoEffect` checks policy at entry (`Check`) and
+  RE-VERIFIES at `recordDecision` before the atomic bundle
+  (K6 fence + K5 decide + receipt + audit in one tx). The K6
+  CLAIM (attempt start) and the CHECK are separate steps: a
+  revocation landing between check→claim→provider-call is
+  unclosed, plus the documented decide-side residual window.
+- `TxPolicy`/`CheckTx` (`kernel/authz/authz.go:91-127`) prove
+  the in-tx authz SHAPE exists (SELECT .. FOR UPDATE on grant
+  rows inside a caller tx).
+- BUT K6 `Claim` takes no tx (frozen `Store` interface;
+  pgstore `k6claimTx` unexported) — check and claim CANNOT
+  share a transaction without a frozen change.
+- A Miniapp-side claim table in the same tx as the grant
+  re-read would be a PARALLEL claim authority — forbidden
+  (plan §3 invariants, SG-1 STOP rule, v3 §24.1).
+- Advisory-lock serialization around check+claim does NOT
+  linearize against the revocation path (broker/grants never
+  take that lock) — offered and rejected here, not silently.
+
+## Paths forward (owner/architecture decision — NOT made here)
+
+1. NARROWED CLAIM: accept decide-time re-check + documented
+   residual as the B1 story; §16.3 letter stays UNMET (tests
+   stay BLOCKED, wording narrowed with owner sign-off).
+2. FROZEN CHANGE: K3/K6 tx-join capability via the T1/kernel
+   authority process (bigger than this track).
+3. CO-LOCATION DESIGN: revocation representation readable in
+   the claim tx (new design + authority review).
+
+## Enforcement
+
+- AP1-B1-01 implements the fx driver WITHOUT revocation-
+  linearization claims; §20.12 pre-attempt rows are
+  BLOCKED-on-B1-GATE (never PASS, never skipped-silently).
+- The B1 authorization decision (options 1–3) is an explicit
+  owner action alongside SG-1/OD-1/OD-2.

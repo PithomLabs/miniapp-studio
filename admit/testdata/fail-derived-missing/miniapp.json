@@ -1,0 +1,1 @@
+{"allow_modules": ["github.com/PithomLabs/miniapp-studio/sdk"], "id": "fail-derived-missing", "owner": "t", "workflows": [{"class": "A", "database": "neon", "files": ["*.go"], "id": "main", "substrate": "go"}]}

@@ -1,0 +1,41 @@
+# Miniapp runtime module tasks. runtime/ is its own Go module
+# (miniapp-runtime): the Miniapp-side v3 executors. DB legs need
+# Docker PG18 (test:db provisions a disposable container); without
+# TEST_MINIAPP_DATABASE_URL they skip honestly (never PASS).
+# sdk module gates live in task sdk:test (Taskfile.sdk.yml).
+version: "3"
+
+tasks:
+  test:
+    desc: runtime hermetic gates - gofmt clean, vet, unit suites (DB legs skip w/o DSN)
+    dir: runtime
+    cmds:
+      - test -z "$(gofmt -l .)"
+      - go vet ./...
+      - go test ./... -count=1
+
+  test:db:
+    desc: runtime full suite incl. -race on disposable Docker PG18 (reaped after)
+    cmds:
+      - ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL
+
+  migrate:up:
+    desc: release migration apply via studio-migrate (DSN from MIGRATE_DSN env; Miniapp DBs only, never shared)
+    dir: runtime
+    cmds:
+      - test -n "$MIGRATE_DSN"
+      - go run ./cmd/studio-migrate -dsn "$MIGRATE_DSN" up
+
+  migrate:check:
+    desc: deterministic drift/consistency gate via studio-migrate (exit nonzero on drift, staleness, or unknown state)
+    dir: runtime
+    cmds:
+      - test -n "$MIGRATE_DSN"
+      - go run ./cmd/studio-migrate -dsn "$MIGRATE_DSN" check
+
+  migrate:status:
+    desc: read-only migration status via studio-migrate
+    dir: runtime
+    cmds:
+      - test -n "$MIGRATE_DSN"
+      - go run ./cmd/studio-migrate -dsn "$MIGRATE_DSN" status

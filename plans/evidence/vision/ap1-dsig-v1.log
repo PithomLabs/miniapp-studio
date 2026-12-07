@@ -1,0 +1,131 @@
+# AP1-D-03 signals + approvals (v1) — 2026-12-07
+
+## Implementation delta
+
+Runtime delivery engine (NEW): runtime/execb/signals.go
+(bind mirror-checks + DeliverHookFor + exec-ref resolution +
+workflow status gate), deliver.go (in-tx validation chain:
+permission → expiry → identity → policy → approval
+revalidation → insert + resume enqueue, atomic), wait.go
+(wait-entry arming: expiry/policy marker + approval binding,
+park ⟹ armed). Schema (NEW): execb 000002_delivery.sql
+(delivery_identities + approval_bindings), execa
+000003_exec_refs.sql (opaque-ref resolution, written by
+startInTx in the Start tx). Seams: execa Config.Deliver +
+per-Command BindDelivery; Host.BindRiverClient +
+per-Tx-verb BindDelivery; Host.BindGrants (K3 TxPolicy).
+sdk: Registration.Signals + WithSignals collection
+(Flow-only); FuncNameOf export. Translator: decl-resolution
+(WithSignals parse + NewSignal/Approval scan + Wait-pin
+rules flow/signal-{sub,unsubscribed,nodecl,baddecl}).
+Admit: NewSignal collection + Mode + Authorize fingerprint
+(auth_print) + field-wise signal compare. Vendors re-synced
+(mom-n-pop, golden-summarizer).
+
+## Proof (§10.8 matrix mapped, all on the real mutation path)
+
+- Accept/converge/conflict: TestSignalDeliverAccept (park →
+  deliver → 1 signal + 1 identity + 1 resume + 1 audit →
+  drive consumes → completed with payload), Converge (same
+  id+value ×2 → both nil, single rows), Conflict (repeat
+  id+new value → DeliveryConflict, nothing inserted;
+  one-shot same-value converges, distinct → consumed-
+  conflict). 8-way concurrent identicals converge on one
+  row (TestSignalConcurrentIdentical — advisory per-
+  identity serialization, no double accept).
+- Refusal table: TestSignalDeliverRejects (unknown ref,
+  cross-tenant, unbound signal, unserializable value,
+  unknown workflow (ref w/o durable row), terminal
+  workflow — T1 would orphan silently, the engine refuses
+  loudly).
+- Permission: TestSignalPermission (deny → grant → accept →
+  revoke → deny; unbound grants handle → loud BindGrants
+  error, never silent). In-tx row-locked via GrantStore
+  (revocation linearization peer, ADR-0021).
+- Expiry: TestSignalExpiry (1ns expiry observably past at
+  deliver — no sleep; 1h accepts; marker carries the due).
+  Deadlines arm at FIRST Wait entry, tx-time, immutable.
+- Approvals: TestApprovalAccept (binding id/rev/digest/
+  view/requester=flow-principal asserted byte-exact;
+  accept → completed), SelfRefusal (requester excluded),
+  NotShown (unparked → fail-closed), StaleReshow (rev bump
+  → stale reject consuming NOTHING + binding re-shown to
+  rev2 → fresh decision accepts — D3, NoExpiry never
+  strands), RevEcho (authorizer-enforced rev-echo: blind
+  retry after reshow → policy refuse; reviewed → accept).
+- Policy: TestSignalPolicy (deny → policy reject; allow;
+  pinned-vs-bound mismatch → policy-changed reject — never
+  silent wrong-version eval; D-04 upgrades to hold+route).
+- Seams: TestDeliverFromCommand (decision + wake commit in
+  ONE command tx), TestDeliverFromFlowTx (P-3: Tx callback
+  delivery joins the step tx), TestApprovalE2E (REAL
+  Start → ref → park → UI binding read → deliver →
+  completed; exec-ref row asserted).
+- §20.2 race: TestSignalRace202. Delivery's BindTo FOR
+  SHARE vs uncommitted subject bump: barrier on the
+  observably-blocked lock (pg_locks, no sleeps — and the
+  test FAILS if the deliver ever finishes unblocked, so
+  the locking read is load-bearing, not hoped); commit
+  the bump → deliver sees rev2 vs pinned rev1 → stale
+  reject + reshow, zero signal rows. Exactly one order
+  linearizes; no phantom accept, no lost decision.
+- Crash-Deliver: TestSignalCrashAtomic (rollback ⇒ zero
+  rows across all four tables; commit ⇒ all four) +
+  TestSignalKillMidTx (SIGKILL between delivery writes
+  and commit ⇒ zero residue incl. advisory locks; the
+  parked wait survives — the kill hit the deliverer).
+- Bind mirror: TestSignalBindMirror (pure, no DB — 4
+  positives + 11 mismatch dimensions reject).
+- Translator: ok_flow.go migrated (decls + WithSignals);
+  TestTranslateSignalRejects (5 decl-resolution rejects +
+  positive control); 30 prior rejects still green.
+- Admit: TestV3SignalAuthPrint (print stable across
+  formatting, flips on semantic edit, resolves same-file
+  named funcs, pins external by name; comparison flags
+  policy drift; absent prints tolerated at field level) +
+  fail-v3-signal-decl fixture (v3/signal lint on NewSignal).
+
+## Delegated decisions (D-03 slice)
+
+- D3 reject-and-reshow: a stale approval decision is never
+  consumed, but the binding advances to current atomically
+  with the reject (the attempt proves active review; the
+  next UI read shows reviewable state). Values SHOULD echo
+  the reviewed revision; authorizers SHOULD enforce it
+  (proven pattern — RevEcho). Alternative (immutable
+  binding + expiry-only recovery) strands NoExpiry waits;
+  rejected.
+- Delivery outcomes commit: reject/conflict are business
+  outcomes (control types) — callers commit them so
+  reshow + audit persist; only real errors roll back.
+- Policy mismatch rejects in D-03 (D-04 routes): a hold
+  with no router is a stuck delivery; loud reject is
+  actionable and equally fail-closed.
+- requested_by = flow principal (intake initiated_by).
+- Expiry per-(flow, signal) since FIRST Wait entry
+  (re-waits share; conservative, fail-closed).
+
+## Residuals (documented, never claimed)
+
+- Authorize bodies in other files pin by NAME only
+  (same-file edits flip the print; cross-file body edits
+  do not — runtime name-enforcement still holds).
+- NoExpiry waits under a changed policy reject until D-04
+  routes (expiring waits expire; nothing evaluates under
+  wrong semantics).
+- Bare-func decl opts: static presence-check only, kind
+  verified by the runtime init-panic (sound layering).
+
+## Gates (all observed green)
+
+- runtime:test:db (execb incl. -race + kill batteries),
+  sdk:test, flowtranslate, admit, server (incl. Drift +
+  vendor gates), policy:check, mompop:host:test.
+- Target SHA: b978ead (work uncommitted).
+
+## Verdict
+
+AP1-D-03 DONE. The §10.8 matrix is fully proven on the
+real mutation path with deterministic barriers; the §20.2
+linearization point is proven (not hoped); crash-Deliver
+is atomic by construction + kill-verified.

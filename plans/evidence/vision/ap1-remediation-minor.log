@@ -1,0 +1,93 @@
+# P7-REM-M minor-findings hygiene pass (M-01..M-18) — 2026-12-07
+
+Status: SUBSTANTIALLY COMPLETE. M-14 (nested-module CI
+coverage) deferred to final CI validation per plan (the
+hermetic line already landed); M-11 (tracker sync) closes
+with this log + the final sync. Every other item verified
+firsthand below (presence + targeted legs, not hearsay).
+
+## Consolidated leg run (14/14 PASS, -race)
+
+`GOFLAGS='-run=<14 legs> -race -count=1' task runtime:test:db`
+→ 14 `--- PASS`, 0 FAIL/SKIP; execb/fx/ingress ok.
+
+## Dispositions
+
+- M-01 no-read gate scope: WIDENED (preferred invariant).
+  TestNoAuthzReadsOnDecidePaths walks repo-wide, allowlists
+  only runtime/fx/authorize.go + fx DDL. Leg green.
+- M-02 marker insert races: converged re-read on 23505 in
+  steps.go/taskverbs.go/wait.go (identity/schema/result
+  verified; genuine conflicts fail closed). Legs green:
+  TestRecordMarkerConverges, TestClaimExecuteCompleteConverge,
+  TestSignalDeliverConverge, TestSignalDeliverConflict.
+- M-03 attempt-seq fallback: nextAttemptSeq propagates the
+  journal-read error (never invents seq 1).
+  TestFxAttemptSeqFailureHolds green.
+- M-04 provider marker literal: single const + structural
+  gate (TestNoSendMarkerPinned). Closed under F-02; leg
+  re-green here.
+- M-05 limiter burst + dead column: 2x boundary burst
+  DECLARED as tested property (TestFxRateBurstDeclared,
+  green); miniapp_fx_conc.active dropped via fx migration
+  000004_drop_conc_active.sql. No second limiter.
+- M-06 dead intake status: column dropped via execa
+  migration 000006_drop_intake_status.sql (records + River
+  unique remain the lifecycle authority; no second claim
+  mechanism). Proven by migration + green suite.
+- M-07 snooze/lease coupling: TestSnoozeLeaseCoupling pins
+  JobSnooze >= 5x fx.DefaultLeaseTTL and VersionHoldSnooze
+  > JobSnooze on EFFECTIVE symbols (no literal dup). Green.
+- M-08 approval comments: closed under F-03 via
+  corrected-record (migration immutable); see
+  ap1-remediation-f03.log.
+- M-09 strict ingress parsing: max+1 read, exactly one JSON
+  value, trailing non-ws rejected. TestBodyStrictness +
+  TestBodyBoundary green.
+- M-10 error leakage/redaction: sanitized ingress/CLI maps,
+  redacted logs with correlation IDs; canary tests span
+  ingress, operator, CLI (cmd/studio), generate, intake,
+  secrets, dbenv (10 files). TestBusinessCanaryRedacted
+  green; `task policy:check` green (deps+boundary+endpoint).
+- M-11 tracker sync: this log + dated tracker lines; final
+  sync at reassessment.
+- M-12 v3 baseline: v3-baseline-v1.log records SHA256
+  4fbbd83b...ff8e; re-verified identical today (frozen
+  contract untouched); zero-diff claims now compare
+  against the digest, not absent git history.
+- M-13 stale go.mod comment: corrected to the audited
+  closure — runtime imports flowtranslate, admit,
+  wireschema, secretspan; first three stdlib-only, admit
+  pulls spec + x/mod; none import runtime back (grep
+  verified, DAG holds, builds prove it). An earlier draft
+  overclaimed stdlib-only for all four; fixed before close.
+- M-14 nested-module CI: DEFERRED to final CI validation
+  per plan (hermetic line landed; full `ci-parity.sh`
+  equivalent runs at reassessment).
+- M-15 flow-registry concurrency: flowsMu RWMutex (ServeMux
+  precedent) + helpers (flowBound/flowVersion/flowSnapshot);
+  BindFlow/DefinitionFor write-locked, all worker/delivery/
+  sweep/adopt reads RLocked; nesting audit clean (short
+  critical sections, pure helpers under lock).
+  RED: TestFlowRegistryConcurrentBindAndServe fired a genuine
+  -race report inside BindFlow (flow.go:177/178 write-write).
+  GREEN: 2x -race PASS (concurrent v1+v2 binds + 8x50
+  worker-path reads, all correct; post-define bind refused).
+- M-16 dead retryable: removed; runAttemptLoop returns
+  (resp, outcome, evidence, err). Proven by compile + suite.
+- M-17 sweep-source independence: per-source error handling
+  + progress accounting (sweep.go); one source's failure
+  cannot starve the others (River still schedules).
+  TestSweepSourceIndependent green.
+- M-18 bidirectional vendor drift: assertVendorDrift gained
+  a reverse leg (vendor files without sdk/ source fail;
+  intentional extras need vendorExtraAllow + reason).
+  RED: planted rogue_extra.go failed as designed; the leg
+  ALSO caught a real pre-existing leftover —
+  policy/profile_test.go vendored in BOTH trees though the
+  consumed set excludes tests (nothing runs vendor tests;
+  flow/fx gates skip third_party). Removed all three;
+  TestGoldenVendorDrift + TestMomNPopVendorDrift green.
+
+## Residuals introduced: none.
+## Full-suite re-proof: at reassessment (M-14 + final gate).

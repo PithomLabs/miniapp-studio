@@ -1,0 +1,73 @@
+# AP1-A-03 mom executor cutover (v1) — 2026-12-06
+
+## Implementation
+
+- `miniapps/mom-n-pop/ops/ops.go` (new): ALL mom logic moved
+  verbatim from main.go/estimates.go into importable package ops
+  (types, store, validators, key funcs, named handlers, shared
+  Spec vars, App + typed refs). Same-file Spec/key/handler
+  grouping preserves admission visibility. `main.go` thinned to
+  a contract-printing shell; `main_test.go` moved to
+  `ops/ops_test.go` with identical assertions (pure move).
+- `miniapps/mom-n-pop/host/` NEW NESTED MODULE
+  (`example.local/mom-n-pop-host`, requires sdk/runtime/kernel/
+  pgx via replaces): `main.go` (serve + env-DSN boot, static
+  DSN-path errors), host wiring (pool, policy, StaticPolicy
+  mom grants, executor, ingress routes over the REAL ops
+  handlers — imported, never copied), `host_test.go`
+  (create/get/search round-trips incl. dedup/converge,
+  conflict 409, invalid 422, miss 422).
+- WHY nested (not wiring in the main tree): sandbox validate
+  builds run network-less with an empty module cache — any
+  runtime/kernel/pgx import in the main module breaks them
+  (module-graph loading needs pgx's go.mod even for tagged-out
+  files). Nested modules are skipped by parent ./... patterns,
+  so the sandbox proves the stdlib surface while host-side
+  gates prove execution. Both green, honestly labeled; the
+  split is structural, not a dodge (this log + host/main.go
+  header record it).
+- `admit/v3register.go`: Spec-var resolution (`var S =
+  miniapp.Spec[...]{...}` same-file; computed/cross-file stay
+  rejected) + 3 inline-parser tests (positive/computed/
+  cross-file). Same-file doctrine mirrors the LogicalKey rule
+  (p3-momA precedent): admission sees the IDENTICAL literal
+  the runtime executes — shared Specs kill drift by construction.
+- `policy/endpoint.go`: audited-file entry for host/main.go
+  (Copy-B precedent: Miniapp-side, env DSN, static errors).
+- `Taskfile.mompop.yml`: `mompop:host:test` via the generalized
+  `scripts/runtime/test-db.sh <moddir> <dsnenv>`.
+
+## Proof
+
+- `task mompop:host:test`: host suite incl. -race green on
+  disposable Docker PG18 (real mom logic through real executor).
+- Offline sandbox-equivalence: `GOPROXY=off` + EMPTY module
+  cache + `-mod=mod` build/vet/test of the mom main module —
+  green (stdlib + file-vendor only; nested host/ correctly
+  excluded).
+- `studio contract check miniapps/mom-n-pop`: MATCH on the
+  ORIGINAL fingerprint (sha256:5d2e…) — refactor is
+  contract-transparent, zero manifest churn.
+- Drift gates (both Minipps), `go test ./admit/` (incl. 3 new
+  Spec-var tests), `go test ./server/`, `task sdk:test`,
+  `task policy:check`: all green. Live loop legs SKIP honestly
+  (Neon-bound; prior localgate greens carried, not re-claimed).
+- Target SHA: b978ead (branch vision-v2.2).
+
+## Verdict
+
+AP1-A-03 DONE. Class A is now executor-PROVEN end to end:
+shapes → admission → executor → ingress → demo host, with the
+proven loop suites unweakened and re-green.
+
+## CORRECTION (P7-REM-F-05b, 2026-12-07 — appended, original
+above preserved verbatim)
+
+F-05 found this log implies AP1-A-03 migration coverage it
+never had: checksum/release/versioned migrations appear
+nowhere above, and no checksum gate existed anywhere at the
+time (the schema.go comment claiming otherwise is corrected
+in place). AP1-A-03's DONE verdict stands SCOPED to what it
+proved (executor cutover + loop suites); migration
+ownership, drift detection, and the mom precedent are
+P7-REM-F05 matter (ap1-remediation-f05.log), not A-03 matter.

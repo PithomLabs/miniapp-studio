@@ -1,0 +1,175 @@
+# AP1 remediation F-03 — engine-enforced approval serialization — 2026-12-07
+
+Status: COMPLETE. No stale subject is accepted or applied,
+regardless of Miniapp locking discipline: the ENGINE holds
+the subject row FOR SHARE across delivery revalidation (v3
+§10.4 row lock, §20.2 race proven linearizable with a
+non-locking binder), and marked applying-Tx verbs revalidate
+in the applying transaction (v3 §10.4 apply-time rule).
+Battery 20/20 red-then-green where executable, full runtime
+suite green (-race), sdk/policy/translator/mom green.
+
+## Original failure mechanism (from ap1-adversarial-v1.md F-03)
+
+The engine took NO lock on the approval subject (zero FOR
+SHARE/FOR UPDATE in the delivery path; advisory locks
+serialize deliveries against each other, never against
+domain mutations). With a non-locking BindTo (plain
+SELECTs — the natural SDK-invited shape), a domain mutation
+committing between BindTo's SELECT and the accept INSERT is
+invisible (READ COMMITTED per-statement snapshots): shown-
+rev-N approved while current is rev-N+1. No consume/apply-
+time recheck existed — the stale approval was consumed AND
+applied silently. TestSignalRace202 proved only "works WHEN
+BindTo locks" (its binder locks) — conditional proof
+presented as unconditional. Two false comment families
+("FOR SHARE locking read", "lock-capable" as mechanism).
+
+## Root cause
+
+Serialization was Miniapp discipline, not engine mechanism:
+the lock lived (optionally) inside binder SQL the engine
+never required, checked, or documented as mandatory, and no
+engine component re-verified the subject at apply time.
+
+## Corrective design (frozen kernel/T1 untouched)
+
+DELIVERY (revalidate→accept): engine-held subject row lock.
+- The binder declares the subject row per call
+  (`ApprovalSubject.Lock{Table, Key}` — NEW sdk field;
+  every subject mutation MUST UPDATE that row; draft rows
+  serve create-patterns), instead of (optionally) locking
+  it. Binder locking reads stay permitted as redundant
+  defense-in-depth — never the mechanism.
+- Coordinates pin at wait-park into `miniapp_approval_
+  bindings` (new nullable columns; missing/unusable ⇒ the
+  park fails TERMINALLY approval-inadmissible — a
+  deterministic Miniapp bug, never a redrive loop).
+- Delivery locks the PINNED row FOR SHARE BEFORE re-running
+  BindTo, holds through accept-commit. Interleavings
+  (all proven by barrier tests): mutation-commits-first ⇒
+  the locked re-read sees it ⇒ stale-reject+reshow;
+  mutation-blocks-on-lock ⇒ commits after ⇒ accept
+  linearized first (legit); delivery-blocks-on-mutation ⇒
+  sees it post-commit ⇒ reject. Lock order (advisory →
+  row, pre-existing comment) keeps the total order —
+  no cycle (mutations never take advisory locks). Waits
+  bounded by caller-tx lock/statement timeouts.
+- NULL coordinates (pre-enforcement park) self-heal: one
+  unlocked read learns them (same subject ID required),
+  then lock + authoritative re-read + converge the row.
+  Malformed coordinates / vanished row reject fail-closed.
+- Accept pins (subject, rev, digest + coordinates)
+  IMMUTABLY into new `miniapp_approval_accepts` (the
+  binding row keeps evolving via reshow — never re-read
+  as accepted truth).
+- New execb migration 000005 (manifest-pinned, F-05
+  process; MigrateTestDB + manifest updated in-diff).
+
+APPLY (accept→apply): marked applying Tx + forced admission.
+- NEW sdk verbs `TxApproval/TxApprovalAs(ctx, site,
+  signal, fn)` + `TaskHooks.TxApproval` (bound ONLY in
+  flow Run hooks — jobs/items/panic backstop: flow-only
+  by construction, same discipline as Wait).
+- The translator recognizes the forms (Verb Tx + Approval
+  pin; `Site.Approval omitempty` — unmarked flows hash
+  byte-identically, zero fingerprint churn) and rejects
+  bad arity/empty signal.
+- BindApproval REFUSES approval flows with no Tx marked
+  for the signal positioned after its Wait (forced-mark
+  admission — an unmarked flow could apply stale through
+  a plain Tx; same-flow only, cross-flow unattributable).
+- The flow hook mirror-checks runtime signal vs pin
+  (skew ⇒ DivergenceError, cap-pin discipline); txVerb
+  runs the check in the applying tx BEFORE fn: load
+  accept → lock subject → re-run BindTo → compare vs
+  accepted. Drift (or missing acceptance/binder/row)
+  ⇒ `ApprovalVoidError` ⇒ terminal workflow FAILED
+  "approval-void" with revision evidence (never redriven —
+  redriving a void decision is futile; the flow must
+  obtain a new approval). Replay short-circuits BEFORE
+  the check (recorded = checked at record time).
+- Residual (documented, auditable): a Miniapp could mark
+  a Tx that doesn't apply while applying in an unmarked
+  Tx (declaration fraud — reviewers check marks against
+  handlers; strictly narrower than today's "all SQL must
+  lock", and the unmarked-default is now refused rather
+  than silent).
+
+REJECTED alternative (plan's sketched candidate —
+SERIALIZABLE delivery tx): requires splitting delivery
+into its own tx (caller txs can't escalate mid-flight),
+which breaks PINNED caller-tx atomicity
+(TestSignalCrashAtomic, TestDeliverFromCommand: "one
+commit"), needs a 40001→redelivery retry protocol inside
+synchronous Deliver (contention fails business commands),
+and adds SSI false positives — all for probabilistic
+protection. The row lock gives deterministic
+serialization in the caller tx (no split, no retries),
+and its coordinates unify delivery + apply-time checks
+under one declaration. Documented here, not implemented.
+
+M-08 (stale 000002 comment): the FILE is checksum-
+immutable (F-05 drift gate — editing + manifest-bumping
+would fail Verify on every applied DB over a comment),
+so the stale header stands unedited and the 000005
+header is the corrected record (first-wins park +
+reshow-UPDATEs, verified). M-08 CLOSED on that basis.
+
+## Tests (real PG18 disposable Docker unless noted)
+
+RED-then-GREEN (executable pre-fix legs):
+- TestSignalRace202NoLock (mutation-first, 3×): RED
+  pre-fix (`bind barrier: err = <nil>` — deterministic
+  stale ACCEPT); GREEN (all 3 iters `lock` barrier,
+  stale reject + reshow rev2/view + zero signals).
+- TestApprovalAdmissionRequiresApplyingTx: RED pre-fix
+  (BindApproval ACCEPTED); GREEN (refuses, names rule).
+New-capability GREEN + precision (no pre-fix form):
+- TestSignalRace202DeliveryFirst 3× (legit accept stands,
+  accept pins rev1); TestApprovalApplyVoid (post-accept
+  drift ⇒ FAILED approval-void + evidence, probe EMPTY);
+  TestApprovalApplyClean (no drift ⇒ completes, decision
+  applied once); TestApprovalCrashAtomic (accept/reshow
+  rollback ⇒ zero residue incl. accepts); negatives:
+  InadmissiblePark (terminal, binds nothing),
+  SubjectMissing (reject, consumes nothing), CoordsAdopt
+  (NULL converges + accepts), CoordsMalformed (rejects
+  inadmissible; injection inert), MarkPosition (pre-Wait
+  refused), MarkMirror (skew ⇒ divergence FAILED +
+  audit); TestApprovalLockRefValidation (hermetic:
+  quoting/canonicalization/round-trip/injection).
+- Translator: TestTranslateTxApproval (pin extraction,
+  typed-form parity, fingerprint-mark-sensitivity,
+  arity/signal rejects) + full battery green.
+Kept GREEN (no silent rescoping): TestSignalRace202
+(locking binder — engine + binder locks compose),
+TestApprovalAccept/StaleReshow/RevEcho/SelfRefusal/
+NotShown/E2E (migrated to marked flows — forced-mark
+required it), TestSignalBindMirror (mock manifest),
+TestSignalKillMidTx + TestSignalCrashAtomic (regression),
+ALL execb kill batteries (full suite).
+- sdk:test, policy:check, mompop:host:test: green.
+
+## Commands (exact)
+
+- `GOFLAGS='-v -run=TestSignalRace202NoLock|TestApprovalAdmissionRequiresApplyingTx' task runtime:test:db` — RED pre-fix.
+- `GOFLAGS='-v -run=TestApproval|TestSignalRace202' task runtime:test:db` — matrix green (20/20).
+- `task runtime:test:db` — full suite, disposable PG18.
+- `task sdk:test`, `task policy:check`,
+  `task mompop:host:test`, `go test ./flowtranslate/` —
+  adjacent gates.
+
+## Limitations / residuals
+
+- Declaration-fraud residual (marked-but-not-applying Tx
+  paired with unmarked application): documented above;
+  auditability (marks are declarations) is the control.
+- Same-flow-only application (cross-flow unattributable):
+  a contract rule, mechanically refused.
+- Non-denied terminal FAILED stays sticky (pre-existing,
+  safe direction; noted in F-02).
+- M-08 closed via corrected-record (file immutable).
+- Terminal "approval-void"/"approval-inadmissible" are NEW
+  workflow failure reasons (operator-visible, evidence-
+  carrying; no redrive — re-execution obtains new approval).

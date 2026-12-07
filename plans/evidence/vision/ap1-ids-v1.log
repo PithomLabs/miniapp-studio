@@ -1,0 +1,31 @@
+# AP1-0-01 ids helper + golden vectors (v1) — 2026-12-06
+
+## Implementation
+
+- `sdk/internal/ids/ids.go` (new, stdlib-only): domain-separated
+  SHA-256 `H()` with tag+uvarint framing (absent≠empty, fixed-width
+  ints, raw-UTF-8 strings with documented no-NFC residual);
+  `EffectID`/`StepID`/`LogicalExecutionID`/`StartInvocationID`/
+  `InternalSourceIdentity`/`SignalDeliveryID` (source-form panic);
+  `SiteFor` (decimal length-framing, PG-safe printable, NUL
+  rejected); `InputFingerprint` + `CanonicalJSON` (sorted keys,
+  no whitespace, structs/non-string maps/invalid numbers
+  rejected); `K6MaxKeyLen=256` mirror constant.
+- `sdk/internal/ids/ids_test.go` (new): 7 tests — golden vectors
+  (7 pinned digests), no-aliasing pairs (incl. absent-vs-empty
+  record ID), transient-exclusion convergence, SiteFor (+framing
+  pair, printability, rejections), delivery-source panic,
+  CanonicalJSON (order-independence, nesting, struct/map/int
+  rejections, NaN/hex rejections), K6 fit.
+
+## Proof
+
+- `gofmt -l internal/` clean; `go vet ./internal/ids/` clean.
+- `go test ./internal/ids/ -count=1 -v`: 7/7 PASS (exit 0).
+- Target SHA: b978ead (branch vision-v2.2).
+
+## Verdict
+
+AP1-0-01 DONE. Cross-runtime stability pinned; the runtime-side
+assertion against real `idempotency.MaxKeyLen` lands in AP1-A-01
+(where the kernel module becomes importable).

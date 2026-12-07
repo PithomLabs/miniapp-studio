@@ -1,0 +1,97 @@
+# AP1-B-02 B-full + triggers (v1) — 2026-12-07
+
+## Implementation
+
+- `runtime/execa/start.go`: `StartDetached` (trigger starts;
+  own-tx + commit-ambiguity reconcile, v3 §2.1 rule).
+  Occurrence DOMINATES execution identity
+  (`detachedKey`: hashed occurrence namespace; callee
+  LogicalKey validated but not part of the identity):
+  distinct fires are distinct executions unconditionally;
+  same-occurrence replays converge (same payload) or
+  conflict (divergent payload → 409). Two earlier designs
+  failed red-then-green here (operator-embedded occurrence
+  dropped fires silently; prefix-namespacing spawned silent
+  second executions) — domination closes both. Occurrence
+  hashed, never raw (webhook delivery IDs are
+  sender-controlled). Trigger IDs rejecting `:`/`\x1f`
+  fail closed (namespace integrity).
+- `runtime/execb/triggers.go`: `BindSchedule` (River
+  periodic), `HandleWebhook` (token auth, header/body-path
+  occurrence, 202/400/401/403/409/500/503 mapping),
+  `TriggerWorker`. Uniform authority: triggers are
+  PRINCIPALS with ordinary start-grants (revocation
+  disables; no special trigger authority). Deterministic
+  failures (denied/conflict/internal) JobCancel (never a
+  poison redrive); only timeout/unavailable redeliver.
+- Multi-site Jobs: no engine change needed — sites were
+  already per-call (`Effect(ctx, site, ...)`); B-02 proves
+  multi-site through the mom slice + trigger payloads.
+- v3 §20.7 compat (worker hold, NOT grants): intake pins
+  `callee_version` at Start (first starter wins; convergers
+  share the pin); the worker HOLDS on skew
+  (`VersionHoldSnooze` 5min — burns no attempts, handler
+  never runs) instead of silently reinterpreting in-flight
+  work. Distinct duration from the 30s authorization hold
+  (deploy skew resolves on human timescales; tests tell
+  the holds apart). No auto-migration in AP1 (documented:
+  operator aligns the deploy and held jobs proceed).
+- `templates/class-b/` (new): Job template (Effect + LoadAs
+  + BusinessError shape), contract MATCH
+  (sha256:1f402d09…).
+- Mom B slice: `ops.go` gains `estimate.followup` Job
+  (LogicalKey + Uses mom.mailer + Version 1, BusinessError
+  on empty id); `host/jobs.go` (new) binds the full B
+  runtime (kernel store, fx driver, execb host, mailer cap,
+  River client + workers, nightly schedule); `main.go`
+  serves it when `MOM_MAILER_URL` is set (A surface serves
+  either way). Manifest gains the `jobs` class-B workflow;
+  contract MATCH (sha256:81087151…).
+- Vendor sync: `sdk/{db,refs,sdk,sites,task}.go` copied to
+  BOTH `third_party/sdk/` trees (mom-n-pop +
+  golden-summarizer); drift gates confirm zero drift.
+
+## Proof
+
+- Schedule (2): `TestScheduleFireEndToEnd` (two fires → 2
+  jobs; replay converges; divergent replay conflicts
+  terminal; wrong-type input terminal; revoked deny;
+  unknown cancel) + `TestSchedulePeriodicLoop` (REAL River
+  periodic → intake row ≤30s; job worker registered so
+  fired jobs ack without "unhandled kind" noise).
+- Webhook (2 + refusals): valid → 202+ref; replay → 202
+  SAME ref (1 job); conflicting body → 409; bad token →
+  401; missing occurrence → 400; revoked → 403; body-path
+  occurrence + missing-path 400; bind refusals (nil/empty,
+  header+body-path, unbound target).
+- `TestVersionSkewHolds` (§20.7): skew → 5min snooze +
+  handler never runs; align → executes + acks; additive
+  input accepted; every observed provider EffectID equals
+  `ids.EffectID(tenant, op, key, site)` (redrive reuses it
+  by construction; red-then-green: inverted check fails).
+  `TestWorkerHeldSnoozes` re-pinned to callee_version=1
+  (its 30s-duration assertion guards the held-vs-version
+  path identity — a version hold can never masquerade).
+- Mom: `TestMomFollowupE2E` (REAL Job through REAL runtime
+  + stub mailer: exactly 1 hit; replay same ref, no second
+  hit) + `TestMomCreateGetSearch` (A legs unweakened) +
+  ops suite (4 registrations incl. Job shape) — all green
+  incl. -race. Offline sandbox-equivalence re-proven for
+  BOTH miniapps (GOPROXY=off + empty cache build/vet/test).
+- Full neighbors: `task runtime:test:db`, `task sdk:test`,
+  `task mompop:host:test`, `go test ./admit/`,
+  `go test ./server/ -run Drift`, `task policy:check`,
+  both contracts MATCH: ALL green.
+- Races fixed red-then-green (test-only, -race caught):
+  plain-int hit counters → atomic (mom host + B1 world);
+  aggregate-test rebind → bind-once.
+- Target SHA: b978ead (branch vision-v2.2; work uncommitted).
+
+## Verdict
+
+AP1-B-02 DONE. Full Class B (multi-site, triggers,
+re-entry, version hold, mom slice, template) is PROVEN end
+to end. §20.1(B) + trigger legs + redrive-uses-EffectID +
+§20.7(B) hold (no auto-migration — documented limit).
+Uniform principal/grants authority throughout (no second
+authority). AP1-B COMPLETE.

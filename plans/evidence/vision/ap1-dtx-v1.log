@@ -1,0 +1,79 @@
+# AP1-D-02 Tx per OD-2 (v1) — 2026-12-07
+
+## Implementation delta: ZERO (proof-only slice)
+
+D-02 required NO new implementation: the split-commit mechanism
+(marker-first verbs + runtime Checkpoint composition) was complete
+in D-01. This slice is the COMPLETE window-by-window proof battery
+ADR-0020 §Windows demands (red-then-green; any failure would have
+reopened ADR-0020 — none did). Test-only additions: dtx_test.go
+(T3 + lock harness + T1/T2/T4) and killflow_test.go parents.
+
+## Proof (ADR-0020 §Windows mapped)
+
+- Window 1 (business-tx crash → rollback → re-execute once):
+  TestFKillTxPreCommit/K2 (kill inside the Tx callback AFTER the
+  business INSERT but before commit → conn death rolls back →
+  resume re-executes → exactly 1 business row). Cross-ref, not
+  redone.
+- Windows 2+3 (marker committed, pointer stale; Checkpoint-tx
+  crash ≡ same post-state): TestDTxBetweenTxKill/T1. Row-lock
+  parking (LOCK TABLE durable_steps EXCLUSIVE — ParkWait and
+  business txs proceed (other tables); ONLY Checkpoint's steps
+  upsert blocks): stdin-park pre-commit → observe (pointer 1 +
+  idle-in-tx twice) → lock (strictly before unblock — no race)
+  → EOF → marker commits → Checkpoint blocks → verify (marker
+  + stale pointer + backend Lock-wait, double-confirmed) →
+  SIGKILL → release → fresh restart converges (marker-skip,
+  still-expected Checkpoint) → completes with exactly 1
+  business row. Deterministic end to end (no timing races —
+  every transition gated on observed DB/backend state).
+- Window 4 (client timeout, ambiguous outcome → fresh-read
+  decides, never assumes rollback): TestDTxTerminateAmbiguity/
+  T2. Same park, then pg_terminate_backend on the blocked
+  backend (caller-side ambiguity) → SIGKILL (fresh process,
+  fresh pool — resume reads are on NEW connections by
+  construction) → converges with exactly 1 business row.
+  A rollback-assuming implementation would re-execute (2 rows)
+  — the count is load-bearing.
+- Window 5 (fence loss → stale fails loud, no silent success,
+  no partial write): TestDTxFenceLoss/T3 (no children —
+  channel-parked direct drives). Turn A parks mid-Tx past its
+  100ms turn lease; turn B adopts the turn + installs newer
+  fence, then HOLDS on A's live step lease (renewal keeps live
+  turns serialized — overlap impossible while A lives); A
+  released commits business+marker, then fails STALE at
+  Checkpoint (BusyError — loud, asserted); B retries,
+  marker-SKIPS (Tx callback ran exactly ONCE — asserted via
+  counter), Checkpoints under its own fence, completes.
+  Exactly 1 business row (A's, adopted — never duplicated).
+  Composition proved: markers make business writes idempotent
+  across turns, fences serialize pointer moves, leases pace
+  handoffs. (An earlier script draft assumed overlap-then-
+  duplicate; analysis + the passing test show the design
+  converges by adoption instead — the test pins the REAL
+  guarantee, not the imagined failure.)
+- Window 6 (wait-retirement split → RTD6 through the facade):
+  TestDTxWaitRetirementSplit/T4. Lock → deliver → consume
+  commits → Checkpoint blocks → verify (consumed + stale) →
+  kill → release → resume recovers via LastConsumedSignal +
+  pointer equality with the SAME payload (asserted byte-equal),
+  consumed exactly once, completes. (T1's recovery_test.go (25
+  tests incl. RTD6 legs) proves the kernel mechanism; T4 proves
+  the facade composition — cited, not redone.)
+- Labeling audit (ADR-0020 hard rule): grep over flow.go,
+  dtx/killflow tests, ap1-dhost log — zero "atomic/single-
+  transaction/one-tx" claims about D-Tx (remaining matches:
+  Checkpoint's own single-tx atomicity (accurate), the rule
+  statement itself, a struct field name). Split-commit (intent)
+  labeling holds everywhere.
+- Full neighbors: runtime:test:db (execb 118s incl. -race),
+  sdk, flowtranslate, admit, server-drift, policy:check,
+  mompop:host:test: ALL green.
+- Target SHA: b978ead (branch vision-v2.2; work uncommitted).
+
+## Verdict
+
+AP1-D-02 DONE. All six OD-2 crash windows are PROVEN
+(red-then-green; deterministic barriers throughout; no timing
+races). Split-commit (intent, never letter) stands as decided.

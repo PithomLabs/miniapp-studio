@@ -38,8 +38,8 @@
 ```sh
 # 1. Provision: one Neon PG16 project + branch, one PG18 project + branch.
 #    Compose DSNs with ?sslmode=verify-full (0600 files or env, never flags).
-export KERNEL_PG16_TEST_URL='postgres://USER:PASS@EP-16/.../db?sslmode=verify-full'
-export KERNEL_PG18_TEST_URL='postgres://USER:PASS@EP-18/.../db?sslmode=verify-full'
+export KERNEL_PG16_TEST_URL='postgres://[REDACTED]@EP-16/.../db?sslmode=verify-full'
+export KERNEL_PG18_TEST_URL='postgres://[REDACTED]@EP-18/.../db?sslmode=verify-full'
 # 2. Gate + legs (record full output to plans/evidence/tech-boundary/tb8-t2-v1.log)
 task kernel:db:check
 task kernel:test:db

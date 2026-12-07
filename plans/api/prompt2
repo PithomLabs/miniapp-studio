@@ -1,0 +1,244 @@
+Add this instruction to the coding agent's authorization:
+
+**TODO tracker discipline**
+
+Follow `AGENTS.md` and its referenced TODO-tracker instructions exactly.
+
+- Treat `plans/vision/todo.md` as the single canonical tracker. Do not create a parallel tracker.
+- Map every AP1 work unit to the appropriate existing tracker item. Add or update entries only as permitted by the tracker rules.
+- Keep statuses, dependencies, owner actions, blockers, and evidence references synchronized with actual implementation results.
+- Mark work complete only when its required tests and evidence are verified. Never mark unproven or owner-blocked work complete.
+- Preserve existing tracker history and unrelated entries. Do not rewrite or reorganize unrelated work.
+- Update the tracker as implementation progresses, not just at final completion.
+
+The repository instructions take precedence over any convenience or alternative workflow. Do not ask for approval for routine tracker maintenance.
+
+
+
+This prompt explicitly delegates the previously owner-held decisions to the coding agent, authorizes execution through AP1-ACC, and removes routine approval requests. It also preserves the prohibition against inventing guarantees or bypassing architectural constraints.
+
+# OWNER AUTHORIZATION — Execute Miniapp Application API v3 (AP1) to Completion
+
+I explicitly authorize you to execute the approved implementation plan:
+
+`plans/api/v3_implementation_plan.md`
+
+**You have my authorization to work autonomously through all remaining AP1 phases to completion. Do not ask me for approval between phases, for routine implementation decisions, or for previously identified owner-held decisions.**
+
+This authorization supersedes the previous requirement to wait for my individual approval of AP1 work units and the owner decisions listed in the implementation plan.
+
+## 1. Current verified starting point
+
+AP1-0 and AP1-A are COMPLETE.
+
+All their work units are green, with evidence filed under:
+
+`plans/evidence/vision/ap1-*.log`
+
+Delivered and verified:
+
+- AP1-0-01: canonical identity and fingerprint helpers, EffectID/StepID and related identity compositions, SiteFor, pinned golden vectors.
+- AP1-0-02: typed operation references, capability/declaration/trigger/source/signal shapes, Start/Deliver signatures, expanded drift protection.
+- AP1-0-03: versioned policy profile, fail-closed validation, R12 admission reader, tombstone and policy-version designs.
+- AP1-0-04: SG-1, OD-1 and OD-2 draft ADRs.
+- AP1-A-01: Class A executor with read/write transactions, K3 integration, aggregate serialization, atomic deduplication, conflict rejection and ambiguous-commit reconciliation.
+- AP1-A-02: ingress adapter and transactional Start-to-Job convergence, including concurrent convergence proof.
+- AP1-A-03: Mom n Pop cutover through the real executor, with original derived-contract fingerprint preserved and offline sandbox equivalence proven.
+
+The following gates are green:
+
+- `task runtime:test`
+- `task runtime:test:db`
+- `task mompop:host:test`
+- `task sdk:test`
+- `task policy:check`
+
+Do not rebuild completed work. Inspect its evidence and reuse it. Rerun tests only when subsequent changes invalidate the existing proof or a specific uncovered requirement demands it.
+
+Preserve the existing uncommitted state, including the 12 status entries and Taskfile change. Do not overwrite or discard existing work.
+
+## 2. Delegation of owner-held decisions
+
+I delegate authority to you to resolve the following previously owner-held decisions as part of AP1:
+
+1. Class A transaction-bound policy values.
+2. SG-1 ADR ratification.
+3. OD-1 ADR ratification and the corresponding Class D contract disposition.
+4. OD-2 ADR ratification and the split-versus-literal transaction decision.
+5. P-1 policy-version derivation.
+6. The B1 §16.3 authorization design decision.
+
+You may make and document these decisions without asking me to approve each one.
+
+Choose the most conservative technically sound option that satisfies the v3 contract as closely as possible while respecting the existing architecture.
+
+Record the rationale, evidence, rejected alternatives, consequences, and any residual limitations in the appropriate ADRs and evidence files. Record that the decisions were made under this explicit owner delegation. Do not fabricate a signature or approval artifact.
+
+## 3. Mandatory architectural boundaries
+
+Autonomy does not mean weakening correctness.
+
+Preserve:
+
+- No new Kernel primitive or K1–K8 contract change.
+- No T1 catalogue expansion without an explicitly justified and authorized architecture change.
+- No second effect ledger, scheduler, lease authority, idempotency authority, workflow engine, continuation/outbox authority, or cursor store.
+- Existing K5–K8, River, `minirun`, `RunBatch`/`CursorStore`, and PostgreSQL-native Class D authorities remain authoritative.
+- No weakening of tenant isolation, authorization, fencing, RLS, credential custody, secret redaction, or runtime boundaries.
+- No Studio-owned coding-agent invocation or orchestration.
+- No business-domain logic in Studio Core.
+- No facade-over-claim: an interface or wrapper cannot create guarantees the underlying authority does not provide.
+
+Prefer a proven composition of existing authorities over introducing new mechanisms.
+
+When a proposed solution conflicts with a frozen boundary, first exhaust the viable alternatives within the existing architecture. Do not silently cross the boundary merely to mark a task complete.
+
+## 4. Specific treatment of B1 authorization
+
+The B1 §16.3 gate is a genuine correctness issue.
+
+The investigation established that no approved-authority linearization currently exists between authorization and creation of the effect-attempt claim.
+
+Resolve this autonomously:
+
+- Investigate narrowed-claim, co-location, and frozen-change alternatives.
+- Prefer a solution that satisfies the authorization/claim linearization requirement without changing frozen Kernel/T1 contracts.
+- Prove the actual transaction and concurrency semantics, including revocation races.
+- Add deterministic regression tests that demonstrate the invariant.
+- Record residual check-then-act windows honestly.
+- Never claim §16.3 conformance or mark its tests PASS without a sound proof.
+
+Do not introduce a parallel claim authority or use advisory locks as a substitute for proven authorization serialization.
+
+If no permissible design can satisfy the normative requirement, complete all independent AP1 work and report this exact limitation as a structural blocker. Do not manufacture a passing result.
+
+## 5. Complete the remaining implementation plan
+
+Continue from the next incomplete work unit in `plans/api/v3_implementation_plan.md`.
+
+Execute all remaining eligible phases:
+
+- AP1-B1: narrow Class B Job-to-Effect runtime.
+- AP1-B: full Class B, including SG-1 step-result persistence and multi-site re-entry.
+- AP1-C: Class C Batch over the existing `minirun`/`CursorStore` authority.
+- AP1-D: Class D over the existing PostgreSQL-native durable execution path.
+- AP1-OP: operator surface over the existing authorities.
+- AP1-ACC: complete v3 conformance and end-to-end acceptance.
+
+Do not treat B1 as full Class B. Do not treat existing forward-only durable execution as proof of v3 function replay. Do not claim literal one-transaction atomicity when the implementation uses a split-transaction protocol.
+
+For every phase, retain the plan's prerequisites, implementation boundaries, tests, evidence requirements, and exit criteria. Update the canonical tracker and evidence as work progresses.
+
+If an ADR decision requires a minimal contract amendment, document the exact amendment and its compatibility consequences. Preserve the original v3 contract for traceability; do not silently rewrite it.
+
+## 6. Engineering execution discipline
+
+Operate autonomously:
+
+1. Inspect the actual repository and current worktree.
+2. Read and obey repository agent instructions.
+3. Identify the next incomplete dependency.
+4. Investigate root causes before changing code.
+5. Implement the smallest durable solution.
+6. Add regression tests proving the required invariant.
+7. Run the relevant unit, integration, race, security, and conformance suites.
+8. File reproducible evidence under `plans/evidence/vision/ap1-*.log`.
+9. Synchronize the canonical tracker.
+10. Continue to the next eligible work unit without waiting for me.
+
+Preserve all pre-existing dirty and untracked work. Never use destructive Git operations to clean or reset the worktree.
+
+Do not repeatedly request reviews or confirmations. Escalate only a genuine structural blocker that cannot be resolved within this authorization and the architectural boundaries.
+
+## 7. Definition of completion
+
+AP1 is complete only when:
+
+- Every implementable v3 requirement has an actual implementation and corresponding proof.
+- All four execution classes are implemented to their honestly stated v3 contract scope.
+- B/C step-result persistence and re-entry semantics are proven.
+- Class D's chosen replay model and transaction semantics are explicitly resolved and proven.
+- Authorization and revocation boundaries are correctly enforced or explicitly identified as unresolved.
+- Derived-contract compatibility and operator capabilities are implemented over the existing authorities.
+- Mandatory v3 §20 conformance obligations have been addressed.
+- Real PostgreSQL, independent-process recovery, concurrency, RLS, fencing, and provider-effect tests pass where required.
+- All evidence and the canonical tracker are synchronized.
+- No unproven guarantee is labeled complete.
+
+Use `PASS`, `FAIL`, `UNPROVEN`, `UNRUN`, `STALE`, and `BLOCKED` accurately.
+
+If a truly unavoidable structural blocker remains, finish every independent workstream and provide a precise blocker report with the evidence, alternatives exhausted, affected requirements, and smallest decision necessary to proceed. Do not hide the blocker or invent a workaround.
+
+## 8. Release and communication boundaries
+
+This authorization covers implementation, tests, evidence, ADR decisions within the delegated scope, and tracker synchronization.
+
+It does not authorize committing, pushing, merging, tagging, releasing, deploying, changing production infrastructure, or performing production migrations. Those actions remain separately authorized.
+
+Do not ask me for routine approval. Do not stop after writing another plan. Do not wait for another GO.
+
+**You have my authorization to execute AP1 autonomously through completion, making the necessary technical and delegated architectural decisions, proving the results, and reporting only genuine blockers or final completion.**
+
+**My recommendation:** give the agent this instruction as the next task, not another planning prompt. AP1-0 and AP1-A are finished; the next objective is implementation and proof, with B1 authorization and the three architecture decisions resolved as part of execution.
+
+Yes. Two deviations are good architectural decisions. The third is technically justified, but I would tighten it before it becomes a permanent API commitment.
+Deviation	Assessment
+Separate runtime/ module	Accept
+ids moved from internal/ to public	Accept with condition
+Nested Mom n Pop host module	Accept
+
+1. Separate runtime/ module — correct
+Keeping sdk/ standard-library-only is a valuable constraint.
+
+Putting the executor inside the SDK module would pull dependencies such as pgx into the SDK's module dependency graph. That undermines the offline sandbox build requirement.
+
+The separate module establishes a sensible dependency direction:
+Miniapp SDK
+
+Registration, types, declarations, application-facing contracts
+Standard library only
+
+Runtime imports SDK
+Miniapp Runtime
+
+Executors, PostgreSQL, K1–K8 adapters, River, effect lifecycle
+Infrastructure dependencies allowed
+
+
+The important invariant: SDK must never import Runtime.
+2. Moving ids to a public package — needs one consideration
+The Go internal import restriction explains the problem: the separate runtime module cannot freely import the SDK's internal package.
+
+However, identity generation is engine-owned machinery. Application developers should not need to import helpers for generating EffectID, StepID, or execution identities.
+
+My preferred structure is:
+
+runtime/internal/ids/
+
+That makes the identity implementation private to the runtime module while allowing its executor packages to share it.
+
+A public ids package is acceptable when external Miniapp authors genuinely need those APIs, but then the agent must explicitly document which APIs are supported and their compatibility expectations.
+
+Do not accidentally make internal execution machinery part of the public developer API.
+3. Nested Mom n Pop host module — correct
+This isolates the executable host's infrastructure dependencies from the SDK and preserves the ability to build and test the SDK independently.
+
+The important requirement is that CI explicitly tests the nested module. It must not disappear from coverage because Go's normal recursive package discovery does not cross nested module boundaries.
+
+Your reported task mompop:host:test gate addresses this.
+
+Instruction to the coding agent
+I would send this clarification:
+The three reported module deviations are accepted in principle.
+1. Keep runtime/ as a separate Go module. Preserving the standard-library-only SDK and offline sandbox builds is more important than preserving the original directory layout.
+2. Keep the Mom n Pop host as a nested module. Ensure its tests remain explicitly covered by Taskfile and CI.
+3. Review the public ids package before further implementation. Identity composition is engine-owned machinery, not ordinarily a Miniapp developer API. Prefer moving it to runtime/internal/ids/ if all consumers are inside the runtime module. Retain a public package only if there is a concrete external API requirement, and document its compatibility contract.
+Preserve the one-way dependency direction: Runtime may depend on SDK; SDK must never depend on Runtime. Verify independent SDK builds with an empty module cache and no network, and explicitly test every nested module.
+
+These are architectural refinements, not reasons to stop implementation. Do not initiate another planning or review cycle. Continue autonomously under the existing AP1 authorization.
+
+
+
+
+Verdict: I would not reject or roll back any of these deviations. The first and third improve modularity. The second deserves a small API-boundary correction, but none is a structural blocker to AP1.
+

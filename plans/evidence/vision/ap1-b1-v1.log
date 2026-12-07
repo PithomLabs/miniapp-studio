@@ -1,0 +1,76 @@
+# AP1-B1 narrow Job→Effect slice (v1) — 2026-12-07
+
+## Implementation
+
+- `runtime/fx/`: grantstore (reference PG TxPolicy: row-locked
+  reads, UPDATE revocation, versioned re-grant), authorize.go
+  (authz-tx + write-once attempt row, per-principal UNIQUE),
+  fx.go (Execute: Uses/kind checks → restore-if-denied-FAILED →
+  ONE DoEffect with inner-K7 attempt wrapper (per-try authz +
+  provider tries + backoff) → classify → single reconcile step;
+  Held/Failed taxonomy; recorded-response uniform read),
+  conn.go (pinned-origin transport: relative paths, base-path
+  confinement, blocked credential headers, method allowlist,
+  body bounds, redirect refusal, mandatory client timeout),
+  NONCLAIMS.md (10 binding non-claims), migration 000001.
+- `runtime/execb/`: capability/host bindings (declaration
+  validation, type-erased handlers with Bind-time decoders),
+  Task host, River worker (intake gate, fp check, recorded-
+  initiator authority, Held→snooze/Failed→cancel/error→retry
+  dispositions), 30s snooze with lease-coupling guard test.
+- `sdk/task.go`: TaskHooks + bound-Task Effect dispatch
+  (unbound/foreign/empty-site panic); Connection deliberately
+  unsealed (received-only: no engine API takes one from app
+  code — verified; construction stays engine-side).
+- Test infra fix: `test-db.sh` runs `-p 1` (suites share ONE
+  disposable DB by design; parallel River first-migrate raced)
+  + advisory-locked MigrateRiver (manual-run safety).
+
+## Proof (all on disposable Docker PG18 unless noted)
+
+- 6 authz linearization legs: grant/revoke/allow, allow/deny/
+  converge (+per-principal independence), revoke-first-deny,
+  authorize-first-stands, 2 LIVE-RACE dual-tx interleavings
+  (lock-wait barriers via pg_stat_activity — deterministic).
+- 20 fx driver legs: confirm/replay (provider fired once),
+  terminal, retryable→applied (3 calls), exhaustion (4 calls),
+  reconcile-applied recovery, unknown-held + redelivery
+  no-resend, entry-deny held + audit row, in-attempt deny
+  (direct wrapper post-revoke), restore-after-denied-journal
+  (lease-paced poll barrier, same EffectID, 2 attempts),
+  Uses/kind refusals (zero journal rows), oversize + panic
+  holds, Classify-trust pinning, no-read-on-decide source gate.
+- 5 conn legs incl. TLS posture, base-path escape, redirect.
+- 5 execb legs incl. FULL E2E (Command→Start→River worker→real
+  HTTP provider, exactly-once; duplicate converges, 1 job).
+- `task runtime:test:db` twice consecutively green (stability);
+  sdk/admit/server/policy/drift/contracts/offline all green.
+
+## §B1-GATE-PROOF (delegated D6 — the §16.3 linearization)
+
+DESIGN (ADR-0021, decided): durable attempt-authorization record
+committed atomically with the grant re-read (SELECT FOR UPDATE)
+= THE linearization point; revocation = row UPDATE (implicit
+lock); commit order DEFINES authorization-vs-revocation order.
+Proven: revoke-first→deny-no-row; authorize-first→stands;
+live-race both directions with DEFINED outcomes; adopted
+workers authorize independently (per-principal key —
+ride-along REFUSED by test); denied→held zero-call;
+restore→resume-same-EffectID; no parallel claim authority
+(source gate: table never SELECTed on decide paths).
+REJECTED with grounds: narrowed-claim (decide follows the call),
+advisory-lock serialization (owner-forbidden + insufficient),
+hold-tx-across-call (operationally unacceptable), frozen K6
+ClaimAuth (crosses K1–K8 → T1/kernel process only).
+RESIDUALS (honest, never claimed): TTL/lease revocation does
+NOT linearize (async; narrowing only); adapter Classify trusted
+(contract tests own it); engine numerics provisional (K7 4×,
+5s lease, 30s snooze — flagged); multi-Start lock ordering
+guidance (PG deadlock detection fails loud).
+
+## Verdict
+
+AP1-B1 DONE + D6 DECIDED (ADR-0021 promoted to decided).
+§16.3 pre-attempt rows PASS with pointers above. The slice/
+full-B distinction is enforced by NONCLAIMS.md + the split
+conformance shape (single-effect paths only).

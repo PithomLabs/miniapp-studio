@@ -1,0 +1,36 @@
+# AP1-0-03 policy publication (v1) — 2026-12-06
+
+## Implementation
+
+- `sdk/policy/profile.go` (new): versioned `Profile` (tx default/
+  max, statement/lock bounds, result bytes, tombstone days),
+  `Default()` (PROPOSED values), fail-closed `Validate()`,
+  `Load(path)` (empty → Default, still validated).
+- `sdk/policy/profile.json` (new): the same values as the
+  deployment-override document; tested byte-equivalent.
+- `sdk/policy/DESIGN.md` (new): value rationale, P-5 tombstone
+  design (identity vs detail stores, GC rules, conflict path),
+  P-1 policy-version derivation rule (explicit declared version).
+- `sdk/policy/profile_test.go` (new): JSON==Default, 8-case
+  validate matrix, load fallback/errors.
+- `admit/policy.go` (new): `CheckRuntimePolicy(bytes)` R12 reader
+  (same five rules; profile doc is the single authority).
+- `admit/policy_test.go` (new): shipped-profile agreement +
+  7-case matrix (all findings carry v3/tx-policy + fix).
+- Drift gate extended to `policy/profile.json`; both vendor
+  trees synced (policy package included).
+
+## Proof
+
+- `gofmt`/`go vet` clean (new files; pre-existing testdata
+  formatting untouched).
+- `go test ./sdk/...`: 3 packages ok (incl. new policy suite).
+- `go test ./admit/`: ok (10.9s).
+- Drift gates: both PASS. Both Minipps: build/vet/test green.
+- Target SHA: b978ead (branch vision-v2.2).
+
+## Verdict
+
+AP1-0-03 agent work DONE. VALUES PROPOSED (30s/5m/10s/5s,
+1MiB, 90d) — owner ratification required before any phase
+exits on them (owner action #2).

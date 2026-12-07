@@ -1,0 +1,111 @@
+# AP1-OP operator surface (v1) — 2026-12-07
+
+## Implementation delta
+
+New runtime/operator/ package (T-150 seven actions over the
+SAME authorities — no parallel control system): operator.go
+(hostless core: pool + role policy + kernel/T1 stores +
+insert-only River client with kind-validation stubs),
+explain.go (provenance/identity/pin/authority/progress —
+shapes only), listheld.go (held/stuck/uncreated/expired —
+pure reads), resolve.go (UNKNOWN→CONFIRMED/FAILED via
+minirun.DoResolve — fresh authz + evidence + audit),
+redrive.go (D unhold+wake / B-C same-row retry — identity
+reused structurally; terminal/live/no-row rules),
+cancel.go (T1 lifecycle / River job cancel — lifecycle flip
+only, reason required), contract.go (admit Check + Diff
+with breaking/additive/migration classification +
+tenant-scoped affected work). CLI runtime/cmd/studio-op
+(thin verbs, JSON out, env DSN/auth) + Taskfile.op.yml
+(op:* tasks — exact human commands, zero-CLI compliant).
+
+## Placement (delegated decision D-OP0)
+
+Operator lives in RUNTIME, not root: the policy gate forbids
+riverqueue imports outside t1/river (boundary/engine-direct)
+and Redrive/Cancel REQUIRE River job operations — root-owned
+code cannot legally touch them. runtime/ is gate-exempt and
+already River-integrated. Hostless by design (no binds —
+works disconnected; servability stays the in-process
+sweep's job; redrive enqueues and lets the fleet route).
+MCP/server serving deferred (needs an operator RPC seam —
+no authority invented; CLI + Taskfile is the AP1 interface).
+
+## Proof (§20.9 operator legs + evidence gates)
+
+- Explain (TestOperatorExplain): full picture asserted
+  field-by-field; canary token planted in step results +
+  job args PROVABLY ABSENT from output (D-OP1 shapes-only);
+  cross-tenant refs denied; unroled denied; op/key form.
+- ListHeld (TestOperatorListHeld): all four sources fire;
+  tenant B invisible to A; before/after row counts prove
+  zero mutation.
+- Resolve (TestOperatorResolve): UNKNOWN→CONFIRMED with
+  evidence (journal + evidence asserted); empty-evidence,
+  bad-outcome, wrong-state (names CONFIRMED), cross-tenant,
+  unroled, unknown-effect — ALL refuse.
+- Redrive (TestOperatorRedrive): D held→pending + stamped
+  resume on resumes queue; D terminal refuses; B
+  discarded→retryable with byte-identical args (identity
+  reuse structural); B completed refuses; jobless refuses
+  with re-Start guidance; cross-tenant + unroled refuse.
+  UNKNOWN-bypass impossible structurally (no force/skip
+  flags — normal enqueue only; reconciliation gates apply
+  as on any turn; Resolve owns evidence, never Redrive).
+- Cancel (TestOperatorCancel): D waiting→canceled with
+  business rows surviving (non-erase proven); idempotent
+  re-cancel; reasonless refuses; B live→cancelled;
+  cross-tenant + unroled refuse.
+- ContractCheck (TestOperatorContractCheck): MATCH on the
+  recorded pass-v3 fixture; tampered source → findings
+  (A09 v3 leg — stale evidence never gates); unroled
+  refuses.
+- ContractDiff (TestOperatorContractDiff): breaking
+  permission change classified; identical dirs clean;
+  affected work tenant-scoped (B excluded); tenantless +
+  unroled refuse.
+- Topology pins (TestOperatorTopologyPins): local queue/
+  uniqueness mirrors equal the facade consts (drift fails
+  loudly).
+- CLI + tasks: studio-op builds; list-held proven end to
+  end via `task op:list-held` on disposable PG18 (seeded
+  held execution listed with shape).
+
+## Delegated decisions (OP slice)
+
+- D-OP0 runtime placement (boundary-forced — above).
+- D-OP1 output discipline: identities + engine errors +
+  counts/shapes; never raw business bytes (A16 by
+  construction; step results/args unselected).
+- D-OP2 B/C redrive window = River retention (job row
+  gone ⟹ input unrecoverable ⟹ refuse with re-Start
+  guidance — intake keeps fingerprints, not bytes).
+- D-OP3 bind-agnostic actions (no servability filter —
+  fleet routes; sweep owns servability).
+- ContractDiff requires tenant (no platform-wide work
+  listing — fail-closed, §20.9-safe).
+
+## Residuals (documented, never claimed)
+
+- MCP/server serving needs an operator RPC seam (follow-up).
+- Stuck scan is system-wide + Go-filtered (frozen store
+  offers no tenant param; operator pacing tolerates it).
+- Evidence SUFFICIENCY is human-judged (the gate is
+  non-empty + attested + audited; the record shows what
+  was cited).
+- Operator roles are static-config (revocation = config
+  change; acceptable for the AP1 operator plane).
+
+## Gates (all observed green)
+
+- runtime:test:db (operator + execb incl. -race + kills),
+  sdk:test, flowtranslate, admit, server, policy:check,
+  mompop:host:test.
+- Target SHA: b978ead (work uncommitted).
+
+## Verdict
+
+AP1-OP DONE. Seven actions exist over the same authorities,
+audited, CLI+Taskfile served; §20.9 operator legs green
+(tenant isolation on all five scoped actions); evidence
+gates refuse on every negative.
