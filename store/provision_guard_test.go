@@ -296,6 +296,8 @@ func TestV1ImporterAllowlist(t *testing.T) {
 		"server/artifact_decide.go",
 		"server/artifact_testrun.go",
 		"server/handlers_apps.go",
+		"server/intent.go",
+		"server/plan.go",
 		"testrun/render.go",
 		"testrun/testrun.go",
 		"tools/appspecs.go",

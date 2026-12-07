@@ -47,18 +47,22 @@ func checkTenantID(tenant string) error {
 	return nil
 }
 
-// Budget units: the I-S6 canonical set, closed.
+// Budget units: the I-S6 canonical set, extended once by the
+// Phase 1 schema review (plan2 §11) with Minor — integer USD
+// cents, fixed-point by construction — because plan budget
+// asks are money and no existing unit represents it.
 const (
 	UnitBytes        = "bytes"
 	UnitTokens       = "tokens"
 	UnitMilliseconds = "milliseconds"
 	UnitCounts       = "counts"
+	UnitMinor        = "minor"
 )
 
 // ValidUnit reports a canonical budget unit.
 func ValidUnit(u string) bool {
 	switch u {
-	case UnitBytes, UnitTokens, UnitMilliseconds, UnitCounts:
+	case UnitBytes, UnitTokens, UnitMilliseconds, UnitCounts, UnitMinor:
 		return true
 	}
 	return false

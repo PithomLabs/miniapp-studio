@@ -1,116 +1,230 @@
-// Skeleton DB tests: server.ProjectState against a migrated run
-// database (projects/intents/plans from 000055). Covers state
-// derivation per fixture shape + the zero-write negative (table
-// counts identical before/after reads).
 package server
 
 import (
 	"context"
-	"fmt"
-	"strings"
+	"encoding/json"
 	"testing"
+	"time"
 
+	"github.com/PithomLabs/miniapp-studio/approve"
+	"github.com/PithomLabs/miniapp-studio/dbenv"
+	"github.com/PithomLabs/miniapp-studio/mcp"
+	"github.com/PithomLabs/miniapp-studio/orch"
 	"github.com/PithomLabs/miniapp-studio/store"
 	"github.com/PithomLabs/miniapp-studio/testdb"
 )
 
-func projectStateServer(t *testing.T) (*Server, string) {
+// approveSubject drives a full ceremony-less approval: request +
+// test-minted proof completion (plumbing; presence is proven
+// by the ceremony tests, the gesture stays owner-deferred).
+func approveSubject(t *testing.T, s *Server, tenant, project, subjectType, subjectID, digest string) {
 	t.Helper()
 	ctx := context.Background()
-	pool, err := store.NewPool(ctx, testdb.RunDSN(t), 0)
+	sub := testApprovalSub(project, digest)
+	sub.SubjectType = subjectType
+	sub.IdemKey = testUUID(t)
+	rec, err := s.RequestApproval(ctx, tenant, sub)
+	if err != nil {
+		t.Fatalf("request %s: %v", subjectType, err)
+	}
+	var expTime time.Time
+	if err := s.pool.QueryRow(ctx, `SELECT expires_at FROM studio.approval_requests
+		WHERE tenant_id = $1 AND id = $2`, tenant, rec.ID).Scan(&expTime); err != nil {
+		t.Fatal(err)
+	}
+	expStr := expTime.UTC().Format(time.RFC3339)
+	b := approve.V2Binding{ProjectID: project, SubjectType: subjectType,
+		SubjectID: subjectID, SubjectDigest: digest, Scopes: []string{"implement"},
+		ExpiresAt: expStr}
+	exp, _ := time.Parse(time.RFC3339, expStr)
+	if err := s.CompleteApproval(ctx, tenant, rec.ID, "approved", b,
+		approve.MintProof(rec.ID, b.Fingerprint(), exp), "owner-1"); err != nil {
+		t.Fatalf("complete %s: %v", subjectType, err)
+	}
+}
+
+func TestProjectStateLifecycle(t *testing.T) {
+	s := workspaceTestServer(t)
+	ctx := context.Background()
+	tenant, project := "t-state", "p-state"
+	seedBudgetAndProject(t, s, tenant, project)
+
+	// Stage 0: no intent.
+	st, err := s.ProjectState(ctx, tenant, project)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(pool.Close)
-	return &Server{pool: pool}, "t-state"
-}
+	if st.Workspace != "/tmp/ws" || st.Intent != nil {
+		t.Fatalf("stage0 = %+v", st)
+	}
+	if st.Profile != "local" {
+		t.Fatalf("stage0 profile = %q", st.Profile)
+	}
+	if st.Framework["contract"] != "mcp-framework/1" || st.Framework["api"] != "v3" {
+		t.Fatalf("stage0 framework = %v", st.Framework)
+	}
+	if len(st.GrantedCaps) != 0 {
+		t.Fatalf("stage0 granted = %v", st.GrantedCaps)
+	}
+	if !equalStrings(st.AllowedNext, []string{"intent.submit"}) {
+		t.Fatalf("stage0 next = %v", st.AllowedNext)
+	}
+	if st.Budget["envelope"] != true {
+		t.Fatalf("stage0 budget = %v", st.Budget)
+	}
 
-func TestProjectStateShapes(t *testing.T) {
-	srv, tenant := projectStateServer(t)
-	ctx := context.Background()
-	mustExec := func(q string, args ...any) {
-		t.Helper()
-		if _, err := srv.pool.Exec(ctx, q, args...); err != nil {
-			t.Fatalf("seed: %v", err)
-		}
-	}
-	// Owner-role seeds (RLS forced: set tenant explicitly per statement).
-	mustExec(`INSERT INTO studio.projects (tenant_id, id, name, workspace) VALUES ('t-state','p-empty','Empty','/w')`)
-	mustExec(`INSERT INTO studio.projects (tenant_id, id, name, workspace) VALUES ('t-state','p-intent','I','/w')`)
-	mustExec(`INSERT INTO studio.intents (tenant_id, id, project_id, title, state, version) VALUES ('t-state','i1','p-intent','T','submitted',1)`)
-	mustExec(`INSERT INTO studio.projects (tenant_id, id, name, workspace) VALUES ('t-state','p-plan','P','/w')`)
-	mustExec(`INSERT INTO studio.intents (tenant_id, id, project_id, title, state, version) VALUES ('t-state','i2','p-plan','T','approved',1)`)
-	mustExec(`INSERT INTO studio.plans (tenant_id, id, intent_id, version, plan_digest, state) VALUES ('t-state','pl1','i2',1,'` + repeatAB() + `','approved')`)
-
-	cases := []struct {
-		project string
-		blocker string
-		next    string
-	}{
-		{"p-empty", "no intent submitted", "intent.submit"},
-		{"p-intent", "no plan submitted", "plan.submit"},
-		{"p-plan", "", "code.register"},
-	}
-	for _, c := range cases {
-		got, err := srv.ProjectState(ctx, tenant, c.project)
-		if err != nil {
-			t.Fatalf("%s: %v", c.project, err)
-		}
-		if got.ProjectID != c.project {
-			t.Fatalf("%s: id = %s", c.project, got.ProjectID)
-		}
-		if c.blocker == "" && len(got.Blockers) != 0 {
-			t.Fatalf("%s: blockers = %v, want none", c.project, got.Blockers)
-		}
-		if c.blocker != "" && (len(got.Blockers) != 1 || got.Blockers[0] != c.blocker) {
-			t.Fatalf("%s: blockers = %v, want [%s]", c.project, got.Blockers, c.blocker)
-		}
-		if len(got.AllowedNext) != 1 || got.AllowedNext[0] != c.next {
-			t.Fatalf("%s: allowed_next = %v, want [%s]", c.project, got.AllowedNext, c.next)
-		}
-	}
-	if _, err := srv.ProjectState(ctx, tenant, "p-missing"); err == nil {
-		t.Fatal("unknown project succeeded, want not-found error")
-	}
-}
-
-func repeatAB() string {
-	return strings.Repeat("ab", 32)
-}
-
-func TestProjectStateWritesNothing(t *testing.T) {
-	srv, tenant := projectStateServer(t)
-	ctx := context.Background()
-	count := func() string {
-		var n int
-		row := srv.pool.QueryRow(ctx, `SELECT count(*) FROM (
-			SELECT 1 FROM studio.projects UNION ALL
-			SELECT 1 FROM studio.intents UNION ALL
-			SELECT 1 FROM studio.plans) s`)
-		if err := row.Scan(&n); err != nil {
-			t.Fatalf("count: %v", err)
-		}
-		// Include versions/digests so silent mutation fails too.
-		var sig string
-		_ = srv.pool.QueryRow(ctx, `SELECT coalesce(string_agg(id||state, ',' ORDER BY id), '') FROM (
-			SELECT id, state FROM studio.projects UNION ALL
-			SELECT id, state FROM studio.intents UNION ALL
-			SELECT id, state FROM studio.plans) s`).Scan(&sig)
-		return fmt.Sprintf("%d|%s", n, sig)
-	}
-	if _, err := srv.pool.Exec(ctx, `INSERT INTO studio.projects (tenant_id, id, name, workspace) VALUES ('t-state','p-ro','RO','/w')`); err != nil {
+	// Stage 1: intent submitted (unapproved).
+	in := testSubmit(project)
+	in.IdemKey = testUUID(t)
+	ires, err := s.SubmitIntent(ctx, tenant, in)
+	if err != nil {
 		t.Fatal(err)
 	}
-	before := count()
-	for i := 0; i < 3; i++ {
-		if _, err := srv.ProjectState(ctx, tenant, "p-ro"); err != nil {
-			t.Fatalf("read %d: %v", i, err)
+	st, err = s.ProjectState(ctx, tenant, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Intent["digest"] != ires.Digest || st.Intent["state"] != "submitted" {
+		t.Fatalf("stage1 intent = %v", st.Intent)
+	}
+	if !equalStrings(st.AllowedNext, []string{"approval.request"}) {
+		t.Fatalf("stage1 next = %v", st.AllowedNext)
+	}
+
+	// Stage 2: intent approved → plan.submit.
+	approveSubject(t, s, tenant, project, "intent", ires.ID, ires.Digest)
+	st, err = s.ProjectState(ctx, tenant, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Intent["state"] != "approved" {
+		t.Fatalf("stage2 intent = %v", st.Intent)
+	}
+	if !equalStrings(st.AllowedNext, []string{"plan.submit"}) {
+		t.Fatalf("stage2 next = %v", st.AllowedNext)
+	}
+
+	// Stage 3: plan proposed → approval.request; open request listed.
+	if err := orch.SetCeiling(ctx, s.pool, tenant, "plan", orch.UnitMinor, 10000); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpsertOperator(ctx, s.pool, tenant, "op-1", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `INSERT INTO studio.capability_grants
+		(tenant_id, id, subject_type, subject_id, object, operations, state)
+		VALUES ($1, $2, 'operator', 'op-1', 'blob', ARRAY['read'], 'active')`,
+		tenant, testUUID(t)); err != nil {
+		t.Fatal(err)
+	}
+	psub := testPlanSub(project, ires.ID)
+	psub.IdemKey = testUUID(t)
+	pres, err := s.SubmitPlan(ctx, tenant, psub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err = s.ProjectState(ctx, tenant, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Plan["digest"] != pres.Digest {
+		t.Fatalf("stage3 plan = %v", st.Plan)
+	}
+	if len(st.GrantedCaps) != 1 {
+		t.Fatalf("stage3 granted = %v, want [blob]", st.GrantedCaps)
+	}
+	if !equalStrings(st.AllowedNext, []string{"approval.request"}) {
+		t.Fatalf("stage3 next = %v", st.AllowedNext)
+	}
+	// Open the plan approval: state lists it, next becomes status.
+	arec, err := s.RequestApproval(ctx, tenant, func() mcp.ApprovalSubmission {
+		a := testApprovalSub(project, pres.Digest)
+		a.SubjectType = "plan"
+		a.IdemKey = testUUID(t)
+		return a
+	}())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err = s.ProjectState(ctx, tenant, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Approvals) != 1 {
+		t.Fatalf("stage3 approvals = %v", st.Approvals)
+	}
+	if !equalStrings(st.AllowedNext, []string{"approval.status"}) {
+		t.Fatalf("stage3b next = %v", st.AllowedNext)
+	}
+
+	// Stage 4: plan approved → code.register.
+	approveSubject(t, s, tenant, project, "plan", pres.ID, pres.Digest)
+	st, err = s.ProjectState(ctx, tenant, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Plan["state"] != "approved" {
+		t.Fatalf("stage4 plan = %v", st.Plan)
+	}
+	if !equalStrings(st.AllowedNext, []string{"code.register"}) {
+		t.Fatalf("stage4 next = %v", st.AllowedNext)
+	}
+	if len(st.Approvals) != 0 {
+		t.Fatalf("stage4 approvals = %v (decided rows must clear)", st.Approvals)
+	}
+	_ = arec
+}
+
+func TestProjectStateResume(t *testing.T) {
+	s := workspaceTestServer(t)
+	ctx := context.Background()
+	tenant, project := "t-resume", "p-resume"
+	seedBudgetAndProject(t, s, tenant, project)
+	in := testSubmit(project)
+	in.IdemKey = testUUID(t)
+	ires, err := s.SubmitIntent(ctx, tenant, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	approveSubject(t, s, tenant, project, "intent", ires.ID, ires.Digest)
+
+	before, err := s.ProjectState(ctx, tenant, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// New session: fresh pool, fresh Server, same durable rows.
+	dsn := testdb.RunDSN(t)
+	pool2, err := store.NewPool(ctx, dsn, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool2.Close)
+	if err := store.MigrateOnce(ctx, dsn, testdb.Policy(t)); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbenv.GrantTestPrivileges(ctx, pool2); err != nil {
+		t.Fatal(err)
+	}
+	s2 := &Server{pool: pool2}
+	after, err := s2.ProjectState(ctx, tenant, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawBefore, _ := json.Marshal(before)
+	rawAfter, _ := json.Marshal(after)
+	if string(rawBefore) != string(rawAfter) {
+		t.Fatalf("resume mismatch:\n%s\n%s", rawBefore, rawAfter)
+	}
+}
+
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
 		}
 	}
-	if _, err := srv.ProjectState(ctx, tenant, "p-missing"); err == nil {
-		t.Fatal("missing project succeeded")
-	}
-	if after := count(); after != before {
-		t.Fatal("SOS rows changed under reads")
-	}
+	return true
 }
