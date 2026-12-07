@@ -1,0 +1,49 @@
+# AP1-A-02 ingress + Start→B (v1) — 2026-12-06
+
+## Implementation
+
+- `sdk`: `Context()` on Reader/Writer (ctors take ctx; the ONLY
+  handler cancellation source — Background escape documented);
+  `StarterHook` + per-Writer `BindExecution` (NO global registry:
+  unhosted Start panics loudly); `Start` dispatches through the
+  bound hook (nil target/empty site panic).
+- `runtime/execa/start.go`: `BindJob` (registry+kind+permission+
+  key re-verified), `JobArgs` (Kind `miniapp.job`,
+  river:"unique" identity subset), hook impl (start-authz via
+  engine convention `(principal, op:callee, start)`; tx unwrap
+  with foreign-Writer refusal; intake upsert-converge where the
+  PK — not a lock — is the linearization point, so concurrent
+  starters converge without deadlock; conflict reject;
+  EnqueueTx; attribution insert; `v1:<execID>` locator).
+  Rollback interleaving analyzed in-code (loser becomes inserter
+  — no lost continuation in any order). B1 WORKER OBLIGATION
+  recorded (intake-claim + terminal no-op; River unique expires
+  post-completion by design).
+- `runtime/execa/migrations/000002_job_intake.sql`: intake +
+  attribution tables; `MigrateTestDB` applies both.
+- `runtime/ingress/ingress.go`: stdlib mux adapter (POST-only,
+  JSON bodies, resolver identity, documented status contract:
+  401/405/400/403/409/422/504/503/500). Provided convenience —
+  Miniapps may wire custom ingress over Invoke*.
+- Tests: 7 Start legs (commit⇒job+intake+attribution / rollback⇒
+  absent / sequential converge+conflict / 8-way concurrent
+  convergers→exactly-1-job + 8 attributions / start-deny rolls
+  back business too / no-river + unbound + foreign-writer
+  refusals / BindJob refusals) + 4 ingress legs (round-trips,
+  conflict/denials/method/body, business/deny, status table).
+
+## Proof
+
+- `task runtime:test:db`: full runtime suite incl. -race green
+  (execa 19/19 incl. AP1-A-01 legs; ingress 4/4) on disposable
+  Docker PG18. River InsertTx verified working on an unstated
+  client (enqueue-only, no workers).
+- `go test ./sdk/...`, `./admit/`, both Minipps, drift gates:
+  green (vendors re-synced for sdk.go/sites.go/db.go).
+- Target SHA: b978ead (branch vision-v2.2).
+
+## Verdict
+
+AP1-A-02 DONE. §20.1 Start rows + §20.9(A HTTP legs) proven.
+Worker-side execution/claim/redelivery is AP1-B1 scope (intake
+status stays `pending` here by design — asserted, not assumed).

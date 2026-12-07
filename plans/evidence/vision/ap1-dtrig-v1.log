@@ -1,0 +1,140 @@
+# AP1-D-04 D triggers + pinning (v1) — 2026-12-07
+
+## Implementation delta
+
+Version routing (flow.go): flowVersions registry (multi-version
+binds, one sdk.App per version) + site-name positional lineage
+enforced at bind (renames/insertions refused — new op
+required; append-only evolution; same-version changed
+manifest refused; bind-after-define refused) + T1 def at
+constant FacadeProtocolVersion (T1 guards facade-protocol
+skew ONLY; flow versions route in the facade — frozen T1
+untouched) + per-step pin resolution (missing pin ⟹
+BusyError hold, never latest; def-fp pin-or-verify per turn,
+mismatch ⟹ terminal) + mixed-length pads (framed) +
+return-marker output truth (postlude runs once, ever;
+reserved "return" site) + idempotent recordHeld.
+AdoptVersion (adopt.go + 000003_adoptions.sql): attested
+(actor+reason required) pin+fp move with mechanical guards
+(stale intent, bound target, non-terminal, frontier in
+range, frontier unrecorded, prefix complete under
+marker/journal truth; return-marker present ⟹ adoptable
+outright), T1-unhold-first ordering (resumable,
+ensure-semantics), T1 Runtime.AdoptVersion for the unhold.
+Expiry wakes (wait.go, sdk/run.go): signal-level advisory
+lock in deliverTx (linearizes deliveries vs timeout
+decisions) + hook due-check (lock+peek: consume wins ties)
++ framed timeout records + replay TimeoutError surfacing +
+unhandled-timeout terminal. Sweep + topology (sweep.go):
+SweepWorker (DueWakeups + stuck + expiry-index joins,
+local-servability filter, stamped unique resumes) +
+periodic entry + queue split (flows/resumes fenced D;
+default/sweep unfenced) + live-state resume uniqueness
+(ByState excludes completed — completed wakes never block
+future turns). Triggers (triggers.go): Flow targets
+(latest-decode) + HMAC callback arm (plain/timestamped,
+exactly-one-auth-arm) + scheme-required bearer. Translator:
+flow/reserved-site rule. intake callee_def_fp (execa
+000004) + BindFlowManifest (Start-time pin; legacy
+auto-pins). Vendors re-synced.
+
+## Proof (§20.7(D) mapped)
+
+- Same version + changed fp REJECTED: bind-time
+  (TestVersionBindLineage) + runtime across deploys
+  (TestVersionDefFpRuntime — divergent deploy drives ⟹
+  FAILED def-fingerprint + audit; legacy auto-pins +
+  proceeds).
+- New deployment never retargets: concurrent routing
+  (TestVersionConcurrentRouting — v1+v2 rows run their own
+  code on one host; v1 completes via pads without v2
+  sites; outputs via return markers; T1 aliasing asserted
+  framed) + skew hold (TestFlowVersionSkewHolds rewrite —
+  v2-only deploy holds v1 rows (BusyError, state
+  untouched), attested adopt migrates).
+- Missing handler held, never latest: worker snooze
+  (D-01, kept) + facade BusyError (skew test) +
+  sweep skips unservable (TestSweepSkipsUnservable — no
+  burn; OP surfaces for bind/adopt).
+- Migration procedure: TestAdoptMigration (pin moves,
+  v2 code runs, attested record, idempotent re-adopt) +
+  TestAdoptGuards (10 refusal dimensions) +
+  TestAdoptDivergenceNet (incompatible code fails LOUD
+  at replay, executes nothing).
+- Expiry wakes: TestWaitTimeoutPath (framed record +
+  timeout-path completion), ConsumeWins (on-time delivery
+  beats the due), LateReject (post-expiry rejects + wait
+  still resolves), Unhandled (no timeout path ⟹
+  terminal FAILED + audit).
+- Sweep + topology: TestSweepExpiryWake (stamped resume
+  on resumes queue + single-flight + timeout resolution),
+  TestSweepStuckRedrive (orphan gets a driver +
+  completes), TestQueueTopology (D kinds never default),
+  TestFlowFencedEndToEnd migration (fenced D client on D
+  queues only + sweep-driven timer turn + fencing/topology
+  assertions). Live-state uniqueness fix included (the
+  fenced timer turn caught default-uniqueness blocking
+  repeat wakes — red-then-green).
+- D triggers: TestScheduleToFlow (fire → flows queue +
+  occurrence-dominated key + converge + completion),
+  TestWebhookToFlowBearer (202/ref, replay converge,
+  409, 401, 403-revoked), TestWebhookHMAC (plain +
+  timestamped accept, tamper/stale reject, bind
+  refusals), TestCallbackAuthValidators (pure legs:
+  rotation, prefix, schemes, windows, malformed).
+
+## Delegated decisions (D-04 slice)
+
+- D4.1 facade-owned flow versions (T1 sees only the
+  facade protocol): one def serves all versions; T1's
+  skew check keeps its deploy-skew purpose. Alternative
+  (per-version T1 defs/kinds) impossible (one def per
+  kind; adoption can't move kinds); rejected.
+- D4.2 missing-version ⟹ BusyError/snooze (self-healing
+  across rolling deploys), durable HELD reserved for
+  effect-failed + operator action; sweep skips
+  unservable. Alternative (durable-hold on skew) blocks
+  serving deploys during rollouts; rejected. OP ListHeld
+  composes stuck+unservable (OP slice).
+- D4.3 def-fp enforced per turn (facade authority — covers
+  worker + wake + direct drives); same-version divergence
+  is terminal (deploy bug).
+- D4.4 timeouts via facade (T1 parks are channel-XOR-
+  timer — no T1 support possible unfrozen): sweep wakes +
+  hook decides (lock+peek) + StepDone-record + replay
+  surfacing; unhandled ⟹ terminal.
+- D4.5 sweep on the unfenced client (tenantless system
+  job — fencing would cancel it; only reads +
+  unique-enqueues stamped resumes that re-fence).
+- D4.6 callbacks: bearer XOR HMAC at bind (ambiguous
+  auth fails closed); schemes are config (plain +
+  timestamped); secrets static-in-tests (prod loads from
+  secrets — same precedent as bearer tokens).
+
+## Residuals (documented, never claimed)
+
+- N deploys sweep concurrently (read-duplicated,
+  write-idempotent; a dedicated sweeper is deployment
+  config, not code).
+- Sweep cadence/threshold/limit provisional (30s/5m/100).
+- Downgrades allowed by the same guards (operator's call).
+- T1's AdoptVersion def-coupling guards are vacuous under
+  facade routing (kept via the highest-level API for
+  audit + future-proofing).
+- Expiry/adoption/marker tables grow unboundedly
+  (retention is operator policy — executor never deletes).
+
+## Gates (all observed green)
+
+- runtime:test:db (execb incl. -race + kill batteries),
+  sdk:test, flowtranslate, admit, server (incl. Drift +
+  vendor gates), policy:check, mompop:host:test.
+- Target SHA: b978ead (work uncommitted).
+
+## Verdict
+
+AP1-D-04 DONE. §20.7(D) fully proven (reject/retarget/hold
+rows + migration procedure with attested log); expiry wakes
+terminate by construction; the sweep backstops timers,
+stuck turns, and expiries; D triggers + callbacks ride the
+proven trigger core with provider auth.

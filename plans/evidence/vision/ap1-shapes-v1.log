@@ -1,0 +1,50 @@
+# AP1-0-02 refs + declaration shapes (v1) — 2026-12-06
+
+## Implementation
+
+- `sdk/refs.go` (new): `OperationRef[I]` + `SyncOperationRef[I]` /
+  `AsyncOperationRef[I]` seals (distinct concrete types so the split
+  holds at runtime too); `EffectID`, `Outcome`, capability-kind/
+  idempotency/retention/limit tri-states, `CapabilityDeclaration`,
+  sealed `Connection` + `ProviderRequest/Response`, generic
+  `Capability[Req,Resp]` + `ReadCapability` (via `Ref()` — struct
+  embedding in interfaces is illegal Go, recorded in-code),
+  `Record/Page/Cursor/Source*` shapes, `DeliveryMode` + `Once()`/
+  `Repeat()` + `NewSignal`, `ApprovalSubject`, sealed `LoadReader`/
+  `SignalPolicyReader`/`ApprovalReader`, `Trigger` + `WithTriggers`
+  + `OnSchedule`/`OnWebhook`.
+- `sdk/sdk.go`: five registrars now return typed refs (dup/name/
+  Spec validation unchanged).
+- `sdk/sites.go`: `Start[I]` takes `AsyncOperationRef[I]` (sync
+  ineligible at compile time); new `Deliver` shape; both still
+  panic (execution is runtime work).
+- `sdk/refs_test.go` (new) + `sdk_test.go` (Start/Deliver entries):
+  ref-split runtime matrix, trigger/signal builders, Start-shape
+  positive, panic table extended.
+- `miniapps/golden-summarizer/main.go`: Start call migrated to the
+  typed form (`produceJob` ref + `Site(...)`).
+- Vendor sync: `refs.go` + `internal/ids/ids.go` copied to both
+  `third_party/sdk` trees (fixed a misdirected multi-source `cp`
+  mid-task; strays removed, trees verified clean).
+- `server/v3loop_test.go`: drift gate widened from the 3-file list
+  to every consumed file (all non-test .go recursive + go.mod;
+  vacuity guard added). Strengthening, not weakening: it caught
+  the stale-vendor bug above before any green was claimed.
+
+## Proof
+
+- `gofmt`/`go vet` clean (sdk module).
+- `go test ./sdk/...`: all PASS (sdk + internal/ids).
+- Both Minipps: `go build` + `go vet` + `go test` green.
+- `templates/class-a`: placeholder replace is pre-existing design;
+  /tmp-copy compat build against new shapes green (tree untouched).
+- `go test ./admit/`: ok (10.9s, stubs unaffected).
+- `go test ./server/ -run 'Drift'`: both drift gates PASS.
+- `go build ./...` (root): clean. `go test ./server/`: ok (9.7s;
+  live loop legs SKIP honestly on missing Neon binding — carried
+  forward, not re-proven here).
+- Target SHA: b978ead (branch vision-v2.2).
+
+## Verdict
+
+AP1-0-02 DONE. Shapes phase complete; no behavior invented.

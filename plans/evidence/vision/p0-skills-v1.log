@@ -1,0 +1,13 @@
+=== real catalog:
+task: [vision:skills:lint] ./scripts/vision/skill-lint.sh 'miniapps/leadestimate'
+LINT FAIL: not a dir: miniapps/leadestimate
+task: Failed to run task "vision:skills:lint": exit status 1
+exit=0
+=== bad fixtures:
+LINT OK: name-mismatch 1.0.0 sha256:7445807957ffa12f59505be42c5915918c208cc7a2434aae0a5d95b69b27e911
+LINT OK: unknown-key 1.0.0 sha256:1f07be37ad786683b7c1b392d75e6847fa6f2a3c78496393f30ed78ed6b81b6f
+LINT FAIL: bad-version: version not semver
+LINT FAIL: framework-new: framework_min 'mcp-framework/2' incompatible with mcp-framework/1
+LINT FAIL: missing-body: SKILL.md unreadable
+LINT FAIL: name-mismatch: name != directory
+LINT FAIL: unknown-key: unknown key 'approved_by'

@@ -1,0 +1,44 @@
+# AP1-B-01 SG-1 markers + re-entry (v1) — 2026-12-07
+
+## Implementation
+
+- `runtime/execb/steps.go` + `schema.go` (marker table
+  `miniapp_step_markers`): marker-first `ClaimStep` protocol —
+  committed truth short-circuits fencing; decided-without-marker
+  fails loud as corruption (SG-1 design, ADR-0018). Re-entry
+  driver: crash-mid-step resumes without reprocessing.
+- `runtime/execb/taskverbs.go`: Load/Tx executors for Task —
+  Load record/replay at stable sites (+ deterministic new IDs),
+  Tx atomic verb with start-bound enforcement (unbound panics).
+- `runtime/execb/kill_test.go`: kill-between-pairs battery with
+  REAL restart (child process, `TestBKillRestart` 0.13s).
+- `sdk/task.go`: per-context hook dispatch (TaskHooks on the
+  Task ctx — multi-executor safe, testable; no globals),
+  `BusinessError` terminal marking (unwrapped = transient).
+- Worker aggregate lock (`runtime/internal/agglock`, shared
+  byte-identical cross-class lock names): per-delivery scope
+  FORCED by xact locks (documented residual, never claimed
+  whole-execution).
+
+## Proof
+
+- Marker legs (4): id-fit, claim/execute/complete converge,
+  adopt-past-expiry, renewal-holds + loss-cancels. Load legs
+  (3): record/replay, deterministic new IDs, refusals. Tx legs
+  (3): atomic+replay, start-bound, unbound-panics. Aggregate
+  (1): `TestInvokeAggregateSerializes` (bind-once +
+  mutex-guarded intervals; an earlier shape rebound mid-flight
+  and raced Invoke's registry read under -race — fixed,
+  test-only).
+- `TestBKillRestart`: kill + real restart, no reprocessing.
+- `task runtime:test:db`: FULL battery green incl. -race
+  (execa/execb/fx/ingress/ids; execb 14.9s).
+- `task sdk:test`, `task policy:check`, drift gates
+  (`TestGoldenVendorDrift`, `TestMomNPopVendorDrift`): green.
+- Target SHA: b978ead (branch vision-v2.2; work uncommitted).
+
+## Verdict
+
+AP1-B-01 DONE. Markers, Load/Tx, aggregate fencing, and
+crash re-entry are PROVEN. SG-1 proof checkbox: B-half
+satisfied (C-half pending AP1-C battery).

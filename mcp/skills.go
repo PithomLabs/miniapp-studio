@@ -16,16 +16,25 @@ import (
 // dependency, no hand-rolled subset parser). WU-SKL owns the format
 // spec and may extend this file; the loader stays strict either way.
 type skillMeta struct {
-	Name        string   `json:"name"`
-	Version     string   `json:"version"`
-	Description string   `json:"description"`
-	Inputs      []string `json:"inputs"`
-	Outputs     []string `json:"outputs"`
-	Permissions []string `json:"permissions"`
-	Acceptance  []string `json:"acceptance"`
-	Risk        string   `json:"risk"`
-	Trust       string   `json:"trust"`
-	Placement   string   `json:"placement"`
+	Name         string   `json:"name"`
+	Version      string   `json:"version"`
+	Description  string   `json:"description"`
+	Inputs       []string `json:"inputs"`
+	Outputs      []string `json:"outputs"`
+	Permissions  []string `json:"permissions"`
+	Acceptance   []string `json:"acceptance"`
+	Risk         string   `json:"risk"`
+	Trust        string   `json:"trust"`
+	Placement    string   `json:"placement"`
+	TaskType     string   `json:"task_type"`
+	FrameworkMin string   `json:"framework_min"`
+	APIV3        string   `json:"api_v3"`
+	Classes      []string `json:"classes"`
+	Capabilities []string `json:"capabilities"`
+	Validators   []string `json:"validators"`
+	BudgetMinor  int64    `json:"budget_minor"`
+	TimeLimitS   int64    `json:"time_limit_s"`
+	Stops        []string `json:"stops"`
 }
 
 // Skill is one catalog entry: metadata plus content digest. The body
@@ -37,6 +46,12 @@ type Skill struct {
 }
 
 var rxSkillName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+
+var rxSemver = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
+
+// rxFrameworkMin accepts only the frozen mcp-framework/1 line. Skills
+// demanding a newer framework are refused at load, matching lint.
+var rxFrameworkMin = regexp.MustCompile(`^mcp-framework/1(\..*)?$`)
 
 // maxSkillFileBytes bounds catalog reads. Skills are short instruction
 // artifacts; anything larger is refused, not truncated.
@@ -114,6 +129,12 @@ func (c *Catalog) load(name string) (*Skill, error) {
 	}
 	if meta.Name == "" || meta.Version == "" || meta.Description == "" {
 		return nil, fmt.Errorf("mcp: skills: invalid manifest")
+	}
+	if !rxSemver.MatchString(meta.Version) {
+		return nil, fmt.Errorf("mcp: skills: version not semver")
+	}
+	if meta.FrameworkMin != "" && !rxFrameworkMin.MatchString(meta.FrameworkMin) {
+		return nil, fmt.Errorf("mcp: skills: framework_min incompatible with %s", FrameworkContractVersion)
 	}
 	body, err := readBounded(filepath.Join(dir, "SKILL.md"))
 	if err != nil {

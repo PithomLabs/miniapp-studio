@@ -1,0 +1,64 @@
+# AP1-C-02 C re-entry + triggers (v1) — 2026-12-07
+
+## Implementation
+
+- Per-item SG-1 re-entry: Load/Tx/Effect verbs threaded with
+  recordID through the ONE marker protocol (StepKey/loadVerb/
+  txVerb/h.effect gain explicit record params; B call sites
+  pass nil — B suite re-green with zero behavior change;
+  ids record discipline Absent()-vs-Str() enforced at the
+  constructor).
+- Disposition table (BatchWorker.mapRunError): intake/fp gates
+  mirror the Job worker; version skew → VersionHoldSnooze
+  (§20.7(C), same 5min hold); deny (entry or mid-run) →
+  30s JobSnooze (held; restore resumes); abort-caused Held →
+  snooze; abort-caused BusinessError → JobCancel; digest
+  mismatch → JobCancel (TRIPWIRED message match — a kernel
+  rewording remaps to transient and fails the test loudly
+  instead of silently changing semantics); BatchCanceled →
+  cancel; timeout/conflict/other → transient redelivery.
+- C triggers: schedules work UNCHANGED (fire-time StartDetached
+  dispatches by callee class — late binding, no trigger change);
+  webhooks accept Batch targets via targetDecoder (Job/Batch
+  decode identically; occurrence domination + 202/409/converge
+  semantics free through the shared detached path).
+- No auto-migration (documented, same as B): skew holds until
+  the operator aligns the deploy; held jobs proceed on recheck.
+
+## Proof
+
+- `TestCKillRestart` (REAL kill -9 mid-batch, real restart):
+  rec-0 terminal + rec-1 parked post-Effect/pre-Tx (barrier:
+  2 hits + 2 CONFIRMED + cursor@1, all real state); post-kill
+  1 business row; restart retries past the dead lease
+  (conflict → bounded repoll, leases pace redrives); final:
+  exactly 3 hits / 3 effect payloads / 3 business rows,
+  rec-0 Load ×1 (no reprocessing), rec-1 Load ×1 (replay
+  skipped), cursor completed. 5.35s.
+- `TestBatchResumeParksCursor`: transient blip → abort@1;
+  immediate resume conflicts (live K6 claim — asserted, not
+  bypassed); post-lease resume completes (rec-0 ×1, rec-1 ×2).
+- `TestBatchDigestChangedRefuses`: source shift under a pinned
+  run → JobCancel (tripwire green).
+- `TestBatchVersionSkewHolds` (§20.7(C)): v2 worker + v1 pin →
+  5min snooze, source NEVER read (version gate precedes
+  materialize — fail fast, no wasted reads).
+- `TestBatchDenyHolds`: pre-revoked triple → 30s held snooze
+  (NOT the version hold — durations distinguish), zero items
+  run (lazy ensure did NOT resurrect); re-grant → executes.
+- `TestBatchBusinessErrorCancels`: deterministic item bug →
+  JobCancel after exactly 1 attempt (no burn).
+- `TestBatchScheduleTrigger` (fire → miniapp.batch kind;
+  replay converges to 1 job) + `TestBatchWebhookTrigger`
+  (202 + kind; replay same body; divergent → 409).
+- `TestVersionSkewHolds` (B) + kill + full battery re-green:
+  no regressions (runtime:test:db, sdk, admit, drift,
+  policy, mom host, miniapps+offline, contracts MATCH).
+- Target SHA: b978ead (branch vision-v2.2; work uncommitted).
+
+## Verdict
+
+AP1-C-02 DONE. Per-item re-entry, crash-mid-batch resume,
+C triggers, §20.7(C) hold, and the full disposition table
+are PROVEN. AP1-C COMPLETE. SG-1 confirmation condition
+(ap1-bmark + ap1-cfull) SATISFIED — ADR-0018 checkbox checked.

@@ -56,3 +56,8 @@ tasks:
     cmds:
       - ./scripts/mompop/neon-probe.sh
 
+  host:test:
+    desc: v3 mom-n-pop executor host suite incl. -race on disposable Docker PG18 (reaped after)
+    cmds:
+      - ./scripts/runtime/test-db.sh miniapps/mom-n-pop/host TEST_MOM_DATABASE_URL
+

@@ -48,11 +48,12 @@ import (
 // unknown fields are rejected so a typo'd key never silently drops
 // a gate.
 type Manifest struct {
-	ID           string         `json:"id"`
-	Owner        string         `json:"owner"`
-	Workflows    []WorkflowDecl `json:"workflows"`
-	AllowModules []string       `json:"allow_modules"`
-	DenyImports  []string       `json:"deny_imports"`
+	ID           string            `json:"id"`
+	Owner        string            `json:"owner"`
+	Workflows    []WorkflowDecl    `json:"workflows"`
+	AllowModules []string          `json:"allow_modules"`
+	DenyImports  []string          `json:"deny_imports"`
+	Contract     *DeclaredContract `json:"contract,omitempty"`
 }
 
 // WorkflowDecl binds workflow files to a declared class.
@@ -113,6 +114,15 @@ const studioModule = "github.com/PithomLabs/miniapp-studio"
 var studioContractPkgs = map[string]bool{
 	studioModule + "/spec":     true,
 	studioModule + "/genbuild": true,
+	// The v3 authoring SDK is Miniapp-facing by design
+	// (plan2 V2P2-06): generated code MUST import it to
+	// declare operations. It is stdlib-only and holds no
+	// control-plane authority (registration shapes +
+	// fail-fast validation; execution panics without the
+	// P3 runtime), so it belongs on the contract side of
+	// the handoff boundary — unlike every other Studio
+	// package, which stays denied.
+	studioModule + "/sdk": true,
 }
 
 // isStudioPath reports whether an import path belongs to the Studio
@@ -220,6 +230,7 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 		return nil, err
 	}
 	out = append(out, checkGlobs(m, files)...)
+	out = append(out, checkV3Suite(m, srcDir, files)...)
 	out = append(out, checkImports(m, srcDir, files)...)
 	out = append(out, checkDeterminism(m, srcDir, files)...)
 	out = append(out, checkTransport(m, srcDir, files)...)
@@ -323,6 +334,15 @@ const maxSymlinkHops = 8
 // skipped. Paths report via the LINK (workspace-relative, glob
 // matchable); content reads follow the link.
 func goFiles(dir string) ([]string, error) {
+	return walkFiltered(dir, func(name string) bool { return strings.HasSuffix(name, ".go") })
+}
+
+// walkFiltered shares goFiles' traversal (root evaluation,
+// symlink/loop/escape rules, vendor/dot-dir skips) with a
+// caller-chosen file predicate. The snapshotter lists every
+// file through it, so intake and admission never disagree on
+// membership or containment.
+func walkFiltered(dir string, keep func(name string) bool) ([]string, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -384,7 +404,7 @@ func goFiles(dir string) ([]string, error) {
 				}
 				continue
 			}
-			if strings.HasSuffix(name, ".go") {
+			if keep(name) {
 				rel, err := filepath.Rel(abs, linkPath)
 				if err != nil {
 					return err

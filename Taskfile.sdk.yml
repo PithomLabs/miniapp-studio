@@ -1,0 +1,19 @@
+version: "3"
+
+tasks:
+  test:
+    desc: SDK unit tests + template compile proof (stdlib only, no DB)
+    dir: sdk
+    cmds:
+      - test -z "$(gofmt -l .)"
+      - go vet ./...
+      - go test ./... -count=1
+  offline:
+    desc: SDK offline proof (empty module cache + GOPROXY=off — stdlib-only enforced)
+    dir: sdk
+    cmds:
+      # Fresh GOMODCACHE proves zero external deps (build + vet +
+      # tests must all pass with no network and no cache).
+      - GOMODCACHE="$(mktemp -d)" GOPROXY=off go build ./...
+      - GOMODCACHE="$(mktemp -d)" GOPROXY=off go vet ./...
+      - GOMODCACHE="$(mktemp -d)" GOPROXY=off go test ./... -count=1

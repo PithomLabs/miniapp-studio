@@ -1,0 +1,176 @@
+# AP1 remediation F-01 — tenant-bound authorization — 2026-12-07
+
+Status: COMPLETE. Grant identity is now
+(tenant, subject, object, operation); tenant resolves only
+from trusted runtime context; missing/untrusted tenant
+fails closed. Full runtime suite green (-race), B1 re-proof
+green, battery 7/7, mom host green.
+
+## Original failure mechanism (from ap1-adversarial-v1.md F-01)
+
+`miniapp_effect_grants` PK was
+(subject, object, operation) — no tenant column.
+`GrantStore.Allows/AllowsTx` never consulted any tenant, and
+`TenantFromContext` had exactly one caller in the tree (a
+test). Subjects were bare strings ("u1", "trigger:wh1")
+with no tenant-prefix convention anywhere. Net effect,
+demonstrated: grant once, invoke as (tenA,u1) and (tenB,u1)
+— both authorize (cross-tenant bypass); tenant A's revoke
+denies tenant B's same-named principal (cross-tenant
+revocation DoS); B1 attempt-authz linearized against the
+global row. `TestACC2011TrustedTenant` asserted the buggy
+behavior as CORRECT (one grant, two tenants, both succeed).
+Invalidated: §20.9 PASS, §20.12-as-per-tenant, R-ACC3
+"disciplined filtering", the `execa.go` "scoping lives in
+the POLICY" comment (false at the time).
+
+## Root cause
+
+Tenant scoping was a comment, not a mechanism: the schema
+had no tenant column, the store API took no tenant, and no
+engine entry point installed a trusted tenant into context.
+Authorization was therefore a single global plane shared by
+all tenants of one Miniapp DB.
+
+## Corrective design
+
+Principal identity model (explicit, per plan §2.2):
+principals are TENANT-LOCAL. ("u1" in tenA and "u1" in tenB
+are unrelated subjects that happen to share a name; the
+same holds for system principals — "trigger:wh1" in tenA
+authorizes nothing in tenB.) No naming-convention reliance:
+no tenant-prefix parsing, no trigger-ID parsing, no fan-out
+of legacy rows to tenants. Rationale: names arrive from
+operators, triggers, and intake rows — disjoint authorities
+that must never be re-interpreted by string surgery. The
+(tenant, subject, object, operation) row IS the identity;
+equality is exact.
+
+Single ambient channel: `runtime/internal/tenantctx`
+(Resolve/VerifyInstall/Install) over the frozen
+`t1/identity` context key — the key T1 and mom_n_pop
+already use, adopted as the one channel rather than
+inventing a second. Frozen kernel/T1 untouched: the kernel
+still calls the frozen `authz.Policy`/`authz.TxPolicy`
+interfaces; those methods now resolve tenant from trusted
+context and deny on absence. (On the finding's "concrete
+*GrantStore, no substitution" note: substitution exists at
+the frozen-interface seam — `GrantStore` asserts
+`authz.Policy` + `authz.TxPolicy`, and minirun holds it as
+the interface. The concrete type is userland wiring only.)
+
+API: `Grant/Revoke(ctx, tenant, ...)` require explicit
+tenant; `CheckTx/CheckTxVersioned(ctx, tx, tenant, perm)`
+for engine call sites holding a trusted tenant, with
+confused-deputy mismatch-deny (present-but-contradicting
+ambient tenant denies; absent context accepted — the
+explicit tenant governs). `Allows/AllowsTx` keep frozen
+signatures, resolve tenant from context, deny on absence.
+
+Install sites (verify + install at every engine entry; a
+mismatch refuses instead of reinterpreting):
+- Class A: `InvokeQuery`, `InvokeCommand` (ingress args).
+- B starts: writer-`Start` (intake tenant), `StartDetached`
+  (static binding tenant).
+- `fx.Execute` (Call tenant/actor — covers frozen-minirun
+  entry checks on the effect path).
+- execb: B1/batch workers (post-intake-gate), trigger
+  workers (verified binding), `Invoke`, `DriveFlow`,
+  turn steps (`installTurnIdentity`: T1 row tenant +
+  intake-resolved principal).
+- Delivery path + `AuthorizeAttempt` use explicit-tenant
+  checks; mom host passes its tenant explicitly.
+
+Schema (owned by the F-05 migrator, applied through the
+same embedded bytes in test and release): `000003`
+adds `tenant NOT NULL`, CHECK (tenant <> '') — schema-level
+fail-closed even against direct SQL writers — and PK
+(tenant, subject, object, operation). Legacy disposition:
+pre-tenancy rows are QUARANTINED (moved to
+`miniapp_effect_grants_quarantine`, preserved for audit)
+and authorize nothing; re-granting is explicit and
+per-tenant. The migration is re-runnable (quarantine fires
+only on a genuinely pre-tenancy table; CHECK add guarded)
+so test setup and release share one file; manifest
+checksums updated in the same diff (pin test green).
+
+## Tests (all real PG18, disposable Docker)
+
+New battery `runtime/fx/grant_tenant_test.go`, 7/7 PASS:
+- TestGrantTenantIsolation (grant A != authorize B;
+  missing context denies).
+- TestGrantRevokeLocality (revoke does not leak).
+- TestGrantSystemPrincipalBinding (trigger:* is
+  tenant-local).
+- TestGrantAttemptTenantBinding (B1 attempt binds the
+  explicit tenant; confused-deputy ctx denies; matching
+  ctx accepted; cross-tenant writes zero rows).
+- TestGrantEmptyTenantRejected (API + schema CHECK).
+- TestGrantConcurrentRevokeIsolation (revoke/grant storm
+  in A never disturbs B; A converges on last writer).
+- TestGrantTenancyMigrationQuarantine (REAL 000003 SQL on
+  a synthetic pre-tenancy table: 1 quarantined, 0 live,
+  legacy authorizes nothing in any tenant; re-apply moves
+  nothing).
+Plus updated `TestGrantRevokeAllows` (identity-installed).
+
+Remediation of the suite (compiler-driven sweep, ~45 call
+sites): every `Grant/Revoke` now passes its test's tenant;
+tests invoking under two tenants carry two grants
+(`TestACC2011TrustedTenant` tenA+tenB,
+`TestACC2010NonContention` ten1+ten2, rate-limit ten2).
+Direct-kernel test calls install engine identity
+(`DoEffect`/`DoRetry` legs). Batch lazy-ensure INSERT and
+`fx.Execute` were missing-tenant MISS-detection findings
+from the green run (fixed, not waived).
+
+B1 re-proof (filtered verbose, EXIT=0): TestB1EndToEnd,
+TestWorkerDispositions, TestWorkerHeldSnoozes,
+TestAuthorizeAllowDenyConverge, TestRevokeWinsCommittedOrder,
+TestAuthorizeWinsCommittedOrder, TestLiveRaceRevokeHoldsLock,
+TestLiveRaceAuthorizeHoldsLock, TestACC2011TrustedTenant —
+9/9 PASS. The §16.3 linearization now holds against the
+tenant-scoped row (revocation crosses no tenant).
+
+Nine ingresses re-verified (suite green, tenant-scoped
+grants throughout): A-query, A-command, B-start/job,
+batch, flow, schedule trigger, webhook trigger, signal
+deliver, operator redrive. Representative legs:
+TestACC209WebhookTenant (static tenant wins),
+TestACCA01Forgery (ungranted principal rejected),
+TestSignalPermission (grant/revoke cycle),
+TestBatchTenantIsolation, TestBatchDenyHolds,
+TestACC2018DistinctKeys, operator suite green.
+
+Full gates, all EXIT=0:
+- `task runtime:test:db` (all 8 pkgs, -race): green.
+- `task sdk:test`, `task policy:check`: green.
+- `task mompop:host:test`: green.
+
+## Commands (exact)
+
+- `task runtime:test:db` — full suite, disposable PG18.
+- `GOFLAGS='-v -run=TestGrant' task runtime:test:db` —
+  battery legs, explicit PASS lines.
+- `GOFLAGS='-v -run=TestB1EndToEnd|TestAuthorizeAllowDenyConverge|TestRevokeWinsCommittedOrder|TestAuthorizeWinsCommittedOrder|TestLiveRaceRevokeHoldsLock|TestLiveRaceAuthorizeHoldsLock|TestWorkerDispositions|TestWorkerHeldSnoozes|TestACC2011TrustedTenant' task runtime:test:db` — B1 re-proof.
+- `task sdk:test`, `task policy:check`,
+  `task mompop:host:test` — adjacent gates.
+
+## Limitations / residuals
+
+- Restricted-role verification: NOT RUN. No
+  least-privilege production Miniapp DB role model exists
+  in the tree (verified: no SET ROLE/restricted-role
+  wiring in runtime/ or t1/); tests run as the
+  disposable-DB superuser. Recorded under OQ-3/R-ACC3 per
+  plan §2.6 — not invented here.
+- Quarantine proven on a synthetic pre-tenancy table
+  shape (this DB generation has no production Miniapp
+  rows); the SQL exercised is the real shipped 000003.
+- DB-per-tenant alternative (finding's ALTERNATIVE):
+  NOT adopted — multi-tenant single Miniapp DB remains
+  the model, now with a tenant-scoped plane.
+- R-ACC3 expansion (tenant-free grant plane wording) was
+  registered in P0; the "tenant-filtered grants" wording
+  it replaced is now TRUE of the plane (this log), while
+  the RLS/database-roles half stays open under OQ-3.

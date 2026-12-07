@@ -1,0 +1,32 @@
+# AP1-0-04 gate ADR drafts (v1) — 2026-12-06
+
+## Implementation
+
+- `docs/adr/draft-0018-sg1-step-markers.md`: K6-fencing +
+  business-tx-embedded marker protocol; K6-Complete-as-marker
+  disproven (no tx join, file:line cited); K5-evidence rejected
+  as abuse; proof plan; ratification checklist.
+- `docs/adr/draft-0019-od1-replay-history.md`: step-index
+  evidence (present/absent lists with file:line); decision (a)
+  declared-steps translation WITH explicit §8 amendment terms
+  (§20.5 vacated rows registered, not deleted); P-3 lock-capable
+  tx verification via `InsertSignalTx`; BLOCKED-report rule if
+  rejected (R-GAP1).
+- `docs/adr/draft-0020-od2-durable-tx.md`: no-tx-participation
+  evidence (`Checkpoint` owns its tx, repeat → `ErrStaleTurn`);
+  split-commit + business-marker-truth + pointer-reconciliation
+  protocol; intent-vs-letter distinction stated; five crash
+  windows as proof obligations; OD-2a priced (T1 process).
+- All three: Status DRAFT, unratified, `draft-` prefixed so no
+  tooling or reader mistakes them for decided ADRs.
+
+## Proof
+
+- Each cited interface re-verified at the quoted file:line
+  during this unit (no invented references).
+- Target SHA: b978ead (branch vision-v2.2).
+
+## Verdict
+
+AP1-0-04 DONE. Three decisions await owner ratification (owner
+actions #3–5). No gated implementation started.

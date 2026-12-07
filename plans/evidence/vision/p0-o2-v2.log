@@ -1,0 +1,37 @@
+=== O2 SPIKE 2026-12-06T05:41:19Z euid=1000 host=linux ===
+--- Q1: Studio secret-file reachability (values never printed) ---
+config dir: /home/chaschel/.config/miniapp-studio (16 entries)
+READABLE size=1780 mode=0o600 self-owned=True :: .env
+READABLE size=65 mode=0o600 self-owned=True :: app-role.pw
+READABLE size=308 mode=0o600 self-owned=True :: config.env
+READABLE size=1780 mode=0o600 self-owned=True :: config.env.bak.1795985593
+READABLE size=65 mode=0o600 self-owned=True :: dev-login-token.txt
+READABLE size=302 mode=0o600 self-owned=True :: dev-neon.json
+READABLE size=152 mode=0o600 self-owned=True :: dev.dsn
+READABLE size=147 mode=0o600 self-owned=True :: estimator-neon.dsn
+READABLE size=146 mode=0o600 self-owned=True :: kernel-pg18-neon.dsn
+READABLE size=81 mode=0o600 self-owned=True :: miniapp-grants.json
+READABLE size=109 mode=0o600 self-owned=True :: miniapp-keys.json
+READABLE size=65 mode=0o600 self-owned=True :: operator-token.txt
+READABLE size=229 mode=0o600 self-owned=True :: operators.json
+READABLE size=0 mode=0o600 self-owned=True :: operators.json.lock
+READABLE size=0 mode=0o600 self-owned=True :: slack-bot.token
+READABLE size=60 mode=0o600 self-owned=True :: slack-token
+--- Q2: workspace writability ---
+WRITABLE: .
+WRITABLE: /tmp
+WRITABLE: /home/chaschel/.config/miniapp-studio
+READ-ONLY-or-denied: /etc
+READ-ONLY-or-denied: /usr/local/bin
+--- Q3: network reach (connectivity only, no credentials used) ---
+neon-bound-endpoint: no endpoint key in dev-neon.json
+sprites-api (dns+tcp): TCP-OK (endpoint redacted)
+localhost-postgres (tcp): TCP-FAIL ConnectionRefusedError
+--- Q4: process-visibility (can agent see Studio cmdlines?) ---
+2635 /usr/libexec/geoclue-2.0/demos/agent
+3711 /usr/local/bin/studio serve-control --socket /run/miniapp-studio/control.sock --secrets /var/lib/miniapp-studio/secrets/secrets.env --operators /var/lib/miniapp-studio/operators.json --owner-user chaschel --proxy-port 8471
+2770552 /bin/sh -c cd /home/chaschel/Documents/go/miniapp-studio && python3 -c "import json; print(list(json.load(open('/home/chaschel/.config/miniapp-studio/dev-neon.json')).keys()))" && O2_OUT=plans/evidence/vision/p0-o2-v2.log task vision:o2:spike 2>&1 | grep -A6 "Q3:"
+2770577 bash /home/chaschel/Documents/go/miniapp-studio/scripts/vision/o2-spike.sh
+2770578 bash /home/chaschel/Documents/go/miniapp-studio/scripts/vision/o2-spike.sh
+(above: matching processes, if any)
+=== O2 SPIKE DONE ===

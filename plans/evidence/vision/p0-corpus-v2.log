@@ -1,0 +1,14 @@
+=== v2 (expect OK, 13 intents):
+task: [vision:corpus:lint] ./scripts/vision/corpus-lint.sh 'testdata/golden-intent/corpus-v2.json'
+LINT OK: 13 intents, 2 golden, corpus v2
+exit=0
+
+=== v1 still lints (expect OK):
+LINT OK: 12 intents, 2 golden, corpus v1
+exit=0
+
+=== mutations (expect 3 FAILs):
+LINT FAIL: gi-001: bad verdict 'maybe'
+LINT FAIL: gi-001: duplicate id
+LINT FAIL: gi-004: bad determinism 'quantum'
+exit=1

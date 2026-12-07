@@ -1,0 +1,162 @@
+# AP1 remediation F-02 — keyless effect state machine — 2026-12-07
+
+Status: COMPLETE. For NoProviderIdempotency, a repeated
+mutating Call now happens ONLY after a definitive NotApplied
+outcome or reconcile evidence of safety — across in-loop
+retry, crashed-OPEN adopt (both shapes), restore, and
+retention interplay. Battery 8/8 (incl. a real kill -9 leg
+asserting exactly-one provider mutation), full runtime suite
+green (-race), mom host green. KEYLESS-RESIDUAL CLOSED.
+
+## Original failure mechanism (from ap1-adversarial-v1.md F-02)
+
+A crashed-OPEN keyless attempt (provider applied, response
+lost, process died before the journal decision) was adopted
+and RE-CALLED with neither a definitive NotApplied outcome
+nor safety evidence. `retentionHold` returns (false,"") for
+non-finite retention (keyless REQUIRES NotApplicable), so no
+gate interposed; the frozen kernel re-invokes the attempt
+func on adopt by design. For a keyless provider the
+same-EffectID re-call is a second real-world effect (double
+charge/SMS). The kill test expected 2 sends and passed only
+because its stub honored IDs. Invalidated: §20.4 "no blind
+resend" for keyless providers; disclosed only in
+ap1-dhost-v1.log (KEYLESS-RESIDUAL).
+
+## Root cause
+
+The driver consulted nothing before re-calling: no
+declaration check (oneProviderTry never looked at the
+idempotency mode), no prior-send detection (the crashed try
+leaves an undecided attempt row with no evidence, and the
+retention query explicitly EXCLUDED undecided attempts from
+its possibly-sent count). Same hole class in finite
+retention: adopt-after-crash past window expiry re-called
+(the early-return treated undecided attempts as send-free).
+
+## Corrective design (runtime userland; frozen kernel/T1 untouched)
+
+Re-call gate at runAttemptLoop entry, keyed on the B1
+pre-send authorization row (no second ledger — the authz
+record doubles as the possibly-sent signal):
+- A row for this sequence means a previous try reached
+  pre-send: the provider Call may have executed (crash
+  between authorize and Call return leaves exactly this
+  state). No row means provably send-free (denials and
+  authz-infra failures write nothing).
+- Keyless + row ⇒ refuse outright: the turn decides
+  UNKNOWN carrying the prohibition rationale (persisted —
+  later adoptions re-derive the same hold, never forget).
+- Fresh sequences (no row) proceed — the first send is
+  always allowed. In-loop retries need no re-gating: try
+  #2+ follows a definitive NotApplied verdict by
+  construction (only tryRetryable, which arises solely
+  from NotApplied+RetryableError, continues the loop).
+- Journal growth (Retry re-open after reconciled
+  NotApplied) moves later attempts to new sequences, so
+  the permitted retry never trips on the old row.
+- Unreadable gate state fails closed (hold, never resend).
+
+Retention across adoption (plan §3.2, same mechanism): the
+gate's prior-send signal (rebid) feeds retentionHold, whose
+first-send early return now requires no-rebid. Adopt inside
+the window proceeds (provider dedupes); adopt past expiry
+holds. NeverExpires unchanged (provider contract).
+
+recordedResponse disambiguation (adjacent real bug found by
+the NotApplied-allows-retry leg): the kernel never clears
+ResolvedEvidence (verified: only Resolve writes it; Decide
+and Retry do not — frozen), so Resolve(FAILED)+Retry+
+Decide(CONFIRMED) left stale resolve evidence shadowing the
+new decide, and EVERY redelivery errored "recorded response
+undecodable" forever (provider applied once, engine could
+never return the response). The driver now lets the latest
+attempt state disambiguate: CONFIRMED-decided ⇒ its
+CloseEvidence is the response; otherwise the confirm came
+via Resolve ⇒ ResolvedEvidence wins. Existing resolve-confirm
+and fresh-confirm paths preserved exactly.
+
+M-04 (shared marker literal, done here per plan ordering):
+the LIKE now parameterizes "%"+noSendMarker+"%", the two
+evidence Sprintf sites use the const, the one test evidence
+string uses the const, and TestNoSendMarkerPinned fails CI
+on any re-typed literal (exactly-one occurrence in
+non-test sources).
+
+Scope notes: the gate covers explicit NoProviderIdempotency
+only. Unspecified modes cannot reach the driver in
+production (execb.ValidateDeclaration rejects them at bind:
+"idempotency mode required"); zero-decl Calls exist only in
+driver-level tests. Non-denied terminal FAILED stays sticky
+(operator re-enqueue re-reports; nothing re-opens) — safe
+direction, pre-existing semantics, unchanged.
+
+## Re-call path map (plan §3.1 — every path inspected)
+
+- runAttemptLoop in-loop retry: only after definitive
+  NotApplied verdicts (proven by construction + verdict leg).
+- AdoptAndDecide / AdoptAndDecideOwned re-invocation
+  (frozen): gated — keyless refuses, finite checks window,
+  Honors-NeverExpires proceeds (provider dedupes, unchanged).
+- restoreResume DoRetry (denied-FAILED): new sequence ⇒
+  gate permits; the re-try re-denies while revoked (no
+  send). Verified by existing restore tests (green).
+- reconcileOnce NotApplied → DoRetry → redelivery: new
+  sequence ⇒ permitted; the retry is the first real send
+  (proven by leg, applied==1 end to end).
+- reconcileOnce Applied: resolves, zero re-calls (leg).
+- reconcileOnce Unknown: holds across redeliveries, zero
+  re-calls (leg).
+- retention interplay: finite window enforced across
+  adoption (expired-holds + unexpired-proceeds legs).
+
+## Tests (all real PG18, disposable Docker)
+
+New battery `runtime/fx/keyless_test.go` (+ M-04 pin), 8/8
+PASS post-fix, with pre-fix RED on exactly the defect legs:
+- TestFxKeylessAdoptReentryHolds (fresh-claim + stale-claim
+  white-box crashed-OPEN): RED pre-fix (adopt SUCCEEDED,
+  re-calling); GREEN (Held, calls==1, applied==1).
+- TestFxKeylessKillAdoptHolds (REAL kill -9: provider
+  applied via HTTP, response withheld, child SIGKILLed at
+  a state barrier — applied==1 + ATTEMPTING + authz row —
+  independent-process adopt): RED pre-fix (`adopt
+  re-called keyless provider: calls=1`); GREEN (Held,
+  calls==0, provider applied exactly 1).
+- TestFxFiniteWindowExpiredAdoptHolds (amnesia stub +
+  aged attempt): RED pre-fix (adopt SUCCEEDED); GREEN.
+- TestFxKeylessNotAppliedVerdictRetries,
+  TestFxKeylessReconcileNotAppliedRetries (this leg RED
+  pre-fix ONLY via the recordedResponse bug — fixed),
+  TestFxKeylessReconcileAppliedReturnsExisting,
+  TestFxKeylessReconcileUnknownHolds,
+  TestFxFiniteWindowUnexpiredAdoptProceeds (control):
+  PASS (precision guards — legal paths unaffected).
+- TestNoSendMarkerPinned (M-04): PASS.
+Provider-side truth asserted throughout (applied counts on
+stubs that never dedupe / forget past window), never
+internal records alone.
+
+No-regression: full `task runtime:test:db` green (all 8
+pkgs, -race) — incl. TestFKillAmbiguousEffect (Honors
+adopt-rerun + same-ID dedupe STILL 2 sends/1 effect: the
+gate correctly ignores Honors decls) and every execb kill
+battery. `task mompop:host:test` green.
+
+## Commands (exact)
+
+- `GOFLAGS='-v -run=TestFxKeyless|TestFxFiniteWindow' task runtime:test:db` — RED pre-fix (4 fail), GREEN post-fix.
+- `GOFLAGS='-v -run=TestFxKeyless|TestFxFiniteWindow|TestNoSendMarkerPinned' task runtime:test:db` — battery green.
+- `task runtime:test:db` — full suite, disposable PG18.
+- `task mompop:host:test` — downstream gate.
+
+## Limitations / residuals
+
+- KEYLESS-RESIDUAL: CLOSED by this proof (was: disclosed
+  only in ap1-dhost-v1.log; now: engine-enforced + tested).
+- Sticky non-denied FAILED (incl. terminal NotApplied):
+  unchanged pre-existing semantics (safe direction).
+- The kill leg covers crashed-OPEN; crashed-UNKNOWN-decided
+  and crashed-Resolve paths are covered by recorded-state
+  legs (K3b family + reconcile matrix), not separate kills.
+- M-04 closed here; remaining M-items land in P7-REM-M.

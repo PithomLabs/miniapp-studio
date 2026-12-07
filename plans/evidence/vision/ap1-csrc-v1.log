@@ -1,0 +1,100 @@
+# AP1-C-01 source contract + driver (v1) — 2026-12-07
+
+## Implementation
+
+- `sdk/sdk.go` + `sdk/refs.go`: Batch takes a source argument
+  (v3 §12.1; admit R9 already required it — the sdk now
+  enforces presence + snapshot admission: stable name, schema,
+  record identity, cursor format, SnapshotSemantics statement,
+  named connections; all fail closed at registration).
+  sourceLike matches every Source[Q,T] structurally (no
+  reflection, no signature change — the ...any registration
+  uniformity holds).
+- `sdk/source.go` (new) + `sdk/task.go`: sealed SourceContext
+  bridge (`NewSourceContext(tenant, key, resolver)` — the sdk
+  owns the sealed value, the runtime injects tenant-bound
+  resolution); Item context (`NewItem/RecordOf/Context`) with
+  Load/Tx/Effect dispatch unified via hookCarrier (same verbs,
+  Job- vs item-scoped closures; B dispatch untouched in
+  behavior, B suite re-green unmodified).
+- `runtime/execa/start.go`: BindBatch + BatchArgs
+  (`miniapp.batch` kind; class pinned at bind, routed at
+  Start — a Batch never routes to the Job worker or vice
+  versa). Intake table shared (tenant/operation/key —
+  operation-agnostic by design); version pin flows equally.
+- `runtime/execb/batch.go` (new): thin-bridge driver —
+  BindBatch (re-verifies registry/permission/key; re-admits
+  the BOUND source value; every declared connection needs a
+  factory upfront), BindSourceConn (factory receives ONLY
+  the trusted tenant), sourceResolver (undeclared/unbound
+  refused before resolution), materialize-then-RunBatch
+  (pages read INLINE, bounded by provisional batchMax
+  Items/Pages/Payload + Duration/ItemTimeout — no background
+  scanning, no timers, no second scheduler; §12.2 dup-ID
+  fingerprint conflicts refuse terminally), lazy
+  execution-grant ensure (INSERT ... ON CONFLICT DO NOTHING:
+  idempotent, revocation-stable — a revoked row is never
+  resurrected), per-item Item dispatch (StepID/EffectID with
+  the Record.ID through the SHARED SG-1 protocol — steps.go
+  unchanged in behavior, record threaded explicitly).
+- Lazy-grant rationale (recorded): per-batch-key exact
+  triples are FORCED (kernel BatchPermission names the key;
+  keys are runtime data no operator can pre-provision).
+- OnErrorAbort as engine convention v1 (documented):
+  transient → abort → redrive retries (never loses work on
+  blips); poison items burn bounded River attempts visibly
+  EXCEPT BusinessError (abort-cause BusinessError →
+  JobCancel — the pinned list can never complete, so
+  terminal without burn). Per-error split inside RunBatch
+  needs a kernel policy the frozen kernel doesn't offer
+  (documented limit, not a workaround).
+- `admit/v3register.go` + `admit/derived.go`: Batch
+  source_fingerprint in the derived contract (canonical
+  source-arg text hashed; CompareContract arm mirrors
+  key_fingerprint incl. both-present guard). Limit stated
+  in-code: same-name declaration edits behind an unchanged
+  expression don't flip it (method bodies aren't statically
+  resolvable) — those need review; the runtime record-set
+  digest still guards resume.
+- Vendor sync: sdk/source.go + Item/admission changes copied
+  to BOTH third_party trees (drift gates green).
+
+## Proof (§20.6 matrix mapped)
+
+- Tenant resolution + A-cannot-read-B: TestBatchTenantIsolation
+  (two stub servers; A run hits A only, payload tenant
+  ignored, factory saw ten1 alone, t-b1 never ran).
+- Dup page reads safe: TestBatchDuplicateIDs (identical dup →
+  1 attempt; conflicting dup → terminal) + E2E replay (hits
+  stay 3) + resume (rec-0 ×1).
+- Record IDs stable: kill + resume tests (same IDs across
+  restart; cursor resumes by offset).
+- Cursor never passes non-terminal: TestBatchResumeParksCursor
+  (abort parks @1 == terminal prefix; offset verified).
+- Format mutation detected: source_fingerprint arm
+  (TestV3BatchSourcePrint) + REAL CLI proof (scratch Batch
+  app: MATCH → mutate source → MISMATCH "source changed").
+- Per-record IDs stable/distinct: TestBatchStepIDsScoped (2
+  markers for 2 records; replay adds none) + ids goldens.
+- No-second-engine gate: TestNoSecondEngine (AST pins batch.go:
+  no `go`, no time-calls, no Tick).
+- Kind routing: TestBatchKindRouting (StartDetached → river
+  kind miniapp.batch) + TestBatchRiverEndToEnd (running
+  client → cursor completed@2, 2 hits) + BindBatch refusals
+  (ghost/perm/keyless/Job-as-Batch) + kind-stability tests.
+- Tenant E2E principal lesson (test fix, real semantics):
+  trigger-started batches execute AS the trigger — the
+  trigger needs effect grants like any principal (uniform,
+  no special authority).
+- Full neighbors: runtime:test:db (execb 29.3s incl. -race),
+  sdk:test, admit, server-drift, policy:check,
+  mompop:host:test, both miniapps incl. offline, both
+  contracts MATCH (no churn — field omitempty-absent
+  without Batch ops): ALL green.
+- Target SHA: b978ead (branch vision-v2.2; work uncommitted).
+
+## Verdict
+
+AP1-C-01 DONE. Source contract, tenant-bound resolution,
+RunBatch driver, kind routing, §20.6 matrix, and the
+no-second-engine gate are PROVEN.

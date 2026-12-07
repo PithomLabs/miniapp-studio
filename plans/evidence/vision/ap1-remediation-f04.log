@@ -1,0 +1,172 @@
+# AP1 remediation F-04 — B/C schema identity + compatibility — 2026-12-07
+
+Status: COMPLETE. Same-Version incompatible wire-schema
+changes are detected and HELD before handler execution;
+genuinely additive changes still flow. New `wireschema`
+package (reflect derivation + consumer-compat rule, golden-
+tested vs encoding/json); bind-time capture; Start/marker/
+evidence persistence; worker/replay/envelope comparisons;
+static type-identity depth + ContractDiff classification.
+Matrix 16/16 red-then-green, full runtime suite green
+(-race), admit/sdk/policy/translator/server/deploy/cmd/mom
+green.
+
+## Original failure mechanism (from ap1-adversarial-v1.md F-04)
+
+No input/result/request/response schemas existed anywhere
+(admit/derived.go: zero schema fields; ContractDiff compared
+permission/KeyPrint/SourcePrint/Version/sites only). A same-
+version breaking input-shape change passed admission and
+diff silently; in-flight B/C work then replayed recorded
+bytes into new Go types (`encoding/json` leniency: missing
+fields → zero values, SILENT). Version skew held (proven)
+but only triggers WHEN the version was bumped — the
+platform could not enforce the bump it could not detect.
+Invalidated §20.7 B/C "never reinterpret" as stated.
+
+## Root cause
+
+Wire identity stopped at the operation/version level: no
+component derived, persisted, or compared the Go↔JSON shape
+contract, so same-version type edits were invisible at every
+gate (admission, diff, worker, replay).
+
+## Corrective design (frozen kernel/T1 untouched)
+
+RUNTIME (authoritative): new root `wireschema/` package
+(stdlib-only: reflect/encoding/json; imported by runtime +
+admit).
+- Derivation mirrors encoding/json field rules exactly
+  (tags, `-`, untagged names, `,string`, embedding/
+  promotion incl. depth/tie annihilation, unexported
+  handling) — proven by marshal-equivalence goldens.
+  Custom marshalers (incl. time.Time), takeovers
+  (untagged anonymous marshalers EMPTY the struct —
+  verified empirically), any-interfaces-as-targets,
+  func/chan, and cycles become OPAQUE nodes keyed by
+  type ID (same ID ⟺ same marshal code).
+- Compat(old,new) = consumer rule for old-bytes-into-
+  new-type: removed fields ALLOW (ignored); added
+  POINTER fields ALLOW (nil is loud-or-handled, never
+  silently wrong); added VALUE fields HOLD (silent-zero
+  hazard — renames/retags ride this rule); kind/type/
+  nullability/`,string`/length changes HOLD; number
+  widening ALLOWS (same JSON kind); opaque identical
+  ALLOWS, else HOLDS; any-target ALLOWS, any-source
+  into concrete HOLDS; version mismatch HOLDS.
+- INPUTS: execa BindJob/BindBatch/BindFlow capture input
+  shapes → Start persists `intake.input_shape` (new
+  execa migration 000005, manifest-pinned). B1 + batch
+  workers compare deployed-vs-recorded BEFORE decode →
+  hold at VersionHoldSnooze (deploy-skew class, same as
+  version skew — same operator action). Flows write
+  uniformly but ignore per O1 (Go-body blindness
+  tolerated for D — finding's scope kept).
+- RESULTS: taskverbs record value-derived shapes into
+  new `markers.shape` (execb migration 000006);
+  StepRecorded replays compare vs the fn OUT type →
+  HeldError(schema-skew) on mismatch. NULL shapes
+  grandfather (pre-enforcement). Flow fast-path
+  replays (no fn context) stay unchecked — documented
+  O1-adjacent residual.
+- EFFECTS: confirmed responses journal as self-
+  describing evidence (`\x1fFxEnv1` frame: cap ID +
+  Resp shape + raw data — frozen tables gain NO
+  columns; atomic with the decide, no side-table
+  window). recordedResponse unwraps + compares vs the
+  bound registry (BindCapability-captured — covers
+  type-erased engine calls) else the call's Resp type
+  → HOLD on skew; legacy unframed evidence
+  grandfathers. Failure/denied/unknown evidence keeps
+  prefix matchers byte-identical.
+- RECORDS DROPPED BY ANALYSIS (not oversight): batch
+  item handlers consume the freshly-materialized
+  T-typed values map, never persisted payloads (kernel
+  items carry progress/digest only) — no record-decode
+  point exists, so nothing can skew. External source
+  drift cancels loudly (existing digest guard);
+  source-cursor formats are source-implementor-owned
+  (documented obligation).
+- Signal payloads: D-scoped ⇒ out per finding/O1
+  (observed residual for reconciliation).
+- Additive-evolution rule (documented): new optional
+  input/result fields MUST be pointers (or bump
+  Version + drain/migrate); value additions hold.
+
+STATIC (advisory depth): registration type-argument
+identity prints (InputType/ResultType) + Serialization
+const in DerivedOp/DerivedContract; CompareContract
+absence-tolerant compares; ContractDiff flags type
+swaps breaking + implements the always-claimed
+same-version-fingerprint backstop (breaking, never
+silent). Same-name field edits are INVISIBLE statically
+by design (external/generic types unresolvable) — the
+runtime is the catch; static is conservative, runtime
+precise (a type rename flags statically yet flows at
+runtime when shapes match — coherent, documented).
+- Re-record churn (deliberate, the §14.2 process
+  working): 6 admit fixtures + mom + golden manifests
+  re-recorded (throwaway printer, deleted after);
+  M-13 completeness updated for the new wireschema
+  area (denied to miniapps, like all engine
+  machinery); vendored SDK copies re-synced
+  byte-identical (F-03's sdk change had drifted them
+  — drift gate caught it).
+
+REJECTED: full AST field-shape resolution (unsound for
+external/generic types — runtime reflect is complete);
+side tables for journal schemas (non-atomic with kernel
+decides — the envelope has no window); SSI/version-only
+approaches (cannot see same-version edits at all).
+
+## Tests (real PG18 disposable Docker unless noted)
+
+wireschema (hermetic): marshal-equivalence torture test,
+takeover pinning, 20-row compat matrix (both polarities),
+canonicity/fingerprint/parse battery — green.
+DB matrix `execb/schema_compat_test.go` +
+`fx/effect_schema_test.go` (deploy = rebind new types,
+same version): renamed/retagged/type-changed/added-
+required/nested input legs HOLD (handler never runs);
+removed/added-optional/time legs FLOW (values correct);
+result HOLD + additive-flow; batch input HOLD (zero items);
+effect direct + ERASED-production-path HOLDs (zero
+re-calls) + additive-flow. RED pre-fix exactly on the
+hold legs (silent nil-success / loud-cancel instead of
+snooze; grandfather RED-as-absent-column), GREEN post
+(16/16). Version-bump-without-migration re-proven by
+existing TestVersionSkewHolds (suite green, uncited
+duplication avoided).
+Static: TestV3TypePrints (extract/swap/absence/
+serialization) + extended TestOperatorContractDiff
+(type-swap breaking + backstop breaking) — green.
+No-regression: full `task runtime:test:db` green (all 8
+pkgs, -race) incl. every kill battery (envelope paths
+transparent); admit, flowtranslate, sdk, policy,
+server, deploy, cmd/studio, mom host green.
+
+## Commands (exact)
+
+- `GOFLAGS='-v -run=TestSchema|TestFxEffectResp' task runtime:test:db` — RED pre-fix, GREEN post-fix.
+- `task runtime:test:db` — full suite, disposable PG18.
+- `go test ./admit/ ./wireschema/ ./flowtranslate/ ./server/ ./deploy/ ./cmd/studio/` — static family.
+- `task sdk:test`, `task policy:check`,
+  `task mompop:host:test` — adjacent gates.
+
+## Limitations / residuals
+
+- Grandfathered legacy (NULL shapes, unframed evidence):
+  pre-enforcement rows flow unchecked (bounded past,
+  documented; all new records versioned).
+- Flow fast-path replays + signal payloads + flow input
+  shapes: O1-tolerated / unchecked (noted above).
+- Cursor formats: source-implementor obligation.
+- Same-type changed MarshalJSON: undetectable (same
+  opaque ID) — out of scope (same-version code edits
+  generally).
+- Snoozed schema holds share VersionHoldSnooze with
+  version holds (same class/action); operator snooze
+  visibility generally is a pre-existing gap.
+- Static field shapes: intentionally absent (runtime
+  authoritative); interim gap registered in R-ACC per
+  the finding's direction (reconciliation phase).

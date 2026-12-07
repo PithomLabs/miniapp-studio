@@ -1,0 +1,147 @@
+# AP1 remediation F-05 — release migration ownership (v1, framework) — 2026-12-07
+
+Status: FRAMEWORK COMPLETE. Host correction, drift wiring, and
+claim corrections land in F-05b (same file appended, never rewritten).
+
+## Original failure mechanism (from ap1-adversarial-v1.md F-05)
+
+No versioned release migration path existed for any `miniapp_*`
+table: per-module `MigrateTestDB` idempotent DDL apply, wired
+into reference-host main paths, zero versions/history/checksums.
+Three false claims: (1) mom release-migration precedent, (2)
+AP1-A-03 checksum drift gate, (3) AP1-A-03 versioned migrations.
+
+## Root cause
+
+Migration ownership (§24.6) was never assigned to an
+implementation: test helpers filled the vacuum and leaked
+into production entry points by convenience. No component
+owned versions, history, checksums, locking, or drift.
+
+## Corrective design (framework, this phase)
+
+New `runtime/migrate` package (stdlib+pgx only; imports no
+runtime module — modules expose their migration FS to it):
+- Registry from module files (`fx`, `execa`, `execb`),
+  fail-closed on bad names/gaps/empties/unknown modules/
+  CONCURRENTLY; fixed module order; dense versions from 1.
+- History table `miniapp_schema_migrations(module, version,
+  name, checksum, applied_at, baselined, actor, reason)`.
+- `Migrate`: advisory-locked, Verify-first, per-migration
+  transactions (DDL + history row atomic).
+- `Verify`: checksum drift, unknown-applied (binary too old),
+  pre-history-with-tables — all fail closed with direction.
+- `Baseline`: attested (actor+reason required), empty-history
+  only, records baselined=true (drift checks still pin content).
+- Checked-in `manifest.json` + `TestManifestMatchesEmbedded`:
+  any shipped-file edit/add/remove fails CI until the manifest
+  is deliberately updated in the same diff.
+- CLI `runtime/cmd/studio-migrate` (`status|check|up|baseline`),
+  env/flag DSN, static DSN-path errors, migration errors name
+  modules/versions only. Policy audited-file entry added with
+  the studio-op precedent justification (Miniapp-plane tooling;
+  dbenv governs Studio Neon, inapplicable here).
+
+## Regression tests (runtime/migrate, 10/10 green + CLI smoke)
+
+- Registry validation (5 negatives + unknown module).
+- History table stability pin.
+- Fresh install (2 applied, tables + history), idempotent rerun,
+  post-install Verify.
+- Concurrent migrators (single application, both succeed).
+- Checksum drift (Verify + Migrate refuse with DRIFT wording).
+- Pre-history refusal (Baseline direction).
+- Baseline (unattested/unknown-target/re-baseline refused;
+  baseline + upgrade-to-v2 path; baselined flag).
+- Failure rollback (v1 committed, v2 zero partial state).
+- Unknown-applied (binary-too-old refusal).
+- Manifest pin vs real embedded FS (10 entries).
+- CLI smoke on disposable PG18: status(10 pending) → up(10
+  applied) → check(consistent) → up(already current).
+
+Exact command: `RUN_RE='Test' /tmp/migtest.sh` (disposable
+Docker PG18 helper; pattern mirrors scripts/runtime/test-db.sh)
+→ `ok .../runtime/migrate`; `go vet` clean; `task policy:check`
+green after the audited-file entry.
+
+## Remaining limitation (this phase)
+
+Host/drift/claims corrections pending in F-05b (same file).
+
+## Updated residual disposition
+
+F-05 framework closes the mechanism gap; residual stands until
+F-05b completes (host correction + drift gate + claim
+corrections + R-ACC3 amendment in reconciliation phase).
+
+## F-05b — host correction + drift gate + claim corrections
+(appended 2026-12-07; F-05a sections above preserved verbatim)
+
+Status: COMPLETE. Mom consumes release-migrated schema
+verify-only (MigrateTestDB gone from all main paths);
+deterministic drift verification is wired into release
+tooling (`studio-migrate check` + `task runtime:migrate:*`)
+and CI (hermetic `task runtime:test` incl. the manifest pin
+test); the three false claims are withdrawn/corrected with
+pointers. Manifest now pins 14 entries (F-01/F-03/F-04
+migrations landed through this mechanism since F-05a's 10).
+
+Host correction (v3 §24.6 — tooling migrates, hosts verify):
+- New `miniapps/mom-n-pop/host/schema.go`: release registry
+  (fx/execa/execb MigrationFiles) + `requirePreparedSchema`
+  (Verify consistency + Inspect completeness — refuses on
+  missing/drifted/stale/unknown state with direction).
+- `host/main.go`: MigrateTestDB block replaced by
+  requirePreparedSchema (clear refusal, DSN-hygienic).
+- `host/jobs.go` NewJobRuntime: fx/execb MigrateTestDB
+  replaced by requirePreparedSchema (kernel keeps
+  ks.Migrate + River keeps rivermigrate — each subsystem
+  authority migrates its OWN store; only Miniapp tables
+  moved to release tooling).
+- Host tests prepare via REAL `migrate.Migrate` (test
+  setup uses release tooling — stronger than the old
+  helper and proves the release path every run).
+- Demo flow: `MIGRATE_DSN=... task runtime:migrate:up`
+  before starting mom-host (documented in refusals).
+
+Drift gate (plan §6.3 — wired, not removed):
+- `studio-migrate check` (Verify: checksum drift,
+  unknown-applied, pre-history) + `status`/`up`
+  existed from F-05a (CLI smoke proven); F-05b adds
+  Taskfile entry points (`task runtime:migrate:up`,
+  `:check`, `:status`, DSN-guarded) and the CI line
+  (`task runtime:test`, hermetic — pin test runs in CI;
+  full `runtime:test:db` CI integration stays M-14's
+  scope per plan ordering + the T1 no-provisioning
+  notice).
+- New refusal legs (disposable PG, scratch sibling DBs):
+  TestHostRefusesStaleSchema (empty DB refuses with
+  `studio-migrate up` direction, at requirePreparedSchema
+  AND NewJobRuntime), TestHostRefusesDrift (tampered
+  history checksum refuses naming DRIFT). Both green;
+  pre-existing mom A/B legs green unchanged.
+- Incidental find (documented, fixed): pgxpool Config.
+  ConnString() ignores a mutated Database field (test
+  helper now switches DBs by URL surgery).
+
+Claim corrections (the three false statements):
+1. ap1-acc-v1.log §22 "mom ships release migrations" —
+   WITHDRAWN via appended CORRECTION section (F-05b,
+   same file; original preserved). Mom now verify-only.
+2. execa/schema.go "drift detected by checksum in
+   AP1-A-03" — comment REWRITTEN in place (live code):
+   names the real gates (migrator + manifest pin +
+   Verify) and notes the correction.
+3. Implied A-03 coverage — WITHDRAWN via appended
+   CORRECTION in ap1-moma-v1.log (A-03 DONE stands
+   scoped to executor cutover; migration matter moved
+   here). The "generic prod migrator = release track"
+   half-disclosure is CLOSED (it exists).
+
+Commands (exact): `task mompop:host:test` (4/4 incl. new
+refusal legs); `task policy:check`; `task runtime:test`
+(hermetic, incl. pin test); `go test ./server/ ./deploy/
+./cmd/studio/` (drift-gate neighbors, green).
+
+Residual: R-ACC3 amendment (release-migration ownership
+half) lands in reconciliation (P7-REM-ACC), not here.

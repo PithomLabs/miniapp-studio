@@ -217,5 +217,34 @@ func DefaultEndpointConfig() EndpointConfig {
 		// Miniapp independence forbids dbenv routing (zero Studio
 		// imports), so the audited-file entry is the correct scope.
 		"miniapps/mom_n_pop/estimator/persist/store.go": "Copy-B audited: Miniapp-owned env DSN, never logged (E4 persist move)",
+		// AP1-A-03 audited 2026-12-06: v3 demo host (NOT Studio
+		// framework). Single pgxpool.New from MOM_DATABASE_URL env
+		// only, required, exit-2 when absent; DSN-path failures
+		// print static text (no err interpolation — pool errors
+		// can echo DSN material). Miniapp independence forbids
+		// dbenv routing (zero Studio imports), so the audited-file
+		// entry is the correct scope (Copy-B precedent).
+		"miniapps/mom-n-pop/host/main.go": "AP1-A-03 audited: demo-host env DSN, static DSN-path errors (ap1-moma-v1.log)",
+		// AP1-OP audited 2026-12-07: T-150 operator CLI for
+		// Miniapp-owned databases (NOT Studio framework paths).
+		// dbenv routing is inapplicable (dbenv governs Studio
+		// Neon branches; Miniapp data planes are Miniapp-owned
+		// (R4 precedent) — local Docker dev + Miniapp Neon).
+		// DSN via flag/env (operator-supplied per invocation),
+		// required; DSN-path failures print static text (pool
+		// errors can echo DSN material); outputs are shapes-only
+		// (D-OP1 — secrets structurally unemittable); A16 OP
+		// legs pin redaction (ap1-op-v1.log).
+		"runtime/cmd/studio-op/main.go": "AP1-OP audited: Miniapp-plane operator CLI, explicit DSN, static DSN-path errors, shapes-only output (ap1-op-v1.log)",
+		// P7-REM-F05 audited: T-150 release migrator CLI for
+		// Miniapp-owned databases (NOT Studio framework paths).
+		// dbenv routing is inapplicable (dbenv governs Studio
+		// Neon branches; Miniapp data planes are Miniapp-owned
+		// (R4 precedent) — local Docker dev + Miniapp Neon).
+		// DSN via flag/env (operator-supplied per invocation),
+		// required; DSN-path failures print static text (pool
+		// errors can echo DSN material); migration errors name
+		// modules/versions only, never DSNs.
+		"runtime/cmd/studio-migrate/main.go": "P7-REM-F05 audited: Miniapp-plane release migrator CLI, explicit DSN, static DSN-path errors (ap1-remediation-f05.log)",
 	}}
 }

@@ -1,0 +1,63 @@
+# AP1-A-01 Class A executor (v1) — 2026-12-06
+
+## Implementation
+
+- `runtime/` NEW MODULE (`miniapp-runtime`; require sdk/kernel
+  via replace + pgx v5.13.0 from cache — zero new external deps).
+  DEVIATION from plan §5 (`sdk/runtime/`): a separate module is
+  REQUIRED because the sdk module must stay stdlib-only for
+  offline sandbox-vendored Miniapp builds — kernel/pgx requires
+  in sdk/go.mod would break network-less `go build` (module graph
+  loading needs their go.mod files). Reported, not hidden.
+- `runtime/execa/execa.go`: `Executor` (fail-closed `New`: pool/
+  policy/auth/app), `InvokeQuery`/`InvokeCommand` (typed, no
+  erasure), K3 mapping (Subject=principal, Object=op:name,
+  Operation=spec.Permission; tenant via ctx key for policies),
+  tx-per-invocation (RO/RW), SET LOCAL timeouts + `app.tenant_id`
+  (O3 order), identity + aggregate advisory-xact locks (fixed
+  order, single-lock-per-kind — documented deadlock-free),
+  `SELECT now()` capture, dedup record + same-key converge /
+  conflict reject, commit-ambiguity reconcile-by-fresh-read
+  (commit-won returns recorded result as SUCCESS — never
+  reports rollback from lost confirmation), taxonomy
+  (ErrDenied/ErrConflict/ErrTimeout/ErrUnavailable/ErrInternal
+  + bound-triggered handler-error normalization incl. 57014/
+  55P03/deadline), fingerprint (op-scoped deterministic JSON —
+  same-deployment stability, fail-closed drift; documented NOT
+  cross-language canonical).
+- `runtime/execa/adapter.go`: pgx→sdk.Queryer adapter (compiler-
+  asserted method sets).
+- `runtime/execa/schema.go` + `migrations/000001_command_results.sql`:
+  embedded DDL published for release tooling (test-only applier;
+  executor never deletes — tombstone rule).
+- `runtime/execa/execa_test.go`: 4 pure + 7 Docker-PG legs
+  (commit/RO-backstop/dedup-no-reexecution/conflict/rollback/
+  deny-no-run/KeyedBy-serialization/bound-2-legs/GUC/reconcile-
+  3-paths/ingress-contract) + K6MaxKeyLen cross-module assert.
+- `sdk/db.go` (+test): sealed-constructor bridge (contexts gain
+  DB()/Now(); narrow stdlib Queryer/ReadOnlyDB/TransactionDB;
+  runtime adapts pgx.Tx; caller-built contexts confer nothing —
+  executor always builds fresh). `sdk.go`: KeyedBy-on-Query
+  panic (admit rule tracked as AP1-X depth) + fail-fast test.
+- `sdk/ids/`: moved `internal/ids` → public `ids` (Go internal
+  rule forbids cross-module import; runtime needs it).
+- Vendors synced (db.go, ids move); drift gate covers them.
+- `Taskfile.runtime.yml` + root include + `scripts/runtime/
+  test-db.sh`: `runtime:test` (hermetic) + `runtime:test:db`
+  (disposable PG18, random loopback port, trap-reaped, -race).
+
+## Proof
+
+- `task runtime:test`: green (incl. gofmt-clean gate + vet).
+- `task runtime:test:db`: green — 11/11 incl. -race on
+  disposable Docker PG18 (key bugs found+fixed by the suite:
+  NUL-in-PG-text lock names, jsonb output normalization,
+  unclosed-Rows conn-busy, policy-coherence refusal).
+- `task sdk:test`: green (bridge + KeyedBy panic).
+- Target SHA: b978ead (branch vision-v2.2).
+
+## Verdict
+
+AP1-A-01 DONE. §20.11 + §20.1(A) + §20.10 executor legs proven
+on real PG18 (kill-restart N/A for bounded sync scope; RLS legs
+await V2P3-04 app roles — local GUC+ctx proven here).

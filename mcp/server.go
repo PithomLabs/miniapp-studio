@@ -49,6 +49,9 @@ type Adapter struct {
 	inv    Invoker
 	princ  Principal
 	skills *Catalog
+	// projects serves v2.2 project_state reads. Nil fails closed
+	// (unproven); bound via SetProjectReader by serve wiring.
+	projects ProjectReader
 	// audit receives matrix-denial lines. Nil means process stderr
 	// (never the protocol stream); tests substitute a buffer.
 	audit io.Writer
@@ -137,6 +140,14 @@ func (a *Adapter) Server() (*mcp.Server, error) {
 		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return a.callSkillsGet(ctx, req)
 		})
+	for _, def := range frameworkTools {
+		name := def.name
+		s.AddTool(&mcp.Tool{Name: def.name, Description: def.description + " (framework read-only).",
+			InputSchema: def.schema},
+			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				return a.callFramework(ctx, name, req)
+			})
+	}
 	return s, nil
 }
 

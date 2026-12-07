@@ -1,0 +1,9 @@
+=== good corpus:
+task: [vision:corpus:lint] ./scripts/vision/corpus-lint.sh 'testdata/golden-intent/corpus-v1.json'
+LINT OK: 12 intents, 2 golden, corpus v1
+exit=0
+
+=== mutated corpus (dup id + bad verdict, expect FAIL):
+LINT FAIL: gi-001: bad verdict 'maybe'
+LINT FAIL: gi-001: duplicate id
+exit=1

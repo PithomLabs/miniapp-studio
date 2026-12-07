@@ -1,0 +1,35 @@
+# ids → runtime/internal/ids correction (v1) — 2026-12-07
+
+## Change (prompt2 deviation disposition #2)
+
+Identity composition is engine-owned machinery, not Miniapp
+developer API. Moved `sdk/ids/` → `runtime/internal/ids/` (pure
+move + import rewrites in the 3 consuming files, all inside
+`runtime/execa/`); removed both `third_party/sdk/ids/` vendor
+copies. No behavior change: golden vectors and all tests moved
+verbatim (plus a location-rationale doc comment).
+
+Pre-move verification: repo-wide grep proved the ONLY importers
+were `runtime/execa/{execa,start}.go` + tests — zero Miniapp,
+admit, server, or template consumers. No public API depended on
+the old path, so no compatibility contract is owed. Promotion
+back to public requires a concrete external need + documented
+contract (stated in the package doc).
+
+## Proof
+
+- `task sdk:test`: green (2 pkgs; ids gone from sdk module).
+- `task runtime:test` + `task runtime:test:db`: green incl.
+  -race (ids suite runs in its new home).
+- `task mompop:host:test`: green. Both Minipps: green.
+- Drift gates: green (recursive walk covers the removal).
+- `go test ./admit/`, `./server` drift legs: green.
+- `task policy:check`: green.
+- Offline sandbox-equivalence re-proven (empty module cache,
+  GOPROXY=off, -mod=mod build/vet/test of mom main module).
+- Target SHA: b978ead (branch vision-v2.2).
+
+## Verdict
+
+Correction DONE with zero behavior delta. SDK is stdlib-only
+again (shapes + policy + contexts); runtime owns identity.

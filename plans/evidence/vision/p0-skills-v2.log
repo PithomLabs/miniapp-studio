@@ -1,0 +1,11 @@
+=== real catalog:
+task: [vision:skills:lint] ./scripts/vision/skill-lint.sh 'skills/catalog'
+LINT OK: skills-author 1.0.0 sha256:cda81fad90570b715b797e9277cbf1733f5537879f979b6029e3b8aaf1e82a11
+LINT OK: studio-agent-worker 1.0.0 sha256:ccd58199456e99b54044f014b2de668ebe35216056eede15bb06488529183790
+exit=0
+=== bad fixtures (expect 5 FAILs, exit 1):
+LINT FAIL: bad-version: version not semver
+LINT FAIL: framework-new: framework_min 'mcp-framework/2' incompatible with mcp-framework/1
+LINT FAIL: name-mismatch: name != directory
+LINT FAIL: unknown-key: unknown key 'approved_by'
+exit=1

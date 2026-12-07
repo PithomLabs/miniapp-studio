@@ -1,0 +1,36 @@
+# V2P0-03 MCP contract freeze + conformance harness (v1) — 2026-12-06, branch vision-v2.2
+
+## Frozen artifacts
+
+- docs/mcp-framework-contract-v1.md (contract `mcp-framework/1`:
+  17 tools, read/write rules, 8-code error envelope, common
+  shapes, migration notes).
+- mcp/contract.go (version const, tool-name consts, kind registry
+  10/5/2, ErrorCode set, request structs with Validate()).
+- mcp/contract_test.go (7-test harness: version, registry,
+  kinds, codes+envelope, 17 shapes round-trip + unknown-reject +
+  verdict-field refusal, idempotency presence, invalid fixtures).
+
+## Design resolutions (binding)
+
+- Dotted tool names (framework.get, skill.list, ...), matching the
+  majority convention (agent.*, build.*, spec.*).
+- Typed JSON error envelope is framework-only; legacy tools keep
+  exact text errors (T2-pinned, untouched).
+- skill.list/get coexist with legacy skills_list/skills_get
+  (distinct names, no collision); legacy pair deprecated
+  post-MVP per D2.
+- Unknown fields rejected on requests (strictDecode); readers
+  must tolerate unknown fields on responses (minor-additive rule).
+
+## Evidence
+
+- Harness: 7/7 PASS (`go test ./mcp/ -run <contract tests>`).
+- Full mcp package: green (`go test ./mcp/ -count=1`).
+- gofmt clean, go vet clean.
+
+## Verdict
+
+V2P0-03 PASS: contract frozen, harness green. V2P0-06 implements
+the skeleton (framework.get, skill.list/get, project.state)
+against these shapes.
