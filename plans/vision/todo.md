@@ -352,9 +352,10 @@ merge; owner dirty/untracked files preserved untouched).
 Plan: `plans/vision/next-sprint-implementation-plan.md` (16
 units W0–W15; V2P3/V2P4 IDs reused where they exist, else
 NSP-*). Revisions R2 (W15/W10 reconcile + digest chain) +
-R2a (OpenAPI pins) approved. Execution: W0–W7 DONE +
-pushed; W8/W9 GO (owner); W6 fetch-gate OPEN; W10
-DEPENDENCY-GATED (needs W8+W9+W6fetch+OD-2+OD-5).
+R2a (OpenAPI pins) approved. Execution: W0–W9 + W6-followup
++ W4-followup + G3B/G4 DONE + pushed; W4 linkage accepted
+2026-12-08 (owner); W10 DEPENDENCY-GATED (needs OD-2 +
+OD-5 + W9-continuity + hosted-CI direction).
 
 - [ ] [owner] OD-5 live Machines proof: run
   `FLY_API_TOKEN=<tok> FLY_ORG=<org> task od5:prove` in
@@ -363,6 +364,24 @@ DEPENDENCY-GATED (needs W8+W9+W6fetch+OD-2+OD-5).
 - [ ] [owner] OD-2 Tier-2 residual risk: explicitly ACCEPT
   (recommended, with `exposure:process`) or DECLINE
   (blocks W10 deploy path; authorizes no gateway/sidecar)
+- [ ] [owner] Neon 000062 status + 000064/000065
+  pre-application: verify migration state on shared Neon
+  (UNVERIFIED — no agent binding exists); then per the
+  000065 header: confirm 000062, apply 000064, run
+  `verify_audit_chain` per tenant read-only, apply 000065
+  only on clean; STOP + report on any fork/ambiguity.
+  Agent cannot touch shared Neon (no credentials/access).
+- [ ] [owner] W9 audit continuity: decide how hash-chained
+  audit events + continuity are handled across future
+  promotion (allowlist excludes `app.audit_events`; chain-
+  era handling UNDEFINED). Blocks production-promotion
+  readiness, not W9 mechanics. Agent cannot invent the
+  transfer/anchoring policy.
+- [ ] [owner] Hosted CI proof: Fly-native CI per T2/ADR-007
+  (controller on a Fly Machine + GitHub App key + Neon
+  project key per ADR-010/011) with a live §13 matrix run.
+  Status NOT RUN (Actions dark; agent cannot provision or
+  credential hosted runners). See runbook path in ADR-007.
 
 - [x] [agent] W0/NSP-00 converge held-out Phases 0–2 — proven
   by slice commits bf3ea09 (mcp) + bdbec32 (migrations) +
@@ -377,11 +396,15 @@ DEPENDENCY-GATED (needs W8+W9+W6fetch+OD-2+OD-5).
   commit (advisory CLI + skew refusal + parity test;
   cmd/server suites green, policy green)
 - [x] [agent] W4/NSP-04 audit chain — implementation
-  complete (000062 trigger+verify + wrapper + 9 tests);
-  PROOF BLOCKED pending W4-followup (concurrency test
-  asserts false fork diagnosis; no filed transcript;
-  see w4-concurrency-adversarial-review-v1.md; do not
-  treat prior green as acceptance).
+  complete (000062 + 000064 verifier + 000065 head writer);
+  evidence linkage ACCEPTED by owner 2026-12-08: 6 bundles
+  re-verified present + internally consistent (5× 31/0/0 +
+  108/0/4, exit 0, Docker PG18; provenance base d8dc089,
+  dirty worktree, fp 18418d9c — historical runs, never
+  clean-checkout runs). Report:
+  w4-followup-evidence-v1.md. F5 canonicalization NOT
+  implemented (skipped under owner condition; review
+  found no live divergence).
 - [x] [agent] W5/NSP-05 policy audit — proven by
   commit (B1/F audit table in plan §13, zero surviving
   knobs; 9 RLS predicates + regression test; suites
@@ -422,13 +445,21 @@ DEPENDENCY-GATED (needs W8+W9+W6fetch+OD-2+OD-5).
   DEPENDENCY-GATED (closed until W8+W9+W6fetch+OD-2+
   OD-5 proven; digest chain + min_secrets_version +
   networking + health + rollback preserved)
-- [ ] [agent] W4-followup link-ordered verification
-  (000064 + corpus + canonicalization) — proven by
-  gated transcripts per w4-followup-and-test-gate-
-  plan-v1.md Part 1 exit criteria.
-- [ ] [agent] Test-gate remediation (G2–G6 above) —
-  proven by merged message fix + CI/binding change +
-  evidence rule + reclassifications recorded.
+- [x] [agent] W4-followup link-ordered verification —
+  proven by 6 published bundles (counts re-tallied from
+  transcripts) + fresh DB-lane re-proof (audit subset
+  green inside 1151/0/22); down/up round-trip green;
+  exit criteria met; owner linkage accepted 2026-12-08.
+- [x] [agent] Test-gate remediation (G1/G2/G5/G6) —
+  proven by merged message router + tests, AGENTS_TODO
+  §2.1, reclassifications recorded, app-role legs green.
+- [x] [agent] G3B/G4 gate split — implementation PASS
+  (commits 8426440 + 164d962, pushed + verified present;
+  evidence g3b-g4-gate-v1.log). Clean hermetic: PASS
+  (12/12, exit 0, gates-20261207T171230Z, 436/436 skips
+  classified). Local DB lane: PASS (1151/0/22 honest
+  skips, exit 0, localgate-20261207T172644Z-p1162473).
+  Hosted CI: NOT RUN (no runner; see owner item).
 - [ ] [agent] W11/V2P4-01 summarizer slice — NOT RUN
 - [ ] [agent] W12/V2P4-02 notifier slice — NOT RUN
 - [ ] [agent] W13/V2P4-03..07 proof battery — NOT RUN
@@ -752,3 +783,11 @@ DEPENDENCY-GATED (needs W8+W9+W6fetch+OD-2+OD-5).
   resolveImageID); SOS Fatal→Skip; 3 testdb probes
   local-gate-only. Peer fence break (devseedui dbenv
   import) reported, untouched. Actions still dark.
+- 2026-12-08: Prompt12 closeout DONE + pushed (4eb1469;
+  clean-checkout hermetic 12/12 + parity green + DB lane
+  1151/0/22 honest skips; W4 linkage accepted + recorded;
+  G3B/G4 reconciled; owner register: OD-2/OD-5 open, Neon
+  000062 UNVERIFIED, W9 continuity open, W10 closed,
+  hosted CI NOT RUN). Dirty-tree hermetic red is peer's
+  in-flight intake work (unclassified skips caught live —
+  gate working as designed); peer files untouched.

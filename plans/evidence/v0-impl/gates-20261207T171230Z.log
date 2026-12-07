@@ -1,0 +1,19 @@
+== release gates ==
+date: 20261207T171230Z head: 164d962
+
+PASS fmt
+PASS vet
+PASS build
+PASS unit-root
+PASS race-kernel
+PASS race-t1
+PASS race-mompop
+PASS mcp
+PASS policy
+PASS scripts
+PASS admit
+PASS deploy
+
+--- database lane (NOT RUN here; separate verdict) ---
+db: task release:gates:db (local PG18 gate; hosted legs stay owner-terminal)
+gates: all green
