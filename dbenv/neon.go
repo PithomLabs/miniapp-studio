@@ -96,6 +96,27 @@ func LocalTestPolicy(hosts ...string) (EndpointPolicy, error) {
 	}, nil
 }
 
+// neonEnvVars are the branch-metadata variables PolicyFromEnv reads.
+var neonEnvVars = []string{
+	"NEON_PROJECT_ID", "NEON_BRANCH_ID", "NEON_PARENT_BRANCH",
+	"NEON_PROJECT_NAME", "NEON_BRANCH_NAME", "NEON_BRANCH_PROTECTED",
+	"NEON_ENDPOINT_HOSTS",
+}
+
+// NeonBindingAttempted reports whether ANY Neon branch variable
+// is set (a hosted binding was attempted, however incompletely).
+// Skip-message routing uses it to distinguish "no database
+// binding of any kind" (Docker would satisfy) from a genuinely
+// Neon-directed failure. Values never leave the process.
+func NeonBindingAttempted() bool {
+	for _, k := range neonEnvVars {
+		if strings.TrimSpace(os.Getenv(k)) != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // PolicyFromEnv builds the endpoint policy from branch metadata. Every
 // name is reported in errors; values are never logged by callers.
 func PolicyFromEnv() (EndpointPolicy, error) {

@@ -825,6 +825,7 @@ var dbTestPackages = []string{
 	"./intake/...",
 	"./mcp/...",
 	"./grants/...",
+	"./pr/...",
 }
 
 func runDevTest(args []string) error {

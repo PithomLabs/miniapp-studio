@@ -290,6 +290,7 @@ func GrantTestPrivileges(ctx context.Context, pool *pgxpool.Pool) error {
 		`GRANT SELECT ON ` + w2List(w2ReadTables) + ` TO ` + role,
 		`GRANT SELECT, INSERT, UPDATE, DELETE ON ` + frameworkObjectList() + ` TO ` + role,
 		`GRANT SELECT, INSERT ON app.audit_events TO ` + role,
+		`GRANT SELECT, INSERT, UPDATE ON app.audit_chain_head TO ` + role,
 		// 000010 grants the version table unqualified; resolve identically.
 		`GRANT SELECT ON studio_schema_migrations TO ` + role,
 		`GRANT USAGE, SELECT ON SEQUENCE app.audit_events_id_seq TO ` + role,

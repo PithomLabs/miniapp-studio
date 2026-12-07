@@ -23,10 +23,11 @@ func TestUnexpectedSkips(t *testing.T) {
 		{Package: "p", Test: "B", Reason: "live Neon proof pending: dbenv: Neon branch metadata unset"},
 		{Package: "p", Test: "C", Reason: "needs fusion reactor (explicit)"},
 		{Package: "p", Test: "D", Reason: "T2: requires Neon non-superuser role model"},
+		{Package: "p", Test: "E", Reason: "no database binding (need local Docker gate or Neon binding)"},
 	}
 	bad := unexpectedSkips(skips)
-	if len(bad) != 2 {
-		t.Fatalf("flagged %d, want 2: %v", len(bad), bad)
+	if len(bad) != 3 {
+		t.Fatalf("flagged %d, want 3: %v", len(bad), bad)
 	}
 	if len(unexpectedSkips(nil)) != 0 {
 		t.Fatal("empty skips flagged")

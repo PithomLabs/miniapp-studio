@@ -97,7 +97,13 @@ func TestAuditChainDetectsDelete(t *testing.T) {
 	}
 }
 
-func TestAuditChainDetectsReorder(t *testing.T) {
+// TestAuditChainDetectsContentSwap is the test formerly
+// misnamed DetectsReorder: it swaps row CONTENTS (outcome),
+// which breaks recomputes — it never tested position
+// order (ids are immutable). Body unchanged; the TRUE
+// reorder test (prev-pointer swap) lives in
+// audit_chain_links_test.go as TestAuditChainLinkTrueReorder.
+func TestAuditChainDetectsContentSwap(t *testing.T) {
 	pool := chainWorld(t)
 	ctx := context.Background()
 	a := chainInsert(t, ctx, pool, "t-chain-r", "intent.submit")
@@ -157,7 +163,7 @@ func TestAuditChainConcurrentAppends(t *testing.T) {
 		t.Fatalf("rows = %d, want %d", n, writers*perWriter)
 	}
 	if err := VerifyAuditChain(ctx, pool, "t-chain-c"); err != nil {
-		t.Fatalf("chain forked under concurrency: %v", err)
+		t.Fatalf("concurrent appends failed verification: %v", err)
 	}
 }
 

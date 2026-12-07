@@ -25,17 +25,24 @@ func (e ChainBreakError) Error() string {
 }
 
 // VerifyAuditChain verifies the tenant's audit hash chain
-// (migration 000062): every chained link must recompute and
-// every predecessor link must resolve. Pre-chain rows (NULL
-// links) are a verified prologue (skipped); an empty chain
-// verifies clean. Returns nil when intact, ChainBreakError
-// (value, asserted by callers) on the first break.
+// (migration 000065 verifier; lock-ordered trigger + head):
+// link-ordered graph verification — recompute, single
+// root, reference integrity, reachability, tip singularity,
+// duplicate refusal, head-vs-tip cross-check, strict tenant
+// scope. Pre-chain rows (NULL links) are a verified prologue
+// (skipped); an empty chain verifies clean. Verdict is
+// independent of id order (ids order presentation only).
+// Returns nil when intact, ChainBreakError (value, asserted
+// by callers) on the first break.
 //
 // Honest guarantee (see the migration header): detects
-// post-hoc update/delete/reorder by any writer that does not
-// maintain the chain. A superuser who rewrites rows AND
-// recomputes the chain forward is undetectable by
-// construction.
+// post-hoc update/interior-delete/relink by any writer that
+// does not maintain the chain. NOT detected, by
+// construction: tip truncation (deleting the newest rows —
+// nothing dangles; needs out-of-band tip anchoring),
+// genesis truncation (indistinguishable from a pre-chain
+// prologue), and a superuser who rewrites rows AND
+// recomputes the chain forward.
 func VerifyAuditChain(ctx context.Context, pool *pgxpool.Pool, tenant string) error {
 	if tenant == "" {
 		return fmt.Errorf("store: verify audit chain requires tenant")

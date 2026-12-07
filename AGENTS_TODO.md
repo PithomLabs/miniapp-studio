@@ -42,6 +42,29 @@ then freeze. Superseded plan versions stay on disk untouched.
   versioned file (`rtd5-live-v1.log`); they never rewrite history.
 - Target SHA + UTC date go in the header of every evidence log.
 
+## 2.1 Test-command contract + evidence linkage (normative; Finding B remediation, 2026-12-07)
+
+- `go test ./...` (bare): HERMETIC-ONLY. Valid for packages
+  whose tests need no database. MUST NOT support "suite
+  green" claims for DB-backed packages; a bare `ok` on a DB
+  package proves nothing and must never appear in evidence
+  as a pass.
+- `task dev:test` (full local Docker gate): the ONLY command
+  whose output supports DB-suite green claims. Proof =
+  proof.json (counts + endpoint + exit + tasks) linked by
+  transcript ID.
+- `task dev:test:focused PKGS=…`: same contract, scoped
+  packages (affected-only runs need justification; carried
+  prior greens cite THEIR transcripts).
+- `task dev:test:neon` / `test:release`: owner-terminal
+  hosted legs; unchanged authority rules.
+- Every "suite green" claim in tracker/logs MUST cite
+  transcript ID(s) with pass/fail/skip counts + endpoint
+  kind (Docker/Neon) + exit code, OR link a proof.json.
+  Unlinked claims are UNPROVEN by default. No backfill of
+  old claims; the Finding B reclassifications stand as
+  their record.
+
 ## 3. todo.md format
 
 - One section per phase group plus `Closeout`. A `Verdict:` line heads each
