@@ -630,3 +630,11 @@ NSP-*). Execution authorized 2026-12-07 (owner GO).
   under superuser RLS bypass — root-caused via
   bisect). Carried: bare-id EXISTS oracles + RLS
   posture review → W5 audit.
+- 2026-12-07: W2 DONE + pushed (002327c; setup --install
+  + doctor --toolkit + manifest; 8 tests + cmd suite +
+  policy green). W3 DONE + pushed (533576b; advisory
+  CLI + skew refusal + parity test; cmd/server green).
+  Deviation (honest): skew refusal lives in
+  validate-local, not code_register — no version fields
+  ride submissions, so a register-side refusal needs a
+  contract minor (deferred with trigger, needs ADR).
