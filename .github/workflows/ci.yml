@@ -44,9 +44,11 @@ jobs:
       - run: out=$(gofmt -l .); rc=$?; if [ $rc -ne 0 ]; then echo "gofmt execution failed"; exit $rc; fi; test -z "$out"
       - run: go vet ./...
       - run: go build ./...
-      # Serial packages (-p 1): DB-backed suites share one database and
-      # truncate tables, so parallel packages interfere. Mirrors Miniapp CI.
-      - run: go test -p 1 ./...
+      # Hermetic lane (G3B): bare go test + exact skip allowlist.
+      # DB suites skip without a binding; every skip must be
+      # allowlisted, or the lane fails. Never add bindings or
+      # DB provisioning here (T2 owns hosted DB execution).
+      - run: ./scripts/ci/hermetic-gate.sh
 
   modules:
     runs-on: ubuntu-latest
@@ -100,6 +102,8 @@ jobs:
       - uses: arduino/setup-task@v2
         with:
           version: 3.x
-      # Release umbrella: the exit code IS the release signal
-      # (nonzero on any red gate — see scripts/release/).
-      - run: task release:gates
+      # Release umbrella, hermetic lane only: the exit code IS the
+      # release signal (nonzero on any red gate). The DB lane
+      # (release:gates:db) never runs in CI — no hosted DB
+      # provisioning until T2's Fly-native CI exists.
+      - run: task release:gates:hermetic

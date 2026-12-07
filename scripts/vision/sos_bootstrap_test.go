@@ -20,7 +20,11 @@ import (
 func TestVisionSOSBootstrap(t *testing.T) {
 	dsn := os.Getenv("SOS_BOOTSTRAP_DSN")
 	if dsn == "" {
-		t.Fatal("SOS_BOOTSTRAP_DSN unset (run via task vision:sos:bootstrap)")
+		// Missing-env verdict is SKIP, never FAIL (standing
+		// tri-state rule): without a provisioned DSN there is
+		// nothing to verify. Pinned in the hermetic skip
+		// allowlist — still visible, still enforced.
+		t.Skip("SOS_BOOTSTRAP_DSN unset (run via task vision:sos:bootstrap)")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()

@@ -1,0 +1,58 @@
+# G3B + G4 verification (v1) — 2026-12-07T17:02:33Z
+
+Target SHA: `4edfcbe43018536743a01b7237e265f436727b8d` (+ this turn's
+uncommitted G3B/G4 work at verification time; landed in the
+accompanying commit).
+
+## Hermetic lane end-to-end (G3B)
+
+Command: `./scripts/ci/hermetic-gate.sh` (bare `go test -json
+-p 1 -count=1 ./...`, forced unreachable TEST_DATABASE_URL,
+no binding env, docker+git present, non-root, PG client only —
+no database needed).
+
+Result: exit 1 with exactly one failure section:
+
+- FAILURES: `store TestNoProdDbenvImport` ONLY — caused by a
+  peer agent's uncommitted `cmd/studio/devseedui.go` importing
+  dbenv (their file, reported not fixed). Absent from clean
+  checkouts, so CI is unaffected. Everything else green.
+- UNCLASSIFIED SKIPS: none (0).
+- STALE ENTRIES: none (0).
+- ALLOWED SKIPS: 436 + 3 whole-package, each reported with
+  its reason, separate from passes.
+
+Skip census (all verified binding/env/tool-gated, none
+masking real coverage): 409 no-binding (DB suites), 11
+toolchain-image-absent, 10 T2/hosted-only, 3 local-gate-only
+(template/TLS/closure probes), 1 needs-root, 1 boundary-env,
+1 SOS-bootstrap-DSN, 3 whole-package (no test files).
+
+Equivalence: the skip set was cross-checked against CI's
+exact pinned postgres service image
+(`postgres@sha256:bb6e70...`, PG 19.0) with URL set and no
+binding — identical classification (the 3 local-gate-only
+probes were converted from Fatal-on-live-URL to Skip without
+binding as part of this work; see commit).
+
+## Release split (G4)
+
+- `task release:gates:hermetic` runs all §12 hermetic legs;
+  unit-root delegates to the wrapper above (observed:
+  PASS fmt/vet/build/race-*/mcp/policy/scripts/admit/deploy;
+  unit-root red ONLY on the peer violation above).
+- `task release:gates:db` dry-verified: delegates to
+  `go run ./cmd/studio dev test --db-only` (dbTestPackages
+  set; full execution is owner/terminal-gated, not CI).
+- `scripts/release/ci-parity.sh`: all PASS incl. new
+  hermetic-umbrella mapping and the mechanical
+  DB-lane-absent-from-CI assertion.
+- Old `release:gates` name retired (v0.1 docs left as frozen
+  release history; live references updated).
+
+## Evidence-linkage compliance (G5)
+
+This file is the linked evidence for the G3B/G4 claims above
+(counts + endpoint + exit recorded; raw wrapper output
+reproducible via the logged command). DB-suite claims in
+this turn cite localgate proof.json transcripts per §2.1.

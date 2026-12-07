@@ -1,12 +1,20 @@
-# Release gate umbrella (v0.1.0 §12). Runs every hermetic gate
-# with per-gate evidence; owner-terminal legs are named, not run.
+# Release gates (G4 split): hermetic and database lanes are
+# SEPARATE tasks with separate verdicts. Neither claims the
+# other's acceptance: hermetic never runs DB suites (skips
+# enforced by exact allowlist); db runs the full local PG18
+# gate. The ambiguous `release:gates` umbrella is retired.
 version: "3"
 
 tasks:
-  gates:
-    desc: Run all hermetic §12 gates with evidence pack
+  gates:hermetic:
+    desc: Run all hermetic §12 gates with evidence pack (DB suites excluded; skips allowlisted)
     cmds:
       - ./scripts/release/gates.sh
+
+  gates:db:
+    desc: Explicit Studio database suites on the approved local PG18 gate (dbTestPackages set only; NOT hermetic; NOT for CI)
+    cmds:
+      - go run ./cmd/studio dev test --db-only
 
   gates:ci-parity:
     desc: Assert CI jobs mirror Taskfile gates (static check)

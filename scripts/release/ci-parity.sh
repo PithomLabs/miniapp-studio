@@ -28,7 +28,17 @@ need .github/workflows/ci.yml 'task sdk:test' 'sdk unit gate (M-14)'
 need .github/workflows/ci.yml 'task sdk:offline' 'sdk offline gate (M-14)'
 need .github/workflows/ci.yml 'task runtime:test:db' 'runtime DB suite (M-14)'
 need .github/workflows/ci.yml 'task mompop:host:test' 'mom-n-pop host suite (M-14)'
-need .github/workflows/ci.yml 'task release:gates' 'release umbrella observed by CI'
+need .github/workflows/ci.yml 'task release:gates:hermetic' 'release hermetic umbrella observed by CI'
+need .github/workflows/ci.yml 'scripts/ci/hermetic-gate.sh' 'verify job enforces the skip allowlist'
+# The DB lane must never be INVOKED in CI (no hosted DB
+# provisioning until T2's Fly-native CI): assert the task
+# reference is absent (comments may discuss it).
+if grep -q 'task release:gates:db' .github/workflows/ci.yml; then
+  echo "FAIL ci-lane: DB lane invoked in CI (hermetic-only until T2 Fly-native CI)"
+  fail=1
+else
+  echo "PASS ci-lane: DB lane not invoked in CI"
+fi
 need .github/workflows/policy.yml 'task policy:check' 'policy gate canonical entry'
 # policy.yml must not preserve the stale admit-reds note (E5 fixed all 7).
 if grep -q '7 pre-existing env reds' .github/workflows/policy.yml; then

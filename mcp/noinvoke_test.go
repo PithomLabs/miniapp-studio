@@ -232,7 +232,11 @@ func gatewaySpawnRefs(f *ast.File) []string {
 // Rationale: sandboxed `go build/vet/test` via a pinned
 // docker invocation is infrastructure execution with
 // reviewable flags, not agent invocation; confining it to
-// two helpers keeps that property checkable.
+// named helpers keeps that property checkable.
+// resolveImageID (W6) is the third pinned helper: fixed
+// argv (`image inspect --format {{.Id}}` + the pinned
+// image), no caller-controlled input, fail-closed digest
+// observation — same audit properties as dockerRun.
 func pinToolchainExec(t *testing.T, rel, name string, f *ast.File, allowGo bool) {
 	t.Helper()
 	local, ok := importLocalName(f, "os/exec")
@@ -276,7 +280,7 @@ func pinToolchainExec(t *testing.T, rel, name string, f *ast.File, allowGo bool)
 					return true
 				}
 				if bin == "docker" && rel == "server" && name == "validate.go" &&
-					(fn.Name.Name == "Available" || fn.Name.Name == "dockerRun") {
+					(fn.Name.Name == "Available" || fn.Name.Name == "dockerRun" || fn.Name.Name == "resolveImageID") {
 					return true
 				}
 				t.Fatalf("%s/%s: exec binary %q outside the pinned toolchain/docker helpers", rel, name, bin)
