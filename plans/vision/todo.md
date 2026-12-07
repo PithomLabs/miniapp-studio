@@ -376,9 +376,12 @@ DEPENDENCY-GATED (needs W8+W9+W6fetch+OD-2+OD-5).
 - [x] [agent] W3/NSP-03 validate-local + parity — proven by
   commit (advisory CLI + skew refusal + parity test;
   cmd/server suites green, policy green)
-- [x] [agent] W4/NSP-04 audit chain — proven by
-  commit (000062 trigger+verify + wrapper + 9 tests;
-  store/server suites + policy green)
+- [x] [agent] W4/NSP-04 audit chain — implementation
+  complete (000062 trigger+verify + wrapper + 9 tests);
+  PROOF BLOCKED pending W4-followup (concurrency test
+  asserts false fork diagnosis; no filed transcript;
+  see w4-concurrency-adversarial-review-v1.md; do not
+  treat prior green as acceptance).
 - [x] [agent] W5/NSP-05 policy audit — proven by
   commit (B1/F audit table in plan §13, zero surviving
   knobs; 9 RLS predicates + regression test; suites
@@ -403,6 +406,13 @@ DEPENDENCY-GATED (needs W8+W9+W6fetch+OD-2+OD-5).
   commit (governed operator + Docker rehearsal green;
   Neon T2 skip-honest; no cutover path exists; policy
   green; audit-chain failure pre-existing, reported)
+  Audit note: promotion never touches audit rows
+  (allowlist excludes app.audit_events); chain-era
+  audit continuity is UNDEFINED (no copy/verify/
+  anchor path) — open follow-up item, not a W9
+  defect. Rehearsal-green claim downgraded to
+  UNVERIFIABLE-AS-ATTRIBUTED (transcripts unlinked);
+  rerun + link on next promotion change.
 - [x] [agent] W6-followup fetch reproducibility —
   proven by commit (offline-vendor model: vendored
   build green + modules.txt enforcement + vendor in
@@ -412,6 +422,13 @@ DEPENDENCY-GATED (needs W8+W9+W6fetch+OD-2+OD-5).
   DEPENDENCY-GATED (closed until W8+W9+W6fetch+OD-2+
   OD-5 proven; digest chain + min_secrets_version +
   networking + health + rollback preserved)
+- [ ] [agent] W4-followup link-ordered verification
+  (000064 + corpus + canonicalization) — proven by
+  gated transcripts per w4-followup-and-test-gate-
+  plan-v1.md Part 1 exit criteria.
+- [ ] [agent] Test-gate remediation (G2–G6 above) —
+  proven by merged message fix + CI/binding change +
+  evidence rule + reclassifications recorded.
 - [ ] [agent] W11/V2P4-01 summarizer slice — NOT RUN
 - [ ] [agent] W12/V2P4-02 notifier slice — NOT RUN
 - [ ] [agent] W13/V2P4-03..07 proof battery — NOT RUN
@@ -717,3 +734,14 @@ DEPENDENCY-GATED (needs W8+W9+W6fetch+OD-2+OD-5).
   server+admit 318/0/0, pr 24/0/0, policy green).
   W6 fetch gate CLOSED (proxy horn rejected with
   reason); restore UNPROVEN retained.
+- 2026-12-07: W4-followup + writer fix + test-gate
+  DONE + pushed (8d07c8b; 000064 link verifier + 000065
+  lock-ordered head + 31-test corpus 5× green + G2/G5/
+  G6; full store 108/0/4 honest-T2; server+cmd 523/0/7
+  honest-T2; policy green). STRUCTURAL FINDING: writer
+  forked (review induction invalid — alloc order ≠
+  commit order); trigger fix owner-authorized on
+  repro evidence. F5 skipped (owner condition); G3/G4
+  pending owner fork decision; W4 proof-BLOCKED clears
+  on owner evidence-linkage (see w4-followup-evidence-
+  v1.md). 000062-on-Neon UNVERIFIED (no binding).
