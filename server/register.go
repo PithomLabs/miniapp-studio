@@ -18,14 +18,10 @@ package server
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
-	"sort"
 
 	"github.com/PithomLabs/miniapp-studio/admit"
 	"github.com/PithomLabs/miniapp-studio/mcp"
@@ -33,13 +29,6 @@ import (
 	"github.com/PithomLabs/miniapp/audit"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-)
-
-// Snapshot size bounds (fail closed; Miniapp sources are small).
-const (
-	maxSnapshotFileBytes  = 1 << 20
-	maxSnapshotTotalBytes = 32 << 20
-	maxSnapshotFiles      = 4096
 )
 
 // RegisterCode snapshots a workspace subtree against an
@@ -96,48 +85,19 @@ func (s *Server) RegisterCode(ctx context.Context, tenant string, sub mcp.CodeSu
 	if err != nil || !st.IsDir() {
 		return out, fmt.Errorf("server: snapshot path is not a directory")
 	}
-	// Read + hash the tree (shared traversal with admission).
-	rels, err := admit.ListAllFiles(target)
+	// Read + hash the tree via the shared primitive (same
+	// traversal, limits, and manifest bytes admission and PR
+	// preparation use — one algorithm, no drift).
+	td, err := admit.DigestTree(target)
 	if err != nil {
 		return out, err
 	}
-	if len(rels) > maxSnapshotFiles {
-		return out, fmt.Errorf("server: snapshot holds %d files (max %d)", len(rels), maxSnapshotFiles)
+	digest := td.Digest
+	manifestRaw := td.ManifestRaw
+	rels := make([]string, 0, len(td.Files))
+	for _, f := range td.Files {
+		rels = append(rels, f.Path)
 	}
-	sort.Strings(rels)
-	type blob struct {
-		path string
-		sum  string
-		size int64
-		raw  []byte
-	}
-	blobs := make([]blob, 0, len(rels))
-	var total int64
-	for _, rel := range rels {
-		raw, err := os.ReadFile(filepath.Join(target, rel))
-		if err != nil {
-			return out, fmt.Errorf("server: snapshot read %s: %w", rel, err)
-		}
-		if len(raw) > maxSnapshotFileBytes {
-			return out, fmt.Errorf("server: snapshot file %s over %d bytes", rel, maxSnapshotFileBytes)
-		}
-		total += int64(len(raw))
-		if total > maxSnapshotTotalBytes {
-			return out, fmt.Errorf("server: snapshot over %d bytes total", maxSnapshotTotalBytes)
-		}
-		sum := sha256.Sum256(raw)
-		blobs = append(blobs, blob{rel, "sha256:" + hex.EncodeToString(sum[:]), int64(len(raw)), raw})
-	}
-	manifest := make([]map[string]any, len(blobs))
-	for i, b := range blobs {
-		manifest[i] = map[string]any{"path": b.path, "sha256": b.sum, "size": b.size}
-	}
-	manifestRaw, err := json.Marshal(map[string]any{"files": manifest})
-	if err != nil {
-		return out, err
-	}
-	treeSum := sha256.Sum256(manifestRaw)
-	digest := "sha256:" + hex.EncodeToString(treeSum[:])
 	// Derived contract + fingerprint for the cross-version
 	// check (best effort: unparseable trees record empty and
 	// fail later at Verify, which owns rule judgment).
@@ -181,7 +141,7 @@ func (s *Server) RegisterCode(ctx context.Context, tenant string, sub mcp.CodeSu
 		_, err = tx.Exec(ctx, `INSERT INTO studio.source_snapshots
 			(tenant_id, digest, project_id, plan_id, plan_version, manifest, derived_fingerprint, derived_contract, file_count, idempotency_key)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-			tenant, digest, sub.ProjectID, sub.PlanID, sub.PlanVersion, string(manifestRaw), derivedFP, string(derivedRaw), len(blobs), sub.IdemKey)
+			tenant, digest, sub.ProjectID, sub.PlanID, sub.PlanVersion, string(manifestRaw), derivedFP, string(derivedRaw), len(td.Files), sub.IdemKey)
 		if err != nil {
 			var pgErr *pgconn.PgError
 			if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -198,14 +158,14 @@ func (s *Server) RegisterCode(ctx context.Context, tenant string, sub mcp.CodeSu
 			}
 			return err
 		}
-		for _, b := range blobs {
+		for _, b := range td.Files {
 			if _, err := tx.Exec(ctx, `INSERT INTO studio.snapshot_files
 				(tenant_id, snapshot_digest, path, blob_digest, bytes) VALUES ($1, $2, $3, $4, $5)`,
-				tenant, digest, b.path, b.sum, b.raw); err != nil {
+				tenant, digest, b.Path, b.Sum, b.Raw); err != nil {
 				return err
 			}
 		}
-		out = mcp.CodeReceipt{SnapshotID: digest, Digest: digest, Manifest: string(manifestRaw), FileCount: len(blobs)}
+		out = mcp.CodeReceipt{SnapshotID: digest, Digest: digest, Manifest: string(manifestRaw), FileCount: len(td.Files)}
 		ev = registerAuditEvent(tenant, sub, out, "registered")
 		return svc.InsertTx(ctx, tx, ev)
 	})
