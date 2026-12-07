@@ -377,8 +377,13 @@ NSP-*). Execution authorized 2026-12-07 (owner GO).
   digest-bound sandbox.spec evidence; 7 sandbox tests:
   flags/spec/fetch/exfil/ephemeral/kill/recorded;
   server/cmd suites + policy green; restore UNPROVEN)
-- [ ] [agent] W15/NSP-15 Machines adapter — NOT RUN
-- [ ] [agent] W7/NSP-07 Tier-2 credentials — NOT RUN
+- [x] [agent] W15/NSP-15 Machines adapter — proven by
+  commit (adapter + reconciler + fake + 21-test battery;
+  OD-5 probe + proof gate + fences; suites + policy
+  green; live proof awaits owner OD-5 run)
+- [x] [agent] W7/NSP-07 Tier-2 credentials — proven by
+  commit (creds injector + refusal battery + admission
+  clause; suites + policy green; OD-2 acceptance open)
 - [ ] [agent] W8/V2P3-02 PR adapter — NOT RUN
 - [ ] [agent] W9/V2P3-03 promotion — NOT RUN
 - [ ] [agent] W10/V2P3-05+06 deploy + handoff — NOT RUN
@@ -660,3 +665,10 @@ NSP-*). Execution authorized 2026-12-07 (owner GO).
   live-detector exfil control + 20s kill proof;
   server/cmd suites + policy green; Sprite stub
   retained, restore UNPROVEN).
+- 2026-12-07: R2a pushed (0154ba0; OpenAPI-grounded:
+  name non-unique, secrets wire pins, freshness
+  binding). W15 DONE + pushed (21360e7; adapter +
+  reconcile + fake + probe + fences; OD-5 run ready,
+  execution owner-side). W7 DONE + pushed (ba449df;
+  creds injector + refusal battery + admission
+  clause; OD-2 open).
