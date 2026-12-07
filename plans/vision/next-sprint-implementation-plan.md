@@ -717,7 +717,10 @@ done, (13) Risks and fallback behavior.
    deploy flow; owner-provided credentials via
    existing secrets workflow (V2P3-07 pattern);
    deploy-time resolution outside agent context (via
-   W15 secrets API); `exposure: process` recorded on
+   W15 secrets API); the returned secrets version is
+   bound into the Machine create (`min_secrets_version`,
+   R2a) so the deploy provably sees the injected
+   generation; `exposure: process` recorded on
    approval/deploy records; rotation = explicit
    re-inject + restart; refusal battery.
 6. Explicitly excluded work: generic minting, gateway,
@@ -824,7 +827,8 @@ done, (13) Risks and fallback behavior.
    environment → push to `registry.fly.io/<app>` →
    record the immutable digest from push output
    (`repo@sha256:…`, never a mutable tag) → create
-   the Machine with `config.image=<digest-URI>` →
+   the Machine with `config.image=<digest-URI>` +
+   `min_secrets_version` from the W7 injection →
    read back `image_ref.digest` on the Machine and
    verify equality before health checks; if the API
    rejects digest-form `config.image` → typed
@@ -1029,7 +1033,10 @@ done, (13) Risks and fallback behavior.
    live-API divergence is a typed finding, never a
    silent substitution): CreateMachine →
    `POST /v1/apps/{app}/machines` with deterministic
-   unique `name` = f(deploy-id), `config.image`, and
+   `name` = f(deploy-id) (operability/debug signal
+   ONLY — the OpenAPI spec states names are NOT
+   required unique, overriding the prose docs; R2a),
+   `config.image`, and
    `config.metadata{deployment-id, merge-sha,
    image-digest}`; ListMachines →
    `GET .../machines?metadata.deployment-id=<id>`
@@ -1041,19 +1048,31 @@ done, (13) Risks and fallback behavior.
    machine config. Reconcile-or-create: create → on
    timeout/ambiguous error, ListMachines by
    deployment-id → exactly one match: ADOPT only if
-   the triple (metadata deployment-id, name,
-   `image_ref.digest`) matches the intent, else typed
-   conflict; zero matches: exactly one retry, then
-   typed failure; MORE THAN ONE match: typed
-   conflict, fail closed (never auto-pick — metadata
-   has no server-side uniqueness). Concurrent
-   creators: Studio-side advisory serialization per
-   deploy-id; a race that still duplicates surfaces
-   as conflict, never silent merge. Idempotent
-   lifecycle (deploy id per merge-SHA+env; states +
-   rollback target); typed errors (denied /
-   not-found / conflict / unproven); redaction tests
-   (secret values never in errors/logs). Integration
+   the intent triple (metadata deployment-id, name,
+   `image_ref.digest`) matches exactly, else typed
+   conflict — uniqueness comes from deployment-id,
+   never from name (R2a); zero matches: exactly one
+   retry, then typed failure; MORE THAN ONE match:
+   typed conflict, fail closed (never auto-pick —
+   metadata has no server-side uniqueness).
+   Concurrent creators: Studio-side advisory
+   serialization per deploy-id; a race that still
+   duplicates surfaces as conflict, never silent
+   merge. Secrets wire pins (OpenAPI-verified R2a):
+   SecretsSet → `POST .../secrets/{name}`
+   (`{"value"}`) or bulk `POST .../secrets`
+   (`{"values"}`), returning `{version}`;
+   SecretsList → `GET .../secrets` (names+digests;
+   the client MUST NEVER send `show_secrets=true` —
+   fenced in code + test); freshness binding: every
+   create passes `min_secrets_version` from the set
+   response so the Machine provably sees the
+   injected generation. Idempotent lifecycle
+   (deploy id per merge-SHA+env; states + rollback
+   target); typed errors (denied / not-found /
+   conflict / unproven); redaction tests (secret
+   values never in errors/logs — including the
+   set-response value echo). Integration
    boundary: W7 calls SecretsSet/SecretsList ONLY;
    W10 calls provision/deploy/health/networking ONLY
    — enforced by an import-graph fence test (V2P0-12
@@ -1093,7 +1112,11 @@ done, (13) Risks and fallback behavior.
     names+digests-only assertion; networking
     ensure/idempotency (IP allocate recorded by
     type; services asserted in config);
-    live create+destroy on throwaway app.
+    live create+destroy on throwaway app;
+    show_secrets fence (list query never contains
+    show_secrets — assert on the captured wire
+    query); min_secrets_version passthrough (create
+    body carries the injected generation).
 11. Evidence deliverable: battery log + live
     transcript (or UNRUN record) + fence output.
 12. Definition of done: adapter merged + green +
@@ -1108,6 +1131,9 @@ done, (13) Risks and fallback behavior.
     server-side metadata filtering differs from
     docs → fallback: client-side filter over full
     app list (bounded: one app holds few Machines).
+    R2a: prose-docs vs OpenAPI divergence on name
+    uniqueness → fallback: spec wins (recorded in
+    §5); OD-5 re-verifies live.
 
 ## 10. Dependencies and execution order
 
