@@ -403,9 +403,11 @@ DEPENDENCY-GATED (needs W8+W9+W6fetch+OD-2+OD-5).
   commit (governed operator + Docker rehearsal green;
   Neon T2 skip-honest; no cutover path exists; policy
   green; audit-chain failure pre-existing, reported)
-- [ ] [agent] W6-followup fetch reproducibility — OPEN
-  GATE (approved-proxy proof OR offline-vendor model
-  with reproducibility evidence; restore UNPROVEN)
+- [x] [agent] W6-followup fetch reproducibility —
+  proven by commit (offline-vendor model: vendored
+  build green + modules.txt enforcement + vendor in
+  digest + honest Go-limitation pin; suites green;
+  restore UNPROVEN retained)
 - [ ] [agent] W10/V2P3-05+06 deploy + handoff —
   DEPENDENCY-GATED (closed until W8+W9+W6fetch+OD-2+
   OD-5 proven; digest chain + min_secrets_version +
@@ -710,3 +712,8 @@ DEPENDENCY-GATED (needs W8+W9+W6fetch+OD-2+OD-5).
   order (higher id can chain before lower commits).
   Fix direction: verify must follow prev_hash links.
   Left for W4-followup (out of W9 scope).
+- 2026-12-07: W6-followup DONE + pushed (6e86821;
+  offline-vendor model + 5 proofs + vendor-in-digest;
+  server+admit 318/0/0, pr 24/0/0, policy green).
+  W6 fetch gate CLOSED (proxy horn rejected with
+  reason); restore UNPROVEN retained.
