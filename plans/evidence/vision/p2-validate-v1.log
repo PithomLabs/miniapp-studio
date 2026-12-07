@@ -1,0 +1,64 @@
+# V2P2-05 validate.run/details + sandbox placement (v1) — 2026-12-06
+
+## Implementation
+
+- `store/migrations/000061_validation_runs.{up,down}.sql`:
+  runs (snapshot FK = registered-only at the DB,
+  one-active-per-snapshot partial unique, idemkey) +
+  checks (verdict + evidence, insert-only).
+- `server/validate.go`: join-or-create runs (redelivery
+  converge, active join, rerun new id), snapshot lookup
+  + project match, materialize-to-scratch (SafeRelPath),
+  static validators via admit.Verify, continuity check,
+  backend execution (full set), atomic state + checks +
+  audit. validate.details (all/one check).
+- Backends: dockerSandbox (pinned golang:1.24-bookworm,
+  --network=none, ro source, scratch work, bounded
+  output, ctx timeouts) default; spriteBackend stub
+  fails closed until the V2P3-07 grant (lifecycle
+  precedent). Unavailable backend refuses BEFORE
+  persisting rows.
+- Contract continuity (V2P2-02 follow-through): per-op
+  fingerprints vs latest ancestor for the same plan;
+  same-Version-changed-contract = FAIL; bumps/new/
+  removals/first-runs pass with notes. Unversioned
+  (Class A) changes note without failing.
+- `mcp/`: ValidateService + validate_run COMMAND
+  (owner+worker) + validate_details READ (all) + serve
+  wiring. Surface 31→33 (deliberate).
+- Fence interaction: server/validate.go execs the docker
+  CLI → noinvoke pin extended with file+func scoping
+  (only Available/dockerRun in validate.go; `go` still
+  refused there). Verified non-vacuous (temp violation
+  FAIL → removed PASS).
+
+## Tests (all green, Docker PG18, studio v61)
+
+- server: default run (3 static checks pass), details
+  (all/named/unknown), redelivery + join (no fork,
+  empty checks while running), unknown snapshot,
+  continuity (reuse FAIL / bump PASS / first PASS),
+  full-set backend fail propagation, unavailable
+  backend refuses without persisting.
+- Real Docker sandbox: go version/vet/test pass on
+  clean tree AND fail on broken tree (executed,
+  unskipped); sprite stub closed (both methods).
+- mcp: run/details wire + denials + unbound; noinvoke
+  33/33 + depth; contract harness intact.
+- Full suites: server/cmd exit 0, admit + mcp ok.
+- Transcripts: localgate-...T082045Z-p3014550
+  (validate), ...T082220Z-p3019509 (backends),
+  ...T082518Z-p3032030 (server full),
+  ...T082549Z-p3036706 (cmd/studio full).
+
+## Known limitations (honest)
+
+- Crash-orphaned `running` rows need a reaper/timeout
+  (V2P3 maintenance; documented, not silent).
+- Sprite execution awaits the V2P3-07 grant.
+- Validator sets: default|full only (frozen shape).
+
+## Verdict
+
+V2P2-05 PASS (runs + evidence + sandboxed execution +
+cross-version enforcement).

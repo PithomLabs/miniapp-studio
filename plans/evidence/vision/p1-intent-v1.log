@@ -1,0 +1,57 @@
+# V2P1-02 intent.submit + Intent Contract freeze/hash (v1) — 2026-12-06
+
+## Implementation
+
+- `envelope/intent.go` (new, stdlib leaf): `IntentContract`
+  (studio-plan/v1) + `FreezeIntent` (canonical JSON) +
+  `HashIntent` (hex sha256) + bounds mirroring the frozen
+  MCP request validation.
+- `store/migrations/000056_intent_contract.{up,down}.sql`:
+  `digest` + `idempotency_key` + per-tenant unique key +
+  postconditions. Chain now v56.
+- `server/intent.go` (new): `SubmitIntent` — spec
+  sanitize mapping (SanitizeLine/Text) → freeze/hash →
+  budget-envelope gate (fail closed) → project exists →
+  per-project advisory xact lock → INSERT ... ON CONFLICT
+  DO NOTHING (redelivery converges) → atomic
+  `audit.InsertTx` (tool intent.submit, invocation =
+  caller UUID key) → post-commit Log.
+- `mcp/`: `IntentService` interface + `SetIntentService`
+  (commands never ride the read binding),
+  `frameworkCommands` table (own "(framework command)"
+  registration), `intentSubmit` handler (owner + worker
+  allowed, tenant-read audited-denied, strict decode +
+  frozen Validate, nil-service → unproven), serve wiring
+  in `cmd/studio/mcp.go`. Surface 24→25 (deliberate;
+  noinvoke + count pins updated).
+
+## Tests (all green)
+
+- envelope: freeze determinism, 5 material-change flips,
+  6 refusals.
+- server: round trip (row + IR + digest + audit + state
+  reflection), redelivery convergence (1 row), 5 refusal
+  paths, 8-way concurrent same-key → exactly 1 row.
+- mcp: wire submit via owner + worker (service reached,
+  server-derived attribution), tenant-read denied without
+  service contact, 3 bad shapes refused, unbound →
+  unproven.
+- Full suites: envelope ok, mcp ok, server exit 0,
+  cmd/studio 313/0 (Docker PG18, studio v56).
+- HARD-GATE interaction: V2P1-01's server→admit edge
+  pulled admit's os/exec into the noinvoke closure;
+  fence correctly failed. Resolved by generalizing the
+  toolchain pin (dbenv + admit, literal-`go` + one
+  documented `cc --version` cgo probe) and fixing the
+  previously dead dbenv-pin branch. Pin verified
+  non-vacuous (temp violation → FAIL, removed → PASS).
+- Transcripts:
+  plans/evidence/test-overhaul/localgate-20261206T064606Z-p2812990/ (intent tests)
+  plans/evidence/test-overhaul/localgate-20261206T064940Z-p2815851/ (server full)
+  plans/evidence/test-overhaul/localgate-20261206T065008Z-p2817139/ (cmd/studio 313/0)
+
+## Verdict
+
+V2P1-02 PASS: freeze/hash + idempotent submit + audit +
+MCP command + class gates proven, hard gate intact and
+strengthened.

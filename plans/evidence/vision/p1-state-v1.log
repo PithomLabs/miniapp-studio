@@ -1,0 +1,55 @@
+# V2P1-05 expanded project.state + resume (v1) — 2026-12-06
+
+## Implementation
+
+- `mcp/framework.go`: `ProjectStateData` gains `approvals`
+  (open requests; decided rows stay out). Validations/PR/
+  deployment remain empty/absent with documented owners
+  (V2P2-05/V2P3).
+- `server/projectstate.go` rewritten: intent + plan digests,
+  budget envelope summary (presence + per-scope
+  ceiling/consumed), open approvals (UTC-text expiry for
+  byte-stable resume), full allowed-next chain
+  (intent.submit → approval.request → plan.submit →
+  approval.request → approval.status → code.register).
+- `server/approval.go`: completion now advances the subject
+  row (intent/plan → approved) in the same transaction —
+  no approved request with a stale subject, ever. Found
+  and fixed while writing the lifecycle test (previously
+  the ceremony approved the request and orphaned the
+  subject state).
+
+## Tests (all green, Docker PG18)
+
+- TestProjectStateLifecycle: 5 stages end to end through
+  real services (register → intent → approve → plan →
+  request → approve), asserting digests, envelope,
+  approvals list/clearing, and every allowed-next hop.
+- TestProjectStateResume: fresh pool + fresh Server over
+  the same rows returns byte-identical state JSON.
+- Full suites: server exit 0 (incl. pre-existing state
+  shape tests), mcp ok.
+- Transcripts: localgate-20261206T071247Z-p2865098
+  (lifecycle+resume), ...T071312Z-p2865776 (server full).
+
+## Known limitations (honest)
+
+- Caller→project binding is tenant-scoped (no project-
+  membership model exists); fine for Phase 1.
+- Validations/PR/deployment sections unfilled (owned by
+  V2P2-05/V2P3, not stubbed with fake data).
+
+## Verdict
+
+V2P1-05 PASS.
+
+## Addendum (§8.3 audit, same day)
+- Vision §8.3 names profile, framework versions, and granted
+  capabilities: added `profile`, `framework{contract,api,
+  classes}`, and `granted_caps[]` (active+unexpired+oracle-
+  valid, tenant-scoped) with stage assertions. Validators/
+  PR/deployment/snapshot sections stay honestly empty
+  (V2P2-05/V2P3/V2P2-04 own them). "Allowed-next classes"
+  read as operation identifiers (tool names), per the §7
+  matrix's concrete form.
+- Transcript: localgate-20261206T071407Z-p2867484 (exit 0).

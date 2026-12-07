@@ -1,0 +1,3 @@
+task: [vision:skills:lint] ./scripts/vision/skill-lint.sh 'skills/catalog'
+LINT OK: skills-author 1.0.0 sha256:15860b4069496074977d07b8b74cf0d4d5236c8fe12dcbc1c2ad2d509dd5dbcb
+LINT OK: studio-agent-worker 1.0.0 sha256:81f0af7d62c926fe2a27d653efdc33b813d518a3fc50e6c7e47c7cc3593b260f

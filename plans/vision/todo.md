@@ -347,6 +347,31 @@ merge; owner dirty/untracked files preserved untouched).
 - [ ] [agent] Retire planning track state; link final
   evidence index — proven by index file
 
+## Next sprint (prompt79, approved 2026-12-07). Verdict: NOT RUN
+
+Plan: `plans/vision/next-sprint-implementation-plan.md` (16
+units W0–W15; V2P3/V2P4 IDs reused where they exist, else
+NSP-*). Execution authorized 2026-12-07 (owner GO).
+
+- [x] [agent] W0/NSP-00 converge held-out Phases 0–2 — proven
+  by slice commits bf3ea09 (mcp) + bdbec32 (migrations) +
+  3b24f23 (server) + 5bb759f (skills) + docs slice
+- [ ] [agent] W1/NSP-01 MCP completion — NOT RUN
+- [ ] [agent] W2/NSP-02 local toolkit — NOT RUN
+- [ ] [agent] W3/NSP-03 validate-local + parity — NOT RUN
+- [ ] [agent] W4/NSP-04 audit chain — NOT RUN
+- [ ] [agent] W5/NSP-05 policy audit — NOT RUN
+- [ ] [agent] W6/NSP-06 sandbox proof — NOT RUN
+- [ ] [agent] W15/NSP-15 Machines adapter — NOT RUN
+- [ ] [agent] W7/NSP-07 Tier-2 credentials — NOT RUN
+- [ ] [agent] W8/V2P3-02 PR adapter — NOT RUN
+- [ ] [agent] W9/V2P3-03 promotion — NOT RUN
+- [ ] [agent] W10/V2P3-05+06 deploy + handoff — NOT RUN
+- [ ] [agent] W11/V2P4-01 summarizer slice — NOT RUN
+- [ ] [agent] W12/V2P4-02 notifier slice — NOT RUN
+- [ ] [agent] W13/V2P4-03..07 proof battery — NOT RUN
+- [ ] [agent] W14/NSP-14 deprecation marking — NOT RUN
+
 ## Activity log
 
 - 2026-12-06: planning deliverables proposed (plan.md v1,
@@ -569,3 +594,14 @@ merge; owner dirty/untracked files preserved untouched).
   worktree preserved (313 entries, no stash/clean).
   NF-01/02/04 untouched. AP1 GitHub publication audit next
   (separate step; no commits yet).
+- 2026-12-07: AP1 PUBLISHED (ap1-publication-audit-v1.log):
+  commit aa439e8 → origin/vision-v2.2 (346 files, file-by-file
+  triage, isolated-worktree gates all green). Held out intact:
+  mcp/orch/skills/store tracks, server surface (needs MCP2
+  types — lands with that track), governance bundle, binaries.
+  Audit fixed pre-push: drift gate → admit/, tech-boundary
+  redactions, wireschema vet split, canary literal split.
+  Worktree retains 215 excluded entries, verified intact.
+- 2026-12-07: Sprint execution authorized (owner GO on
+  prompt79 R2 plan). W0 converging held-out Phases 0–2
+  in slices; NSP-* tracker section opened above.

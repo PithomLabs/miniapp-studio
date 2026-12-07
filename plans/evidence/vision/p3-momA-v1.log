@@ -1,0 +1,52 @@
+# V2P3-01A Mom n Pop Class A demo (v1) — 2026-12-06
+
+## Implementation
+
+- `miniapps/mom-n-pop/`: v3 Class A estimator slice —
+  estimate.create (Command), estimate.get (keyed
+  Query), lead.search (Unkeyed Query). Zero Uses,
+  zero versions, pure logic + seeded demo store
+  (production Neon seam marked, not faked).
+  Vendored SDK under third_party/ (drift-tested).
+  miniapp.json contract derived (not hand-made):
+  fingerprint
+  sha256:5d2e18dd416f0ec0bd86fb46c2d95b74cc3ea5b690b8d6ca48229ff669f1134e,
+  `studio contract check` MATCH.
+- `server/v3loop_test.go` (new): shared loop
+  mechanics — miniappTree, v3FundWorld/v3Grant,
+  runV3FullLoop (7-check full-set assertion),
+  assertVendorDrift. `server/golden_test.go`
+  rewritten onto it with identical assertions;
+  `server/momnpop_test.go` proves the Mom loop on
+  an A-only, zero-capability plan + stored-contract
+  vacuity guard (3 Mom ops present, no versions).
+- Pre-v3 estimator at `miniapps/mom_n_pop/`
+  untouched (reference, not demo).
+
+## Admission finding (framework correct, demo fixed)
+
+First Mom run failed v3-admission: LogicalKey
+helpers lived in estimates.go while Spec literals
+sit in main.go → "opaque LogicalKey". The rule
+explicitly requires a func literal or same-file
+func so admission sees the derivation. Moved
+EstimateKey/GetKey to main.go, regenerated the
+manifest (fingerprints now bound), re-proven.
+No framework change.
+
+## Proof
+
+- mom 2/2 + golden 4/4 + validate 4/4:
+  plans/evidence/test-overhaul/localgate-20261206T085539Z-p3122727/proof.json
+  (exit 0)
+- mom tree standalone:
+  `go build`, `go vet`, `go test` green in
+  miniapps/mom-n-pop (go 1.24 directives).
+
+## Verdict
+
+V2P3-01A AGENT-COMPLETE. Mom n Pop Class A runs
+the full Studio loop (intent→plan→approve→
+register→validate with real sandbox build/vet/
+test) on an A-only plan. Class B/C/D excluded
+by construction; their gates stay closed.

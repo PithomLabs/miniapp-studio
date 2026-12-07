@@ -1,0 +1,82 @@
+# V2P2-07 Class A golden proof (summarizer) (v1) — 2026-12-06
+
+## Implementation
+
+- `miniapps/golden-summarizer/`: real Class A Miniapp
+  (Command estimate.create + Query lead.search, vendored
+  SDK under third_party/ via replace, miniapp.json with
+  derived contract, unit tests, README). go directives
+  pinned to 1.24 (sandbox image is golang:1.24; local
+  `go mod tidy` re-bumps to the host toolchain, so the
+  pin is applied after tidy and asserted by drift).
+- `server/golden_test.go`: TestGoldenFullLoop
+  (workspace→intent→plan→approve→register→validate→
+  state end-to-end with the REAL docker sandbox
+  backend), TestGoldenDeterminism (two identical
+  registrations converge on one digest + identical
+  run verdicts), TestGoldenTenantIsolation (cross-
+  tenant reads of state/summary/approval/details
+  refused through an APP-ROLE server; superuser
+  owner pools bypass RLS so the owner server cannot
+  prove isolation), TestGoldenVendorDrift
+  (third_party/sdk byte-identical to sdk/).
+- `.gitignore`: golden build output excluded.
+
+## Root-cause fixes made during this unit
+
+1. Toolchain skew: sandbox go-test failed with
+   `go.mod requires go >= 1.27.3` (image carries
+   go1.24). Pinned sdk + golden + vendored go.mods
+   to `go 1.24` (no post-1.24 language/stdlib
+   features used; verified by grep + local test).
+2. Test-role mirror gap: dbenv test role lacked ALL
+   SOS tables, so any app-role (RLS-enforced) read
+   failed with 42501. Extended the mirror with the
+   exact live verb shapes (SELECT/INSERT/UPDATE:
+   projects/intents/plans/approval_requests/
+   skill_versions/validation_runs/
+   webauthn_credentials; SELECT/INSERT:
+   source_snapshots/snapshot_files/
+   validation_checks) and extended
+   TestPrivilegeParity with the same tables
+   (incl. TRUNCATE-negative pins).
+3. Vacuous validate fixtures (pre-existing,
+   deterministic, reproduced in isolation BEFORE
+   any golden file ran): validate fixtures
+   imported `fixture.local/miniapp`, which the
+   v3 extractor does not recognize
+   (sdkImportPath is the real SDK path), so
+   DeriveContract returned zero ops with zero
+   findings; register stored empty contracts and
+   all four checks passed on empty-vs-empty.
+   Fixed by importing the real SDK path,
+   parameterizing the world plan classes
+   (continuity needs a B-bearing plan),
+   correcting the stale 3-check pin to the
+   intended 4-check default set (coherence is
+   deliberate V2P2-03 behavior), and adding a
+   stored-contract vacuity guard asserting the
+   fixture op is present.
+
+## Proof
+
+- golden 4/4:
+  plans/evidence/test-overhaul/localgate-20261206T084119Z-p3072013/proof.json
+  (exit 0; FullLoop/Determinism/Isolation/VendorDrift)
+- validate 4/4 (real derivation; v2 version-reuse
+  genuinely FAILS, v3 bump passes):
+  plans/evidence/test-overhaul/localgate-20261206T084605Z-p3086713/proof.json
+  (exit 0)
+- store full incl. extended parity (66 pass):
+  plans/evidence/test-overhaul/localgate-20261206T084042Z-p3070897/proof.json
+  (exit 0)
+- server full 121/0:
+  plans/evidence/test-overhaul/localgate-20261206T084655Z-p3087515/proof.json
+  (exit 0)
+
+## Verdict
+
+V2P2-07 AGENT-COMPLETE. Golden transcript proves
+the full agent loop on a real Class A Miniapp with
+real sandbox execution, RLS-backed tenant
+isolation, byte-determinism, and vendor fidelity.

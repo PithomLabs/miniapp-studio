@@ -1,0 +1,40 @@
+# V2P2-02 derived-contract comparison (v1) — 2026-12-06
+
+## Implementation
+
+- `admit/derived.go` (new): DeriveContract (registrations
+  + key fingerprints via gofmt-canonical form + sites with
+  names/verbs/caps/signals + Approval declarations) →
+  canonical fingerprinted form; CompareContract (field-
+  level divergence findings; absent declaration fails
+  closed; fingerprint tripwire). Wired into CheckEx via
+  a shared single-parse suite (no duplicate findings).
+- Manifest gains optional `contract` section (backward
+  compatible; v3 code without one fails closed, non-v3
+  code unaffected — opt-in gate).
+- `studio contract check <dir>` CLI (text|json, exit
+  0/1, read-only) for agent bootstrap + CI.
+- Honest boundaries (frozen §18): cross-version history
+  (same-Version-changed-contract bypass) needs the
+  per-version fingerprint registry landing with V2P2-04
+  snapshots — designed, NOT claimed here. R1 grant
+  binding also lands at V2P2-04 intake (stateful).
+
+## Tests (all green)
+
+- fail-derived-mismatch (exact tampered-permission
+  finding), fail-derived-missing (fail-closed),
+  fingerprint stability across runs.
+- CLI: match/mismatch-JSON (tampered finding asserted
+  after catching one vacuous-path bug: wrong relative
+  depth passed for the wrong reason — fixed + hardened),
+  usage refusals.
+- Full admit suite green (incl. all V2P2-01 fixtures),
+  mcp green, cmd/studio full green (Docker).
+- Transcript: localgate-20261206T080625Z-p2968650
+  (cmd/studio full, exit 0).
+
+## Verdict
+
+V2P2-02 PASS (declared-vs-derived; history registry
+designed for V2P2-04).

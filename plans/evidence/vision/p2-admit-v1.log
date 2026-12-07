@@ -1,0 +1,54 @@
+# V2P2-01 admit/ to v3 §3.3 scope (v1) — 2026-12-06
+
+## Implementation
+
+- `admit/v3register.go` (new): AST extraction of v3
+  registrations (Query/Command/Job/Batch/Flow + Spec +
+  Unkeyed/WithSignals/source/handler + Approval decls).
+  Qualifier-agnostic by necessity (v3 SDK lands in
+  V2P2-06); records observed qualifier for the later
+  tightening. Literal-first-arg calls excluded (kills
+  the `exec.Command("curl",…)` collision structurally).
+- `admit/v3rules.go` (new): static §3.3 subset wired into
+  CheckEx — permission/shape, LogicalKey presence+literal
+  +determinism-scan, Unkeyed placement, async Version,
+  capability identifier+declared resolution, Effect→Uses
+  membership (identifier refs; dynamic = runtime per
+  §11.4), Class A provider ban (Uses + Effect/Load),
+  Batch source presence, Approval arity/binding/policy/
+  expiry + Authorize I/O lint, Flow handler literal,
+  manifest-class coherence. Rule IDs v3/*.
+- Static/runtime divisions (frozen §18, documented in
+  code): R1-binding → V2P2-02 + engine ingress; R5/R6
+  declaration content → adapter admission + runtime;
+  R8 → V2P2-02 entirely; R9/R10 content → adapter/
+  conformance; R11 pinning → runtime; R12 tx policy →
+  runtime profile consumed by Verify (V2P2-03) +
+  executor startup, VALUES TBD WITH RUNTIME EVIDENCE
+  per §17.1 (nothing fabricated here).
+- 15 fixtures (`pass-v3` + 14 `fail-v3-*`) with per-
+  fixture miniapp stub modules (frozen §3 shapes).
+
+## Tests (all green)
+
+- TestV3PassClean (0 findings), TestV3Fixtures (14/14
+  target rules fire; B/C/D orthogonal classbind marker
+  findings documented as fixture-realism limits),
+  TestV3ExtractKinds (5 kinds + fields), exclusion
+  regression (exec shapes ignored).
+- Full admit suite green (incl. pre-existing guards —
+  one real collision found + fixed structurally, no
+  test weakened).
+- mcp suite green (noinvoke fence over the extended
+  closure incl. new admit files).
+
+## Follow-ups recorded (not done here)
+
+- Tighten extraction to the real SDK import path when
+  V2P2-06 lands (qualifier field makes it mechanical).
+- R12 concrete default/maximum with runtime evidence.
+- Adapter-side capability/signal declaration admission.
+
+## Verdict
+
+V2P2-01 PASS (static §3.3 scope with honest divisions).

@@ -1,0 +1,76 @@
+# V2P1-04 approval tools + O1 human surface (v1) — 2026-12-06
+
+## Implementation
+
+- `store/migrations/000058_approvals.{up,down}.sql`:
+  approval_requests (digest-pinned, one-open-per-subject,
+  per-tenant idemkey, expiry) + webauthn_credentials
+  (ES256 x/y + sign count). Chain now v58.
+- `approve/v2binding.go`: V2Binding + fingerprint +
+  process-ephemeral HMAC presence proofs (mint/verify;
+  restart-invalidated, never on disk).
+- `approve/webauthn.go`: stdlib-only ES256 assertion
+  verification (challenge single-use/expiry, type/challenge/
+  origin checks, rpIdHash, UP flag, signCount clone
+  detection, DER signature) + challenge store. No new
+  dependency; other algorithms refuse explicitly.
+- `server/approval.go`: RequestApproval (digest→row
+  resolution, substitution defense, advisory serialize,
+  redelivery + re-request converge, stale-open expiry),
+  ApprovalStatus (lazy invalidation on every read),
+  CompleteApproval (proof + pending + currency, atomic).
+  Subjects: intent + plan resolve; capability/deploy
+  refuse as unresolvable (fail closed, documented).
+- `server/ceremony.go`: localhost-only routes (loopback
+  enforced per request): facts page (Studio-derived,
+  challenge mint), WebAuthn complete (verify → sign
+  advance → mint → complete), fallback complete
+  (verify-only; companion minter deferred).
+- `mcp/`: ApprovalService + approval_request COMMAND
+  (owner+worker; read denied+audited) + approval_status
+  READ (all classes; no setter by construction); serve
+  wiring. Surface 27→29 (deliberate).
+- Guard updates (both deliberate, reviewed): MCP human-
+  boundary test narrowed from "approv*" to decision-
+  capable names (request/status mandated by plan2 §7);
+  server headless test gains a narrow ceremony.go-only
+  text/html exception (plan2 §9; no sessions/templates/
+  static still enforced).
+
+## Tests (all green, Docker PG18, studio v58)
+
+- approve: V2 proof round trip + 6 refusals + 6
+  fingerprint flips; WebAuthn round trip + 13 refusals
+  (challenge/origin/type/fields/UP/rpId/signature/key/
+  unknown/consumed/expired/superseded/replay).
+- server: request/status/redelivery/re-request + 4
+  refusals; invalidation-on-change (status expiry +
+  stale completion refusal); complete incl. forged/
+  wrong-facts/double refusals; ceremony page + loopback
+  403 + unknown 404; full HTTP assertion round trip +
+  replay refusal; fallback verify + garbage refusal.
+- §9 RED-TEAM BATTERY (TestApprovalRedTeamBattery):
+  RT1 forged/direct recording fails; RT2 scripted
+  surface automation fails; RT3 substituted digest
+  fails; RT4 old-proof replay vs new facts fails.
+- mcp: request wire via owner+worker (server-derived
+  attribution), request denials (read, bad digest/type,
+  unbound), status wire via all 3 classes + refusals;
+  noinvoke 29/29 + depth; contract harness 7/7.
+- Full suites: approve ok, mcp ok, server exit 0,
+  cmd/studio exit 0.
+- Transcripts: localgate-20261206T070433Z-p2840094
+  (approval/ceremony), ...T070809Z-p2845750 (battery),
+  ...T071030Z-p2855641 (server full),
+  ...T071057Z-p2857152 (cmd/studio full).
+- Honest UNPROVEN: live human gesture + owner
+  enrollment (deferred owner action). Automated tests
+  prove refusal paths, binding, and plumbing only —
+  no presence claim from simulation. No HTTP
+  enrollment endpoint exists (deliberate).
+
+## Verdict
+
+V2P1-04 PASS (agent-owned). Live-presence proof +
+enrollment remain owner-deferred; capability/deploy
+subjects + owner enrollment gate full closure.

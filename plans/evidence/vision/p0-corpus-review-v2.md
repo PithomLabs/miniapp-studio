@@ -21,8 +21,12 @@
 
 ## Owner decision (V2P0-14)
 
-- [ ] APPROVED as corpus v2
+- [x] APPROVED as corpus v2
 - [ ] CHANGES REQUIRED (list below)
 
 Changes / notes:
+
+2026-12-06: owner semantic APPROVAL granted (prompt3 GO
+message). Corpus v2 is the approved golden-intent set.
+Do not reopen without a new owner decision.
 

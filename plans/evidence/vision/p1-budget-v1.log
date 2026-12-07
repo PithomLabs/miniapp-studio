@@ -1,0 +1,44 @@
+# V2P1-07 unified budget API (v1) — 2026-12-06
+
+## Implementation
+
+- Phase 1 schema review decision (plan2 §11): EXTEND
+  orch_budgets, no duplicate ledger.
+- `store/migrations/000059_budget_minor.{up,down}.sql`:
+  'minor' (integer USD cents) joins the I-S6 unit set;
+  down restores loudly (fails if minor rows exist).
+  Chain now v59.
+- `orch/`: UnitMinor + ValidUnit; PrecheckSpend (the PRE
+  half; TryConsume is DURING; ErrNoRows→ErrNoBudget,
+  infra errors pass through raw).
+- `server/plan.go`: real fit gate — set asks must fit
+  (plan, minor) via PrecheckSpend in-tx; nil asks skip
+  the money gate. Closes the V2P1-03 documented gap.
+- `server/budget.go` + MCP `budget_status` READ (all
+  classes): measured envelope rows + agent_spend estimate
+  = sum of active plan asks, labeled measured:false with
+  basis. Serve wiring. Surface 29→30 (deliberate).
+- Nil-slice hardening (found by tests): plan classes/
+  capabilities + approval scopes normalize to [] before
+  insert (pgx nil → SQL NULL violated NOT NULL).
+
+## Tests (all green, Docker PG18, studio v59)
+
+- orch: ValidUnit incl. minor; PrecheckSpend (missing/
+  exact/over/zero/no-consume/bad-unit/negative).
+- server: plan fit (over-ceiling refuses, nil-ask
+  passes minor-less), budget status (measured row +
+  500 estimate + measured:false + unknown-project
+  refusal), nil-scopes approval regression; full
+  server suite exit 0.
+- mcp: budget wire via all 3 classes + empty/unbound
+  refusals; noinvoke 30/30 + depth.
+- cmd/studio full suite exit 0.
+- Transcripts: localgate-...T071938Z-p2871534 (fit),
+  ...T072005Z-p2872457 (orch), ...T072141Z-p2882944
+  (server full), ...T072055Z-p2874631 (cmd/studio).
+
+## Verdict
+
+V2P1-07 PASS. Tenant-scoped envelopes throughout
+(Phase 1 boundary, documented).

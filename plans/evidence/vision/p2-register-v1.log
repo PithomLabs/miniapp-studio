@@ -1,0 +1,54 @@
+# V2P2-04 code.register (v1) — 2026-12-06
+
+## Implementation
+
+- `store/migrations/000060_snapshots.{up,down}.sql`:
+  source_snapshots (content-addressed PK, plan linkage,
+  manifest, derived fingerprint, idemkey) + snapshot_files
+  (path → bytes). Immutability BY GRANT (studio_app:
+  SELECT + INSERT only — postcondition-enforced).
+- `admit/`: goFiles refactored over shared walkFiltered
+  (identical traversal for intake + admission) +
+  exported ListAllFiles (every file, vendor/dotfiles
+  never). Behavior preserved (full suite green).
+- `server/register.go`: workspace binding → ContainPath
+  (V2P1-01 shared helper) → dir check → bounded read
+  (1MiB/file, 32MiB total, 4096 files) → canonical
+  manifest → tree digest → derived fingerprint
+  (best-effort; unparseable records "" for Verify to
+  judge) → advisory serialize → redelivery converge →
+  content dedupe → atomic insert + audit. Approved-
+  current plan gate (state + version).
+- `mcp/`: CodeService + code_register COMMAND
+  (owner+worker; read denied+audited) + serve wiring.
+  Surface 30→31 (deliberate).
+
+## Tests (all green, Docker PG18, studio v60)
+
+- server: round trip (manifest sorted+vendor-free,
+  4 file rows, audit), redelivery + content dedupe
+  converge, mutation → new digest + old bytes
+  byte-identical, 6 refusals (escape, absolute-out,
+  stale/unknown plan, empty key, unbound workspace),
+  A07 symlink escape.
+- mcp: wire via owner+worker (server-derived
+  attribution), read denial, bad-version + unbound
+  refusals; noinvoke 31/31 + depth.
+- Full suites: server/cmd exit 0, admit + mcp ok.
+- Transcripts: localgate-...T081433Z-p2995785
+  (register), ...T081522Z-p2996695 (server full),
+  ...T081545Z-p2998070 (cmd/studio full).
+
+## Notes
+
+- Registration records bytes; judgment belongs to
+  Verify/validate (malformed trees register, then fail
+  at the gates that own the rules).
+- List-then-read races change the digest, never the
+  binding (review/validate consume snapshot bytes).
+- derived_fingerprint on the row enables the V2P2-05+
+  cross-version check (designed in V2P2-02).
+
+## Verdict
+
+V2P2-04 PASS.
