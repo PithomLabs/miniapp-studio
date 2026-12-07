@@ -558,8 +558,13 @@ func TestShippedWorkerSkillLoads(t *testing.T) {
 }
 
 func TestHumanOnlyBoundaryUnreachable(t *testing.T) {
-	// approve/merge/deploy/self-answer have no MCP surface for ANY
-	// class: the tools do not exist, so no key can reach them.
+	// Decision-capable tools (record a verdict, merge, deploy,
+	// self-answer) have no MCP surface for ANY class: the tools
+	// do not exist, so no key can reach them. approval_request
+	// (OPENS a ceremony) and approval_status (READS a verdict)
+	// are explicitly allowed by plan2 §7 — requesting and
+	// reading are not deciding — and their no-setter property
+	// is proven by the approval wire tests.
 	ctx := context.Background()
 	for _, princ := range []Principal{testPrincipal(), ownerPrincipal(), workerPrincipal()} {
 		a, err := NewAdapter(&scriptInvoker{}, princ, NewCatalog(t.TempDir()))
@@ -582,7 +587,7 @@ func TestHumanOnlyBoundaryUnreachable(t *testing.T) {
 		}
 		for _, tl := range listed.Tools {
 			lower := strings.ToLower(tl.Name)
-			for _, bad := range []string{"approv", "merge", "deploy", "answer", "decide", "attest", "provision", "upgrade", "ingest"} {
+			for _, bad := range []string{"approval_complete", "approval_decide", "approval_approve", "approval_deny", "merge", "deploy", "answer", "decide", "attest", "provision", "upgrade", "ingest"} {
 				if strings.Contains(lower, bad) {
 					cs.Close()
 					t.Fatalf("class %s exposes %q (%s)", princ.Class, tl.Name, tl.Description)

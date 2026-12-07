@@ -65,6 +65,8 @@ func TestFrameworkToolsRegistered(t *testing.T) {
 	want := map[string]bool{
 		ToolFrameworkGet: false, ToolSkillList: false,
 		ToolSkillGet: false, ToolProjectState: false,
+		ToolPlanSummary: false, ToolApprovalStatus: false,
+		ToolBudgetStatus: false, ToolValidateDetails: false,
 	}
 	if len(frameworkTools) != len(want) {
 		t.Fatalf("framework table has %d tools, want %d", len(frameworkTools), len(want))

@@ -45,7 +45,17 @@ type Skill struct {
 	Content string `json:"-"`
 }
 
-var rxSkillName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+// rxSkillName admits v2.2 §7.4 dotted names (intent.extract)
+// alongside dashed names. Dots separate alnum-led segments,
+// so "..", leading/trailing dots, and traversal shapes can
+// never match; the 64-byte cap is enforced in load().
+var rxSkillName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$`)
+
+// validSkillName gates catalog membership: shape plus the
+// 64-byte cap (the regex alone is unbounded).
+func validSkillName(name string) bool {
+	return len(name) <= 64 && rxSkillName.MatchString(name)
+}
 
 var rxSemver = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
@@ -87,7 +97,7 @@ func (c *Catalog) List() ([]Skill, error) {
 	}
 	var out []Skill
 	for _, e := range entries {
-		if !e.IsDir() || !rxSkillName.MatchString(e.Name()) {
+		if !e.IsDir() || !validSkillName(e.Name()) {
 			continue
 		}
 		s, err := c.load(e.Name())
@@ -102,7 +112,7 @@ func (c *Catalog) List() ([]Skill, error) {
 
 // Get returns one skill by exact name, content included.
 func (c *Catalog) Get(name string) (*Skill, error) {
-	if !rxSkillName.MatchString(name) {
+	if !validSkillName(name) {
 		return nil, fmt.Errorf("mcp: skill not found")
 	}
 	s, err := c.load(name)

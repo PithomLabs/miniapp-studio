@@ -432,8 +432,8 @@ func TestToolSchemasMatchCanonical(t *testing.T) {
 	}
 	// 8 canonical reads + 6 agent tools + 4 owner tools + 2 skills
 	// + 4 v2.2 framework reads (V2P0-06; contract v1 §framework).
-	if len(listed.Tools) != 24 {
-		t.Fatalf("tools = %d, want 24", len(listed.Tools))
+	if len(listed.Tools) != 33 {
+		t.Fatalf("tools = %d, want 33 (31 + validate_run/details)", len(listed.Tools))
 	}
 	seen := map[string]bool{}
 	for _, tl := range listed.Tools {

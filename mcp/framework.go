@@ -13,12 +13,19 @@ import (
 
 // ProjectStateData is the assembled §8.3 state response shape
 // (service-owned assembly; this package only transports it).
+// Approvals carries open (pending) requests so a resumed
+// session finds its ceremony; Validations/PR/Deployment stay
+// empty until V2P2-05/V2P3 exist to fill them.
 type ProjectStateData struct {
 	ProjectID   string         `json:"project_id"`
 	Workspace   string         `json:"workspace"`
+	Profile     string         `json:"profile"`
+	Framework   map[string]any `json:"framework,omitempty"`
+	GrantedCaps []any          `json:"granted_caps"`
 	Intent      map[string]any `json:"intent,omitempty"`
 	Plan        map[string]any `json:"plan,omitempty"`
 	Budget      map[string]any `json:"budget,omitempty"`
+	Approvals   []any          `json:"approvals"`
 	Validations []any          `json:"validations"`
 	PR          map[string]any `json:"pr,omitempty"`
 	Deployment  map[string]any `json:"deployment,omitempty"`
@@ -37,6 +44,225 @@ type ProjectReader interface {
 // SetProjectReader binds the SOS read service. Nil means project
 // reads fail closed with unproven (misconfiguration, never silent).
 func (a *Adapter) SetProjectReader(r ProjectReader) { a.projects = r }
+
+// IntentSubmission is one framework intent submission (service
+// input). Agent/AuthorityKind/AuthorityID attribute the audit
+// row; the handler derives them from the principal, never
+// client input.
+type IntentSubmission struct {
+	ProjectID     string
+	Agent         string
+	AuthorityKind string
+	AuthorityID   string
+	IdemKey       string
+	Title         string
+	Narrative     string
+	BusinessCtx   map[string]any
+}
+
+// IntentReceipt is the stored outcome.
+type IntentReceipt struct {
+	ID        string
+	Version   int64
+	Digest    string
+	State     string
+	Duplicate bool
+}
+
+// IntentService persists intents. Implemented in server/
+// (pool access + tenant scoping); injected via
+// SetIntentService. Reads keep their own narrower
+// ProjectReader — commands never ride the read binding.
+type IntentService interface {
+	SubmitIntent(ctx context.Context, tenant string, sub IntentSubmission) (IntentReceipt, error)
+}
+
+// SetIntentService binds the SOS intent service. Nil means
+// intent.submit fails closed (misconfiguration, never
+// silent, never an unbound write).
+func (a *Adapter) SetIntentService(s IntentService) { a.intents = s }
+
+// PlanSubmission is one framework plan submission. Attribution
+// is principal-derived, like intents.
+type PlanSubmission struct {
+	ProjectID     string
+	Agent         string
+	AuthorityKind string
+	AuthorityID   string
+	IdemKey       string
+	IntentID      string
+	IntentVersion int64
+	Markdown      string
+	Classes       []string
+	Capabilities  []string
+	BudgetAsk     *int64
+}
+
+// PlanReceipt is the stored plan outcome.
+type PlanReceipt struct {
+	ID        string
+	Version   int64
+	Digest    string
+	State     string
+	Summary   string
+	Duplicate bool
+}
+
+// PlanService persists plans and serves cached summaries.
+// Implemented in server/; injected via SetPlanService.
+type PlanService interface {
+	SubmitPlan(ctx context.Context, tenant string, sub PlanSubmission) (PlanReceipt, error)
+	PlanSummary(ctx context.Context, tenant, planID string, version int64) (string, error)
+}
+
+// SetPlanService binds the SOS plan service. Nil fails
+// closed on both submit and summary.
+func (a *Adapter) SetPlanService(s PlanService) { a.plans = s }
+
+// ApprovalSubmission is one framework approval request. The
+// caller nominates a subject DIGEST, never a row id: Studio
+// resolves the digest against stored facts and refuses
+// unknown digests (substitution defense). Scopes describe
+// the ask and are pinned on the request.
+type ApprovalSubmission struct {
+	ProjectID     string
+	Agent         string
+	AuthorityKind string
+	AuthorityID   string
+	IdemKey       string
+	SubjectType   string
+	SubjectDigest string
+	Scopes        []string
+}
+
+// ApprovalReceipt is the opened (or converged) request.
+type ApprovalReceipt struct {
+	ID        string
+	State     string
+	ExpiresAt string
+	URL       string
+	Scopes    []string
+	Duplicate bool
+}
+
+// ApprovalStatus is one request's human verdict. Agents read
+// it; no path lets them set it.
+type ApprovalStatus struct {
+	ID       string
+	State    string
+	Approver string
+	Digest   string
+}
+
+// ApprovalService opens requests and reports verdicts.
+// Decisions arrive only through the ceremony-gated
+// server.CompleteApproval, which no MCP path reaches.
+type ApprovalService interface {
+	RequestApproval(ctx context.Context, tenant string, sub ApprovalSubmission) (ApprovalReceipt, error)
+	ApprovalStatus(ctx context.Context, tenant, requestID string) (ApprovalStatus, error)
+}
+
+// SetApprovalService binds the SOS approval service. Nil
+// fails closed on both tools.
+func (a *Adapter) SetApprovalService(s ApprovalService) { a.approvals = s }
+
+// BudgetStatusData is the envelope vs spend response. Measured
+// rows are Studio-metered; Estimate is explicitly unmeasured.
+type BudgetStatusData struct {
+	Envelope bool           `json:"envelope"`
+	Measured []any          `json:"measured"`
+	Estimate map[string]any `json:"estimate"`
+}
+
+// BudgetService reads budget state. Implemented in server/;
+// injected via SetBudgetService.
+type BudgetService interface {
+	BudgetStatus(ctx context.Context, tenant, projectID string) (BudgetStatusData, error)
+}
+
+// SetBudgetService binds the SOS budget service. Nil fails closed.
+func (a *Adapter) SetBudgetService(s BudgetService) { a.budget = s }
+
+// CodeSubmission is one framework source registration.
+type CodeSubmission struct {
+	ProjectID     string
+	Agent         string
+	AuthorityKind string
+	AuthorityID   string
+	IdemKey       string
+	Path          string
+	PlanID        string
+	PlanVersion   int64
+}
+
+// CodeReceipt is the stored snapshot outcome.
+type CodeReceipt struct {
+	SnapshotID string
+	Digest     string
+	Manifest   string
+	FileCount  int
+	Duplicate  bool
+}
+
+// CodeService snapshots workspace source. Implemented in
+// server/; injected via SetCodeService.
+type CodeService interface {
+	RegisterCode(ctx context.Context, tenant string, sub CodeSubmission) (CodeReceipt, error)
+}
+
+// SetCodeService binds the SOS code service. Nil fails closed.
+func (a *Adapter) SetCodeService(s CodeService) { a.code = s }
+
+// ValidateSubmission is one framework validation run request.
+type ValidateSubmission struct {
+	ProjectID     string
+	Agent         string
+	AuthorityKind string
+	AuthorityID   string
+	IdemKey       string
+	SnapshotID    string
+	ValidatorSet  string
+}
+
+// CheckVerdict is one check outcome (no evidence bytes).
+type CheckVerdict struct {
+	Name    string
+	Version string
+	Verdict string
+}
+
+// ValidateReceipt is the run outcome (checks included when finished).
+type ValidateReceipt struct {
+	RunID  string
+	State  string
+	Checks []CheckVerdict
+	Joined bool
+}
+
+// CheckEvidence is one check with machine evidence.
+type CheckEvidence struct {
+	Name     string
+	Version  string
+	Verdict  string
+	Evidence string
+}
+
+// ValidateDetails is the evidence response.
+type ValidateDetails struct {
+	RunID  string
+	State  string
+	Checks []CheckEvidence
+}
+
+// ValidateService runs validations and reads evidence.
+// Implemented in server/; injected via SetValidateService.
+type ValidateService interface {
+	ValidateRun(ctx context.Context, tenant string, sub ValidateSubmission) (ValidateReceipt, error)
+	ValidateDetails(ctx context.Context, tenant, runID, check string) (ValidateDetails, error)
+}
+
+// SetValidateService binds the SOS validate service. Nil fails closed.
+func (a *Adapter) SetValidateService(s ValidateService) { a.validate = s }
 
 // frameworkError renders a typed contract failure envelope.
 func frameworkError(code ErrorCode, msg string) *mcp.CallToolResult {
@@ -69,6 +295,95 @@ var frameworkTools = []struct {
 				"project_id": map[string]any{"type": "string"},
 			},
 			"required": []string{"project_id"}}},
+	{ToolPlanSummary, "Read the cached Studio-rendered plan summary (read-only).",
+		map[string]any{"type": "object",
+			"properties": map[string]any{
+				"plan_id": map[string]any{"type": "string"},
+				"version": map[string]any{"type": "integer"},
+			},
+			"required": []string{"plan_id"}}},
+	{ToolBudgetStatus, "Read budget envelope, Studio-measured spend, and the marked agent-spend estimate (read-only).",
+		map[string]any{"type": "object",
+			"properties": map[string]any{
+				"project_id": map[string]any{"type": "string"},
+			},
+			"required": []string{"project_id"}}},
+	{ToolValidateDetails, "Read machine evidence for a validation run (read-only).",
+		map[string]any{"type": "object",
+			"properties": map[string]any{
+				"run_id": map[string]any{"type": "string"},
+				"check":  map[string]any{"type": "string"},
+			},
+			"required": []string{"run_id"}}},
+	{ToolApprovalStatus, "Read one approval request's human verdict (read-only; never agent-settable).",
+		map[string]any{"type": "object",
+			"properties": map[string]any{
+				"approval_id": map[string]any{"type": "string"},
+			},
+			"required": []string{"approval_id"}}},
+}
+
+// frameworkCommands are the mutating framework tools, kept in
+// their own table so reads and commands can never be confused
+// at registration (reads carry "(framework read-only)", these
+// carry "(framework command)").
+var frameworkCommands = []struct {
+	name        string
+	description string
+	schema      map[string]any
+}{
+	{ToolIntentSubmit, "Freeze a new intent version 1 (idempotent command).",
+		map[string]any{"type": "object",
+			"properties": map[string]any{
+				"project_id":         map[string]any{"type": "string"},
+				"idempotency_key":    map[string]any{"type": "string"},
+				"title":              map[string]any{"type": "string", "maxLength": 200},
+				"narrative_markdown": map[string]any{"type": "string", "maxLength": 32768},
+				"business_context":   map[string]any{"type": "object"},
+			},
+			"required": []string{"project_id", "idempotency_key", "title"}}},
+	{ToolPlanSubmit, "Freeze a new plan version against an approved intent (idempotent command).",
+		map[string]any{"type": "object",
+			"properties": map[string]any{
+				"project_id":      map[string]any{"type": "string"},
+				"idempotency_key": map[string]any{"type": "string"},
+				"intent_id":       map[string]any{"type": "string"},
+				"intent_version":  map[string]any{"type": "integer"},
+				"plan_markdown":   map[string]any{"type": "string", "maxLength": 65536},
+				"classes":         map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+				"capabilities":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+				"budget_ask":      map[string]any{"type": "integer"},
+			},
+			"required": []string{"project_id", "idempotency_key", "intent_id", "intent_version"}}},
+	{ToolValidateRun, "Execute validators against a registered snapshot, joining an active run (idempotent command).",
+		map[string]any{"type": "object",
+			"properties": map[string]any{
+				"project_id":      map[string]any{"type": "string"},
+				"idempotency_key": map[string]any{"type": "string"},
+				"snapshot_id":     map[string]any{"type": "string"},
+				"validator_set":   map[string]any{"type": "string"},
+			},
+			"required": []string{"project_id", "idempotency_key", "snapshot_id"}}},
+	{ToolCodeRegister, "Snapshot workspace source against an approved plan version (idempotent command).",
+		map[string]any{"type": "object",
+			"properties": map[string]any{
+				"project_id":      map[string]any{"type": "string"},
+				"idempotency_key": map[string]any{"type": "string"},
+				"path":            map[string]any{"type": "string"},
+				"plan_id":         map[string]any{"type": "string"},
+				"plan_version":    map[string]any{"type": "integer"},
+			},
+			"required": []string{"project_id", "idempotency_key", "path", "plan_id", "plan_version"}}},
+	{ToolApprovalRequest, "Open a human approval ceremony for a Studio-known subject digest (idempotent command).",
+		map[string]any{"type": "object",
+			"properties": map[string]any{
+				"project_id":      map[string]any{"type": "string"},
+				"idempotency_key": map[string]any{"type": "string"},
+				"subject_type":    map[string]any{"type": "string"},
+				"subject_digest":  map[string]any{"type": "string"},
+				"scopes":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+			},
+			"required": []string{"project_id", "idempotency_key", "subject_type", "subject_digest"}}},
 }
 
 func (a *Adapter) callFramework(ctx context.Context, name string, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -88,9 +403,127 @@ func (a *Adapter) callFramework(ctx context.Context, name string, req *mcp.CallT
 		return a.skillGet(ctx, req)
 	case ToolProjectState:
 		return a.projectState(ctx, req)
+	case ToolIntentSubmit:
+		return a.intentSubmit(ctx, req)
+	case ToolPlanSubmit:
+		return a.planSubmit(ctx, req)
+	case ToolPlanSummary:
+		return a.planSummary(ctx, req)
+	case ToolApprovalRequest:
+		return a.approvalRequest(ctx, req)
+	case ToolApprovalStatus:
+		return a.approvalStatus(ctx, req)
+	case ToolBudgetStatus:
+		return a.budgetStatus(ctx, req)
+	case ToolCodeRegister:
+		return a.codeRegister(ctx, req)
+	case ToolValidateRun:
+		return a.validateRun(ctx, req)
+	case ToolValidateDetails:
+		return a.validateDetails(ctx, req)
 	default:
 		return frameworkError(ErrInvalid, "unknown framework tool"), nil
 	}
+}
+
+// planSubmit freezes one plan version: owner-control and
+// agent-worker only (same rationale as intents). The service
+// enforces intent-approval currency, class support,
+// capability-envelope coverage, and version supersession.
+func (a *Adapter) planSubmit(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	if a.princ.Class != ClassOwnerControl && a.princ.Class != ClassAgentWorker {
+		a.auditDeny(ToolPlanSubmit, "class")
+		return frameworkError(ErrDenied, "denied"), nil
+	}
+	var in PlanSubmitRequest
+	if err := strictDecode(argumentsOf(req), &in); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if err := in.Validate(); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if a.plans == nil {
+		return frameworkError(ErrUnproven, "plan service unbound"), nil
+	}
+	agent, authorityID := a.princ.Label, a.princ.Label
+	if a.princ.Class == ClassAgentWorker {
+		agent, authorityID = a.princ.AgentID, a.princ.AgentID
+	}
+	rec, err := a.plans.SubmitPlan(ctx, a.princ.Tenant, PlanSubmission{
+		ProjectID: in.ProjectID, Agent: agent,
+		AuthorityKind: a.princ.Class, AuthorityID: authorityID,
+		IdemKey: in.IdempotencyKey, IntentID: in.IntentID,
+		IntentVersion: int64(in.IntentVersion), Markdown: in.PlanMarkdown,
+		Classes: in.Classes, Capabilities: in.Capabilities, BudgetAsk: in.BudgetAsk,
+	})
+	if err != nil {
+		return frameworkError(ErrInternal, "plan submit failed"), nil
+	}
+	return toolJSON(map[string]any{
+		"plan_id": rec.ID, "version": rec.Version,
+		"digest": rec.Digest, "state": rec.State,
+		"summary": rec.Summary, "duplicate": rec.Duplicate,
+	})
+}
+
+// planSummary serves the cached Studio rendering to every
+// validated principal class (read-only; tenant binding from
+// the principal).
+func (a *Adapter) planSummary(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	var in PlanSummaryRequest
+	if err := strictDecode(argumentsOf(req), &in); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if err := in.Validate(); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if a.plans == nil {
+		return frameworkError(ErrUnproven, "plan service unbound"), nil
+	}
+	summary, err := a.plans.PlanSummary(ctx, a.princ.Tenant, in.PlanID, int64(in.Version))
+	if err != nil {
+		return frameworkError(ErrInvalid, "unknown plan"), nil
+	}
+	return toolJSON(map[string]any{"plan_id": in.PlanID, "summary": summary})
+}
+
+// intentSubmit is the first framework COMMAND: owner-control
+// and agent-worker principals may freeze intents (the user's
+// agent drives submission); tenant-read and anything else is
+// denied and audited. Tenant and attribution come from the
+// principal, never client input.
+func (a *Adapter) intentSubmit(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	if a.princ.Class != ClassOwnerControl && a.princ.Class != ClassAgentWorker {
+		a.auditDeny(ToolIntentSubmit, "class")
+		return frameworkError(ErrDenied, "denied"), nil
+	}
+	var in IntentSubmitRequest
+	if err := strictDecode(argumentsOf(req), &in); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if err := in.Validate(); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if a.intents == nil {
+		return frameworkError(ErrUnproven, "intent service unbound"), nil
+	}
+	agent, authorityID := a.princ.Label, a.princ.Label
+	if a.princ.Class == ClassAgentWorker {
+		agent, authorityID = a.princ.AgentID, a.princ.AgentID
+	}
+	rec, err := a.intents.SubmitIntent(ctx, a.princ.Tenant, IntentSubmission{
+		ProjectID: in.ProjectID, Agent: agent,
+		AuthorityKind: a.princ.Class, AuthorityID: authorityID,
+		IdemKey: in.IdempotencyKey, Title: in.Title,
+		Narrative: in.NarrativeMarkdown, BusinessCtx: in.BusinessContext,
+	})
+	if err != nil {
+		return frameworkError(ErrInternal, "intent submit failed"), nil
+	}
+	return toolJSON(map[string]any{
+		"intent_id": rec.ID, "version": rec.Version,
+		"digest": rec.Digest, "state": rec.State, "duplicate": rec.Duplicate,
+	})
 }
 
 func (a *Adapter) frameworkGet(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -106,7 +539,7 @@ func (a *Adapter) frameworkGet(ctx context.Context, req *mcp.CallToolRequest) (*
 		Kernel:          "v0.1.0", // released kernel powering K1–K8; pinned by test
 		Classes:         []string{"A", "B"},
 		Templates:       []TemplateRef{},
-		Policies:        "deny-by-default; human approval for protected ops; budgets enforced (v2.2 §10)",
+		Policies:        "deny-by-default; human approval for protected ops; budgets enforced (v2.2 §10); Studio is domain-agnostic: it governs Miniapp development and never models business domains (ADR-0017)",
 		Validators:      []ValidatorRef{},
 	})
 }
@@ -174,4 +607,193 @@ func (a *Adapter) projectState(ctx context.Context, req *mcp.CallToolRequest) (*
 		return frameworkError(ErrNotFound, "unknown project"), nil
 	}
 	return toolJSON(data)
+}
+
+// approvalRequest opens a human approval ceremony: owner and
+// agent-worker may ask; tenant-read is denied and audited.
+// The service resolves the nominated digest and refuses
+// unknown ones — the handler adds no interpretation.
+func (a *Adapter) approvalRequest(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	if a.princ.Class != ClassOwnerControl && a.princ.Class != ClassAgentWorker {
+		a.auditDeny(ToolApprovalRequest, "class")
+		return frameworkError(ErrDenied, "denied"), nil
+	}
+	var in ApprovalRequestRequest
+	if err := strictDecode(argumentsOf(req), &in); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if err := in.Validate(); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if a.approvals == nil {
+		return frameworkError(ErrUnproven, "approval service unbound"), nil
+	}
+	agent, authorityID := a.princ.Label, a.princ.Label
+	if a.princ.Class == ClassAgentWorker {
+		agent, authorityID = a.princ.AgentID, a.princ.AgentID
+	}
+	rec, err := a.approvals.RequestApproval(ctx, a.princ.Tenant, ApprovalSubmission{
+		ProjectID: in.ProjectID, Agent: agent,
+		AuthorityKind: a.princ.Class, AuthorityID: authorityID,
+		IdemKey: in.IdempotencyKey, SubjectType: in.SubjectType,
+		SubjectDigest: in.SubjectDigest, Scopes: in.Scopes,
+	})
+	if err != nil {
+		return frameworkError(ErrInternal, "approval request failed"), nil
+	}
+	return toolJSON(map[string]any{
+		"approval_id": rec.ID, "state": rec.State,
+		"expires_at": rec.ExpiresAt, "url": rec.URL,
+		"scopes": rec.Scopes, "duplicate": rec.Duplicate,
+	})
+}
+
+// approvalStatus reports the human verdict to every validated
+// class. Verdicts are set only by the ceremony-gated server
+// path — this handler has no setter, by construction.
+func (a *Adapter) approvalStatus(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	var in ApprovalStatusRequest
+	if err := strictDecode(argumentsOf(req), &in); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if err := in.Validate(); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if a.approvals == nil {
+		return frameworkError(ErrUnproven, "approval service unbound"), nil
+	}
+	st, err := a.approvals.ApprovalStatus(ctx, a.princ.Tenant, in.ApprovalID)
+	if err != nil {
+		return frameworkError(ErrInvalid, "unknown approval"), nil
+	}
+	return toolJSON(map[string]any{
+		"approval_id": st.ID, "state": st.State,
+		"approver": st.Approver, "digest": st.Digest,
+	})
+}
+
+// budgetStatus serves envelope vs spend to every validated
+// class (read-only; tenant binding from the principal).
+func (a *Adapter) budgetStatus(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	var in BudgetStatusRequest
+	if err := strictDecode(argumentsOf(req), &in); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if err := in.Validate(); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if a.budget == nil {
+		return frameworkError(ErrUnproven, "budget service unbound"), nil
+	}
+	data, err := a.budget.BudgetStatus(ctx, a.princ.Tenant, in.ProjectID)
+	if err != nil {
+		return frameworkError(ErrInvalid, "unknown project"), nil
+	}
+	return toolJSON(map[string]any{
+		"envelope": data.Envelope, "measured": data.Measured, "estimate": data.Estimate,
+	})
+}
+
+// codeRegister snapshots workspace source: owner-control and
+// agent-worker only (the implementing agent registers what it
+// wrote); tenant-read is denied and audited.
+func (a *Adapter) codeRegister(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	if a.princ.Class != ClassOwnerControl && a.princ.Class != ClassAgentWorker {
+		a.auditDeny(ToolCodeRegister, "class")
+		return frameworkError(ErrDenied, "denied"), nil
+	}
+	var in CodeRegisterRequest
+	if err := strictDecode(argumentsOf(req), &in); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if err := in.Validate(); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if a.code == nil {
+		return frameworkError(ErrUnproven, "code service unbound"), nil
+	}
+	agent, authorityID := a.princ.Label, a.princ.Label
+	if a.princ.Class == ClassAgentWorker {
+		agent, authorityID = a.princ.AgentID, a.princ.AgentID
+	}
+	rec, err := a.code.RegisterCode(ctx, a.princ.Tenant, CodeSubmission{
+		ProjectID: in.ProjectID, Agent: agent,
+		AuthorityKind: a.princ.Class, AuthorityID: authorityID,
+		IdemKey: in.IdempotencyKey, Path: in.Path,
+		PlanID: in.PlanID, PlanVersion: int64(in.PlanVersion),
+	})
+	if err != nil {
+		return frameworkError(ErrInternal, "code register failed"), nil
+	}
+	return toolJSON(map[string]any{
+		"snapshot_id": rec.SnapshotID, "digest": rec.Digest,
+		"manifest": rec.Manifest, "file_count": rec.FileCount,
+		"duplicate": rec.Duplicate,
+	})
+}
+
+// validateRun executes (or joins) a validation run: owner and
+// agent-worker may trigger; tenant-read is denied and audited.
+func (a *Adapter) validateRun(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	if a.princ.Class != ClassOwnerControl && a.princ.Class != ClassAgentWorker {
+		a.auditDeny(ToolValidateRun, "class")
+		return frameworkError(ErrDenied, "denied"), nil
+	}
+	var in ValidateRunRequest
+	if err := strictDecode(argumentsOf(req), &in); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if err := in.Validate(); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if a.validate == nil {
+		return frameworkError(ErrUnproven, "validate service unbound"), nil
+	}
+	agent, authorityID := a.princ.Label, a.princ.Label
+	if a.princ.Class == ClassAgentWorker {
+		agent, authorityID = a.princ.AgentID, a.princ.AgentID
+	}
+	rec, err := a.validate.ValidateRun(ctx, a.princ.Tenant, ValidateSubmission{
+		ProjectID: in.ProjectID, Agent: agent,
+		AuthorityKind: a.princ.Class, AuthorityID: authorityID,
+		IdemKey: in.IdempotencyKey, SnapshotID: in.SnapshotID,
+		ValidatorSet: in.ValidatorSet,
+	})
+	if err != nil {
+		return frameworkError(ErrInternal, "validate run failed"), nil
+	}
+	checks := make([]any, len(rec.Checks))
+	for i, c := range rec.Checks {
+		checks[i] = map[string]any{"name": c.Name, "version": c.Version, "verdict": c.Verdict}
+	}
+	return toolJSON(map[string]any{
+		"run_id": rec.RunID, "state": rec.State,
+		"checks": checks, "joined": rec.Joined,
+	})
+}
+
+// validateDetails serves run evidence to every validated class.
+func (a *Adapter) validateDetails(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	var in ValidateDetailsRequest
+	if err := strictDecode(argumentsOf(req), &in); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if err := in.Validate(); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if a.validate == nil {
+		return frameworkError(ErrUnproven, "validate service unbound"), nil
+	}
+	data, err := a.validate.ValidateDetails(ctx, a.princ.Tenant, in.RunID, in.Check)
+	if err != nil {
+		return frameworkError(ErrInvalid, "unknown run or check"), nil
+	}
+	checks := make([]any, len(data.Checks))
+	for i, c := range data.Checks {
+		checks[i] = map[string]any{"name": c.Name, "version": c.Version,
+			"verdict": c.Verdict, "evidence": c.Evidence}
+	}
+	return toolJSON(map[string]any{
+		"run_id": data.RunID, "state": data.State, "checks": checks,
+	})
 }

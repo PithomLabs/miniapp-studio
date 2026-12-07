@@ -52,6 +52,26 @@ type Adapter struct {
 	// projects serves v2.2 project_state reads. Nil fails closed
 	// (unproven); bound via SetProjectReader by serve wiring.
 	projects ProjectReader
+	// intents serves v2.2 intent_submit commands. Nil fails
+	// closed (unproven); bound via SetIntentService by serve
+	// wiring. Commands never share the read binding.
+	intents IntentService
+	// plans serves v2.2 plan_submit commands and plan_summary
+	// reads (one service per domain area; the read/command
+	// split holds at the tool tables and class gates).
+	plans PlanService
+	// approvals serves v2.2 approval_request commands and
+	// approval_status reads. Decisions arrive only through
+	// the ceremony-gated server path, which no MCP tool
+	// reaches.
+	approvals ApprovalService
+	// budget serves v2.2 budget_status reads.
+	budget BudgetService
+	// code serves v2.2 code_register commands.
+	code CodeService
+	// validate serves v2.2 validate_run commands and
+	// validate_details reads.
+	validate ValidateService
 	// audit receives matrix-denial lines. Nil means process stderr
 	// (never the protocol stream); tests substitute a buffer.
 	audit io.Writer
@@ -143,6 +163,14 @@ func (a *Adapter) Server() (*mcp.Server, error) {
 	for _, def := range frameworkTools {
 		name := def.name
 		s.AddTool(&mcp.Tool{Name: def.name, Description: def.description + " (framework read-only).",
+			InputSchema: def.schema},
+			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				return a.callFramework(ctx, name, req)
+			})
+	}
+	for _, def := range frameworkCommands {
+		name := def.name
+		s.AddTool(&mcp.Tool{Name: def.name, Description: def.description + " (framework command).",
 			InputSchema: def.schema},
 			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 				return a.callFramework(ctx, name, req)
