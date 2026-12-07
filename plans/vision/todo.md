@@ -362,7 +362,9 @@ NSP-*). Execution authorized 2026-12-07 (owner GO).
 - [x] [agent] W2/NSP-02 local toolkit — proven by
   commit (setup --install + doctor --toolkit + manifest;
   8 new tests + cmd suite + policy green)
-- [ ] [agent] W3/NSP-03 validate-local + parity — NOT RUN
+- [x] [agent] W3/NSP-03 validate-local + parity — proven by
+  commit (advisory CLI + skew refusal + parity test;
+  cmd/server suites green, policy green)
 - [ ] [agent] W4/NSP-04 audit chain — NOT RUN
 - [ ] [agent] W5/NSP-05 policy audit — NOT RUN
 - [ ] [agent] W6/NSP-06 sandbox proof — NOT RUN

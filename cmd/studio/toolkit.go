@@ -179,9 +179,23 @@ func buildManifest(root string) (toolkitManifest, error) {
 	return man, nil
 }
 
+// toolkitVersionError reports bundle/binary version skew. It is
+// a distinct type (not a string match) so callers can refuse
+// with skew-specific typing; Error() keeps the W2 message.
+type toolkitVersionError struct {
+	what string
+	want string
+	got  string
+}
+
+func (e *toolkitVersionError) Error() string {
+	return fmt.Sprintf("toolkit: %s %s != binary %s", e.what, e.got, e.want)
+}
+
 // verifyToolkit re-checks a bundle: manifest present, versions
-// match this binary, every file digest matches. Errors name
-// the failing file or version.
+// match this binary, every file digest matches. Version
+// mismatches return *toolkitVersionError; other failures are
+// plain errors. All errors name the failing file or version.
 func verifyToolkit(root string) error {
 	raw, err := os.ReadFile(filepath.Join(root, "manifest.json"))
 	if err != nil {
@@ -192,10 +206,10 @@ func verifyToolkit(root string) error {
 		return fmt.Errorf("toolkit: manifest corrupt: %w", err)
 	}
 	if man.Contract != mcp.FrameworkContractVersion {
-		return fmt.Errorf("toolkit: contract %s != binary %s", man.Contract, mcp.FrameworkContractVersion)
+		return &toolkitVersionError{what: "contract", want: mcp.FrameworkContractVersion, got: man.Contract}
 	}
 	if man.Admit != admit.AdmitVersion {
-		return fmt.Errorf("toolkit: admit %s != binary %s", man.Admit, admit.AdmitVersion)
+		return &toolkitVersionError{what: "admit", want: admit.AdmitVersion, got: man.Admit}
 	}
 	for rel, want := range man.Files {
 		got, err := os.ReadFile(filepath.Join(root, rel))
