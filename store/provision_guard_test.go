@@ -402,6 +402,12 @@ func TestGrantEvaluationCanonical(t *testing.T) {
 		if rel == filepath.Join("dbenv", "provision.go") {
 			return
 		}
+		// store/promotion.go names the table to COPY rows
+		// (byte transport + checksums + conflict rules); it
+		// evaluates no grant decision (W9 — same precedent).
+		if rel == filepath.Join("store", "promotion.go") {
+			return
+		}
 		offenders = append(offenders, rel)
 	})
 	if len(offenders) > 0 {
