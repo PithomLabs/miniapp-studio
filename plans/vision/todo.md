@@ -365,7 +365,9 @@ NSP-*). Execution authorized 2026-12-07 (owner GO).
 - [x] [agent] W3/NSP-03 validate-local + parity — proven by
   commit (advisory CLI + skew refusal + parity test;
   cmd/server suites green, policy green)
-- [ ] [agent] W4/NSP-04 audit chain — NOT RUN
+- [x] [agent] W4/NSP-04 audit chain — proven by
+  commit (000062 trigger+verify + wrapper + 9 tests;
+  store/server suites + policy green)
 - [ ] [agent] W5/NSP-05 policy audit — NOT RUN
 - [ ] [agent] W6/NSP-06 sandbox proof — NOT RUN
 - [ ] [agent] W15/NSP-15 Machines adapter — NOT RUN
