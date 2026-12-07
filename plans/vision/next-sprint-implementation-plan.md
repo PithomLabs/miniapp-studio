@@ -819,20 +819,28 @@ done, (13) Risks and fallback behavior.
    partial (tenant/operator); handoff missing.
 5. Required change: exact merged SHA; per-Miniapp
    Neon + roles/TLS/RLS assertions; IMMUTABLE
-   SOURCE-TO-IMAGE CHAIN (build image from the exact
-   merged SHA in a controlled environment → push to
-   the app registry → record the immutable image
-   digest (`repo@sha256:…`, never a mutable tag) →
-   create the Machine with the digest URI → read
-   back the Machine's image digest and verify
-   equality before health checks); Fly Machine
-   provision via W15 + Tier-2 injection (W7) +
-   health/smoke; PUBLIC NETWORKING (verify-or-
-   provision app IP + service mapping via W15
-   `EnsurePublicNetworking`, since Machines are not
-   publicly reachable by default — health URL must
-   resolve publicly or the deploy refuses with a
-   typed reason); rollback target; handoff packet.
+   SOURCE-TO-IMAGE CHAIN (build context = byte-exact
+   `git archive` of the merged SHA in a controlled
+   environment → push to `registry.fly.io/<app>` →
+   record the immutable digest from push output
+   (`repo@sha256:…`, never a mutable tag) → create
+   the Machine with `config.image=<digest-URI>` →
+   read back `image_ref.digest` on the Machine and
+   verify equality before health checks; if the API
+   rejects digest-form `config.image` → typed
+   failure, NO tag fallback — tags are mutable and
+   falling back voids the chain, explicitly
+   forbidden); Fly Machine provision via W15 +
+   Tier-2 injection (W7) + health/smoke; PUBLIC
+   NETWORKING (verify-or-provision via W15
+   `EnsurePublicNetworking`: app has allocated IP
+   else `POST ip_assignments` with recorded type +
+   services entry (ports/handlers) in machine
+   config + public health-URL GET resolves 2xx/
+   smoke — Machines are not publicly reachable by
+   default, so absent networking refuses with a
+   typed reason, never silent private-only);
+   rollback target; handoff packet.
 6. Explicitly excluded work: Companion, hosted Studio.
 7. Files/packages expected: deploy operator (incl.
    image build/push/digest-verify steps),
@@ -860,7 +868,14 @@ done, (13) Risks and fallback behavior.
     proven end-to-end with rollback.
 13. Risks and fallback behavior: O2/custody gates
     unmet → fallback: BLOCKED honestly (no deploy
-    code without verdicts).
+    code without verdicts). OPEN GATE (W6 follow-up):
+    `GOPROXY=off` proves fetching is blocked, not a
+    successful fetch through an approved proxy with
+    credential-host access denied — W10 exit needs
+    either that proxy-fetch proof or an explicitly
+    offline dependency model with reproducibility
+    evidence; until then the gate stays open and W10
+    exit is blocked honestly.
 
 **W11.**
 1. ID: `W11` (tracker `V2P4-01`).
@@ -1009,17 +1024,36 @@ done, (13) Risks and fallback behavior.
    names+digests, HealthCheck, EnsurePublicNetworking)
    + HTTP client (token from secrets workflow, never
    logged) + `FakeMachinesManager` mirroring the
-   Sprite fake; deterministic machine metadata on
-   every create (deployment-id, merge-SHA,
-   image-digest); reconcile-or-create algorithm
-   (create → on timeout/ambiguous error, ListMachines
-   filtered by deployment-id → found: adopt + verify
-   identity, never re-create; not found: exactly one
-   retry, then typed failure); idempotent lifecycle
-   (deploy id per merge-SHA+env; states + rollback
-   target); typed errors (denied / not-found /
-   conflict / unproven); redaction tests (secret
-   values never in errors/logs). Integration
+   Sprite fake. PINNED FLY CONTRACT (verified against
+   docs.fly.io machines/apps resources 2026-12-07;
+   live-API divergence is a typed finding, never a
+   silent substitution): CreateMachine →
+   `POST /v1/apps/{app}/machines` with deterministic
+   unique `name` = f(deploy-id), `config.image`, and
+   `config.metadata{deployment-id, merge-sha,
+   image-digest}`; ListMachines →
+   `GET .../machines?metadata.deployment-id=<id>`
+   (exact server-side filter syntax); Get →
+   `GET .../machines/{id}` (read-back carries
+   `image_ref.digest` + name + metadata); Wait →
+   `GET .../wait`; EnsurePublicNetworking →
+   `POST .../ip_assignments{"type":…}` + services in
+   machine config. Reconcile-or-create: create → on
+   timeout/ambiguous error, ListMachines by
+   deployment-id → exactly one match: ADOPT only if
+   the triple (metadata deployment-id, name,
+   `image_ref.digest`) matches the intent, else typed
+   conflict; zero matches: exactly one retry, then
+   typed failure; MORE THAN ONE match: typed
+   conflict, fail closed (never auto-pick — metadata
+   has no server-side uniqueness). Concurrent
+   creators: Studio-side advisory serialization per
+   deploy-id; a race that still duplicates surfaces
+   as conflict, never silent merge. Idempotent
+   lifecycle (deploy id per merge-SHA+env; states +
+   rollback target); typed errors (denied /
+   not-found / conflict / unproven); redaction tests
+   (secret values never in errors/logs). Integration
    boundary: W7 calls SecretsSet/SecretsList ONLY;
    W10 calls provision/deploy/health/networking ONLY
    — enforced by an import-graph fence test (V2P0-12
@@ -1047,10 +1081,18 @@ done, (13) Risks and fallback behavior.
     retry must List-adopt the existing Machine and
     MUST NOT create a second — assert single
     Machine + adopted identity); ListMachines filter
-    correctness (deployment-id selector exact);
-    auth failure typing (bad token → typed error,
-    no retry storm); secrets-list names+digests-only
-    assertion; networking ensure/idempotency;
+    correctness (assert the client emits exactly
+    `?metadata.deployment-id=<id>`; deployment-id
+    selector exact); ADOPT triple-verify (wrong
+    name, wrong metadata, or wrong `image_ref.digest`
+    on the found Machine → typed conflict, never
+    adopt); MULTI-MATCH conflict (two Machines share
+    the deployment-id → typed conflict, never
+    auto-pick); auth failure typing (bad token →
+    typed error, no retry storm); secrets-list
+    names+digests-only assertion; networking
+    ensure/idempotency (IP allocate recorded by
+    type; services asserted in config);
     live create+destroy on throwaway app.
 11. Evidence deliverable: battery log + live
     transcript (or UNRUN record) + fence output.
