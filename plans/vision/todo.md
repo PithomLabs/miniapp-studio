@@ -347,11 +347,22 @@ merge; owner dirty/untracked files preserved untouched).
 - [ ] [agent] Retire planning track state; link final
   evidence index — proven by index file
 
-## Next sprint (prompt79, approved 2026-12-07). Verdict: NOT RUN
+## Next sprint (prompt79, approved 2026-12-07). Verdict: IN PROGRESS
 
 Plan: `plans/vision/next-sprint-implementation-plan.md` (16
 units W0–W15; V2P3/V2P4 IDs reused where they exist, else
-NSP-*). Execution authorized 2026-12-07 (owner GO).
+NSP-*). Revisions R2 (W15/W10 reconcile + digest chain) +
+R2a (OpenAPI pins) approved. Execution: W0–W7 DONE +
+pushed; W8/W9 GO (owner); W6 fetch-gate OPEN; W10
+DEPENDENCY-GATED (needs W8+W9+W6fetch+OD-2+OD-5).
+
+- [ ] [owner] OD-5 live Machines proof: run
+  `FLY_API_TOKEN=<tok> FLY_ORG=<org> task od5:prove` in
+  the owner terminal (probe-generated proof only; no
+  manual attestation, no `NewLiveClient` bypass)
+- [ ] [owner] OD-2 Tier-2 residual risk: explicitly ACCEPT
+  (recommended, with `exposure:process`) or DECLINE
+  (blocks W10 deploy path; authorizes no gateway/sidecar)
 
 - [x] [agent] W0/NSP-00 converge held-out Phases 0–2 — proven
   by slice commits bf3ea09 (mcp) + bdbec32 (migrations) +
@@ -384,9 +395,19 @@ NSP-*). Execution authorized 2026-12-07 (owner GO).
 - [x] [agent] W7/NSP-07 Tier-2 credentials — proven by
   commit (creds injector + refusal battery + admission
   clause; suites + policy green; OD-2 acceptance open)
-- [ ] [agent] W8/V2P3-02 PR adapter — NOT RUN
-- [ ] [agent] W9/V2P3-03 promotion — NOT RUN
-- [ ] [agent] W10/V2P3-05+06 deploy + handoff — NOT RUN
+- [x] [agent] W8/V2P3-02 PR adapter — proven by
+  commit (typed gh adapter + merge checks + refusal
+  battery; pr gate 24/0/0; server 136/0/0; policy
+  green; never-merges by construction)
+- [ ] [agent] W9/V2P3-03 promotion — GO TODO (owner
+  authorized; operator + rehearsal, no unproven cutover)
+- [ ] [agent] W6-followup fetch reproducibility — OPEN
+  GATE (approved-proxy proof OR offline-vendor model
+  with reproducibility evidence; restore UNPROVEN)
+- [ ] [agent] W10/V2P3-05+06 deploy + handoff —
+  DEPENDENCY-GATED (closed until W8+W9+W6fetch+OD-2+
+  OD-5 proven; digest chain + min_secrets_version +
+  networking + health + rollback preserved)
 - [ ] [agent] W11/V2P4-01 summarizer slice — NOT RUN
 - [ ] [agent] W12/V2P4-02 notifier slice — NOT RUN
 - [ ] [agent] W13/V2P4-03..07 proof battery — NOT RUN
@@ -672,3 +693,9 @@ NSP-*). Execution authorized 2026-12-07 (owner GO).
   execution owner-side). W7 DONE + pushed (ba449df;
   creds injector + refusal battery + admission
   clause; OD-2 open).
+- 2026-12-07: W8 DONE + pushed (a9cdc0d; gh adapter +
+  merge checks + 24-test battery; DigestTree shared
+  primitive + register refactor proven equivalent).
+  NOTE: plain `go test` SKIPS all testdb suites (no
+  binding) — gates must run via task dev:test* (the
+  W6 8-check change is retro-proven by this gate).
