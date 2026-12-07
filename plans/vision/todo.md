@@ -359,7 +359,9 @@ NSP-*). Execution authorized 2026-12-07 (owner GO).
 - [x] [agent] W1/NSP-01 MCP completion — proven by
   commit (4 handlers + typed errors + audit read + fence;
   mcp/server/cmd suites green, 37/37 tools)
-- [ ] [agent] W2/NSP-02 local toolkit — NOT RUN
+- [x] [agent] W2/NSP-02 local toolkit — proven by
+  commit (setup --install + doctor --toolkit + manifest;
+  8 new tests + cmd suite + policy green)
 - [ ] [agent] W3/NSP-03 validate-local + parity — NOT RUN
 - [ ] [agent] W4/NSP-04 audit chain — NOT RUN
 - [ ] [agent] W5/NSP-05 policy audit — NOT RUN

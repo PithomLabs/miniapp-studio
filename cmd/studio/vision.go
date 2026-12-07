@@ -11,10 +11,30 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	"github.com/PithomLabs/miniapp-studio/mcp"
 	"github.com/PithomLabs/miniapp-studio/store"
 )
+
+// toolkitFlag extracts --toolkit DIR / --toolkit=DIR without a
+// FlagSet (dev doctor owns flag parsing for the default path).
+// A bare trailing --toolkit yields ("", true); the missing dir
+// then fails cleanly inside the check.
+func toolkitFlag(args []string) (string, bool) {
+	for i, a := range args {
+		if a == "--toolkit" {
+			if i+1 >= len(args) {
+				return "", true
+			}
+			return args[i+1], true
+		}
+		if v, ok := strings.CutPrefix(a, "--toolkit="); ok {
+			return v, true
+		}
+	}
+	return "", false
+}
 
 // mcpConfigSnippet is the exact JSON an agent owner pastes into
 // their MCP client config (stdio). Paths resolve at print time;
@@ -29,8 +49,17 @@ type mcpConfigSnippet struct {
 func runVisionSetup(args []string) error {
 	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
 	asJSON := fs.Bool("json", false, "print machine-readable setup report")
+	install := fs.String("install", "", "install the versioned local toolkit under DIR (self-verifying; skips prereq checks)")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *install != "" {
+		root, err := installToolkit(*install)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("toolkit installed: %s\nverify: studio doctor --toolkit %s\n", root, root)
+		return nil
 	}
 	type check struct {
 		name   string
@@ -118,6 +147,13 @@ func runVisionStatus(args []string) error {
 }
 
 func runVisionDoctor(args []string) error {
+	if dir, ok := toolkitFlag(args); ok {
+		if err := doctorToolkitCheck(dir); err != nil {
+			return err
+		}
+		fmt.Println("doctor: toolkit bundle verified")
+		return nil
+	}
 	// Deep diagnostics live in dev doctor; v2.2 adds surface checks.
 	if err := runDevDoctor(args); err != nil {
 		return err
