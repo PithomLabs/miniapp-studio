@@ -745,3 +745,10 @@ DEPENDENCY-GATED (needs W8+W9+W6fetch+OD-2+OD-5).
   pending owner fork decision; W4 proof-BLOCKED clears
   on owner evidence-linkage (see w4-followup-evidence-
   v1.md). 000062-on-Neon UNVERIFIED (no binding).
+- 2026-12-07: G3B+G4 DONE + pushed (8426440; exact skip
+  allowlist 436+3 + wrapper + release split hermetic/db;
+  CI wired, parity green; W4 bundles published for
+  linkage). My W6 noinvoke regression fixed (pinned
+  resolveImageID); SOS Fatal→Skip; 3 testdb probes
+  local-gate-only. Peer fence break (devseedui dbenv
+  import) reported, untouched. Actions still dark.
