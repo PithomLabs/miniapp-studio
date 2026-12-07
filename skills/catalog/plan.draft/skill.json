@@ -1,0 +1,44 @@
+{
+  "acceptance": [
+    "Every capability is in granted_caps",
+    "Classes are MVP A/B only",
+    "Budget ask explicit"
+  ],
+  "api_v3": "v3",
+  "budget_minor": 0,
+  "capabilities": [
+    "project_state",
+    "plan_submit",
+    "plan_summary"
+  ],
+  "classes": [],
+  "description": "Propose the smallest sufficient design: class, capability set, budget ask, and implementation plan, then submit it.",
+  "framework_min": "mcp-framework/1",
+  "inputs": [
+    "approved intent",
+    "granted capabilities"
+  ],
+  "name": "plan.draft",
+  "outputs": [
+    "submitted plan id",
+    "digest",
+    "Studio summary"
+  ],
+  "permissions": [
+    "project_state reads",
+    "plan_submit command",
+    "plan_summary reads"
+  ],
+  "placement": "machine",
+  "risk": "standard",
+  "stops": [
+    "uncached capability claimed",
+    "Class C/D selected",
+    "intent not approved"
+  ],
+  "task_type": "plan-drafting",
+  "time_limit_s": 0,
+  "trust": "scoped-worker",
+  "validators": [],
+  "version": "1.0.0"
+}

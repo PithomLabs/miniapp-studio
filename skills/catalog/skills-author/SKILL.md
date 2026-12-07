@@ -23,6 +23,12 @@ with exactly two files: `skill.json` (schema below) and
    verbatim. Name exact MCP tools. State stop conditions
    first. Never instruct credential handling, approval
    recording, or policy override — those are Studio-owned.
+   Include the domain-boundary rule in every skill:
+   business entities, rules, workflows, and business
+   approvals belong in the Miniapp (ADR-0017); Studio
+   governance approvals stay Studio/T0. A skill that
+   needs a Studio-side domain concept is misscoped —
+   rewrite the skill, never the boundary.
 4. Run `task vision:skills:lint`. Zero findings required.
    Record the skill fingerprint (`sha256:` digest from the
    lint output) in your review evidence.
@@ -36,3 +42,6 @@ with exactly two files: `skill.json` (schema below) and
   permissions — declare it and re-lint.
 - STOP if the skill would record approvals, verdicts, or
   credentials — that is never skill behavior.
+- STOP if the skill encodes business-domain concepts for
+  Studio core — domain logic belongs in Miniapps
+  (ADR-0017).

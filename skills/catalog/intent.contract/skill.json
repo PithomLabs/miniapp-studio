@@ -1,0 +1,39 @@
+{
+  "acceptance": [
+    "Assumptions marked for confirmation",
+    "Acceptance scenarios in business language",
+    "Non-goals explicit"
+  ],
+  "api_v3": "v3",
+  "budget_minor": 0,
+  "capabilities": [
+    "project_state",
+    "intent_submit"
+  ],
+  "classes": [],
+  "description": "Draft outcomes, assumptions, acceptance scenarios, and non-goals, then freeze them as the Intent Contract via intent_submit.",
+  "framework_min": "mcp-framework/1",
+  "inputs": [
+    "clarified intent"
+  ],
+  "name": "intent.contract",
+  "outputs": [
+    "frozen intent id",
+    "digest"
+  ],
+  "permissions": [
+    "project_state reads",
+    "intent_submit command"
+  ],
+  "placement": "machine",
+  "risk": "standard",
+  "stops": [
+    "acceptance scenarios missing",
+    "non-goals unstated"
+  ],
+  "task_type": "intent-contracting",
+  "time_limit_s": 0,
+  "trust": "scoped-worker",
+  "validators": [],
+  "version": "1.0.0"
+}

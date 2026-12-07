@@ -1,0 +1,38 @@
+{
+  "acceptance": [
+    "Every capability declared + granted",
+    "No secrets in source",
+    "No direct transports"
+  ],
+  "api_v3": "v3",
+  "budget_minor": 0,
+  "capabilities": [
+    "project_state"
+  ],
+  "classes": [],
+  "description": "Prepare the Miniapp security posture for validation: capability inventory, permission audit, secret hygiene, transport review.",
+  "framework_min": "mcp-framework/1",
+  "inputs": [
+    "Miniapp source"
+  ],
+  "name": "miniapp.security.prepare",
+  "outputs": [
+    "security checklist",
+    "remediated findings"
+  ],
+  "permissions": [
+    "workspace writes",
+    "project_state reads"
+  ],
+  "placement": "machine",
+  "risk": "standard",
+  "stops": [
+    "ungranted capability needed",
+    "secret found (rotate + purge)"
+  ],
+  "task_type": "miniapp-security-prep",
+  "time_limit_s": 0,
+  "trust": "scoped-worker",
+  "validators": [],
+  "version": "1.0.0"
+}

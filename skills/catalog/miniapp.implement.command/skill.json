@@ -1,0 +1,39 @@
+{
+  "acceptance": [
+    "Idempotent reruns proven",
+    "No direct provider calls",
+    "Admission clean"
+  ],
+  "api_v3": "v3",
+  "budget_minor": 0,
+  "capabilities": [
+    "project_state"
+  ],
+  "classes": [],
+  "description": "Implement Command behavior: single atomic transaction, idempotent on LogicalKey, provider work modeled as async Start only.",
+  "framework_min": "mcp-framework/1",
+  "inputs": [
+    "approved plan",
+    "command spec"
+  ],
+  "name": "miniapp.implement.command",
+  "outputs": [
+    "command implementation",
+    "passing tests"
+  ],
+  "permissions": [
+    "workspace writes",
+    "project_state reads"
+  ],
+  "placement": "machine",
+  "risk": "standard",
+  "stops": [
+    "non-idempotent effect required",
+    "provider call needed inline"
+  ],
+  "task_type": "miniapp-implement-command",
+  "time_limit_s": 0,
+  "trust": "scoped-worker",
+  "validators": [],
+  "version": "1.0.0"
+}

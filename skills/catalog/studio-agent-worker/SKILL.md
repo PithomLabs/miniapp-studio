@@ -46,6 +46,14 @@ answer Owner questions, approve, merge, or deploy. Do not try.
 
 ## Hard rules
 
+- Domain boundary (ADR-0017): Studio is domain-agnostic.
+  Implement business entities, rules, and workflows in the
+  Miniapp, never in Studio. Business-domain approvals live
+  in the Miniapp; Studio governance approvals,
+  authorization, and release controls stay Studio/T0 and
+  are never yours to record. If a task seems to need a
+  Studio-side domain concept, STOP — that is an
+  architectural violation, not a missing feature.
 - Your agent identity is server-derived. Never send `agent_id` or
   `tenant` arguments: they are rejected as unknown fields.
 - A stale generation rejects your writes. When that happens, stop:
