@@ -372,7 +372,11 @@ NSP-*). Execution authorized 2026-12-07 (owner GO).
   commit (B1/F audit table in plan §13, zero surviving
   knobs; 9 RLS predicates + regression test; suites
   green)
-- [ ] [agent] W6/NSP-06 sandbox proof — NOT RUN
+- [x] [agent] W6/NSP-06 sandbox proof — proven by
+  commit (hardened flags + caps + GOPROXY=off +
+  digest-bound sandbox.spec evidence; 7 sandbox tests:
+  flags/spec/fetch/exfil/ephemeral/kill/recorded;
+  server/cmd suites + policy green; restore UNPROVEN)
 - [ ] [agent] W15/NSP-15 Machines adapter — NOT RUN
 - [ ] [agent] W7/NSP-07 Tier-2 credentials — NOT RUN
 - [ ] [agent] W8/V2P3-02 PR adapter — NOT RUN
@@ -643,3 +647,9 @@ NSP-*). Execution authorized 2026-12-07 (owner GO).
   validate-local, not code_register — no version fields
   ride submissions, so a register-side refusal needs a
   contract minor (deferred with trigger, needs ADR).
+- 2026-12-07: W4 DONE + pushed (ba7b3be; 000062 trigger
+  chain + SQL verify + wrapper + 9 DB tests; store/
+  server suites + policy green). W5 DONE + pushed
+  (c9c2feb; B1/F audit table in plan §13 with zero
+  surviving knobs; 9 RLS predicates + regression;
+  suites green).

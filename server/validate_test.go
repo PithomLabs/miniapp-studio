@@ -378,15 +378,15 @@ func TestDockerSandboxReal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("backend: %v", err)
 	}
-	if len(outs) != 3 {
-		t.Fatalf("checks = %d, want 3", len(outs))
+	if len(outs) != 4 {
+		t.Fatalf("checks = %d, want 4 (sandbox.spec + 3 go checks)", len(outs))
 	}
 	for _, o := range outs {
 		if o.Verdict != "pass" {
 			t.Fatalf("%s: %s\n%s", o.Name, o.Verdict, o.Evidence)
 		}
-		if !strings.Contains(outs[0].Evidence, "go version") {
-			t.Fatalf("go-version evidence = %q", outs[0].Evidence)
+		if !strings.Contains(outs[1].Evidence, "go version") {
+			t.Fatalf("go-version evidence = %q", outs[1].Evidence)
 		}
 	}
 	// Failing code fails its check (red is real, not default-pass).

@@ -173,7 +173,7 @@ func runV3FullLoop(t *testing.T, s *Server, tenant, project string, spec loopSpe
 		names[c.Name] = c.Verdict
 	}
 	for _, want := range []string{"verify/v3-admission", "verify/derived-match",
-		"contract-continuity", "plan-class-coherence", "go-version", "go-vet", "go-test"} {
+		"contract-continuity", "plan-class-coherence", "sandbox.spec", "go-version", "go-vet", "go-test"} {
 		if names[want] != "pass" {
 			return zero, fmt.Errorf("checks = %v, want %s pass", names, want)
 		}
@@ -182,8 +182,8 @@ func runV3FullLoop(t *testing.T, s *Server, tenant, project string, spec loopSpe
 	if err != nil {
 		return zero, err
 	}
-	if len(det.Checks) != 7 {
-		return zero, fmt.Errorf("details checks = %d, want 7", len(det.Checks))
+	if len(det.Checks) != 8 {
+		return zero, fmt.Errorf("details checks = %d, want 8", len(det.Checks))
 	}
 	return loopResult{IntentID: ires.ID, PlanID: pres.ID, PlanVersion: pres.Version, Digest: crec.Digest, RunID: vout.RunID}, nil
 }

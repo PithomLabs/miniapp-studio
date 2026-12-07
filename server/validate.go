@@ -28,6 +28,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -98,17 +99,77 @@ func (b *dockerSandbox) Available(ctx context.Context) error {
 	return nil
 }
 
-// dockerRun executes one sandboxed docker invocation. AUDITED
-// EXEC SURFACE (noinvoke fence): the ONLY place run arguments
-// are assembled — fixed sandbox flags first, caller args
-// after; never a shell, never caller-controlled flags.
-func (b *dockerSandbox) dockerRun(ctx context.Context, workdir, treeDir string, args ...string) ([]byte, error) {
+// sandboxArgs assembles the docker invocation. AUDITED EXEC
+// SURFACE (noinvoke fence): the ONLY place run arguments are
+// assembled — fixed sandbox flags first, the image, then
+// caller args as a positional command (never parsed as
+// docker flags, even when leading with "-"); never a shell.
+// Containment (W6): network-less (no egress: no exfil, no
+// metadata-service reach), ro source (builds cannot alter
+// the snapshot), disposable scratch, bounded CPU/RAM/PIDs
+// (fork bombs and miners starve), GOPROXY=off (any external
+// module fetch fails closed inside the run — a "successful"
+// build mechanically proves a hermetic tree), explicit
+// GOSUMDB default for fetched-module checksums, host
+// uid/gid (no root-owned files, no host credential mounts).
+// Pure (no engine) so tests pin the flags hermetically.
+func sandboxArgs(workdir, treeDir, image string, args ...string) []string {
 	full := append([]string{"run", "--rm", "--network=none",
+		"--memory=2g", "--cpus=2", "--pids-limit=256",
 		"--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
 		"-v", treeDir + ":/src:ro", "-v", workdir + ":/work",
-		"-w", "/src", "-e", "GOCACHE=/work/cache", "-e", "GOFLAGS=-mod=mod",
-		b.image}, args...)
-	return exec.CommandContext(ctx, "docker", full...).CombinedOutput()
+		"-w", "/src",
+		"-e", "GOCACHE=/work/cache", "-e", "GOFLAGS=-mod=mod",
+		"-e", "GOPROXY=off", "-e", "GOSUMDB=sum.golang.org",
+		image}, args...)
+	return full
+}
+
+// sandboxSpec renders the canonical sandbox record bound to
+// run evidence (W6): what ran, under what confinement, with
+// what image content (observed digest, not the tag). The
+// trailing spec_sha256 line digests the body above it so
+// reviewers recompute instead of trusting.
+func sandboxSpec(image, imageID string) string {
+	lines := []string{
+		"backend=docker",
+		"image=" + image,
+		"image_id=" + imageID,
+		"network=none",
+		"mounts=/src:ro,/work:rw",
+		"user=" + fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
+		"env=GOCACHE=/work/cache,GOFLAGS=-mod=mod,GOPROXY=off,GOSUMDB=sum.golang.org",
+		"caps=memory=2g,cpus=2,pids=256",
+	}
+	body := strings.Join(lines, "\n")
+	return body + "\nspec_sha256:" + specDigest(body)
+}
+
+// specDigest returns the hex sha256 of a spec body.
+func specDigest(body string) string {
+	sum := sha256.Sum256([]byte(body))
+	return hex.EncodeToString(sum[:])
+}
+
+// resolveImageID observes the sandbox image content digest.
+// Fails closed: an unresolvable image must surface as a
+// backend error, never as evidence claiming a pinned run.
+func (b *dockerSandbox) resolveImageID(ctx context.Context) (string, error) {
+	out, err := exec.CommandContext(ctx, "docker", "image", "inspect", "--format", "{{.Id}}", b.image).CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("server: sandbox image %s unresolvable: %w (%s)", b.image, err, strings.TrimSpace(string(out)))
+	}
+	id := strings.TrimSpace(string(out))
+	if !strings.HasPrefix(id, "sha256:") || len(id) != len("sha256:")+64 {
+		return "", fmt.Errorf("server: sandbox image %s digest malformed: %q", b.image, id)
+	}
+	return id, nil
+}
+
+// dockerRun executes one sandboxed docker invocation via
+// sandboxArgs (the only run-argument assembly point).
+func (b *dockerSandbox) dockerRun(ctx context.Context, workdir, treeDir string, args ...string) ([]byte, error) {
+	return exec.CommandContext(ctx, "docker", sandboxArgs(workdir, treeDir, b.image, args...)...).CombinedOutput()
 }
 
 func (b *dockerSandbox) Run(ctx context.Context, treeDir string) ([]CheckOutput, error) {
@@ -119,6 +180,10 @@ func (b *dockerSandbox) Run(ctx context.Context, treeDir string) ([]CheckOutput,
 		return nil, err
 	}
 	defer os.RemoveAll(workdir)
+	imageID, err := b.resolveImageID(ctx)
+	if err != nil {
+		return nil, err
+	}
 	run := func(name string, args ...string) CheckOutput {
 		out := CheckOutput{Name: name, Version: b.image}
 		raw, err := b.dockerRun(ctx, workdir, treeDir, args...)
@@ -131,11 +196,16 @@ func (b *dockerSandbox) Run(ctx context.Context, treeDir string) ([]CheckOutput,
 		out.Verdict = "pass"
 		return out
 	}
-	return []CheckOutput{
+	// sandbox.spec is descriptive evidence (which confinement
+	// produced these verdicts), never a gate: it always
+	// carries Verdict pass so a passing run cannot be
+	// mistaken for an unconfined one, and a failing run
+	// still shows what confined it.
+	spec := CheckOutput{Name: "sandbox.spec", Version: b.image, Verdict: "pass", Evidence: sandboxSpec(b.image, imageID)}
+	return append([]CheckOutput{spec},
 		run("go-version", "go", "version"),
 		run("go-vet", "go", "vet", "./..."),
-		run("go-test", "go", "test", "-count=1", "-timeout", "3m", "./..."),
-	}, nil
+		run("go-test", "go", "test", "-count=1", "-timeout", "3m", "./...")), nil
 }
 
 func truncateEvidence(s string) string {
@@ -149,6 +219,8 @@ func truncateEvidence(s string) string {
 // Credential-gated stub until V2P3-07: fails closed with a
 // clear reason (same precedent as lifecycle-without-token).
 // It MUST NOT execute, simulate, or fake runs.
+// Checkpoint-restore/policy-survives-restore: UNPROVEN (W6)
+// — no restore mechanism exists, so no such claim is made.
 type spriteBackend struct{}
 
 // NewSpriteBackend returns the (currently unconfigured) Sprites backend.
