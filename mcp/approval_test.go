@@ -2,6 +2,10 @@ package mcp
 
 import (
 	"context"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
 	"strings"
 	"testing"
 )
@@ -133,5 +137,34 @@ func TestApprovalStatusWire(t *testing.T) {
 	res = callTool(t, a, ToolApprovalStatus, map[string]any{"approval_id": "a1"})
 	if !res.IsError || !strings.Contains(resultText(t, res), "unproven") {
 		t.Fatalf("unbound: %v %q, want unproven", res.IsError, resultText(t, res))
+	}
+}
+
+// TestNoCompleteApprovalFromMCP is an AST fence: no production
+// code in this package may reference CompleteApproval (verdicts
+// arrive only through the ceremony-gated server path, which no
+// MCP tool reaches). Fails with file:line on violation.
+func TestNoCompleteApprovalFromMCP(t *testing.T) {
+	fset := token.NewFileSet()
+	pkgs, err := parser.ParseDir(fset, ".", func(fi fs.FileInfo) bool {
+		return strings.HasSuffix(fi.Name(), ".go") && !strings.HasSuffix(fi.Name(), "_test.go")
+	}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pkg := range pkgs {
+		for path, f := range pkg.Files {
+			ast.Inspect(f, func(n ast.Node) bool {
+				sel, ok := n.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				if sel.Sel.Name == "CompleteApproval" {
+					t.Errorf("%s: MCP package references CompleteApproval (verdict path fenced)", fset.Position(sel.Pos()))
+				}
+				return true
+			})
+			_ = path
+		}
 	}
 }

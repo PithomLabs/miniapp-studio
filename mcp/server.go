@@ -72,6 +72,19 @@ type Adapter struct {
 	// validate serves v2.2 validate_run commands and
 	// validate_details reads.
 	validate ValidateService
+	// pr serves v2.2 pr_prepare commands. Nil fails closed
+	// (unproven); bound when V2P3-02 lands the PR operator.
+	pr PrService
+	// deploy serves v2.2 deploy_request commands. Nil fails
+	// closed (unproven); bound when V2P3-05 lands the deploy
+	// operator.
+	deploy DeployService
+	// handoff serves v2.2 handoff_get reads. Nil fails closed
+	// (unproven); bound when V2P3-06 lands the handoff packet.
+	handoff HandoffService
+	// events serves v2.2 audit_events reads (real reader
+	// over app.audit_events; bound by serve wiring).
+	events AuditService
 	// audit receives matrix-denial lines. Nil means process stderr
 	// (never the protocol stream); tests substitute a buffer.
 	audit io.Writer

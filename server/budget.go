@@ -33,7 +33,8 @@ func (s *Server) BudgetStatus(ctx context.Context, tenant, projectID string) (mc
 		if !projectExists {
 			return fmt.Errorf("server: unknown project")
 		}
-		rows, err := tx.Query(ctx, `SELECT scope, unit, ceiling, consumed FROM studio.orch_budgets ORDER BY scope, unit`)
+		rows, err := tx.Query(ctx, `SELECT scope, unit, ceiling, consumed FROM studio.orch_budgets
+			WHERE tenant_id = $1 ORDER BY scope, unit`, tenant)
 		if err != nil {
 			return err
 		}

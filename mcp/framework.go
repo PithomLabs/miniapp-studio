@@ -7,6 +7,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -264,6 +265,127 @@ type ValidateService interface {
 // SetValidateService binds the SOS validate service. Nil fails closed.
 func (a *Adapter) SetValidateService(s ValidateService) { a.validate = s }
 
+// ServiceError carries a typed service failure across the
+// adapter boundary: services SHOULD return it for
+// denied/conflict/stale/not-found outcomes so callers get
+// actionable contract codes. Msg is agent-visible and MUST
+// be agent-safe (no DSNs, tokens, paths, or internals);
+// anything else maps to internal via mapServiceError.
+type ServiceError struct {
+	Code ErrorCode
+	Msg  string
+}
+
+func (e *ServiceError) Error() string { return string(e.Code) + ": " + e.Msg }
+
+// mapServiceError renders a service failure: typed codes
+// pass through with the service's agent-safe message,
+// untyped failures become internal (fail closed, never
+// leak internals).
+func mapServiceError(op string, err error) *mcp.CallToolResult {
+	var se *ServiceError
+	if errors.As(err, &se) {
+		switch se.Code {
+		case ErrDenied, ErrConflict, ErrStale, ErrNotFound, ErrInvalid:
+			return frameworkError(se.Code, se.Msg)
+		}
+	}
+	return frameworkError(ErrInternal, op+" failed")
+}
+
+// PrSubmission carries a validated pr_prepare call.
+type PrSubmission struct {
+	ProjectID  string
+	IdemKey    string
+	SnapshotID string
+}
+
+// PrReceipt is the prepared-PR reference.
+type PrReceipt struct {
+	Number  int    `json:"number"`
+	URL     string `json:"url"`
+	HeadSHA string `json:"head_sha"`
+}
+
+// PrService prepares evidence-bound PRs. Implemented by the
+// V2P3-02 operator; injected via SetPrService. Typed
+// failures SHOULD use ServiceError (denied/conflict/stale).
+type PrService interface {
+	PreparePR(ctx context.Context, tenant string, sub PrSubmission) (PrReceipt, error)
+}
+
+func (a *Adapter) SetPrService(s PrService) { a.pr = s }
+
+// DeploySubmission carries a validated deploy_request call.
+type DeploySubmission struct {
+	ProjectID   string
+	IdemKey     string
+	Environment string
+	MergeSHA    string
+	ApprovalID  string
+}
+
+// DeployReceipt is the recorded deployment reference.
+type DeployReceipt struct {
+	DeploymentID string `json:"deployment_id"`
+	State        string `json:"state"`
+}
+
+// DeployService records production deploys. Implemented by
+// the V2P3-05 operator; injected via SetDeployService.
+// Typed failures SHOULD use ServiceError.
+type DeployService interface {
+	RequestDeploy(ctx context.Context, tenant string, sub DeploySubmission) (DeployReceipt, error)
+}
+
+func (a *Adapter) SetDeployService(s DeployService) { a.deploy = s }
+
+// HandoffPacket is the deployment packet (V2P3-06): bound
+// identities plus rollback target. Populated by the deploy
+// operator; read-only here.
+type HandoffPacket struct {
+	DeploymentID string `json:"deployment_id"`
+	State        string `json:"state"`
+	Snapshot     string `json:"snapshot"`
+	MergeSHA     string `json:"merge_sha"`
+	Rollback     string `json:"rollback"`
+}
+
+// HandoffService serves deployment packets. Implemented by
+// the V2P3-06 operator; injected via SetHandoffService.
+type HandoffService interface {
+	GetHandoff(ctx context.Context, tenant, deploymentID string) (HandoffPacket, error)
+}
+
+func (a *Adapter) SetHandoffService(s HandoffService) { a.handoff = s }
+
+// AuditEvent is one authoritative event row (agent-safe
+// projection: values that reach agents must already be
+// value-free — the M10 evidence rule holds here too).
+type AuditEvent struct {
+	Seq     int64  `json:"seq"`
+	At      string `json:"at"`
+	Tool    string `json:"tool"`
+	Action  string `json:"action"`
+	Outcome string `json:"outcome"`
+	Detail  string `json:"detail"`
+}
+
+// AuditEvents is one page of authoritative events.
+type AuditEvents struct {
+	Events     []AuditEvent `json:"events"`
+	NextCursor string       `json:"next_cursor,omitempty"`
+}
+
+// AuditService pages authoritative events. Implemented in
+// server/ over app.audit_events; injected via
+// SetAuditService.
+type AuditService interface {
+	AuditEvents(ctx context.Context, tenant, projectID string, limit int, cursor string) (AuditEvents, error)
+}
+
+func (a *Adapter) SetAuditService(s AuditService) { a.events = s }
+
 // frameworkError renders a typed contract failure envelope.
 func frameworkError(code ErrorCode, msg string) *mcp.CallToolResult {
 	raw, _ := json.Marshal(ErrorEnvelope{Code: code, Message: msg})
@@ -321,6 +443,20 @@ var frameworkTools = []struct {
 				"approval_id": map[string]any{"type": "string"},
 			},
 			"required": []string{"approval_id"}}},
+	{ToolHandoffGet, "Read one deployment packet (read-only).",
+		map[string]any{"type": "object",
+			"properties": map[string]any{
+				"deployment_id": map[string]any{"type": "string"},
+			},
+			"required": []string{"deployment_id"}}},
+	{ToolAuditEvents, "Page authoritative audit events, newest first (read-only).",
+		map[string]any{"type": "object",
+			"properties": map[string]any{
+				"project_id": map[string]any{"type": "string"},
+				"limit":      map[string]any{"type": "integer"},
+				"cursor":     map[string]any{"type": "string"},
+			},
+			"required": []string{"project_id"}}},
 }
 
 // frameworkCommands are the mutating framework tools, kept in
@@ -364,6 +500,24 @@ var frameworkCommands = []struct {
 				"validator_set":   map[string]any{"type": "string"},
 			},
 			"required": []string{"project_id", "idempotency_key", "snapshot_id"}}},
+	{ToolPRPrepare, "Prepare an evidence-bound PR from a validated snapshot (owner-control only, idempotent command).",
+		map[string]any{"type": "object",
+			"properties": map[string]any{
+				"project_id":      map[string]any{"type": "string"},
+				"idempotency_key": map[string]any{"type": "string"},
+				"snapshot_id":     map[string]any{"type": "string"},
+			},
+			"required": []string{"project_id", "idempotency_key", "snapshot_id"}}},
+	{ToolDeployRequest, "Record a production deploy of a merge SHA (owner-control only, idempotent command).",
+		map[string]any{"type": "object",
+			"properties": map[string]any{
+				"project_id":      map[string]any{"type": "string"},
+				"idempotency_key": map[string]any{"type": "string"},
+				"environment":     map[string]any{"type": "string"},
+				"merge_sha":       map[string]any{"type": "string"},
+				"approval_id":     map[string]any{"type": "string"},
+			},
+			"required": []string{"project_id", "idempotency_key", "environment", "merge_sha", "approval_id"}}},
 	{ToolCodeRegister, "Snapshot workspace source against an approved plan version (idempotent command).",
 		map[string]any{"type": "object",
 			"properties": map[string]any{
@@ -391,8 +545,15 @@ func (a *Adapter) callFramework(ctx context.Context, name string, req *mcp.CallT
 		return nil, err
 	}
 	// Skeleton reads serve every validated principal class; tenant
-	// binding comes from the principal, never client input. Command
-	// tools will add per-call class gates here.
+	// binding comes from the principal, never client input.
+	// KindProtected tools (contract ToolKinds) are owner-control
+	// only, enforced centrally here so no future protected tool
+	// can forget its gate. Unknown names have no kind and fall
+	// through to the default below (behavior unchanged).
+	if ToolKinds[name] == KindProtected && a.princ.Class != ClassOwnerControl {
+		a.auditDeny(name, "class")
+		return frameworkError(ErrDenied, "denied"), nil
+	}
 	_ = a.princ
 	switch name {
 	case ToolFrameworkGet:
@@ -421,6 +582,14 @@ func (a *Adapter) callFramework(ctx context.Context, name string, req *mcp.CallT
 		return a.validateRun(ctx, req)
 	case ToolValidateDetails:
 		return a.validateDetails(ctx, req)
+	case ToolPRPrepare:
+		return a.prPrepare(ctx, req)
+	case ToolDeployRequest:
+		return a.deployRequest(ctx, req)
+	case ToolHandoffGet:
+		return a.handoffGet(ctx, req)
+	case ToolAuditEvents:
+		return a.auditEvents(ctx, req)
 	default:
 		return frameworkError(ErrInvalid, "unknown framework tool"), nil
 	}
@@ -795,5 +964,115 @@ func (a *Adapter) validateDetails(ctx context.Context, req *mcp.CallToolRequest)
 	}
 	return toolJSON(map[string]any{
 		"run_id": data.RunID, "state": data.State, "checks": checks,
+	})
+}
+
+// prPrepare prepares an evidence-bound PR: owner-control only
+// (central KindProtected gate in callFramework) + strict
+// contract validation. Unbound service fails closed
+// (unproven) until V2P3-02 lands the operator.
+func (a *Adapter) prPrepare(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	var in PRPrepareRequest
+	if err := strictDecode(argumentsOf(req), &in); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if err := in.Validate(); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if a.pr == nil {
+		return frameworkError(ErrUnproven, "pr service unbound"), nil
+	}
+	rec, err := a.pr.PreparePR(ctx, a.princ.Tenant, PrSubmission{
+		ProjectID: in.ProjectID, IdemKey: in.IdempotencyKey, SnapshotID: in.SnapshotID,
+	})
+	if err != nil {
+		return mapServiceError("pr prepare", err), nil
+	}
+	return toolJSON(map[string]any{
+		"number": rec.Number, "url": rec.URL, "head_sha": rec.HeadSHA,
+	})
+}
+
+// deployRequest records a production deploy: owner-control
+// only (central KindProtected gate) + strict contract
+// validation. Unbound service fails closed (unproven)
+// until V2P3-05 lands the operator.
+func (a *Adapter) deployRequest(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	var in DeployRequestRequest
+	if err := strictDecode(argumentsOf(req), &in); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if err := in.Validate(); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if a.deploy == nil {
+		return frameworkError(ErrUnproven, "deploy service unbound"), nil
+	}
+	rec, err := a.deploy.RequestDeploy(ctx, a.princ.Tenant, DeploySubmission{
+		ProjectID: in.ProjectID, IdemKey: in.IdempotencyKey,
+		Environment: in.Environment, MergeSHA: in.MergeSHA, ApprovalID: in.ApprovalID,
+	})
+	if err != nil {
+		return mapServiceError("deploy request", err), nil
+	}
+	return toolJSON(map[string]any{
+		"deployment_id": rec.DeploymentID, "state": rec.State,
+	})
+}
+
+// handoffGet serves one deployment packet to every validated
+// class (read-only). Unbound service fails closed (unproven)
+// until V2P3-06 lands the packet.
+func (a *Adapter) handoffGet(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	var in HandoffGetRequest
+	if err := strictDecode(argumentsOf(req), &in); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if err := in.Validate(); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if a.handoff == nil {
+		return frameworkError(ErrUnproven, "handoff service unbound"), nil
+	}
+	data, err := a.handoff.GetHandoff(ctx, a.princ.Tenant, in.DeploymentID)
+	if err != nil {
+		return mapServiceError("handoff get", err), nil
+	}
+	return toolJSON(map[string]any{
+		"deployment_id": data.DeploymentID, "state": data.State,
+		"snapshot": data.Snapshot, "merge_sha": data.MergeSHA, "rollback": data.Rollback,
+	})
+}
+
+// auditEvents pages authoritative audit events to every
+// validated class (read-only, zero durable writes).
+func (a *Adapter) auditEvents(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	var in AuditEventsRequest
+	if err := strictDecode(argumentsOf(req), &in); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if err := in.Validate(); err != nil {
+		return frameworkError(ErrInvalid, "invalid arguments"), nil
+	}
+	if a.events == nil {
+		return frameworkError(ErrUnproven, "audit service unbound"), nil
+	}
+	limit := in.Limit
+	if limit == 0 {
+		limit = 50
+	}
+	data, err := a.events.AuditEvents(ctx, a.princ.Tenant, in.ProjectID, limit, in.Cursor)
+	if err != nil {
+		return mapServiceError("audit events", err), nil
+	}
+	events := make([]any, len(data.Events))
+	for i, e := range data.Events {
+		events[i] = map[string]any{
+			"seq": e.Seq, "at": e.At, "tool": e.Tool,
+			"action": e.Action, "outcome": e.Outcome, "detail": e.Detail,
+		}
+	}
+	return toolJSON(map[string]any{
+		"events": events, "next_cursor": data.NextCursor,
 	})
 }

@@ -356,7 +356,9 @@ NSP-*). Execution authorized 2026-12-07 (owner GO).
 - [x] [agent] W0/NSP-00 converge held-out Phases 0–2 — proven
   by slice commits bf3ea09 (mcp) + bdbec32 (migrations) +
   3b24f23 (server) + 5bb759f (skills) + docs slice
-- [ ] [agent] W1/NSP-01 MCP completion — NOT RUN
+- [x] [agent] W1/NSP-01 MCP completion — proven by
+  commit (4 handlers + typed errors + audit read + fence;
+  mcp/server/cmd suites green, 37/37 tools)
 - [ ] [agent] W2/NSP-02 local toolkit — NOT RUN
 - [ ] [agent] W3/NSP-03 validate-local + parity — NOT RUN
 - [ ] [agent] W4/NSP-04 audit chain — NOT RUN
@@ -605,3 +607,22 @@ NSP-*). Execution authorized 2026-12-07 (owner GO).
 - 2026-12-07: Sprint execution authorized (owner GO on
   prompt79 R2 plan). W0 converging held-out Phases 0–2
   in slices; NSP-* tracker section opened above.
+- 2026-12-07: W0 DONE + pushed (bf3ea09/5 slices →
+  15ddb2c on origin/vision-v2.2; 8/8 battery green).
+  Fixes inside: dup validate_run row, v3loop helpers
+  restored verbatim, drift gate deduped to admit/,
+  momnpop A+B rework + A-only negative, manifest A
+  binding, binaries removed + ignored. Carried to W1:
+  typed service-error propagation, CompleteApproval
+  AST fence. NOTE: remote housekeeping observed
+  (vision-v2.2 recreated by this push; main moved;
+  closeout/testing branches gone) — owner-side,
+  untouched.
+- 2026-12-07: W1 DONE (4 handlers registered 37/37;
+  central protected gate; typed ServiceError bridge;
+  server AuditEvents project-scoped read; mcp/server/
+  cmd suites green). Fixed in passing: BudgetStatus
+  tenant predicate (order-dependent cross-tenant read
+  under superuser RLS bypass — root-caused via
+  bisect). Carried: bare-id EXISTS oracles + RLS
+  posture review → W5 audit.

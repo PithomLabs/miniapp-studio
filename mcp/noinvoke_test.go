@@ -329,6 +329,10 @@ func noinvokeToolArgs() map[string]map[string]any {
 		"budget_status":    {"project_id": "p1"},
 		"validate_run":     {"project_id": "p1", "idempotency_key": "123e4567-e89b-42d3-a456-426614174000", "snapshot_id": "s1"},
 		"validate_details": {"run_id": "r1"},
+		"pr_prepare":       {"project_id": "p1", "idempotency_key": "123e4567-e89b-42d3-a456-426614174000", "snapshot_id": "s1"},
+		"deploy_request":   {"project_id": "p1", "idempotency_key": "123e4567-e89b-42d3-a456-426614174000", "environment": "production", "merge_sha": "0123456789abcdef0123456789abcdef01234567", "approval_id": "a1"},
+		"handoff_get":      {"deployment_id": "d1"},
+		"audit_events":     {"project_id": "p1"},
 		"code_register":    {"project_id": "p1", "idempotency_key": "123e4567-e89b-42d3-a456-426614174000", "path": "app", "plan_id": "pl1", "plan_version": 1},
 		"skill_get":        {"name": "probe-skill"}, "project_state": {"project_id": "p1"},
 	}
@@ -336,7 +340,7 @@ func noinvokeToolArgs() map[string]map[string]any {
 
 // noinvokePinnedTotal is the registered surface size. Adding a
 // tool without updating this probe fails the gate.
-const noinvokePinnedTotal = 33
+const noinvokePinnedTotal = 37
 
 func childPIDs(t *testing.T) map[int]bool {
 	t.Helper()
@@ -441,6 +445,10 @@ func TestNoInvokeRuntimeProbe(t *testing.T) {
 	budgetStub := &stubBudgetService{data: BudgetStatusData{Envelope: true}}
 	codeStub := &stubCodeService{rec: CodeReceipt{SnapshotID: "s", Digest: "d", FileCount: 1}}
 	validateStub := &stubValidateService{rec: ValidateReceipt{RunID: "r", State: "passed"}, det: ValidateDetails{RunID: "r", State: "passed"}}
+	prStub := &stubPrService{rec: PrReceipt{Number: 1, URL: "https://example.test/pr/1", HeadSHA: strings.Repeat("c", 40)}}
+	deployStub := &stubDeployService{rec: DeployReceipt{DeploymentID: "d1", State: "recorded"}}
+	handoffStub := &stubHandoffService{pkt: HandoffPacket{DeploymentID: "d1", State: "healthy"}}
+	auditStub := &stubAuditService{out: AuditEvents{}}
 	newAdapter := func(t *testing.T, p Principal) (*Adapter, *fakeInvoker) {
 		t.Helper()
 		inv := &fakeInvoker{result: map[string]any{"ok": true}}
@@ -454,6 +462,10 @@ func TestNoInvokeRuntimeProbe(t *testing.T) {
 		a.SetBudgetService(budgetStub)
 		a.SetCodeService(codeStub)
 		a.SetValidateService(validateStub)
+		a.SetPrService(prStub)
+		a.SetDeployService(deployStub)
+		a.SetHandoffService(handoffStub)
+		a.SetAuditService(auditStub)
 		return a, inv
 	}
 	readA, readInv := newAdapter(t, testPrincipal())
