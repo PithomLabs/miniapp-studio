@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/PithomLabs/miniapp-studio/internal/testlifecycle"
 )
 
 // dockerAvailable reports whether sandbox tests can run
@@ -27,14 +29,21 @@ func TestSandboxFlagsPinned(t *testing.T) {
 	// flags — any weakening fails here, not in production.
 	// Both module modes pinned (vendor trees must not
 	// inherit -mod=mod, which would ignore vendor/).
+	fixture := []testlifecycle.Label{
+		{Key: testlifecycle.LabelManaged, Value: "true"},
+		{Key: testlifecycle.LabelPID, Value: "4242"},
+		{Key: testlifecycle.LabelStart, Value: "987654"},
+		{Key: testlifecycle.LabelBoot, Value: "boot-aaa"},
+		{Key: testlifecycle.LabelLane, Value: "validate"},
+	}
 	for _, mod := range []string{"mod", "vendor"} {
-		args := sandboxArgs("/work", "/src", dockerImage, mod, "go", "version")
+		args := sandboxArgs("/work", "/src", "test-name-1", dockerImage, mod, fixture, "go", "version")
 		joined := strings.Join(args, " ")
 		if !strings.Contains(joined, "GOFLAGS=-mod="+mod) {
 			t.Fatalf("mod %s: flags lack GOFLAGS pin: %s", mod, joined)
 		}
 	}
-	args := sandboxArgs("/work", "/src", dockerImage, "mod", "go", "version")
+	args := sandboxArgs("/work", "/src", "test-name-1", dockerImage, "mod", fixture, "go", "version")
 	joined := strings.Join(args, " ")
 	for _, want := range []string{
 		"--rm", "--network=none",
@@ -42,6 +51,10 @@ func TestSandboxFlagsPinned(t *testing.T) {
 		"GOPROXY=off", "GOSUMDB=sum.golang.org", "GOFLAGS=-mod=mod",
 		"--memory=2g", "--cpus=2", "--pids-limit=256",
 		"golang@sha256:",
+		"--name", "test-name-1",
+		"studio.devtest.managed=true",
+		"studio.devtest.pid=4242",
+		"studio.devtest.lane=validate",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("flags lack %q: %s", want, joined)

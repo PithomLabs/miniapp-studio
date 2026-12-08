@@ -2,6 +2,15 @@
 # (stdlib + pgx only). The `spec` target runs the Studio generation
 # lane via a replace directive (see go.mod). DB passwords below are
 # local-dev credentials for disposable databases, not shared secrets.
+#
+# LIFECYCLE (contract §1): estimator:db:up/down are MANUAL-ONLY
+# local-dev helpers (no gate invokes them; the gated path is
+# mompop:host:test via scripts/runtime/test-db.sh). They predate
+# the ownership contract (fixed name, blind pre-rm, mutable tag)
+# and are NOT covered by Studio reconciliation. Activation
+# precondition for any gated use: adopt the contract first
+# (unique names, OwnerLabels lane tag, canonical digest image,
+# no blind pre-remove). Manual users must run estimator:db:down.
 version: "3"
 
 tasks:

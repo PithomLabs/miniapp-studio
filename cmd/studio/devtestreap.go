@@ -4,40 +4,36 @@ package main
 //
 // In-process cleanup (defer + SIGINT/SIGTERM) provably misses
 // SIGKILL-class death: session end, timeout kill, OOM, crash
-// between `docker run` and handler arm. Orphans accumulated
-// (~50 observed) because nothing outside the dying process
-// ever looked. This file is the out-of-band answer: every
-// gate container carries machine-readable owner identity,
-// and every gate run sweeps dead owners before starting.
+// between `docker run` and handler arm. This file is the
+// out-of-band answer: every gate container carries
+// machine-readable owner identity, and every gate run sweeps
+// dead owners before starting.
 //
-// Identity (safeguard: PID reuse): Linux /proc starttime
-// (field 22, clock ticks) recorded alongside the PID.
-// Sweep logic per container: PID unparsable or labels
-// malformed -> KEEP (fail toward safety; manual --force
-// covers); kill(pid,0) = ESRCH -> dead -> reap; EPERM ->
-// KEEP (another user's live process); else read current
-// starttime: mismatch (or vanished mid-check) -> original
-// dead -> reap; match -> live -> KEEP.
-// Correctness notes: starttime is immutable per process,
-// so a live owner can never mismatch (no wrong-kill); a
-// same-tick PID reuse can only cause a KEEP (leak, never
-// kill). Non-/proc platforms skip sweeping with a logged
-// note (documented Linux-first; CI + owner boxes qualify).
+// Identity and verdicts live in internal/testlifecycle (the
+// one ownership contract shared by every lane — see
+// plans/evidence/vision/local-test-lifecycle-contract-v1.md).
+// The rule: only a POSITIVELY VERIFIED dead owner is reaped
+// in safe mode; unverifiable identity (malformed, EPERM,
+// unknown platform, missing boot identity) is kept.
+// Debug-retained (keep-labeled) resources are exempt from
+// safe mode; explicit --force remains the escape for both.
+// Removal is bounded (per-rm timeout) and continue-on-error
+// with a full removed/kept/failed account; shutdown is
+// two-stage (first signal cancels + backstops, second
+// escapes a stuck shutdown). Platforms that cannot verify
+// identity degrade to keep-everything (fail safe).
 
 import (
 	"context"
 	"fmt"
 	"os"
 	"os/exec"
-	"strconv"
+	"os/signal"
 	"strings"
 	"syscall"
-)
+	"time"
 
-const (
-	labelManaged = "studio.devtest.managed"
-	labelPID     = "studio.devtest.pid"
-	labelStart   = "studio.devtest.startns"
+	"github.com/PithomLabs/miniapp-studio/internal/testlifecycle"
 )
 
 // dockerRunner shells one docker invocation (param, not
@@ -49,69 +45,57 @@ func realDockerRunner(ctx context.Context, args ...string) ([]byte, error) {
 	return exec.CommandContext(ctx, "docker", args...).CombinedOutput()
 }
 
-// procStartTicks reads /proc/<pid>/stat field 22 (process
-// start time, clock ticks). Returns ("", err) when the
-// process is gone or /proc is unavailable.
-func procStartTicks(pid int) (string, error) {
-	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
-	if err != nil {
-		return "", err
-	}
-	// comm (field 2) may contain spaces/parens: anchor on
-	// the LAST ')' then count forward (starttime = #22).
-	s := string(raw)
-	i := strings.LastIndex(s, ")")
-	if i < 0 {
-		return "", fmt.Errorf("unparseable stat")
-	}
-	fields := strings.Fields(s[i+2:])
-	if len(fields) < 20 { // fields[19] == #22 overall
-		return "", fmt.Errorf("short stat")
-	}
-	return fields[19], nil
-}
-
-// ownerAlive reports whether (pid, starttime) still names a
-// live process. Malformed input fails toward KEEP (true)
-// EXCEPT unparseable pid (cannot name anything -> false);
-// callers treat keep as skip-with-warning.
-func ownerAlive(pidStr, startStr string) bool {
-	pid, err := strconv.Atoi(strings.TrimSpace(pidStr))
-	if err != nil || pid <= 0 {
-		return false
-	}
-	if err := syscall.Kill(pid, 0); err != nil {
-		if err == syscall.EPERM {
-			return true // exists, foreign owner: never reap
-		}
-		if err == syscall.ESRCH {
-			return false
-		}
-		return true // unknown error: fail toward safety
-	}
-	if strings.TrimSpace(startStr) == "" || startStr == "unknown" {
-		return true // degraded (no /proc at creation): pid-only verdict stands
-	}
-	cur, err := procStartTicks(pid)
-	if err != nil {
-		return false // vanished mid-check: original dead
-	}
-	return cur == strings.TrimSpace(startStr)
-}
+// Bounded-cleanup budgets (contract §3): no removal hangs
+// indefinitely; the sweep as a whole is bounded too.
+const (
+	// rmTimeout bounds one `docker rm` (child of the sweep ctx).
+	rmTimeout = 30 * time.Second
+	// sweepTimeout bounds a whole preflight/prune sweep.
+	sweepTimeout = 60 * time.Second
+)
 
 // runPrune implements `dev test --prune [--force]`: report +
 // remove dead-owner containers (safe default), or every
 // managed container under explicit --force (live included).
 // Never touches non-Studio containers (label boundary).
+// Always prints the removed/kept/failed account, including
+// on failure (failures are never silently swallowed).
 func runPrune(ctx context.Context, force bool) error {
-	removed, kept, err := sweepManagedOrphans(ctx, realDockerRunner, "", force,
-		func(f string, a ...any) { fmt.Printf(f+"\n", a...) })
-	if err != nil {
-		return err
-	}
-	fmt.Printf("prune: removed %d, kept %d (force=%v)\n", len(removed), len(kept), force)
-	for _, name := range kept {
+	ctx, cancel := context.WithTimeout(ctx, sweepTimeout)
+	defer cancel()
+	res, err := sweepManagedOrphans(ctx, realDockerRunner,
+		&testlifecycle.SystemProber{}, "", force,
+		func(f string, a ...any) { fmt.Printf(f + "\n", a...) })
+	fmt.Printf("prune: removed %d, kept %d, failed %d (force=%v)\n",
+		len(res.Removed), len(res.Kept), len(res.Failed), force)
+	for _, name := range res.Kept {
 		fmt.Printf("prune: kept %s\n", name)
+	}
+	for _, f := range res.Failed {
+		fmt.Printf("prune: FAILED %s: %v\n", f.Name, f.Err)
+	}
+	return err
+}
+
+// rmTolerated reports whether an rm failure is benign: the
+// target was already gone, which is success for cleanup.
+func rmTolerated(out string) bool {
+	return strings.Contains(strings.ToLower(out), "no such container")
+}
+
+// sweepRm removes one container with a per-removal timeout
+// (child of the sweep ctx — a hung daemon cannot stall the
+// sweep past rmTimeout per resource). Already-gone targets
+// succeed; every other failure is a loud error.
+func sweepRm(ctx context.Context, run dockerRunner, name string) error {
+	rctx, cancel := context.WithTimeout(ctx, rmTimeout)
+	defer cancel()
+	out, err := run(rctx, "rm", "-f", name)
+	if err != nil {
+		if rmTolerated(string(out)) {
+			return nil
+		}
+		return fmt.Errorf("rm %s: %w (%s)", name, err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
@@ -121,14 +105,16 @@ type managedContainer struct {
 	name  string
 	pid   string
 	start string
+	boot  string
+	keep  string
 }
 
 // listManaged lists gate containers (running AND stopped —
 // crashes leave both) via the managed label.
 func listManaged(ctx context.Context, run dockerRunner) ([]managedContainer, error) {
 	out, err := run(ctx, "ps", "-a",
-		"--filter", "label="+labelManaged+"=true",
-		"--format", "{{.Names}}|{{.Label \""+labelPID+"\"}}|{{.Label \""+labelStart+"\"}}")
+		"--filter", "label="+testlifecycle.LabelManaged+"=true",
+		"--format", "{{.Names}}|{{.Label \""+testlifecycle.LabelPID+"\"}}|{{.Label \""+testlifecycle.LabelStart+"\"}}|{{.Label \""+testlifecycle.LabelBoot+"\"}}|{{.Label \""+testlifecycle.LabelKeep+"\"}}")
 	if err != nil {
 		return nil, fmt.Errorf("list managed containers: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
@@ -137,11 +123,11 @@ func listManaged(ctx context.Context, run dockerRunner) ([]managedContainer, err
 		if line == "" {
 			continue
 		}
-		parts := strings.SplitN(line, "|", 3)
-		for len(parts) < 3 {
+		parts := strings.SplitN(line, "|", 5)
+		for len(parts) < 5 {
 			parts = append(parts, "")
 		}
-		res = append(res, managedContainer{name: parts[0], pid: parts[1], start: parts[2]})
+		res = append(res, managedContainer{name: parts[0], pid: parts[1], start: parts[2], boot: parts[3], keep: parts[4]})
 	}
 	return res, nil
 }
@@ -149,41 +135,57 @@ func listManaged(ctx context.Context, run dockerRunner) ([]managedContainer, err
 // sweepManagedOrphans removes dead-owner containers.
 // ownName is never removed (self-protection, even under
 // force). force=true removes live ones too (explicit
-// authorization only — the --force flag). Malformed labels
-// are kept with a warning (remove only VERIFIED orphans).
-// Returns removed + kept names; rm failures abort with error
-// after attempting the rest? No — abort fast: a failing
-// docker daemon must surface loudly, not limp onward.
-func sweepManagedOrphans(ctx context.Context, run dockerRunner, ownName string, force bool, logf func(string, ...any)) (removed, kept []string, err error) {
+// authorization only — the --force flag). Unverifiable
+// identity is kept with a warning (remove only VERIFIED
+// orphans). Removal failures never abort the sweep: every
+// eligible resource is attempted, each failure is recorded,
+// and a nonzero error carrying the full removed/kept/failed
+// account is returned. (Only LIST failure aborts — without
+// the candidate list there is nothing to attempt.)
+func sweepManagedOrphans(ctx context.Context, run dockerRunner, probe testlifecycle.Prober, ownName string, force bool, logf func(string, ...any)) (testlifecycle.SweepResult, error) {
+	var res testlifecycle.SweepResult
 	containers, err := listManaged(ctx, run)
 	if err != nil {
-		return nil, nil, err
+		return res, err
+	}
+	attempt := func(name, action string) {
+		if err := sweepRm(ctx, run, name); err != nil {
+			logf("sweep: FAILED %s %s: %v", action, name, err)
+			res.Failed = append(res.Failed, testlifecycle.SweepFailure{Name: name, Err: err})
+			return
+		}
+		logf("sweep: %s %s", action, name)
+		res.Removed = append(res.Removed, name)
 	}
 	for _, c := range containers {
 		if c.name == ownName {
-			kept = append(kept, c.name)
+			res.Kept = append(res.Kept, c.name)
 			continue
 		}
+		// D3: debug-retained resources survive EVERY safe-mode
+		// reconciliation (preflight and prune alike), even
+		// with a dead owner — that is the point of --keep.
+		// Release is explicit: direct rm or --force.
+		if !force && c.keep == "true" {
+			logf("sweep: keeping %s (debug-retained via keep label)", c.name)
+			res.Kept = append(res.Kept, c.name)
+			continue
+		}
+		action := "force-removed"
 		if !force {
-			if strings.TrimSpace(c.pid) == "" {
-				logf("sweep: keeping %s (no owner pid label — not a verified orphan)", c.name)
-				kept = append(kept, c.name)
+			switch testlifecycle.ClassifyOwner(probe, c.pid, c.start, c.boot) {
+			case testlifecycle.OwnerDead:
+				action = fmt.Sprintf("removed orphan (dead owner pid %s)", c.pid)
+			case testlifecycle.OwnerLive:
+				res.Kept = append(res.Kept, c.name)
+				continue
+			default:
+				logf("sweep: keeping %s (unverifiable owner identity — not a confirmed orphan)", c.name)
+				res.Kept = append(res.Kept, c.name)
 				continue
 			}
-			if ownerAlive(c.pid, c.start) {
-				kept = append(kept, c.name)
-				continue
-			}
 		}
-		if _, err := run(ctx, "rm", "-f", c.name); err != nil {
-			return removed, kept, fmt.Errorf("sweep: rm %s: %w", c.name, err)
-		}
-		if force {
-			logf("sweep: force-removed %s", c.name)
-		} else {
-			logf("sweep: removed orphan %s (dead owner pid %s)", c.name, c.pid)
-		}
-		removed = append(removed, c.name)
+		attempt(c.name, action)
 	}
 	if force {
 		// Legacy sweep: pre-label orphans match no label
@@ -194,7 +196,7 @@ func sweepManagedOrphans(ctx context.Context, run dockerRunner, ownName string, 
 		out, err := run(ctx, "ps", "-a", "--filter", "name=^studio-devtest-pg18-",
 			"--format", "{{.Names}}")
 		if err != nil {
-			return removed, kept, fmt.Errorf("sweep: legacy list: %w", err)
+			return res, sweepErr(res, fmt.Errorf("legacy list: %w", err))
 		}
 		seen := map[string]bool{ownName: true}
 		for _, c := range containers {
@@ -204,12 +206,71 @@ func sweepManagedOrphans(ctx context.Context, run dockerRunner, ownName string, 
 			if name == "" || seen[name] {
 				continue
 			}
-			if _, err := run(ctx, "rm", "-f", name); err != nil {
-				return removed, kept, fmt.Errorf("sweep: rm %s: %w", name, err)
-			}
-			logf("sweep: force-removed legacy %s", name)
-			removed = append(removed, name)
+			attempt(name, "force-removed legacy")
 		}
 	}
-	return removed, kept, nil
+	if len(res.Failed) > 0 {
+		return res, sweepErr(res, nil)
+	}
+	return res, nil
+}
+
+// sweepErr builds the nonzero result for a sweep with
+// failures: full removed/kept/failed account, never silent.
+func sweepErr(res testlifecycle.SweepResult, extra error) error {
+	msg := fmt.Sprintf("sweep: removed %d, kept %d, failed %d",
+		len(res.Removed), len(res.Kept), len(res.Failed))
+	if len(res.Failed) > 0 {
+		msg += fmt.Sprintf(" (first: %s: %v)", res.Failed[0].Name, res.Failed[0].Err)
+	}
+	if extra != nil {
+		return fmt.Errorf("%s; %w", msg, extra)
+	}
+	return fmt.Errorf("%s", msg)
+}
+
+// watchShutdown implements the two-stage signal contract for
+// lifecycle-owning commands. First SIGINT/SIGTERM: cancel the
+// test context and run the backstop cleanup (so a run stuck
+// outside the child wait still reaps promptly). Second signal
+// during shutdown: abandon cleanup via exit (the documented,
+// effective escape from a stuck shutdown — production passes
+// os.Exit; the orphan reconciles at the next preflight).
+// done closes when the main flow completes cleanup.
+func watchShutdown(sigs <-chan os.Signal, cancel context.CancelFunc, backstop func(), done <-chan struct{}, exit func(int)) {
+	select {
+	case <-sigs:
+		cancel()
+		backstop()
+	case <-done:
+		return
+	}
+	select {
+	case s := <-sigs:
+		code := 130
+		if n, ok := s.(syscall.Signal); ok {
+			code = 128 + int(n)
+		}
+		exit(code)
+	case <-done:
+		return
+	}
+}
+
+// armShutdown subscribes SIGINT/SIGTERM (buffered for the
+// two-stage contract) and starts the watcher. It returns the
+// cancellable test context and a shutdown function the main
+// flow defers AFTER its cleanup (so a second signal still
+// escapes a stuck reap): ordering is the caller's contract.
+func armShutdown(backstop func()) (ctx context.Context, shutdown func()) {
+	sigCh := make(chan os.Signal, 2)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go watchShutdown(sigCh, cancel, backstop, done, os.Exit)
+	return ctx, func() {
+		close(done)
+		signal.Stop(sigCh)
+		cancel()
+	}
 }

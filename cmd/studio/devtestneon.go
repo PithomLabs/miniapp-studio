@@ -131,7 +131,10 @@ func runDevTestNeon(args []string) error {
 	}
 	fmt.Printf("transcript: %s (exit %d)\n", tsPath, code)
 	if code != 0 {
-		os.Exit(code)
+		// Same single-exit-boundary rule as the local gate:
+		// main() performs the process exit (no lifecycle is
+		// owned here, but no mid-command os.Exit survives).
+		return &silentExit{Code: code}
 	}
 	return nil
 }

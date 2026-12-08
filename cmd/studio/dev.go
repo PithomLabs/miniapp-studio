@@ -884,7 +884,10 @@ func runDevTestLegacy(args []string) error {
 	}
 	if err := cmd.Run(); err != nil {
 		if exit, ok := err.(*exec.ExitError); ok {
-			os.Exit(exit.ExitCode())
+			// Single-exit-boundary rule: main() performs the
+			// process exit (this legacy path owns no
+			// container, but keeps the same shape).
+			return &silentExit{Code: exit.ExitCode()}
 		}
 		return err
 	}
