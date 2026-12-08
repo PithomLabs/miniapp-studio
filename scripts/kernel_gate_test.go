@@ -9,8 +9,9 @@ import (
 
 // TestKernelT1GateShape pins the L1 gate wiring mechanically: the T1
 // task must run the whole module (`./...`, covering dryrun and every
-// memory suite) under `-race`. A narrowed package list or a dropped
-// race flag fails here before it can silently shrink coverage.
+// memory suite) under `-race`, piped through countcheck with pinned
+// counts. A narrowed package list, a dropped race flag, or a removed
+// counter fails here before it can silently shrink coverage.
 func TestKernelT1GateShape(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(repoRoot(t), "Taskfile.kernel.yml"))
 	if err != nil {
@@ -28,14 +29,50 @@ func TestKernelT1GateShape(t *testing.T) {
 		t.Fatal("test task has no test:db successor (unexpected layout)")
 	}
 	block := rest[:end]
-	if !strings.Contains(block, "go test ./...") {
-		t.Fatalf("T1 gate narrowed (want `go test ./...`):\n%s", block)
+	if !strings.Contains(block, "./...") {
+		t.Fatalf("T1 gate narrowed (want whole-module `./...`):\n%s", block)
 	}
 	if !strings.Contains(block, "-race") {
 		t.Fatalf("T1 gate lost -race:\n%s", block)
 	}
+	if !strings.Contains(block, "countcheck.py") {
+		t.Fatalf("T1 gate lost count enforcement:\n%s", block)
+	}
 	if strings.Contains(block, "./kerneltest/ ./identity/") {
 		t.Fatalf("T1 gate still carries the narrowed package list:\n%s", block)
+	}
+}
+
+// TestNestedCountcheckWired pins M4 enforcement presence: every
+// nested hermetic `test` task pipes its suite through countcheck
+// with all three pins. Removing the counter (or a pin) fails
+// here; live runs prove the pinned values.
+func TestNestedCountcheckWired(t *testing.T) {
+	root := repoRoot(t)
+	cases := []struct {
+		file  string
+		label string
+	}{
+		{"Taskfile.kernel.yml", "kernel"},
+		{"Taskfile.t1.yml", "t1"},
+		{"Taskfile.mompop.yml", "mompop"},
+		{"Taskfile.runtime.yml", "runtime"},
+		{"Taskfile.sdk.yml", "sdk"},
+	}
+	for _, tc := range cases {
+		raw, err := os.ReadFile(filepath.Join(root, tc.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := string(raw)
+		for _, want := range []string{
+			"countcheck.py --label " + tc.label,
+			"--expect-pass ", "--expect-skip ", "--expect-pkskip ",
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s test task lacks %q (M4 counter unwired)", tc.file, want)
+			}
+		}
 	}
 }
 

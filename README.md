@@ -71,6 +71,10 @@ Data: Neon-first PostgreSQL (see [docs/dev-contract.md](docs/dev-contract.md)).
 Tenant-owned tables require row-level security; provider
 credentials stay at the connector boundary, never in Builders.
 
+Studio is domain-agnostic: it owns generic development
+infrastructure, while each Miniapp owns its business
+domain (see [ADR-0017](docs/adr/0017-domain-agnostic-studio.md)).
+
 ## Current capabilities
 
 Per current trackers and evidence (see `plans/`):

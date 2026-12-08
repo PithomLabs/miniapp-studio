@@ -799,8 +799,10 @@ func devTestArgv(runPattern, count string, verbose bool, timeout string, pkgs, e
 }
 
 // dbTestPackages pins the packages whose tests touch the database,
-// determined by testdb imports. e2e/... is deliberately excluded
-// (separate boundary harness, runs under dev:test-full only). The
+// determined by testdb imports. e2e/... is deliberately excluded:
+// Boundary B acceptance runs owner-terminal/manual only, per the
+// runbook in e2e/boundary_b/doc.go (BOUNDARY_DSN_FILE +
+// BOUNDARY_DIR); no automated lane executes it. The
 // unit test below asserts every entry exists AND that no
 // testdb-importing package is missing — the list rotted silently
 // once (broker/invite/capability added without it, so their live
@@ -825,6 +827,7 @@ var dbTestPackages = []string{
 	"./intake/...",
 	"./mcp/...",
 	"./grants/...",
+	"./pr/...",
 }
 
 func runDevTest(args []string) error {

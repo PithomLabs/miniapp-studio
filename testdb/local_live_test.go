@@ -96,6 +96,12 @@ func TestPinnedTLSRefusesPlaintext(t *testing.T) {
 	if base == "" {
 		t.Skip("TEST_DATABASE_URL unset (TLS-enforcement negative control needs a live cluster)")
 	}
+	// The gate's cluster carries TLS material; a bare URL
+	// (CI service included) does not satisfy the probe's
+	// precondition (G3B: local-gate-only, allowlisted).
+	if strings.TrimSpace(os.Getenv(LocalBindingEnv)) == "" {
+		t.Skip("needs local gate binding (TLS probe needs the gate cluster)")
+	}
 	parsed, err := url.Parse(base)
 	if err != nil || (parsed.Hostname() != "127.0.0.1" && parsed.Hostname() != "localhost") {
 		t.Skip("TLS probe runs loopback-only")

@@ -67,10 +67,15 @@ func TestProvisionFromTemplate_RefusesMissingTemplate(t *testing.T) {
 	}
 	// Under the local gate TEST_DATABASE_URL is the Docker
 	// bootstrap DSN, so this refusal proof runs every gate.
-	// Elsewhere it skips honestly (hermetic runs have no DB).
+	// Elsewhere it skips honestly: it needs the gate's own
+	// cluster shape (127.0.0.1-pinned policy), which a bare
+	// URL cannot provide (G3B: local-gate-only, allowlisted).
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("TEST_DATABASE_URL unset (template-existence refusal needs a live cluster)")
+	}
+	if strings.TrimSpace(os.Getenv(LocalBindingEnv)) == "" {
+		t.Skip("needs local gate binding (template-existence refusal needs the gate cluster)")
 	}
 	_, err = provisionFromTemplate(t, dsn, pol, "studio_test_run_9_9_nodbhere")
 	if err == nil || !strings.Contains(err.Error(), "does not exist") {
@@ -85,6 +90,9 @@ func TestClosureProbe_CatchesEscapee(t *testing.T) {
 	base := os.Getenv("TEST_DATABASE_URL")
 	if base == "" {
 		t.Skip("TEST_DATABASE_URL unset (closure negative control needs a live cluster)")
+	}
+	if strings.TrimSpace(os.Getenv(LocalBindingEnv)) == "" {
+		t.Skip("needs local gate binding (closure probe needs the gate cluster)")
 	}
 	ctx := context.Background()
 	pol, err := dbenv.LocalTestPolicy("127.0.0.1")

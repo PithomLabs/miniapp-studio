@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -24,6 +25,7 @@ import (
 	"github.com/PithomLabs/miniapp/registry"
 	"github.com/PithomLabs/miniapp/runtime"
 
+	"github.com/PithomLabs/miniapp-studio/approve"
 	"github.com/PithomLabs/miniapp-studio/connector"
 	"github.com/PithomLabs/miniapp-studio/fly"
 	"github.com/PithomLabs/miniapp-studio/gateway"
@@ -57,6 +59,15 @@ type Server struct {
 	logger    *slog.Logger
 	mux       *http.ServeMux
 	gwKeys    gateway.KeyProvider
+	// Ceremony state for v2.2 human approvals (O1). challenges
+	// is nil on directly-constructed test servers: ceremony
+	// routes fail closed (unproven) without it.
+	challenges   *approve.Challenges
+	ceremonyBase string
+	// validateBackend executes untrusted Miniapp code outside
+	// the trust zone (local Docker default; Sprites behind
+	// the V2P3-07 grant). Nil refuses full-set runs.
+	validateBackend RunBackend
 	// closeMu guards exactly-once shutdown with a retained error.
 	closeMu  sync.Mutex
 	closed   bool
@@ -203,11 +214,17 @@ func New(ctx context.Context, cfg Config, opts Options) (*Server, error) {
 		logger.Warn("server: slack events unconfigured (no signing secret)")
 	}
 	s := &Server{
-		cfg: cfg, pool: pool, svc: svc,
+		cfg: cfg, pool: pool, svc: svc, validateBackend: NewDockerSandbox(),
 		tenants: map[string]Operator{}, logger: logger,
 		sprites: opts.Sprites, conns: opts.Connectors, executor: ex,
 		gwKeys: gwKeys, lifecycle: opts.Lifecycle, fetchKey: fetchKey,
 		slackSecret: slackSecret,
+	}
+	if host, port, err := net.SplitHostPort(cfg.ListenAddr); err == nil && host != "" {
+		s.ceremonyBase = "http://" + host + ":" + port
+		s.challenges = approve.NewChallenges(approve.RPConfig{ID: host, Origins: []string{s.ceremonyBase}})
+	} else {
+		logger.Warn("server: ceremony unconfigured (bad listen addr); approvals cannot complete")
 	}
 	for _, op := range cfg.Operators {
 		s.tenants[op.Tenant] = op

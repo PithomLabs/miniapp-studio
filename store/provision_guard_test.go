@@ -296,6 +296,8 @@ func TestV1ImporterAllowlist(t *testing.T) {
 		"server/artifact_decide.go",
 		"server/artifact_testrun.go",
 		"server/handlers_apps.go",
+		"server/intent.go",
+		"server/plan.go",
 		"testrun/render.go",
 		"testrun/testrun.go",
 		"tools/appspecs.go",
@@ -398,6 +400,12 @@ func TestGrantEvaluationCanonical(t *testing.T) {
 		// dbenv/provision.go names mirrored tables to grant the test
 		// role EXACTLY the live privilege set; it evaluates nothing.
 		if rel == filepath.Join("dbenv", "provision.go") {
+			return
+		}
+		// store/promotion.go names the table to COPY rows
+		// (byte transport + checksums + conflict rules); it
+		// evaluates no grant decision (W9 — same precedent).
+		if rel == filepath.Join("store", "promotion.go") {
 			return
 		}
 		offenders = append(offenders, rel)

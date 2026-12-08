@@ -69,6 +69,13 @@ func TestKeptRoutesLive(t *testing.T) {
 // TestNoFrontendAssetsInSource guards the retirement structurally: the
 // server package must not embed, serve, or render any UI surface.
 // DB-free; runs on every `go test ./...`.
+//
+// Narrow exception (plan2 §9, ADR-0016): ceremony.go renders the
+// single-purpose, localhost-only human approval page. It may emit
+// one static HTML document (the "text/html" marker) and nothing
+// else on the forbidden list: no templates, no static assets, no
+// sessions, no cookies, no console. Any other file touching any
+// marker — or ceremony.go touching any other marker — fails.
 func TestNoFrontendAssetsInSource(t *testing.T) {
 	entries, err := os.ReadDir(".")
 	if err != nil {
@@ -94,6 +101,9 @@ func TestNoFrontendAssetsInSource(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, marker := range forbidden {
+			if name == "ceremony.go" && marker == "text/html" {
+				continue
+			}
 			if strings.Contains(string(raw), marker) {
 				t.Errorf("%s still references UI surface %q", name, marker)
 			}

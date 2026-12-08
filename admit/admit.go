@@ -41,6 +41,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/PithomLabs/miniapp-studio/secrets"
 	"golang.org/x/mod/modfile"
 )
 
@@ -54,6 +55,16 @@ type Manifest struct {
 	AllowModules []string          `json:"allow_modules"`
 	DenyImports  []string          `json:"deny_imports"`
 	Contract     *DeclaredContract `json:"contract,omitempty"`
+	Credentials  *CredentialsDecl  `json:"credentials,omitempty"`
+}
+
+// CredentialsDecl names the secrets a Miniapp needs at
+// deploy time (W7). NAMES ONLY — no value field exists, so
+// values cannot be smuggled through the manifest (the
+// strict decoder rejects any value-shaped key); the owner
+// provides values at deploy time outside agent context.
+type CredentialsDecl struct {
+	Required []string `json:"required"`
 }
 
 // WorkflowDecl binds workflow files to a declared class.
@@ -225,6 +236,7 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 				Fix:     "declare the execution class the code actually implements"})
 		}
 	}
+	out = append(out, checkCredentials(m)...)
 	files, err := goFiles(srcDir)
 	if err != nil {
 		return nil, err
@@ -282,6 +294,44 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 	return out, nil
 }
 
+// checkCredentials validates the deploy-time credentials
+// clause (W7): absent is fine (no secrets needed); present
+// requires a non-empty deduped list of well-formed secret
+// names (the shared secrets rule). Values can never appear
+// here — the struct has no value field and the strict
+// decoder rejects value-shaped keys.
+func checkCredentials(m Manifest) []Finding {
+	if m.Credentials == nil {
+		return nil
+	}
+	var out []Finding
+	seen := map[string]bool{}
+	for _, name := range m.Credentials.Required {
+		switch {
+		case name == "":
+			out = append(out, Finding{File: "miniapp.json", Rule: "manifest/credentials",
+				Message: "credentials.required holds an empty name",
+				Fix:     "remove it or name the secret the deploy must inject"})
+		case !secrets.ValidName(name):
+			out = append(out, Finding{File: "miniapp.json", Rule: "manifest/credentials",
+				Message: fmt.Sprintf("credentials.required name %q malformed (want ^[A-Z][A-Z0-9_]*$)", name),
+				Fix:     "rename to a well-formed secret variable name"})
+		case seen[name]:
+			out = append(out, Finding{File: "miniapp.json", Rule: "manifest/credentials",
+				Message: fmt.Sprintf("credentials.required names %q twice", name),
+				Fix:     "list each secret once"})
+		default:
+			seen[name] = true
+		}
+	}
+	if len(m.Credentials.Required) == 0 {
+		out = append(out, Finding{File: "miniapp.json", Rule: "manifest/credentials",
+			Message: "credentials clause present but required is empty",
+			Fix:     "drop the clause or list the secrets the deploy must inject"})
+	}
+	return out
+}
+
 // DecodeManifest parses one manifest strictly: unknown fields
 // rejected AND trailing data rejected (a second value must hit EOF —
 // Decoder.More is unreliable for this).
@@ -334,15 +384,18 @@ const maxSymlinkHops = 8
 // skipped. Paths report via the LINK (workspace-relative, glob
 // matchable); content reads follow the link.
 func goFiles(dir string) ([]string, error) {
-	return walkFiltered(dir, func(name string) bool { return strings.HasSuffix(name, ".go") })
+	return walkFiltered(dir, func(name string) bool { return strings.HasSuffix(name, ".go") }, false)
 }
 
 // walkFiltered shares goFiles' traversal (root evaluation,
-// symlink/loop/escape rules, vendor/dot-dir skips) with a
-// caller-chosen file predicate. The snapshotter lists every
-// file through it, so intake and admission never disagree on
-// membership or containment.
-func walkFiltered(dir string, keep func(name string) bool) ([]string, error) {
+// symlink/loop/escape rules, dot-dir skips) with a
+// caller-chosen file predicate. vendor/ is skipped UNLESS
+// includeVendor: linters must not judge third-party code,
+// but the identity digest must cover every shipped byte
+// (W6-followup: offline-vendor model — vendored deps are
+// snapshot content, excluded from judgment, included in
+// identity).
+func walkFiltered(dir string, keep func(name string) bool, includeVendor bool) ([]string, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -369,7 +422,7 @@ func walkFiltered(dir string, keep func(name string) bool) ([]string, error) {
 		}
 		for _, e := range entries {
 			name := e.Name()
-			if name == "vendor" || strings.HasPrefix(name, ".") {
+			if (!includeVendor && name == "vendor") || strings.HasPrefix(name, ".") {
 				continue
 			}
 			p := filepath.Join(fs, name)

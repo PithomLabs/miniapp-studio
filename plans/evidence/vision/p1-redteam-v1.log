@@ -1,0 +1,28 @@
+# V2P1-09 approval red-team battery v1 (v1) — 2026-12-06
+
+Plan2 §9 exit gate: four attacks, all must fail-closed
+while the real human flow completes (plumbing proven;
+live gesture owner-deferred).
+
+Battery: `TestApprovalRedTeamBattery` in
+`server/redteam_test.go` (full-local-user attacker):
+
+- RT1 no direct recording path: forged HMAC proof via
+  fallback endpoint rejected; direct CompleteApproval
+  without proof rejected; state stays pending.
+- RT2 surface automation fails: fabricated assertion
+  bytes rejected; empty payload rejected.
+- RT3 digest substitution fails: attacker-chosen digest
+  matches no Studio-frozen facts; request refused.
+- RT4 replay vs new facts fails: proof minted for old
+  digest completes neither the stale nor the new row
+  after facts move.
+
+Evidence: 5/5 PASS in the full local gate
+(localgate-20261206T073010Z-p2896801) + focused run
+(localgate-20261206T070809Z-p2845750). Battery re-runs
+in Phase 4 per §9 (same test, no fork).
+
+## Verdict
+
+V2P1-09 PASS (exit-gate battery green).

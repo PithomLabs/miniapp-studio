@@ -106,6 +106,13 @@ func runMCP(args []string) error {
 		return err
 	}
 	adapter.SetProjectReader(srv)
+	adapter.SetIntentService(srv)
+	adapter.SetPlanService(srv)
+	adapter.SetApprovalService(srv)
+	adapter.SetBudgetService(srv)
+	adapter.SetCodeService(srv)
+	adapter.SetValidateService(srv)
+	adapter.SetAuditService(srv)
 	ms, err := adapter.Server()
 	if err != nil {
 		return err

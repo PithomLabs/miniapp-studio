@@ -229,12 +229,21 @@ var f0NoDeleteTables = []string{
 	"poll_cursors", "prompt_bundles",
 	// K2 mirror: capability grants, same shape, no DELETE ever.
 	"capability_grants",
+	// v2.2 SOS mirror: live grants are SELECT/INSERT/UPDATE
+	// exactly (000055/000058/000061); history rows supersede,
+	// never delete.
+	"projects", "intents", "plans", "approval_requests",
+	"skill_versions", "validation_runs", "webauthn_credentials",
 }
 
 // w2AppendTables mirrors SELECT/INSERT-only live grants (journal and
 // bundle pins are never updated or deleted through the app role).
 var w2AppendTables = []string{
 	"orch_journal", "prompt_bundle_blobs",
+	// v2.2 SOS mirror: live grants are SELECT/INSERT exactly
+	// (000060 immutable snapshots; 000061 check rows are
+	// insert-only evidence).
+	"source_snapshots", "snapshot_files", "validation_checks",
 }
 
 // w2NoUpdateTables mirrors SELECT/INSERT/DELETE live grants (dedup
@@ -281,6 +290,7 @@ func GrantTestPrivileges(ctx context.Context, pool *pgxpool.Pool) error {
 		`GRANT SELECT ON ` + w2List(w2ReadTables) + ` TO ` + role,
 		`GRANT SELECT, INSERT, UPDATE, DELETE ON ` + frameworkObjectList() + ` TO ` + role,
 		`GRANT SELECT, INSERT ON app.audit_events TO ` + role,
+		`GRANT SELECT, INSERT, UPDATE ON app.audit_chain_head TO ` + role,
 		// 000010 grants the version table unqualified; resolve identically.
 		`GRANT SELECT ON studio_schema_migrations TO ` + role,
 		`GRANT USAGE, SELECT ON SEQUENCE app.audit_events_id_seq TO ` + role,

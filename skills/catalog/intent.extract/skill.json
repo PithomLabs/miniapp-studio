@@ -1,0 +1,40 @@
+{
+  "acceptance": [
+    "Uncertainty in input stays marked unknown in business_ctx",
+    "Submit returns digest + state"
+  ],
+  "api_v3": "v3",
+  "budget_minor": 0,
+  "capabilities": [
+    "project_state",
+    "intent_submit"
+  ],
+  "classes": [],
+  "description": "Convert natural-language user intent into a structured Intent IR submission, retaining uncertainty instead of inventing facts.",
+  "framework_min": "mcp-framework/1",
+  "inputs": [
+    "user's words",
+    "project context"
+  ],
+  "name": "intent.extract",
+  "outputs": [
+    "submitted intent id",
+    "digest",
+    "state"
+  ],
+  "permissions": [
+    "project_state reads",
+    "intent_submit command"
+  ],
+  "placement": "machine",
+  "risk": "standard",
+  "stops": [
+    "missing project binding",
+    "intent needs clarification first"
+  ],
+  "task_type": "intent-extraction",
+  "time_limit_s": 0,
+  "trust": "scoped-worker",
+  "validators": [],
+  "version": "1.0.0"
+}

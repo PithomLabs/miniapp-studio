@@ -637,3 +637,40 @@ WHERE tenant_id = $1 AND workspace = 'w' AND connection = 'box'`, tn).Scan(&afte
 		t.Fatal(err)
 	}
 }
+
+func TestBudgetPrecheckDB(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	const tn = "o-precheck-1"
+	err := store.InTenantTx(ctx, pool, tn, func(tx pgx.Tx) error {
+		if err := PrecheckSpend(ctx, tx, tn, "plan", UnitMinor, 100); !errors.Is(err, ErrNoBudget) {
+			t.Fatalf("missing err = %v, want ErrNoBudget", err)
+		}
+		if err := SetCeiling(ctx, tx, tn, "plan", UnitMinor, 500); err != nil {
+			return err
+		}
+		if err := PrecheckSpend(ctx, tx, tn, "plan", UnitMinor, 500); err != nil {
+			t.Fatalf("exact fit err = %v", err)
+		}
+		if err := PrecheckSpend(ctx, tx, tn, "plan", UnitMinor, 501); !errors.Is(err, ErrBudgetExhausted) {
+			t.Fatalf("over err = %v, want ErrBudgetExhausted", err)
+		}
+		if err := PrecheckSpend(ctx, tx, tn, "plan", UnitMinor, 0); err != nil {
+			t.Fatalf("zero err = %v", err)
+		}
+		// Precheck consumes nothing.
+		if err := PrecheckSpend(ctx, tx, tn, "plan", UnitMinor, 500); err != nil {
+			t.Fatalf("repeat err = %v (precheck consumed?)", err)
+		}
+		if err := PrecheckSpend(ctx, tx, tn, "plan", "dollars", 1); err == nil {
+			t.Fatal("bad unit accepted")
+		}
+		if err := PrecheckSpend(ctx, tx, tn, "plan", UnitMinor, -1); err == nil {
+			t.Fatal("negative delta accepted")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

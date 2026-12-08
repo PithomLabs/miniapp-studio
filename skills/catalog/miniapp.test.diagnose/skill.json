@@ -1,0 +1,39 @@
+{
+  "acceptance": [
+    "Failure reproduced before fix",
+    "Fix in product code",
+    "No weakened assertions"
+  ],
+  "api_v3": "v3",
+  "budget_minor": 0,
+  "capabilities": [
+    "project_state"
+  ],
+  "classes": [],
+  "description": "Diagnose Miniapp test failures to root cause: reproduce, isolate, fix the product (never weaken the test).",
+  "framework_min": "mcp-framework/1",
+  "inputs": [
+    "failing test output"
+  ],
+  "name": "miniapp.test.diagnose",
+  "outputs": [
+    "root cause",
+    "fix",
+    "green suite"
+  ],
+  "permissions": [
+    "workspace writes",
+    "project_state reads"
+  ],
+  "placement": "machine",
+  "risk": "standard",
+  "stops": [
+    "failure irreproducible",
+    "fix requires contract change (re-declare first)"
+  ],
+  "task_type": "miniapp-test-diagnosis",
+  "time_limit_s": 0,
+  "trust": "scoped-worker",
+  "validators": [],
+  "version": "1.0.0"
+}

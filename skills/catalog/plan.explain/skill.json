@@ -1,0 +1,38 @@
+{
+  "acceptance": [
+    "Every claim cites a summary field",
+    "Zero invented facts"
+  ],
+  "api_v3": "v3",
+  "budget_minor": 0,
+  "capabilities": [
+    "plan_summary",
+    "project_state"
+  ],
+  "classes": [],
+  "description": "Explain Studio-derived plan facts in business language. Read-only: every sentence traces to plan_summary output.",
+  "framework_min": "mcp-framework/1",
+  "inputs": [
+    "plan id"
+  ],
+  "name": "plan.explain",
+  "outputs": [
+    "business-language explanation"
+  ],
+  "permissions": [
+    "plan_summary reads",
+    "project_state reads",
+    "no commands"
+  ],
+  "placement": "machine",
+  "risk": "standard",
+  "stops": [
+    "summary unavailable",
+    "explanation would require guessing"
+  ],
+  "task_type": "plan-explanation",
+  "time_limit_s": 0,
+  "trust": "scoped-worker",
+  "validators": [],
+  "version": "1.0.0"
+}

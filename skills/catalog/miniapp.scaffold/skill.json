@@ -1,0 +1,40 @@
+{
+  "acceptance": [
+    "go build ./... green",
+    "contract check MATCH",
+    "No edits outside the worktree"
+  ],
+  "api_v3": "v3",
+  "budget_minor": 0,
+  "capabilities": [],
+  "classes": [],
+  "description": "Produce a v3-conformant Miniapp skeleton from the Class A template: copy, bind the SDK replace, declare the contract, verify the build.",
+  "framework_min": "mcp-framework/1",
+  "inputs": [
+    "template name",
+    "workspace path",
+    "Studio checkout path"
+  ],
+  "name": "miniapp.scaffold",
+  "outputs": [
+    "skeleton",
+    "declared contract",
+    "build proof"
+  ],
+  "permissions": [
+    "workspace writes (declared worktree only)",
+    "no MCP commands"
+  ],
+  "placement": "machine",
+  "risk": "standard",
+  "stops": [
+    "unknown template",
+    "SDK replace unresolvable",
+    "contract mismatch after scaffold"
+  ],
+  "task_type": "miniapp-scaffolding",
+  "time_limit_s": 0,
+  "trust": "scoped-worker",
+  "validators": [],
+  "version": "1.0.0"
+}

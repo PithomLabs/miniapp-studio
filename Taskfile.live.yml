@@ -5,6 +5,10 @@
 version: "3"
 
 tasks:
+  od5:prove:
+    desc: OD-5 live Machines contract proof on an isolated self-cleaning throwaway app (writes live-proof.json on total success only; never prints token/values) — OWNER TERMINAL ONLY (needs FLY_API_TOKEN + FLY_ORG)
+    cmds:
+      - go run ./cmd/od5prove
   decision1:
     desc: Run RT5 (river live) + RTD5 (durable live) Neon suites (TEST_DATABASE_URL + NEON_* required)
     # Relocated under t1/ by WU-RIVER-MOVE; suites run in the t1 module.

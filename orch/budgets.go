@@ -2,7 +2,10 @@ package orch
 
 import (
 	"context"
+	"errors"
 	"fmt"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // SetCeiling creates or replaces the ceiling for (tenant, scope, unit).
@@ -56,4 +59,39 @@ SELECT EXISTS (SELECT 1 FROM studio.orch_budgets WHERE tenant_id = $1 AND scope 
 		return 0, fmt.Errorf("%w: %s/%s/%s", ErrNoBudget, tenant, scope, unit)
 	}
 	return 0, fmt.Errorf("%w: %s/%s/%s", ErrBudgetExhausted, tenant, scope, unit)
+}
+
+// PrecheckSpend reports whether delta would fit under the
+// ceiling, without consuming anything (the PRE half of the
+// pre/during enforcement API; TryConsume is DURING). Missing
+// rows refuse with ErrNoBudget, over-ceiling asks with
+// ErrBudgetExhausted — the same failures consumption would
+// hit, so callers can gate before doing work. Non-negative
+// deltas only (zero asks always fit an existing envelope).
+// Like all budget reads, the answer is advisory at check
+// time; the guarded UPDATE in TryConsume is the arbiter.
+func PrecheckSpend(ctx context.Context, db DBTX, tenant, scope, unit string, delta int64) error {
+	if err := checkTenantID(tenant); err != nil {
+		return err
+	}
+	if !ValidUnit(unit) {
+		return fmt.Errorf("orch: unknown budget unit %q", unit)
+	}
+	if delta < 0 {
+		return fmt.Errorf("orch: precheck delta must be >= 0")
+	}
+	var ceiling, consumed int64
+	err := db.QueryRow(ctx, `SELECT ceiling, consumed FROM studio.orch_budgets
+		WHERE tenant_id = $1 AND scope = $2 AND unit = $3`,
+		tenant, scope, unit).Scan(&ceiling, &consumed)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("%w: %s/%s/%s", ErrNoBudget, tenant, scope, unit)
+		}
+		return err
+	}
+	if consumed+delta > ceiling {
+		return fmt.Errorf("%w: %s/%s/%s", ErrBudgetExhausted, tenant, scope, unit)
+	}
+	return nil
 }

@@ -347,6 +347,132 @@ merge; owner dirty/untracked files preserved untouched).
 - [ ] [agent] Retire planning track state; link final
   evidence index — proven by index file
 
+## Next sprint (prompt79, approved 2026-12-07). Verdict: IN PROGRESS
+
+Plan: `plans/vision/next-sprint-implementation-plan.md` (16
+units W0–W15; V2P3/V2P4 IDs reused where they exist, else
+NSP-*). Revisions R2 (W15/W10 reconcile + digest chain) +
+R2a (OpenAPI pins) approved. Execution: W0–W9 + W6-followup
++ W4-followup + G3B/G4 DONE + pushed; W4 linkage accepted
+2026-12-08 (owner); W10 DEPENDENCY-GATED (needs OD-2 +
+OD-5 + W9-continuity + hosted-CI direction).
+
+- [ ] [owner] OD-5 live Machines proof: run
+  `FLY_API_TOKEN=<tok> FLY_ORG=<org> task od5:prove` in
+  the owner terminal (probe-generated proof only; no
+  manual attestation, no `NewLiveClient` bypass)
+- [ ] [owner] OD-2 Tier-2 residual risk: explicitly ACCEPT
+  (recommended, with `exposure:process`) or DECLINE
+  (blocks W10 deploy path; authorizes no gateway/sidecar)
+- [ ] [owner] Neon 000062 status + 000064/000065
+  pre-application: verify migration state on shared Neon
+  (UNVERIFIED — no agent binding exists); then per the
+  000065 header: confirm 000062, apply 000064, run
+  `verify_audit_chain` per tenant read-only, apply 000065
+  only on clean; STOP + report on any fork/ambiguity.
+  Agent cannot touch shared Neon (no credentials/access).
+- [ ] [owner] W9 audit continuity: decide how hash-chained
+  audit events + continuity are handled across future
+  promotion (allowlist excludes `app.audit_events`; chain-
+  era handling UNDEFINED). Blocks production-promotion
+  readiness, not W9 mechanics. Agent cannot invent the
+  transfer/anchoring policy.
+- [ ] [owner] Hosted CI proof: Fly-native CI per T2/ADR-007
+  (controller on a Fly Machine + GitHub App key + Neon
+  project key per ADR-010/011) with a live §13 matrix run.
+  Status NOT RUN (Actions dark; agent cannot provision or
+  credential hosted runners). See runbook path in ADR-007.
+
+- [x] [agent] W0/NSP-00 converge held-out Phases 0–2 — proven
+  by slice commits bf3ea09 (mcp) + bdbec32 (migrations) +
+  3b24f23 (server) + 5bb759f (skills) + docs slice
+- [x] [agent] W1/NSP-01 MCP completion — proven by
+  commit (4 handlers + typed errors + audit read + fence;
+  mcp/server/cmd suites green, 37/37 tools)
+- [x] [agent] W2/NSP-02 local toolkit — proven by
+  commit (setup --install + doctor --toolkit + manifest;
+  8 new tests + cmd suite + policy green)
+- [x] [agent] W3/NSP-03 validate-local + parity — proven by
+  commit (advisory CLI + skew refusal + parity test;
+  cmd/server suites green, policy green)
+- [x] [agent] W4/NSP-04 audit chain — implementation
+  complete (000062 + 000064 verifier + 000065 head writer);
+  evidence linkage ACCEPTED by owner 2026-12-08: 6 bundles
+  re-verified present + internally consistent (5× 31/0/0 +
+  108/0/4, exit 0, Docker PG18; provenance base d8dc089,
+  dirty worktree, fp 18418d9c — historical runs, never
+  clean-checkout runs). Report:
+  w4-followup-evidence-v1.md. F5 canonicalization NOT
+  implemented (skipped under owner condition; review
+  found no live divergence).
+- [x] [agent] W5/NSP-05 policy audit — proven by
+  commit (B1/F audit table in plan §13, zero surviving
+  knobs; 9 RLS predicates + regression test; suites
+  green)
+- [x] [agent] W6/NSP-06 sandbox proof — proven by
+  commit (hardened flags + caps + GOPROXY=off +
+  digest-bound sandbox.spec evidence; 7 sandbox tests:
+  flags/spec/fetch/exfil/ephemeral/kill/recorded;
+  server/cmd suites + policy green; restore UNPROVEN)
+- [x] [agent] W15/NSP-15 Machines adapter — proven by
+  commit (adapter + reconciler + fake + 21-test battery;
+  OD-5 probe + proof gate + fences; suites + policy
+  green; live proof awaits owner OD-5 run)
+- [x] [agent] W7/NSP-07 Tier-2 credentials — proven by
+  commit (creds injector + refusal battery + admission
+  clause; suites + policy green; OD-2 acceptance open)
+- [x] [agent] W8/V2P3-02 PR adapter — proven by
+  commit (typed gh adapter + merge checks + refusal
+  battery; pr gate 24/0/0; server 136/0/0; policy
+  green; never-merges by construction)
+- [x] [agent] W9/V2P3-03 promotion — proven by
+  commit (governed operator + Docker rehearsal green;
+  Neon T2 skip-honest; no cutover path exists; policy
+  green; audit-chain failure pre-existing, reported)
+  Audit note: promotion never touches audit rows
+  (allowlist excludes app.audit_events); chain-era
+  audit continuity is UNDEFINED (no copy/verify/
+  anchor path) — open follow-up item, not a W9
+  defect. Rehearsal-green claim downgraded to
+  UNVERIFIABLE-AS-ATTRIBUTED (transcripts unlinked);
+  rerun + link on next promotion change.
+- [x] [agent] W6-followup fetch reproducibility —
+  proven by commit (offline-vendor model: vendored
+  build green + modules.txt enforcement + vendor in
+  digest + honest Go-limitation pin; suites green;
+  restore UNPROVEN retained)
+- [ ] [agent] W10/V2P3-05+06 deploy + handoff —
+  DEPENDENCY-GATED (closed until W8+W9+W6fetch+OD-2+
+  OD-5 proven; digest chain + min_secrets_version +
+  networking + health + rollback preserved)
+- [x] [agent] W4-followup link-ordered verification —
+  proven by 6 published bundles (counts re-tallied from
+  transcripts) + fresh DB-lane re-proof (audit subset
+  green inside 1151/0/22); down/up round-trip green;
+  exit criteria met; owner linkage accepted 2026-12-08.
+- [x] [agent] Test-gate remediation (G1/G2/G5/G6) —
+  proven by merged message router + tests, AGENTS_TODO
+  §2.1, reclassifications recorded, app-role legs green.
+- [x] [agent] G3B/G4 gate split — implementation PASS
+  (commits 8426440 + 164d962, pushed + verified present;
+  evidence g3b-g4-gate-v1.log). Clean hermetic: PASS
+  (12/12, exit 0, gates-20261207T171230Z, 436/436 skips
+  classified). Local DB lane: PASS (1151/0/22 honest
+  skips, exit 0, localgate-20261207T172644Z-p1162473).
+  Hosted CI: NOT RUN (no runner; see owner item).
+- [ ] [agent] W11/V2P4-01 summarizer slice — NOT RUN
+- [ ] [agent] W12/V2P4-02 notifier slice — NOT RUN
+- [ ] [agent] W13/V2P4-03..07 proof battery — NOT RUN
+- [ ] [agent] W14/NSP-14 deprecation marking — NOT RUN
+- [x] [agent] P13 remediation (M1–M4 + L1–L2) — implementation PASS
+  (pipefail + reason-drift contract + parity hardening +
+  nested count pins + coverage map + e2e classification +
+  drills; evidence p13-remediation-v1.md +
+  p13-remediation-hermetic.log; scripts suite green,
+  ci-parity 17/17, 5 nested tasks pinned-green,
+  hermetic live 436/436 allowed with 0 drift; uncommitted,
+  awaiting owner acceptance for full closeout)
+
 ## Activity log
 
 - 2026-12-06: planning deliverables proposed (plan.md v1,
@@ -569,3 +695,107 @@ merge; owner dirty/untracked files preserved untouched).
   worktree preserved (313 entries, no stash/clean).
   NF-01/02/04 untouched. AP1 GitHub publication audit next
   (separate step; no commits yet).
+- 2026-12-07: AP1 PUBLISHED (ap1-publication-audit-v1.log):
+  commit aa439e8 → origin/vision-v2.2 (346 files, file-by-file
+  triage, isolated-worktree gates all green). Held out intact:
+  mcp/orch/skills/store tracks, server surface (needs MCP2
+  types — lands with that track), governance bundle, binaries.
+  Audit fixed pre-push: drift gate → admit/, tech-boundary
+  redactions, wireschema vet split, canary literal split.
+  Worktree retains 215 excluded entries, verified intact.
+- 2026-12-07: Sprint execution authorized (owner GO on
+  prompt79 R2 plan). W0 converging held-out Phases 0–2
+  in slices; NSP-* tracker section opened above.
+- 2026-12-07: W0 DONE + pushed (bf3ea09/5 slices →
+  15ddb2c on origin/vision-v2.2; 8/8 battery green).
+  Fixes inside: dup validate_run row, v3loop helpers
+  restored verbatim, drift gate deduped to admit/,
+  momnpop A+B rework + A-only negative, manifest A
+  binding, binaries removed + ignored. Carried to W1:
+  typed service-error propagation, CompleteApproval
+  AST fence. NOTE: remote housekeeping observed
+  (vision-v2.2 recreated by this push; main moved;
+  closeout/testing branches gone) — owner-side,
+  untouched.
+- 2026-12-07: W1 DONE (4 handlers registered 37/37;
+  central protected gate; typed ServiceError bridge;
+  server AuditEvents project-scoped read; mcp/server/
+  cmd suites green). Fixed in passing: BudgetStatus
+  tenant predicate (order-dependent cross-tenant read
+  under superuser RLS bypass — root-caused via
+  bisect). Carried: bare-id EXISTS oracles + RLS
+  posture review → W5 audit.
+- 2026-12-07: W2 DONE + pushed (002327c; setup --install
+  + doctor --toolkit + manifest; 8 tests + cmd suite +
+  policy green). W3 DONE + pushed (533576b; advisory
+  CLI + skew refusal + parity test; cmd/server green).
+  Deviation (honest): skew refusal lives in
+  validate-local, not code_register — no version fields
+  ride submissions, so a register-side refusal needs a
+  contract minor (deferred with trigger, needs ADR).
+- 2026-12-07: W4 DONE + pushed (ba7b3be; 000062 trigger
+  chain + SQL verify + wrapper + 9 DB tests; store/
+  server suites + policy green). W5 DONE + pushed
+  (c9c2feb; B1/F audit table in plan §13 with zero
+  surviving knobs; 9 RLS predicates + regression;
+  suites green).
+- 2026-12-07: W6 DONE + pushed (de48882; hardened docker
+  sandbox: --memory=2g/--cpus=2/--pids-limit=256,
+  GOPROXY=off + explicit GOSUMDB, observed image digest
+  bound to run evidence as sandbox.spec; 7 tests incl.
+  live-detector exfil control + 20s kill proof;
+  server/cmd suites + policy green; Sprite stub
+  retained, restore UNPROVEN).
+- 2026-12-07: R2a pushed (0154ba0; OpenAPI-grounded:
+  name non-unique, secrets wire pins, freshness
+  binding). W15 DONE + pushed (21360e7; adapter +
+  reconcile + fake + probe + fences; OD-5 run ready,
+  execution owner-side). W7 DONE + pushed (ba449df;
+  creds injector + refusal battery + admission
+  clause; OD-2 open).
+- 2026-12-07: W8 DONE + pushed (a9cdc0d; gh adapter +
+  merge checks + 24-test battery; DigestTree shared
+  primitive + register refactor proven equivalent).
+  NOTE: plain `go test` SKIPS all testdb suites (no
+  binding) — gates must run via task dev:test* (the
+  W6 8-check change is retro-proven by this gate).
+- 2026-12-07: W9 DONE + pushed (0d53a8c; promotion
+  operator + 13-test battery + Docker rehearsal;
+  000063 ledger; Neon T2 skip-honest). FINDING (pre-
+  existing, proven on untouched base f52c58f):
+  TestAuditChainConcurrentAppends fails — W4 chains
+  in commit order but verifies in BIGSERIAL id
+  order (higher id can chain before lower commits).
+  Fix direction: verify must follow prev_hash links.
+  Left for W4-followup (out of W9 scope).
+- 2026-12-07: W6-followup DONE + pushed (6e86821;
+  offline-vendor model + 5 proofs + vendor-in-digest;
+  server+admit 318/0/0, pr 24/0/0, policy green).
+  W6 fetch gate CLOSED (proxy horn rejected with
+  reason); restore UNPROVEN retained.
+- 2026-12-07: W4-followup + writer fix + test-gate
+  DONE + pushed (8d07c8b; 000064 link verifier + 000065
+  lock-ordered head + 31-test corpus 5× green + G2/G5/
+  G6; full store 108/0/4 honest-T2; server+cmd 523/0/7
+  honest-T2; policy green). STRUCTURAL FINDING: writer
+  forked (review induction invalid — alloc order ≠
+  commit order); trigger fix owner-authorized on
+  repro evidence. F5 skipped (owner condition); G3/G4
+  pending owner fork decision; W4 proof-BLOCKED clears
+  on owner evidence-linkage (see w4-followup-evidence-
+  v1.md). 000062-on-Neon UNVERIFIED (no binding).
+- 2026-12-07: G3B+G4 DONE + pushed (8426440; exact skip
+  allowlist 436+3 + wrapper + release split hermetic/db;
+  CI wired, parity green; W4 bundles published for
+  linkage). My W6 noinvoke regression fixed (pinned
+  resolveImageID); SOS Fatal→Skip; 3 testdb probes
+  local-gate-only. Peer fence break (devseedui dbenv
+  import) reported, untouched. Actions still dark.
+- 2026-12-08: Prompt12 closeout DONE + pushed (4eb1469;
+  clean-checkout hermetic 12/12 + parity green + DB lane
+  1151/0/22 honest skips; W4 linkage accepted + recorded;
+  G3B/G4 reconciled; owner register: OD-2/OD-5 open, Neon
+  000062 UNVERIFIED, W9 continuity open, W10 closed,
+  hosted CI NOT RUN). Dirty-tree hermetic red is peer's
+  in-flight intake work (unclassified skips caught live —
+  gate working as designed); peer files untouched.

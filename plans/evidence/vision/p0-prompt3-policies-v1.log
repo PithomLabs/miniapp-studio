@@ -1,0 +1,12 @@
+=== contract harness (7 tests):
+--- PASS: TestContractVersionExact (0.00s)
+--- PASS: TestToolRegistryExact (0.00s)
+--- PASS: TestToolKindCounts (0.00s)
+--- PASS: TestErrorCodesFrozen (0.00s)
+--- PASS: TestRequestShapes (0.00s)
+--- PASS: TestCommandIdempotencyKeyPresence (0.00s)
+--- PASS: TestInvalidFixturesReject (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/mcp	0.016s
+=== full mcp suite:
+ok  	github.com/PithomLabs/miniapp-studio/mcp	0.349s

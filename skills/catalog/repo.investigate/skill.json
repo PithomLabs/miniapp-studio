@@ -1,0 +1,40 @@
+{
+  "acceptance": [
+    "Report names real paths from state",
+    "Capabilities restricted to granted_caps"
+  ],
+  "api_v3": "v3",
+  "budget_minor": 0,
+  "capabilities": [
+    "project_state",
+    "skill_list",
+    "skill_get"
+  ],
+  "classes": [],
+  "description": "Inspect existing project structure and report which tenant-envelope capabilities are compatible with the task.",
+  "framework_min": "mcp-framework/1",
+  "inputs": [
+    "task description"
+  ],
+  "name": "repo.investigate",
+  "outputs": [
+    "structure report",
+    "compatible capability list"
+  ],
+  "permissions": [
+    "project_state reads",
+    "skill_list/get reads",
+    "no commands"
+  ],
+  "placement": "machine",
+  "risk": "standard",
+  "stops": [
+    "no project binding",
+    "task needs ungranted capabilities"
+  ],
+  "task_type": "repo-investigation",
+  "time_limit_s": 0,
+  "trust": "scoped-worker",
+  "validators": [],
+  "version": "1.0.0"
+}

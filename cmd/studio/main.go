@@ -30,7 +30,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: studio <serve|serve-control|migrate|provision|gateway|dev|app|agent-launch|config|workload-bind|mcp|setup|status|doctor|contract|flow> [flags]")
+		return fmt.Errorf("usage: studio <serve|serve-control|migrate|provision|gateway|dev|app|agent-launch|config|workload-bind|mcp|setup|status|doctor|contract|flow|validate-local> [flags]")
 	}
 	switch args[0] {
 	case "serve":
@@ -65,8 +65,10 @@ func run(args []string) error {
 		return runContract(args[1:])
 	case "flow":
 		return runFlow(args[1:])
+	case "validate-local":
+		return runValidateLocal(args[1:])
 	default:
-		return fmt.Errorf("unknown command %q (want serve|serve-control|migrate|provision|gateway|dev|app|agent-launch|config|workload-bind|mcp|setup|status|doctor|contract|flow)", args[0])
+		return fmt.Errorf("unknown command %q (want serve|serve-control|migrate|provision|gateway|dev|app|agent-launch|config|workload-bind|mcp|setup|status|doctor|contract|flow|validate-local)", args[0])
 	}
 }
 

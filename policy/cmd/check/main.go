@@ -181,6 +181,7 @@ func run(root string, out io.Writer) int {
 		return 2
 	}
 	findings = append(findings, policy.CheckBoundary(pkgs, policy.DefaultBoundaryConfig())...)
+	findings = append(findings, policy.CheckMachinesFence(pkgs, policy.DefaultMachinesFenceConfig())...)
 	sites, err := policy.ScanDir(root)
 	if err != nil {
 		fmt.Fprintf(out, "policy: source scan failed (fail closed): %v\n", err)

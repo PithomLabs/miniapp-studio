@@ -1,0 +1,39 @@
+{
+  "acceptance": [
+    "Zero Effect/Load calls",
+    "Unkeyed or sound LogicalKey",
+    "Admission clean"
+  ],
+  "api_v3": "v3",
+  "budget_minor": 0,
+  "capabilities": [
+    "project_state"
+  ],
+  "classes": [],
+  "description": "Implement synchronous Query behavior: read-only logic over the provided reader, no provider access, no writes.",
+  "framework_min": "mcp-framework/1",
+  "inputs": [
+    "approved plan",
+    "query spec"
+  ],
+  "name": "miniapp.implement.query",
+  "outputs": [
+    "query implementation",
+    "passing tests"
+  ],
+  "permissions": [
+    "workspace writes",
+    "project_state reads"
+  ],
+  "placement": "machine",
+  "risk": "standard",
+  "stops": [
+    "needs provider data (escalate to async)",
+    "needs writes (wrong class)"
+  ],
+  "task_type": "miniapp-implement-query",
+  "time_limit_s": 0,
+  "trust": "scoped-worker",
+  "validators": [],
+  "version": "1.0.0"
+}

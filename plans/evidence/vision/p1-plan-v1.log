@@ -1,0 +1,57 @@
+# V2P1-03 plan.submit + plan.summary (v1) — 2026-12-06
+
+## Implementation
+
+- `envelope/plan_contract.go` (new): PlanContract freeze
+  (nil/empty-normalized) + shared HashIntent; MVP A/B,
+  64KiB, non-negative ask.
+- `store/migrations/000057_plan_submit.{up,down}.sql`:
+  idempotency_key + per-tenant unique + contract_rev +
+  partial unique one-active-version-per-intent +
+  postconditions. Chain now v57.
+- `server/plan.go` (new): SubmitPlan (budget-envelope
+  gate → intent advisory lock → redelivery converge →
+  approved-current intent check → per-capability
+  envelope coverage inside tx → max+1 version →
+  freeze/digest → supersede prior → insert + cached
+  facts-only summary + atomic audit) and PlanSummary
+  (cached read; version ask must match the row).
+- Capability gate ("⊆ envelope"): each `object.operation`
+  (first-dot split; malformed refuses) must be covered
+  by an ACTIVE, unexpired tenant grant whose subject is
+  oracle-valid — DB time, in-tx (no TOCTOU). Tenant-
+  scoped by construction; per-project narrowing
+  (capability_requests) explicitly deferred, NOT claimed.
+- Budget gate: envelope-exists + ask persisted; per-ask
+  fit explicitly deferred to V2P1-07, NOT claimed.
+- `mcp/`: PlanService{Submit,Summary} + SetPlanService,
+  plan_submit COMMAND (owner+worker; read denied +
+  audited) + plan_summary READ (all classes), serve
+  wiring. Surface 25→27 (deliberate; count + framework-
+  table + noinvoke pins updated).
+
+## Tests (all green, Docker PG18, studio v57)
+
+- envelope: determinism, nil/empty equivalence, 5 flips,
+  4 refusals.
+- server: v1 round trip (row+digest+summary+state),
+  v2 supersede (1 active/1 superseded), redelivery
+  converge, 8 refusals (unknown/unapproved/stale intent,
+  class C, malformed/uncovered capability, empty key,
+  missing budget), grant-state matrix (revoked/expired/
+  pending all refuse).
+- mcp: submit wire via owner+worker (attribution
+  server-derived, ask plumbed), submit denials (read,
+  bad key/class/version, unbound), summary wire via all
+  3 classes + empty/unbound refusals.
+- Full suites: envelope ok, mcp ok (incl. noinvoke
+  27/27 + depth), server exit 0, cmd/studio exit 0.
+- Transcripts:
+  localgate-20261206T065501Z-p2825874 (plan service)
+  localgate-20261206T065600Z-p2827216 (server full)
+  localgate-20261206T065624Z-p2828447 (cmd/studio full)
+
+## Verdict
+
+V2P1-03 PASS. Gaps honestly deferred: per-project
+capability narrowing, per-ask budget fit (V2P1-07).

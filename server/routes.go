@@ -10,9 +10,10 @@ import (
 )
 
 // routes registers the headless API surface: health, readiness, and
-// machine-authenticated endpoints only. There are no page, form,
-// console, static-asset, or session-login routes; unknown paths answer
-// JSON 404 via the catch-all.
+// machine-authenticated endpoints only, plus the single-purpose
+// localhost-only human approval ceremony (plan2 §9 — one static
+// page, no console, sessions, or static assets). Unknown paths
+// answer JSON 404 via the catch-all.
 func (s *Server) routes() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", s.handleHealthz)
@@ -25,6 +26,11 @@ func (s *Server) routes() {
 	mux.HandleFunc("POST /v1/intake/fetch", s.handleIntakeFetch)
 	// Slack events authenticate by HMAC, not operator session.
 	mux.HandleFunc("POST /v1/slack/events", s.handleSlackEvents)
+	// Human approval ceremony (O1): localhost-only, enforced
+	// per request inside the handlers.
+	mux.HandleFunc("GET /v1/approvals/{tenant}/{id}", s.handleApprovalPage)
+	mux.HandleFunc("POST /v1/approvals/{tenant}/{id}/complete", s.handleApprovalComplete)
+	mux.HandleFunc("POST /v1/approvals/{tenant}/{id}/fallback/complete", s.handleApprovalFallbackComplete)
 	mux.HandleFunc("/", s.handleNotFound)
 
 	s.mux = mux

@@ -1,0 +1,37 @@
+{
+  "acceptance": [
+    "Every question is material to outcomes/actors/data/acceptance",
+    "No question answerable from project_state"
+  ],
+  "api_v3": "v3",
+  "budget_minor": 0,
+  "capabilities": [
+    "project_state"
+  ],
+  "classes": [],
+  "description": "Identify material unknowns in a draft intent and ask the user exactly the questions that unblock submission.",
+  "framework_min": "mcp-framework/1",
+  "inputs": [
+    "draft intent",
+    "known facts"
+  ],
+  "name": "intent.clarify",
+  "outputs": [
+    "answered questions",
+    "submission-ready intent"
+  ],
+  "permissions": [
+    "project_state reads only; questions go to the user, never to Studio guesses"
+  ],
+  "placement": "machine",
+  "risk": "standard",
+  "stops": [
+    "user declines to answer",
+    "question is immaterial"
+  ],
+  "task_type": "intent-clarification",
+  "time_limit_s": 0,
+  "trust": "scoped-worker",
+  "validators": [],
+  "version": "1.0.0"
+}

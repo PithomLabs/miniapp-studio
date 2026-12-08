@@ -64,7 +64,7 @@ func TestSkillsDenials(t *testing.T) {
 	root := t.TempDir()
 	writeSkill(t, root, "inspect-repo", "# Inspect\n")
 	cat := NewCatalog(root)
-	for _, name := range []string{"nope", "../inspect-repo", "a/b", "", "INSPECT-REPO", "x y"} {
+	for _, name := range []string{"nope", "../inspect-repo", "a/b", "", "INSPECT-REPO", "x y", "a..b", ".a", "a.", "a_b"} {
 		if _, err := cat.Get(name); err == nil {
 			t.Fatalf("name %q accepted", name)
 		} else if !strings.Contains(err.Error(), "not found") {
@@ -101,6 +101,23 @@ func TestSkillsMalformedManifest(t *testing.T) {
 	}
 	if _, err := NewCatalog(root).Get("broken"); err == nil {
 		t.Fatal("malformed manifest accepted")
+	}
+}
+
+func TestSkillsDottedNames(t *testing.T) {
+	root := t.TempDir()
+	writeSkill(t, root, "intent.extract", "# Extract\n")
+	cat := NewCatalog(root)
+	got, err := cat.Get("intent.extract")
+	if err != nil {
+		t.Fatalf("dotted name refused: %v", err)
+	}
+	if got.Content != "# Extract\n" {
+		t.Fatalf("content = %q", got.Content)
+	}
+	listed, err := cat.List()
+	if err != nil || len(listed) != 1 {
+		t.Fatalf("list = %v %v", listed, err)
 	}
 }
 

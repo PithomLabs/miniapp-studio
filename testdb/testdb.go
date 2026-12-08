@@ -38,6 +38,7 @@ package testdb
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -66,6 +67,18 @@ var (
 // endpoint instead of Neon. Production code never reads this
 // variable (TestLocalPolicyReferenceConfinement asserts that).
 const LocalBindingEnv = "STUDIO_TEST_LOCAL_BINDING"
+
+// bindingSkipMessage routes the policy-failure skip message (G2):
+// no binding of any kind (no local file, no Neon vars) names the
+// missing binding WITHOUT naming Neon (Docker would satisfy);
+// a partial Neon attempt keeps the hosted-pending message. Pure
+// in env so message selection is unit-testable without skipping.
+func bindingSkipMessage(policyErr error) string {
+	if strings.TrimSpace(os.Getenv(LocalBindingEnv)) == "" && !dbenv.NeonBindingAttempted() {
+		return "no database binding (need local Docker gate or Neon binding)"
+	}
+	return fmt.Sprintf("live Neon proof pending: %v", policyErr)
+}
 
 // localPolicy loads the test-local policy when the runner provided
 // one. Second return is false when no local binding is configured
@@ -101,7 +114,7 @@ func RunDSN(t *testing.T) string {
 			t.Skip("TEST_DATABASE_URL unset")
 		}
 		if errors.Is(runErr, dbenv.ErrNoPolicy) {
-			t.Skipf("live Neon proof pending: %v", runErr)
+			t.Skip(bindingSkipMessage(runErr))
 		}
 		t.Fatalf("testdb provision: %v", runErr)
 	}
@@ -182,7 +195,7 @@ func ScratchDSN(t *testing.T) string {
 	// Same endpoint gate as run provisioning.
 	pol, err := policyForTest(t)
 	if err != nil {
-		t.Skipf("live Neon proof pending: %v", err)
+		t.Skip(bindingSkipMessage(err))
 	}
 	// A production binding in tests fails LOUDLY, never skips quietly.
 	if err := dbenv.RefuseProductionBranch(pol); err != nil {
@@ -254,7 +267,7 @@ func Policy(t *testing.T) dbenv.EndpointPolicy {
 	t.Helper()
 	pol, err := policyForTest(t)
 	if err != nil {
-		t.Skipf("live Neon proof pending: %v", err)
+		t.Skip(bindingSkipMessage(err))
 	}
 	if err := dbenv.RefuseProductionBranch(pol); err != nil {
 		t.Fatal(err)

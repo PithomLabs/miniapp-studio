@@ -32,7 +32,7 @@ import (
 // packages never run here.
 var narrowNeonPkgs = []string{"./testdb/...", "./store/...", "./cmd/studio/..."}
 
-const narrowNeonRun = "TestRunDSN|TestLiveTLSVerifiedConnectionDB|TestLiveBranchBindingDB|TestLiveSuspendScopeDocuments|TestStudioLookupSetRepair|TestGatewayProvisionUnconfigured|TestGatewayCommandRoundTrip|TestProvisionFresh|TestProvisionRotationAndIdempotency|TestSOSNeonCompatDB"
+const narrowNeonRun = "TestRunDSN|TestLiveTLSVerifiedConnectionDB|TestLiveBranchBindingDB|TestLiveSuspendScopeDocuments|TestStudioLookupSetRepair|TestGatewayProvisionUnconfigured|TestGatewayCommandRoundTrip|TestProvisionFresh|TestProvisionRotationAndIdempotency|TestSOSNeonCompatDB|TestPromotionDryRunDB|TestPromotionRehearsalNeon"
 
 func runDevTestNeon(args []string) error {
 	fs := flag.NewFlagSet("dev test-neon", flag.ContinueOnError)

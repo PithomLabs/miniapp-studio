@@ -1,0 +1,9 @@
+task: [vision:skills:lint] ./scripts/vision/skill-lint.sh 'skills/catalog'
+LINT OK: intent.clarify 1.0.0 sha256:c73cc07dd2c02532cf8abc86fb1a2a524583cef827d133f882ddb07cec825957
+LINT OK: intent.contract 1.0.0 sha256:7907f1ac27cb55bd5093113aa104aa196c1b954f5fa34771785c98e6006afd10
+LINT OK: intent.extract 1.0.0 sha256:2ab65de505e79e85389711f2fdad103f82f77ae7ccdc9b03fb0194839fa46538
+LINT OK: plan.draft 1.0.0 sha256:c2bd156d78ca446a998be4ced9a74177241304bc76774bb75df5ef66d272adaf
+LINT OK: plan.explain 1.0.0 sha256:f7ed0bcb7105b0b0612c84f2095f635c3d6453e810ab1278250b9167b23b2718
+LINT OK: repo.investigate 1.0.0 sha256:d4566599fb7a891be64f8433c2f847227a421b4cd94244afb2d264c5e0901ba5
+LINT OK: skills-author 1.0.0 sha256:15860b4069496074977d07b8b74cf0d4d5236c8fe12dcbc1c2ad2d509dd5dbcb
+LINT OK: studio-agent-worker 1.0.0 sha256:81f0af7d62c926fe2a27d653efdc33b813d518a3fc50e6c7e47c7cc3593b260f

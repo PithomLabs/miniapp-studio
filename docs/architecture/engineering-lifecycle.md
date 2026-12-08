@@ -3,7 +3,8 @@
 **Status:** Stage 1 design (S1.6). **Sources:** prompt28.2 §2/§7/§8, prompt28.3, ADR-004–018.
 **Principle:** Go defines behavior. Taskfiles declare workflows. Fly Machines coordinate. Fly Sprites isolate
 execution. Neon holds all PostgreSQL. GitHub governs review. Developers get one-command flows; the platform absorbs
-the complexity.
+the complexity. Studio itself stays domain-agnostic — generic infrastructure only, business domains in Miniapps
+(see `docs/adr/0017-domain-agnostic-studio.md`).
 
 ## Component and trust-boundary diagram
 

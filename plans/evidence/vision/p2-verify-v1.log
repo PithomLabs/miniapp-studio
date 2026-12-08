@@ -1,0 +1,49 @@
+# V2P2-03 Verify authority (v1) — 2026-12-06
+
+## Implementation
+
+- `admit/verify.go` (new, ADR-0013 home): VerifyRequest
+  (attested snapshot digest + class + contract line +
+  manifest + srcdir + scenarios) → Verdict (pass/fail +
+  echoed digest + class/contract/admit versions +
+  per-validator entries + scenarios). Input gates fail
+  closed (digest shape, class, v3 line, manifest/srcdir).
+- Validator set V1: v3-admission (§3.3 rails) +
+  derived-match (declared-vs-derived), each with
+  name+version+verdict+details; shared single parse so
+  findings attribute exactly once (caught + fixed a
+  double-count during testing). WARN/FAIL disposition
+  per ADR-0013 (V1 emits no WARNs; path tested via
+  synthetic registration).
+- Trust model (explicit in code): Verify BINDS the
+  digest it is given; REGISTRY lookup ("registered
+  immutable snapshot?") belongs to V2P2-04/05, Verify's
+  only production callers. No verdict laundering: an
+  unregistered digest yields a verdict bound to that
+  digest, meaningful once registration attests it.
+
+## Honest boundaries
+
+- Execution-based validators (conformance on real PG,
+  sandboxed runs) arrive as V2P2-05 runner backends;
+  the Verdict shape already carries per-validator
+  entries so they slot in. No theater PG test here:
+  nothing PG-executable exists pre-snapshot/sandbox.
+- R12 tx-policy profile check wires into Verify with
+  the Class A runtime (P3); values TBD with runtime
+  evidence per §17.1 (nothing fabricated).
+- t1/evalkit untouched (T1 freeze).
+
+## Tests (all green)
+
+- Pass/binding/versions/scenarios echo; attribution
+  (rule-break → admission FAIL + derived PASS;
+  divergence → admission PASS + derived FAIL with
+  exact rules); 6 input gates; WARN disposition;
+  digest binding.
+- Full admit + mcp suites green.
+
+## Verdict
+
+V2P2-03 PASS (authority + static validator set; execution
+validators sequenced into V2P2-05 by dependency).

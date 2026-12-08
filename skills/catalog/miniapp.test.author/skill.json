@@ -1,0 +1,35 @@
+{
+  "acceptance": [
+    "Every acceptance scenario has a test",
+    "Refusal paths tested, not just happy paths"
+  ],
+  "api_v3": "v3",
+  "budget_minor": 0,
+  "capabilities": [],
+  "classes": [],
+  "description": "Author behavior tests mapping to acceptance scenarios: happy paths, refusal paths, and recovery paths.",
+  "framework_min": "mcp-framework/1",
+  "inputs": [
+    "plan acceptance scenarios"
+  ],
+  "name": "miniapp.test.author",
+  "outputs": [
+    "test suite",
+    "scenario mapping"
+  ],
+  "permissions": [
+    "workspace writes (test files)",
+    "no MCP commands"
+  ],
+  "placement": "machine",
+  "risk": "standard",
+  "stops": [
+    "acceptance scenarios missing",
+    "untestable scenario (escalate)"
+  ],
+  "task_type": "miniapp-test-authoring",
+  "time_limit_s": 0,
+  "trust": "scoped-worker",
+  "validators": [],
+  "version": "1.0.0"
+}

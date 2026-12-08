@@ -92,11 +92,20 @@ func ListFiles(root string) ([]string, error) {
 }
 
 // ListAllFiles lists every non-skipped file (any extension)
-// under root with the identical traversal rules. The
-// snapshotter hashes exactly this set: go.mod, manifests,
-// and sources travel together, vendor/dotfiles never do.
+// under root with the identical traversal rules
+// (vendor/dotfiles skipped — judgment traversal).
 func ListAllFiles(root string) ([]string, error) {
-	return walkFiltered(root, func(string) bool { return true })
+	return walkFiltered(root, func(string) bool { return true }, false)
+}
+
+// ListTreeFiles lists the IDENTITY set: ListAllFiles PLUS
+// vendor/ (dotfiles/.git still skipped so worktree ≡
+// archive). The snapshot digest hashes exactly this set:
+// vendored deps are shipped bytes (W6-followup offline
+// model) and must enter the digest, or a 1-byte vendor
+// change would be identity-invisible.
+func ListTreeFiles(root string) ([]string, error) {
+	return walkFiltered(root, func(string) bool { return true }, true)
 }
 
 // SafeRelPath reports whether rel is a safe link-relative path

@@ -24,7 +24,7 @@ func TestIntervalParamEncoding(t *testing.T) {
 }
 
 func TestValidUnit(t *testing.T) {
-	for _, u := range []string{UnitBytes, UnitTokens, UnitMilliseconds, UnitCounts} {
+	for _, u := range []string{UnitBytes, UnitTokens, UnitMilliseconds, UnitCounts, UnitMinor} {
 		if !ValidUnit(u) {
 			t.Errorf("unit %q rejected", u)
 		}

@@ -53,6 +53,16 @@ testing, one tracker).
   `PENDING` ownership) stay open — no consequential business
   writes, no F1/G-01 bypass. Class D (WU-RTD) is separately
   gated; do not start it from unrelated work.
+- **Domain-agnostic Studio:** Studio owns generic
+  development infrastructure only (intent/contracts, API
+  v3/classes, skills, capabilities/authorization,
+  lifecycle/isolation, validation/evidence/audit,
+  budgets, provider mechanisms, deploy). Business
+  entities, rules, schemas, workflows, and approvals
+  belong in each Miniapp. Never add domain concepts
+  (`Invoice`, `PayrollRun`, …) to Studio core; see
+  `docs/adr/0017-domain-agnostic-studio.md`. Apply its
+  A–E filter before adding any abstraction.
 
 ## 2. Technology boundaries
 

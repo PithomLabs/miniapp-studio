@@ -82,3 +82,5 @@ __pycache__/
 # golden-summarizer build output (never track binaries)
 /miniapps/golden-summarizer/golden-summarizer
 /miniapps/mom-n-pop/mom-n-pop
+/miniapps/mom-n-pop/host/mom-n-pop-host
+/templates/class-b/miniapp-demo-b
