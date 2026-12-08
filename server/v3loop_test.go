@@ -26,15 +26,30 @@ import (
 	"github.com/PithomLabs/miniapp-studio/store"
 )
 
-// miniappTree copies miniapps/<name> to a scratch dir so the
-// canonical tree is never mutated.
+// miniappTree copies a Miniapp tree to a scratch dir so the
+// canonical tree is never mutated. P1 migration: prefer a pinned
+// miniapps checkout (MINIAPPS_DIR, set to the pinned PithomLabs/miniapps
+// ref); fall back to the legacy in-repo tree during the split-brain
+// interim (golden moved, mom trees stay until G7); skip honestly when
+// neither exists (matches the repo's unproven-here convention).
 func miniappTree(t *testing.T, name string) string {
 	t.Helper()
+	if dir := os.Getenv("MINIAPPS_DIR"); dir != "" {
+		candidate := filepath.Join(dir, name)
+		if st, err := os.Stat(candidate); err == nil && st.IsDir() {
+			dst := t.TempDir()
+			copyTree(t, candidate, dst)
+			return dst
+		}
+	}
 	_, thisFile, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Fatal("runtime.Caller failed")
 	}
 	src := filepath.Join(filepath.Dir(filepath.Dir(thisFile)), "miniapps", name)
+	if st, err := os.Stat(src); err != nil || !st.IsDir() {
+		t.Skipf("miniapp tree %q absent (set MINIAPPS_DIR to a pinned checkout): unproven here", name)
+	}
 	dst := t.TempDir()
 	copyTree(t, src, dst)
 	return dst
