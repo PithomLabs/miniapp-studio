@@ -1,0 +1,42 @@
+# Gate 2 smoke evidence — v1
+
+date: 2026-12-07
+studio HEAD: d8dc089fdad4004990f708825f0327d56fed0164
+ui module fingerprint (sha256 over go.mod/go.sum/*.go/*.sql): 638f4c31098bca397e8fece37c7313392ad939f26d472a68d55ddba8dd9704e
+ui module: github.com/PithomLabs/miniapp-studio-ui (unversioned working dir)
+
+## Suite (exit 0)
+
+command: gofmt -l . ; go vet ./... && go build ./... && TEST_PG_DSN=... go test -race ./...
+result:
+  ok  github.com/PithomLabs/miniapp-studio-ui/cmd/studio-ui    1.016s
+  ok  github.com/PithomLabs/miniapp-studio-ui/internal/ui      1.060s
+notes: gofmt/vet clean; live pg leg ran against disposable
+postgres:18-alpine (container studio-ui-pgtest-1, localhost
+only, destroyed after Phase 4).
+
+## Live server smoke (exit 0)
+
+server: /tmp/studio-ui-smoke on 127.0.0.1:18081, DSN to the
+disposable PG18 above; seed: 1 session, 1 project, 1 intent.
+server stopped after checks (port verified free).
+
+  root-nocookie:401
+  page-nocookie:401
+  root-cookie:303 http://127.0.0.1:18081/p/p1
+  page-cookie:200 bytes=10273
+  unknown-proj:403
+  marker-ok:Needs you
+  marker-ok:Running quietly
+  marker-ok:Done today
+  marker-ok:Smoke intent
+  marker-ok:baseline 2026-11-27
+  marker-ok:Instruction intake is not available
+  marker-ok:B0
+  marker-ok:B5
+
+## Not run
+
+- Rendered-page screenshot: no headless browser on this machine
+  (chromium/google-chrome absent). HTML markers + escaping unit
+  tests are the visual evidence; screenshot NOT RUN.

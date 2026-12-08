@@ -1,0 +1,53 @@
+# Phase D verification evidence (composer intake)
+
+date: 2026-12-07T17:21:25Z (self-test wall-clock)
+target: miniapp-studio 4edfcbe43018536743a01b7237e265f436727b8d (dirty: own
+  P5 endpoint + seed hunks) + miniapp-studio-ui worktree (no git)
+P5 basis: owner APPROVED 2026-12-08; patch applied exactly
+  (server/intake_submit.go + server/intake_submit_test.go new;
+  routes.go + headless_test.go one line each); concurrent-convergence
+  test added to the new test file per approval requirement 4.
+
+## 1. Studio endpoint, local Docker PG18 gate (real migrations v65)
+command: `PKGS='./server/' task dev:test:focused -- -run
+  'TestIntakeSubmit|TestKeptRoutesLive|TestRetiredRoutesGone|TestNoFrontendAssets' -count=1`
+exit: 0 — local gate: pass=9 fail=0 skip=0
+proof: plans/evidence/test-overhaul/localgate-20261207T171423Z-p1112029/proof.json
+covers: accept + sequential converge (exactly 1 row), concurrent converge
+  (8 racers, exactly one winner, exactly 1 row), bad/missing token 401,
+  body validation 400 (uuid/title/narrative/unknown-field), unknown
+  project 404, no-budget 403, cross-tenant 404, kept/retired/headless
+  routes intact.
+
+## 2. UI suites
+command: `task check` (ui module) → exit 0 (gofmt + vet + build)
+command: `task test:live` (ui module, disposable PG18, -race) → exit 0,
+  5/5 packages (composer relay battery vs fake Studio: route matrix with
+  refuse-precedes-relay, CSRF set/echo/reuse + strict flags, UUID pinning,
+  title derivation incl. rune-safe cap, accept + bearer/key/title/narrative
+  assertions + token-never-in-HTML, duplicate convergence disclosure,
+  400/401/403/404 refusal mapping, 503/unreachable ambiguity + escaped
+  retry, input validation precedes relay).
+
+## 3. Gate self-test, disposable PG18 (fixture creds, removed after)
+ui fingerprint: 7a932eb03038892e93140b2ef12e3b99001f3486a2f6c11b0f2b7e654d4ed809
+exit: 1 — SOLELY the designed rls negative control (mirror carries no
+  RLS; superuser fixture role).
+database: PASS (user=postgres version=18.7)
+session: PASS (tenant=dev)
+rls: FAIL (negative control, as designed)
+isolation: PASS (bogus probe empty)
+buckets: PASS (2 projects: needs=1 running=3 done=0, SOS-only with decoys)
+ceremony: PASS (1 link shape-ok; Studio not serving: connection refused)
+readonly: PASS (303/200/403/401/405 + intake 401/403; counts unchanged —
+  the gate itself submits nothing)
+cookieflags: PASS (HttpOnly+Secure+SameSite=Lax)
+prohibitions: PASS (composer live; live gates; no baseline; scope stated)
+
+## Verdict
+Phase D gate green: duplicate-submit convergence (sequential + concurrent),
+unauthorized/invalid/cross-project rejection, explicit budget refusal, and
+acceptance-only-after-durable-confirmation all proven; UI holds zero write
+privileges (read-only tx untouched; relay is HTTP-only). True UI→Studio→row
+end-to-end stays owner-terminal (Studio serve is Neon-policy-bound; exact
+owner commands go in the handoff).

@@ -1,0 +1,32 @@
+# Integration gate evidence
+
+date: 2026-12-07T15:45:15Z
+ceremony_base: http://127.0.0.1:8080
+foreign_probe: false
+ui fingerprint: cd07ca75a31e7cc6d1a0d4336a133c3d614010b2b0c55138b7385cf227caeb17
+
+## database: PASS
+user=studio_app version=18.7 (3190d2f)
+
+## session: PASS
+tenant=dev binding=dev-operator expires=2026-12-08T03:44:38Z
+
+## rls: PASS
+forced on 6/6 tables; role non-bypass
+
+## isolation: PASS
+bogus probe empty (foreign probe unset: SKIP-grade coverage)
+
+## buckets: WARN
+no projects; nothing to bucket
+
+## ceremony: SKIP
+no projects
+
+## readonly: SKIP
+no projects
+
+## prohibitions: SKIP
+no projects
+
+exit: 0

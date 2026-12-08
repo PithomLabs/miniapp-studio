@@ -1,0 +1,35 @@
+# Integration gate evidence
+
+date: 2026-12-07T22:23:34Z
+ceremony_base: http://127.0.0.1:8080
+foreign_probe: false
+ui fingerprint: c3edaf7a7440edfd898bb68fa3a1c72aede7499efece93a3bca21641e76f33f7
+
+## database: PASS
+user=studio_app version=18.7 (3190d2f)
+
+## session: PASS
+tenant=dev binding=dev-operator expires=2026-12-08T03:44:38Z
+
+## rls: PASS
+forced on 6/6 tables; role non-bypass
+
+## isolation: PASS
+bogus probe empty (foreign probe unset: SKIP-grade coverage)
+
+## buckets: PASS
+2 projects: needs=0 running=4 done=3
+
+## ceremony: PASS
+no pending approvals (shape check vacuous)
+
+## readonly: FAIL
+GET page ui-seed-20261207-proj-a = -1
+
+## cookieflags: FAIL
+fetch: Get "http://127.0.0.1:40473/p/ui-seed-20261207-proj-a": context deadline exceeded (Client.Timeout exceeded while awaiting headers)
+
+## prohibitions: FAIL
+fetch: Get "http://127.0.0.1:46189/p/ui-seed-20261207-proj-a": context deadline exceeded (Client.Timeout exceeded while awaiting headers)
+
+exit: 1

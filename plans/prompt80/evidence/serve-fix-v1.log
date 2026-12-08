@@ -1,0 +1,23 @@
+# dev:serve NEON-env fix evidence
+
+date: 2026-12-08T01:10Z (approx; probe wall-clock)
+target: miniapp-studio 164d962 + worktree (devserve.go forwarding hunk)
+cause: `dev serve` printed its banner, then execed `studio serve`, whose
+  ownerPolicy reads NEON_* from the environment only. The parent held the
+  branch binding from the metadata file but never forwarded it, so bare
+  `task dev:serve` always died with "neon branch binding required".
+fix: forward the seven NEON_* identities from the already-loaded file
+  policy into the child env (cmd/studio/devserve.go; +strconv import).
+  Same trust domain, identities only, no new credentials; explicit file
+  binding takes precedence over ambient shell exports (appended last).
+verification:
+  - `gofmt -l cmd/studio/` clean; `go vet` + `go build` ok
+  - `go test ./cmd/studio/ -count=1` → ok (16.2s)
+  - live probe: `task dev:serve` started, child passed the binding check
+    (only expected dev warnings: gateway/fetch/slack unconfigured —
+    unrelated to intake submit), `curl /healthz` → 200
+    `{"status":"ok","service":"miniapp-studio"}`, `curl /readyz` → 200.
+    Probe server terminated afterwards; :8080 confirmed free (000).
+    No mutations performed (startup + two read-only probes, dev branch).
+unblocks: owner `task dev:serve` (bare), composer live submit, ceremony
+  click-through, gate v5 with a serving Studio.

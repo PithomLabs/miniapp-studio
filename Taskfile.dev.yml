@@ -406,3 +406,11 @@ tasks:
         msg: "Run task dev:serve-init first (missing {{.SERVE_MARKER_FILE}})"
     cmds:
       - "{{.STUDIO}} dev serve --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} --operators-file {{.SERVE_OPERATORS_FILE}} --keys-file {{.SERVE_KEYS_FILE}} --grants-file {{.SERVE_GRANTS_FILE}} --app-password-file {{.SERVE_APP_PASSWORD_FILE}} --token-file {{.SERVE_TOKEN_FILE}} --marker-file {{.SERVE_MARKER_FILE}} --listen {{.SERVE_LISTEN}}"
+
+  seed-ui:
+    desc: "Seed minimal UI-integration SOS rows in the serve database (dev only; refuses production; idempotent; owner terminal)"
+    preconditions:
+      - sh: test -f "{{.SERVE_MARKER_FILE}}"
+        msg: "Run task dev:serve-init first (missing {{.SERVE_MARKER_FILE}})"
+    cmds:
+      - "{{.STUDIO}} dev seed-ui --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} --marker-file {{.SERVE_MARKER_FILE}} --app-password-file {{.SERVE_APP_PASSWORD_FILE}} {{.CLI_ARGS}}"

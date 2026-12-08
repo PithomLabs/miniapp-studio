@@ -1,0 +1,25 @@
+# Phase C verification evidence (buckets over mapped data)
+
+date: 2026-12-07T17:20Z (approx; suite wall-clock)
+target: miniapp-studio-ui worktree (no git; module fingerprint n/a) +
+  miniapp-studio 4edfcbe43018536743a01b7237e265f436727b8d (dirty: own hunks only)
+commands:
+  1. `task check` (ui module) → exit 0 (gofmt + vet + build)
+  2. `task test:live` (ui module, disposable PG18 + mirrored schema, -race) → exit 0:
+       ok cmd/gate, cmd/session-mint, cmd/studio-ui, internal/gate, internal/ui
+  3. Focused live proof (disposable PG18, TEST_PG_DSN):
+       --- PASS: TestLiveDoneBucketRendersDecisions
+       --- PASS: TestRunningItemsCarryStoredTimestamps
+  4. Focused unit proof (no DB):
+       --- PASS: TestAssemblePageLinksIntentToItsApprovalDecision
+       --- PASS: TestApprovalItemAllSubjectTypesNeedYou
+       --- FAIL→PASS: TestRunningItemsCarryStoredTimestamps (RED before view.go change)
+
+## Verdict
+Phase C gate green: derivation matrix extended (all four approval subjects in
+Needs-you; intent+plan linked-decision reconciliation; stored timestamps on
+Running rows; failed styling locked) and every bucket has a seeded live render
+(Needs-you + Running in TestLivePageExcludesAppsLineage and the Phase B
+self-test; Done in TestLiveDoneBucketRendersDecisions). UTC-day boundary (P3)
+retained and labeled; no health inference added (recorded limitation: no SOS
+heartbeat/health source exists).

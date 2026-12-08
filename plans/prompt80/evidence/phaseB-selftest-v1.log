@@ -1,0 +1,52 @@
+# Phase B live self-test evidence (mapping decision iii)
+
+date: 2026-12-07T17:02:44Z
+target: miniapp-studio 4edfcbe43018536743a01b7237e265f436727b8d (worktree dirty:
+  my seed-ui hunks + peer/other dirty paths, all untouched by this run)
+ui fingerprint: bac21923a9818b46e27142abdf219d7db0b9d0c68e52982460ba6936ee64c261
+command: disposable PG18 (postgres:18-alpine) + internal/ui/testdata/pgtest_schema.sql,
+  seeded 1 session + 2 projects + SOS rows (intent submitted, plan proposed,
+  approval pending, validation running) + apps decoys (app, live deployment,
+  succeeded run); `go run ./cmd/gate` with STUDIO_UI_GATE_{DSN,TOKEN}_FILE
+  overrides to 0600 temp files. Fixture credential only; container + temp
+  secrets removed after the run.
+exit: 1 — SOLELY the designed rls negative control (mirror carries no RLS
+  and the fixture role is superuser; the detector firing proves it works).
+  All session-dependent checks ran.
+
+## database: PASS
+user=postgres version=18.7
+
+## session: PASS
+tenant=dev binding=b1 expires=2026-12-07T18:02:43Z
+
+## rls: FAIL (negative control, as designed)
+projects:not-forced, intents:not-forced, plans:not-forced, approval_requests:not-forced, validation_runs:not-forced, validation_checks:not-forced, role:bypassrls
+
+## isolation: PASS
+bogus probe empty (foreign probe unset: SKIP-grade coverage)
+
+## buckets: PASS
+2 projects: needs=1 running=3 done=0
+SOS-only counts hold with the succeeded run + live deployment + app present:
+needs = pending approval; running = submitted intent + proposed plan + running
+validation; the adversarial apps rows render nowhere.
+
+## ceremony: PASS
+1 links match http://127.0.0.1:8080/v1/approvals/dev/* (probe: connection
+refused — Studio not serving during this run; shape check is the verdict)
+
+## readonly: PASS
+303/200/403/401/405; counts unchanged
+
+## cookieflags: PASS
+HttpOnly+Secure+SameSite=Lax
+
+## prohibitions: PASS
+composer disabled; live gates; no baseline; scope stated
+
+## Verdict
+Phase B gate green: SOS rows under exactly one project per feed, apps-lineage
+excluded live, scope note served and gate-asserted. No secrets in this log
+(token + fixture password absent — verified by the gate's own leakCheck
+before the transcript was written).

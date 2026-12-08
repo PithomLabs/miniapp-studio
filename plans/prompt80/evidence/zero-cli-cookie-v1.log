@@ -1,0 +1,33 @@
+# Zero-CLI cookie enforcement evidence — v1
+
+date: 2026-12-08
+rule: AGENTS_ZERO_CLI.md §§1–2 — no owner transcription, no manual
+secret handling. The hand-set browser cookie step is eliminated.
+
+## Design (no issuance; F1 untouched)
+
+Loopback browsers without a cookie are logged in implicitly from
+the owner-minted local token file and handed a server-set strict
+cookie. Present-but-invalid cookies never fall back (expiry and
+revocation stay visible). Non-loopback gets no auto-login.
+Missing/invalid local token answers 401 naming the mint remedy.
+
+## Unit + integration suites (exit 0)
+
+- task check + task test:live → 5/5 packages ok.
+- New tests: loopback auto-login + flag assertion, non-loopback
+  401, bad-local-token 503 (reader errors never masquerade),
+  gate cookieflags probe.
+
+## Live proof vs disposable PG18 (observed)
+
+- Mint → 0600 token file; serve with local-auth file configured.
+- Anonymous loopback GET / → 303 + Set-Cookie:
+  studio_session=…; Path=/; HttpOnly; Secure; SameSite=Lax.
+- Cookie-jar follow → 200, full page (11328 bytes), B0 incomplete
+  on the empty project (correct: no SOS rows seeded there).
+- Gate transcript: cookieflags PASS; database/session/isolation/
+  buckets(WARN, empty)/ceremony/readonly/prohibitions as designed;
+  rls FAIL is the mirror negative control.
+- All temp containers, servers, pages, jars, and secret files
+  removed; port verified free.

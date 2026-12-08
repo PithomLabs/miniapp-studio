@@ -24,6 +24,9 @@ func (s *Server) routes() {
 	// Bundle fetch authenticates by single-use ref, not operator
 	// session.
 	mux.HandleFunc("POST /v1/intake/fetch", s.handleIntakeFetch)
+	// Intent submit authenticates by operator bearer token,
+	// resolved through the session table (Roadmap A composer).
+	mux.HandleFunc("POST /v1/intake/submit", s.handleIntakeSubmit)
 	// Slack events authenticate by HMAC, not operator session.
 	mux.HandleFunc("POST /v1/slack/events", s.handleSlackEvents)
 	// Human approval ceremony (O1): localhost-only, enforced
