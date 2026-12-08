@@ -1,0 +1,6 @@
+{"ImportPath":"github.com/PithomLabs/miniapp-studio/server [github.com/PithomLabs/miniapp-studio/server.test]","Action":"build-output","Output":"# github.com/PithomLabs/miniapp-studio/server [github.com/PithomLabs/miniapp-studio/server.test]\n"}
+{"ImportPath":"github.com/PithomLabs/miniapp-studio/server [github.com/PithomLabs/miniapp-studio/server.test]","Action":"build-output","Output":"server/redteam_test.go:120:28: assignment mismatch: 4 variables but redteamWorld returns 5 values\n"}
+{"ImportPath":"github.com/PithomLabs/miniapp-studio/server [github.com/PithomLabs/miniapp-studio/server.test]","Action":"build-fail"}
+{"Time":"2026-12-06T15:07:43.254852888+08:00","Action":"start","Package":"github.com/PithomLabs/miniapp-studio/server"}
+{"Time":"2026-12-06T15:07:43.255132918+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/server","Output":"FAIL\tgithub.com/PithomLabs/miniapp-studio/server [build failed]\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:07:43.25518689+08:00","Action":"fail","Package":"github.com/PithomLabs/miniapp-studio/server","Elapsed":0,"FailedBuild":"github.com/PithomLabs/miniapp-studio/server [github.com/PithomLabs/miniapp-studio/server.test]"}

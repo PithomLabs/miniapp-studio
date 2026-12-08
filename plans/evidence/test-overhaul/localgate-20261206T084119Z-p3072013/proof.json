@@ -1,0 +1,61 @@
+{
+  "at_utc": "2026-12-06T08:41:19Z",
+  "git_head": "b978ead82fc78731ca14bdf9cdbe706bf1506e81",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "36f9777fc8e99a22c0c5a42850e50a1ed03324ba4b8b7f76eee78981f079ff06",
+  "pg_image": "postgres:18-alpine",
+  "pg_image_id": "0115267ab5a5",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "template_db": "studio_test_run_3072013_1796546470_2257008e",
+  "template_fp": "8fc5abc69d9be0a69992915d30dc5a4448e943850e8e5338d151489cbdb853b0",
+  "template_extensions": [
+    "plpgsql"
+  ],
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "45245",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 -run TestGolden ./server/"
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "pass": true,
+      "duration_s": 6.554,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 4,
+    "fail": 0,
+    "skip": 0
+  },
+  "skips": null,
+  "slowest_tests": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestGoldenFullLoop",
+      "duration_s": 6.3
+    }
+  ],
+  "first_error": "",
+  "exit_code": 0,
+  "started_utc": "2026-12-06T08:41:07Z",
+  "ended_utc": "2026-12-06T08:41:19Z",
+  "duration_s": 11.789027129
+}

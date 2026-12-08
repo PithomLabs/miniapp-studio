@@ -1,0 +1,55 @@
+{
+  "at_utc": "2026-12-06T08:46:05Z",
+  "git_head": "b978ead82fc78731ca14bdf9cdbe706bf1506e81",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "832b2928a5cf94c6d3b9bbd416b0be7655df53bf9f1a8a3e1b1785a4cc55b7d1",
+  "pg_image": "postgres:18-alpine",
+  "pg_image_id": "0115267ab5a5",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "template_db": "studio_test_run_3086713_1796546762_2a1f39df",
+  "template_fp": "8fc5abc69d9be0a69992915d30dc5a4448e943850e8e5338d151489cbdb853b0",
+  "template_extensions": [
+    "plpgsql"
+  ],
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "46283",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 -run TestValidateRunDefault|TestValidateContractContinuity|TestValidateRunJoin|TestValidateRunFullBackend ./server/"
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "pass": true,
+      "duration_s": 0.678,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 4,
+    "fail": 0,
+    "skip": 0
+  },
+  "skips": null,
+  "slowest_tests": null,
+  "first_error": "",
+  "exit_code": 0,
+  "started_utc": "2026-12-06T08:45:59Z",
+  "ended_utc": "2026-12-06T08:46:05Z",
+  "duration_s": 5.710081872
+}

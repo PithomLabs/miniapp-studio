@@ -14,10 +14,10 @@ This is not a feature-accumulation exercise.
 
 The five supplied documents are design proposals and discussion records:
 
-1. `architecture(4).md`
-2. `deepseek(3).md`
+1. `architecture.md`
+2. `deepseek.md`
 3. `deepseek_discussion.md`
-4. `z(1).md`
+4. `z.md`
 5. `z_discussion.md`
 
 Read all five completely. Do not skim, rely on summaries, or treat earlier assistant conclusions as authoritative. If the files are inaccessible in the repository environment, explicitly report that limitation and use the supplied discussion content as reference material.

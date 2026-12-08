@@ -28,7 +28,7 @@ for name in sorted(os.listdir(root)):
     local = []
     def fail(why, _local=local, _name=name):
         _local.append(f"{_name}: {why}")
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", name):
+    if len(name) > 64 or not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*", name):
         fail("bad directory name"); fails.extend(local); continue
     try:
         with open(os.path.join(d, "skill.json"), "rb") as f:

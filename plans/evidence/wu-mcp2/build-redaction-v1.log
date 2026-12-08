@@ -8,4 +8,4 @@ gofmt-dirty: []
 ok  	github.com/PithomLabs/miniapp-studio/scripts	1.030s
 ok  	github.com/PithomLabs/miniapp-studio/cmd/studio	1.063s
 # redaction scan (changed files; one known fake fixture with repo precedent):
-tools/agent_test.go:331:	span := "AKIAIOSFODNN7EXAMPLE"
+tools/agent_test.go:331:	span := "[REDACTED]"

@@ -1,0 +1,205 @@
+{"Time":"2026-12-06T15:20:04.769227054+08:00","Action":"start","Package":"github.com/PithomLabs/miniapp-studio/orch"}
+{"Time":"2026-12-06T15:20:04.774064811+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestGrantCoverage"}
+{"Time":"2026-12-06T15:20:04.774102182+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestGrantCoverage","Output":"=== RUN   TestGrantCoverage\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777407619+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestGrantCoverage","Output":"--- PASS: TestGrantCoverage (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777419562+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestGrantCoverage","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.777431003+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestFreezeGlobalPolicy"}
+{"Time":"2026-12-06T15:20:04.77743447+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestFreezeGlobalPolicy","Output":"=== RUN   TestFreezeGlobalPolicy\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777477932+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestFreezeGlobalPolicy","Output":"--- PASS: TestFreezeGlobalPolicy (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777486909+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestFreezeGlobalPolicy","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.777494814+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRenewCycle"}
+{"Time":"2026-12-06T15:20:04.777498611+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRenewCycle","Output":"=== RUN   TestRenewCycle\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777505595+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRenewCycle","Output":"--- PASS: TestRenewCycle (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777510885+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRenewCycle","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.777515784+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestNeedsRenewal"}
+{"Time":"2026-12-06T15:20:04.777518719+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestNeedsRenewal","Output":"=== RUN   TestNeedsRenewal\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777526524+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestNeedsRenewal","Output":"--- PASS: TestNeedsRenewal (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777530542+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestNeedsRenewal","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.777535311+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestParseHoldState"}
+{"Time":"2026-12-06T15:20:04.777538567+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestParseHoldState","Output":"=== RUN   TestParseHoldState\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777678552+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestParseHoldState","Output":"--- PASS: TestParseHoldState (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777686397+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestParseHoldState","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.777691487+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestReassert"}
+{"Time":"2026-12-06T15:20:04.777694933+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestReassert","Output":"=== RUN   TestReassert\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777700624+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestReassert","Output":"--- PASS: TestReassert (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777704742+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestReassert","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.777708459+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldRenewFailure"}
+{"Time":"2026-12-06T15:20:04.777711655+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldRenewFailure","Output":"=== RUN   TestHoldRenewFailure\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777722996+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldRenewFailure","Output":"--- PASS: TestHoldRenewFailure (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777730571+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldRenewFailure","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.777742523+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldDetach"}
+{"Time":"2026-12-06T15:20:04.777746511+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldDetach","Output":"=== RUN   TestHoldDetach\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777754586+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldDetach","Output":"--- PASS: TestHoldDetach (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777759575+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldDetach","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.777764705+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldCancel"}
+{"Time":"2026-12-06T15:20:04.777767761+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldCancel","Output":"=== RUN   TestHoldCancel\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777774434+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldCancel","Output":"--- PASS: TestHoldCancel (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777778601+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldCancel","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.77778331+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldRestart"}
+{"Time":"2026-12-06T15:20:04.777786797+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldRestart","Output":"=== RUN   TestHoldRestart\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777792267+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldRestart","Output":"--- PASS: TestHoldRestart (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777796064+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldRestart","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.777800202+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldLongSession"}
+{"Time":"2026-12-06T15:20:04.777804791+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldLongSession","Output":"=== RUN   TestHoldLongSession\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777811434+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldLongSession","Output":"--- PASS: TestHoldLongSession (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.777815111+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestHoldLongSession","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.777818116+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestIntervalParamEncoding"}
+{"Time":"2026-12-06T15:20:04.777820972+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestIntervalParamEncoding","Output":"=== RUN   TestIntervalParamEncoding\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.778147199+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestIntervalParamEncoding","Output":"--- PASS: TestIntervalParamEncoding (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.778155645+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestIntervalParamEncoding","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.778165855+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestValidUnit"}
+{"Time":"2026-12-06T15:20:04.778169752+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestValidUnit","Output":"=== RUN   TestValidUnit\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.778179701+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestValidUnit","Output":"--- PASS: TestValidUnit (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.778185061+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestValidUnit","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.778189409+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestDedupKeyStable"}
+{"Time":"2026-12-06T15:20:04.778192765+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestDedupKeyStable","Output":"=== RUN   TestDedupKeyStable\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.778219897+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestDedupKeyStable","Output":"--- PASS: TestDedupKeyStable (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.778226269+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestDedupKeyStable","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.778230828+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestMutexRegistrySerializesPerKey"}
+{"Time":"2026-12-06T15:20:04.778234535+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestMutexRegistrySerializesPerKey","Output":"=== RUN   TestMutexRegistrySerializesPerKey\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.83175727+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestMutexRegistrySerializesPerKey","Output":"--- PASS: TestMutexRegistrySerializesPerKey (0.05s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.831797005+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestMutexRegistrySerializesPerKey","Elapsed":0.05}
+{"Time":"2026-12-06T15:20:04.831823706+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestCheckCredential"}
+{"Time":"2026-12-06T15:20:04.831830949+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestCheckCredential","Output":"=== RUN   TestCheckCredential\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.831843563+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestCheckCredential","Output":"--- PASS: TestCheckCredential (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.831850176+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestCheckCredential","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.831856898+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestValidateAllowList"}
+{"Time":"2026-12-06T15:20:04.831862229+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestValidateAllowList","Output":"=== RUN   TestValidateAllowList\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.831869182+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestValidateAllowList","Output":"--- PASS: TestValidateAllowList (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.831873109+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestValidateAllowList","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.831876966+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestStudioID"}
+{"Time":"2026-12-06T15:20:04.831881174+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestStudioID","Output":"=== RUN   TestStudioID\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.831891865+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestStudioID","Output":"--- PASS: TestStudioID (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.831898647+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestStudioID","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.831902314+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRetryErrorUnwraps"}
+{"Time":"2026-12-06T15:20:04.83190528+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRetryErrorUnwraps","Output":"=== RUN   TestRetryErrorUnwraps\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.831911502+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRetryErrorUnwraps","Output":"--- PASS: TestRetryErrorUnwraps (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.831915079+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRetryErrorUnwraps","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.831919176+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRequestIDRoundTrip"}
+{"Time":"2026-12-06T15:20:04.831922132+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRequestIDRoundTrip","Output":"=== RUN   TestRequestIDRoundTrip\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.832000881+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRequestIDRoundTrip","Output":"--- PASS: TestRequestIDRoundTrip (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.832010609+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRequestIDRoundTrip","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.832023223+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRequireDeadline"}
+{"Time":"2026-12-06T15:20:04.832030657+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRequireDeadline","Output":"=== RUN   TestRequireDeadline\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.832037781+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRequireDeadline","Output":"--- PASS: TestRequireDeadline (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.832044253+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRequireDeadline","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.832050004+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestValidationBeforeSQL"}
+{"Time":"2026-12-06T15:20:04.832055404+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestValidationBeforeSQL","Output":"=== RUN   TestValidationBeforeSQL\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.832062658+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestValidationBeforeSQL","Output":"--- PASS: TestValidationBeforeSQL (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.832070443+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestValidationBeforeSQL","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.83207416+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestValidTenantID"}
+{"Time":"2026-12-06T15:20:04.832077105+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestValidTenantID","Output":"=== RUN   TestValidTenantID\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.832081994+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestValidTenantID","Output":"--- PASS: TestValidTenantID (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.832085641+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestValidTenantID","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.832089479+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestTenantReservation"}
+{"Time":"2026-12-06T15:20:04.832092434+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestTenantReservation","Output":"=== RUN   TestTenantReservation\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.83210101+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestTenantReservation","Output":"--- PASS: TestTenantReservation (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.832107894+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestTenantReservation","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.832115548+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestReaperWindowValidation"}
+{"Time":"2026-12-06T15:20:04.832122782+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestReaperWindowValidation","Output":"=== RUN   TestReaperWindowValidation\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.832130466+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestReaperWindowValidation","Output":"--- PASS: TestReaperWindowValidation (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.832136999+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestReaperWindowValidation","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.832144363+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBridgeEdgesTerminal"}
+{"Time":"2026-12-06T15:20:04.832149442+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBridgeEdgesTerminal","Output":"=== RUN   TestBridgeEdgesTerminal\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.832157117+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBridgeEdgesTerminal","Output":"--- PASS: TestBridgeEdgesTerminal (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.832162687+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBridgeEdgesTerminal","Elapsed":0}
+{"Time":"2026-12-06T15:20:04.832166064+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB"}
+{"Time":"2026-12-06T15:20:04.832169079+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"=== RUN   TestLeaseAcquireFenceDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:04.961225465+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"2026/12/06 15:20:04 INFO migrate version=-1 phase=open elapsed_ms=14 deadline_ms=60000 reusable=true class=ok\n"}
+{"Time":"2026-12-06T15:20:04.962011974+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"2026/12/06 15:20:04 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok\n"}
+{"Time":"2026-12-06T15:20:04.965859607+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"2026/12/06 15:20:04 INFO migrate version=-1 phase=ensure_table elapsed_ms=3 deadline_ms=60000 reusable=true class=ok\n"}
+{"Time":"2026-12-06T15:20:04.966190043+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"2026/12/06 15:20:04 INFO migrate version=-1 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok\n"}
+{"Time":"2026-12-06T15:20:04.966511291+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"2026/12/06 15:20:04 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok\n"}
+{"Time":"2026-12-06T15:20:04.967048718+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"2026/12/06 15:20:04 INFO migrate version=-1 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok\n"}
+{"Time":"2026-12-06T15:20:04.967232897+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"2026/12/06 15:20:04 INFO migrate version=6 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok\n"}
+{"Time":"2026-12-06T15:20:04.967318469+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"2026/12/06 15:20:04 INFO migrate version=6 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok\n"}
+{"Time":"2026-12-06T15:20:04.994633154+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"2026/12/06 15:20:04 INFO migrate version=-1 phase=open elapsed_ms=7 deadline_ms=60000 reusable=true class=ok\n"}
+{"Time":"2026-12-06T15:20:04.995035816+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"2026/12/06 15:20:04 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok\n"}
+{"Time":"2026-12-06T15:20:04.999816175+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"2026/12/06 15:20:04 INFO migrate version=-1 phase=ensure_table elapsed_ms=4 deadline_ms=60000 reusable=true class=ok\n"}
+{"Time":"2026-12-06T15:20:05.000175115+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"2026/12/06 15:20:05 INFO migrate version=-1 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok\n"}
+{"Time":"2026-12-06T15:20:05.000395692+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"2026/12/06 15:20:05 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok\n"}
+{"Time":"2026-12-06T15:20:05.001042867+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"2026/12/06 15:20:05 INFO migrate version=-1 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok\n"}
+{"Time":"2026-12-06T15:20:05.001222397+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"2026/12/06 15:20:05 INFO migrate version=59 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok\n"}
+{"Time":"2026-12-06T15:20:05.001355088+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"2026/12/06 15:20:05 INFO migrate version=59 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok\n"}
+{"Time":"2026-12-06T15:20:05.00148285+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"2026/12/06 15:20:05 INFO migrate version=59 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok\n"}
+{"Time":"2026-12-06T15:20:05.014527994+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Output":"--- PASS: TestLeaseAcquireFenceDB (0.18s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.014550897+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseAcquireFenceDB","Elapsed":0.18}
+{"Time":"2026-12-06T15:20:05.014557099+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseConcurrentDB"}
+{"Time":"2026-12-06T15:20:05.014559794+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseConcurrentDB","Output":"=== RUN   TestLeaseConcurrentDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.038777747+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseConcurrentDB","Output":"--- PASS: TestLeaseConcurrentDB (0.02s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.03882176+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestLeaseConcurrentDB","Elapsed":0.02}
+{"Time":"2026-12-06T15:20:05.038831489+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestJournalAppendListDB"}
+{"Time":"2026-12-06T15:20:05.038835767+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestJournalAppendListDB","Output":"=== RUN   TestJournalAppendListDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.052244288+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestJournalAppendListDB","Output":"--- PASS: TestJournalAppendListDB (0.01s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.052277642+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestJournalAppendListDB","Elapsed":0.01}
+{"Time":"2026-12-06T15:20:05.05228734+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestOutboxClaimDB"}
+{"Time":"2026-12-06T15:20:05.052291237+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestOutboxClaimDB","Output":"=== RUN   TestOutboxClaimDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.06502402+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestOutboxClaimDB","Output":"--- PASS: TestOutboxClaimDB (0.01s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.065050249+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestOutboxClaimDB","Elapsed":0.01}
+{"Time":"2026-12-06T15:20:05.065056802+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestDedupFirstWinsDB"}
+{"Time":"2026-12-06T15:20:05.065060078+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestDedupFirstWinsDB","Output":"=== RUN   TestDedupFirstWinsDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.07373549+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestDedupFirstWinsDB","Output":"--- PASS: TestDedupFirstWinsDB (0.01s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.073755458+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestDedupFirstWinsDB","Elapsed":0.01}
+{"Time":"2026-12-06T15:20:05.073761599+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestDedupConcurrentDB"}
+{"Time":"2026-12-06T15:20:05.073764204+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestDedupConcurrentDB","Output":"=== RUN   TestDedupConcurrentDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.096760324+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestDedupConcurrentDB","Output":"--- PASS: TestDedupConcurrentDB (0.02s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.096803807+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestDedupConcurrentDB","Elapsed":0.02}
+{"Time":"2026-12-06T15:20:05.096814407+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestFreezeTenantDB"}
+{"Time":"2026-12-06T15:20:05.096819416+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestFreezeTenantDB","Output":"=== RUN   TestFreezeTenantDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.10977972+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestFreezeTenantDB","Output":"--- PASS: TestFreezeTenantDB (0.01s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.109807292+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestFreezeTenantDB","Elapsed":0.01}
+{"Time":"2026-12-06T15:20:05.109813163+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBudgetConsumeDB"}
+{"Time":"2026-12-06T15:20:05.109816539+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBudgetConsumeDB","Output":"=== RUN   TestBudgetConsumeDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.120761177+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBudgetConsumeDB","Output":"--- PASS: TestBudgetConsumeDB (0.01s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.120783028+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBudgetConsumeDB","Elapsed":0.01}
+{"Time":"2026-12-06T15:20:05.1207896+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestUnknownRecordReconcileDB"}
+{"Time":"2026-12-06T15:20:05.120792115+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestUnknownRecordReconcileDB","Output":"=== RUN   TestUnknownRecordReconcileDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.131935469+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestUnknownRecordReconcileDB","Output":"--- PASS: TestUnknownRecordReconcileDB (0.01s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.131955617+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestUnknownRecordReconcileDB","Elapsed":0.01}
+{"Time":"2026-12-06T15:20:05.131964714+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBridgeRegisterCheckDB"}
+{"Time":"2026-12-06T15:20:05.131968291+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBridgeRegisterCheckDB","Output":"=== RUN   TestBridgeRegisterCheckDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.143168503+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBridgeRegisterCheckDB","Output":"--- PASS: TestBridgeRegisterCheckDB (0.01s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.143195854+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBridgeRegisterCheckDB","Elapsed":0.01}
+{"Time":"2026-12-06T15:20:05.143202407+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestResumePositionDB"}
+{"Time":"2026-12-06T15:20:05.143205022+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestResumePositionDB","Output":"=== RUN   TestResumePositionDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.154350068+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestResumePositionDB","Output":"--- PASS: TestResumePositionDB (0.01s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.154371008+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestResumePositionDB","Elapsed":0.01}
+{"Time":"2026-12-06T15:20:05.154377801+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRestartReplayDB"}
+{"Time":"2026-12-06T15:20:05.154381588+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRestartReplayDB","Output":"=== RUN   TestRestartReplayDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.168352344+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRestartReplayDB","Output":"--- PASS: TestRestartReplayDB (0.01s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.168370548+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestRestartReplayDB","Elapsed":0.01}
+{"Time":"2026-12-06T15:20:05.168378002+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestCrossTenantOrchNegativeDB"}
+{"Time":"2026-12-06T15:20:05.168380497+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestCrossTenantOrchNegativeDB","Output":"=== RUN   TestCrossTenantOrchNegativeDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.179368607+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestCrossTenantOrchNegativeDB","Output":"--- PASS: TestCrossTenantOrchNegativeDB (0.01s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.179387443+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestCrossTenantOrchNegativeDB","Elapsed":0.01}
+{"Time":"2026-12-06T15:20:05.179392973+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestReaperDryRunPurgeDB"}
+{"Time":"2026-12-06T15:20:05.179396219+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestReaperDryRunPurgeDB","Output":"=== RUN   TestReaperDryRunPurgeDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.192523909+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestReaperDryRunPurgeDB","Output":"--- PASS: TestReaperDryRunPurgeDB (0.01s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.192552093+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestReaperDryRunPurgeDB","Elapsed":0.01}
+{"Time":"2026-12-06T15:20:05.192560919+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestJournalRecorderDB"}
+{"Time":"2026-12-06T15:20:05.192563594+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestJournalRecorderDB","Output":"=== RUN   TestJournalRecorderDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.202163236+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestJournalRecorderDB","Output":"--- PASS: TestJournalRecorderDB (0.01s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.202198533+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestJournalRecorderDB","Elapsed":0.01}
+{"Time":"2026-12-06T15:20:05.202207079+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestOutboxConcurrentClaimDB"}
+{"Time":"2026-12-06T15:20:05.202210465+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestOutboxConcurrentClaimDB","Output":"=== RUN   TestOutboxConcurrentClaimDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.235230851+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestOutboxConcurrentClaimDB","Output":"--- PASS: TestOutboxConcurrentClaimDB (0.03s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.23525692+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestOutboxConcurrentClaimDB","Elapsed":0.03}
+{"Time":"2026-12-06T15:20:05.235267701+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBridgeGatewayOnly"}
+{"Time":"2026-12-06T15:20:05.23527271+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBridgeGatewayOnly","Output":"=== RUN   TestBridgeGatewayOnly\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.244737516+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBridgeGatewayOnly","Output":"--- PASS: TestBridgeGatewayOnly (0.01s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.244768655+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBridgeGatewayOnly","Elapsed":0.01}
+{"Time":"2026-12-06T15:20:05.244778624+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBudgetPrecheckDB"}
+{"Time":"2026-12-06T15:20:05.244782331+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBudgetPrecheckDB","Output":"=== RUN   TestBudgetPrecheckDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.254051076+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBudgetPrecheckDB","Output":"--- PASS: TestBudgetPrecheckDB (0.01s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.25406862+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestBudgetPrecheckDB","Elapsed":0.01}
+{"Time":"2026-12-06T15:20:05.254076474+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestClaimKindFiltersDB"}
+{"Time":"2026-12-06T15:20:05.254078979+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestClaimKindFiltersDB","Output":"=== RUN   TestClaimKindFiltersDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.267632886+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestClaimKindFiltersDB","Output":"--- PASS: TestClaimKindFiltersDB (0.01s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.267653224+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestClaimKindFiltersDB","Elapsed":0.01}
+{"Time":"2026-12-06T15:20:05.267658635+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestJournalObservedAppendDB"}
+{"Time":"2026-12-06T15:20:05.267661119+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestJournalObservedAppendDB","Output":"=== RUN   TestJournalObservedAppendDB\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.277541943+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestJournalObservedAppendDB","Output":"--- PASS: TestJournalObservedAppendDB (0.01s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.277565167+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Test":"TestJournalObservedAppendDB","Elapsed":0.01}
+{"Time":"2026-12-06T15:20:05.277572521+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:20:05.279455746+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/orch","Output":"ok  \tgithub.com/PithomLabs/miniapp-studio/orch\t0.510s\n"}
+{"Time":"2026-12-06T15:20:05.279472999+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/orch","Elapsed":0.51}

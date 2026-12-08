@@ -1,0 +1,6 @@
+{"ImportPath":"github.com/PithomLabs/miniapp-studio/cmd/studio [github.com/PithomLabs/miniapp-studio/cmd/studio.test]","Action":"build-output","Output":"# github.com/PithomLabs/miniapp-studio/cmd/studio [github.com/PithomLabs/miniapp-studio/cmd/studio.test]\n"}
+{"ImportPath":"github.com/PithomLabs/miniapp-studio/cmd/studio [github.com/PithomLabs/miniapp-studio/cmd/studio.test]","Action":"build-output","Output":"cmd/studio/devseedui_test.go:93:41: invalid operation: cannot take address of counts[table] (map index expression of type int)\n"}
+{"ImportPath":"github.com/PithomLabs/miniapp-studio/cmd/studio [github.com/PithomLabs/miniapp-studio/cmd/studio.test]","Action":"build-fail"}
+{"Time":"2026-12-08T06:29:59.580798152+08:00","Action":"start","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio"}
+{"Time":"2026-12-08T06:29:59.580870325+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Output":"FAIL\tgithub.com/PithomLabs/miniapp-studio/cmd/studio [build failed]\n","OutputType":"frame"}
+{"Time":"2026-12-08T06:29:59.580880903+08:00","Action":"fail","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Elapsed":0,"FailedBuild":"github.com/PithomLabs/miniapp-studio/cmd/studio [github.com/PithomLabs/miniapp-studio/cmd/studio.test]"}

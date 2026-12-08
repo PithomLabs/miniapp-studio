@@ -1,0 +1,97 @@
+{
+  "at_utc": "2026-12-07T13:37:25Z",
+  "git_head": "ac6e427ba747cc6b74fbd95172255b0d59a30a15",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "ce1f6aea955c7a2570ee752c91aa86a16bd45345718d1a3367dc291599f73dcb",
+  "pg_image": "postgres:18-alpine",
+  "pg_image_id": "0115267ab5a5",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "template_db": "studio_test_run_249552_1796650489_5ff99a29",
+  "template_fp": "5b0fec8c158e00c290f73b92c3d9ad6e8e331d001fc1c30ceb227403d5567925",
+  "template_extensions": [
+    "pgcrypto",
+    "plpgsql"
+  ],
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "42773",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 ./server/..."
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "pass": true,
+      "duration_s": 153.737,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 136,
+    "fail": 0,
+    "skip": 0
+  },
+  "skips": null,
+  "slowest_tests": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestSandboxEphemeral",
+      "duration_s": 28.35
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestSandboxKillsHungRun",
+      "duration_s": 20.14
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestSandboxExfilBlocked",
+      "duration_s": 17.55
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestDockerSandboxReal",
+      "duration_s": 15.24
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestGoldenFullLoop",
+      "duration_s": 15.08
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestMomNPopFullLoop",
+      "duration_s": 14.72
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestMomNPopAOnlyRefusesBCode",
+      "duration_s": 14.59
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestSandboxSpecRecorded",
+      "duration_s": 7.81
+    }
+  ],
+  "first_error": "",
+  "exit_code": 0,
+  "started_utc": "2026-12-07T13:34:47Z",
+  "ended_utc": "2026-12-07T13:37:25Z",
+  "duration_s": 158.201713472
+}

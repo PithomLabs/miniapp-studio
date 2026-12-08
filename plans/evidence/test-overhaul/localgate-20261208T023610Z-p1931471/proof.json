@@ -1,0 +1,83 @@
+{
+  "at_utc": "2026-12-08T02:36:10Z",
+  "git_head": "02734352d46c224aef1da809611d8864942e37bb",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "7a276c4932b534f42e91720cce053c824451255fcaa15de0021cd86316cc09ed",
+  "pg_image": "postgres@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71",
+  "pg_image_id": "sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "template_db": "studio_test_run_1931471_1796697232_8d7ece11",
+  "template_fp": "65087840f6151d7143107aa5424c29a555f3172d3ee3c5aaeabe8dddc6b0ff53",
+  "template_extensions": [
+    "pgcrypto",
+    "plpgsql"
+  ],
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "42017",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 ./cmd/studio/"
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "pass": false,
+      "duration_s": 136.342,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 338,
+    "fail": 1,
+    "skip": 4
+  },
+  "skips": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestGatewayProvisionUnconfigured",
+      "reason": "T2: owner-terminal verb needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestGatewayCommandRoundTrip",
+      "reason": "T2: owner-terminal verb needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestProvisionFresh",
+      "reason": "T2: owner-terminal verb needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestProvisionRotationAndIdempotency",
+      "reason": "T2: owner-terminal verb needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    }
+  ],
+  "slowest_tests": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestDevTestReapsSigkilledOrphan",
+      "duration_s": 120.28
+    }
+  ],
+  "first_error": "github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestReapsSigkilledOrphan: --- FAIL: TestDevTestReapsSigkilledOrphan (120.28s)",
+  "exit_code": 1,
+  "started_utc": "2026-12-08T02:33:49Z",
+  "ended_utc": "2026-12-08T02:36:10Z",
+  "duration_s": 140.934999018
+}

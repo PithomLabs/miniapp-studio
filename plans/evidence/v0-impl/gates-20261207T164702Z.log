@@ -1,0 +1,19 @@
+== release gates ==
+date: 20261207T164702Z head: 4edfcbe
+
+PASS fmt
+PASS vet
+PASS build
+FAIL unit-root (exit 1; see plans/evidence/v0-impl/gates-20261207T164702Z/unit-root.log)
+PASS race-kernel
+PASS race-t1
+PASS race-mompop
+PASS mcp
+PASS policy
+PASS scripts
+PASS admit
+PASS deploy
+
+--- database lane (NOT RUN here; separate verdict) ---
+db: task release:gates:db (local PG18 gate; hosted legs stay owner-terminal)
+gates: FAILURES present

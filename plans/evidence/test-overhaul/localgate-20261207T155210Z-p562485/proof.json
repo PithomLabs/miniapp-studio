@@ -1,0 +1,146 @@
+{
+  "at_utc": "2026-12-07T15:52:10Z",
+  "git_head": "d8dc089fdad4004990f708825f0327d56fed0164",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "4b6fea966c0b0d1fb1424799704e200b62b770d858aaae20e4ea40a29c8b7019",
+  "pg_image": "postgres:18-alpine",
+  "pg_image_id": "0115267ab5a5",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "template_db": "studio_test_run_562485_1796658524_bb93574b",
+  "template_fp": "65087840f6151d7143107aa5424c29a555f3172d3ee3c5aaeabe8dddc6b0ff53",
+  "template_extensions": [
+    "pgcrypto",
+    "plpgsql"
+  ],
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "38617",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 ./server/... ./cmd/studio/... ./testdb/... ./dbenv/..."
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "pass": true,
+      "duration_s": 193.716,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "pass": false,
+      "duration_s": 0,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "pass": true,
+      "duration_s": 9.903,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/dbenv",
+      "pass": true,
+      "duration_s": 0.029,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 193,
+    "fail": 0,
+    "skip": 3
+  },
+  "skips": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "test": "TestLiveTLSVerifiedConnectionDB",
+      "reason": "T2: live hosted proof needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "test": "TestLiveBranchBindingDB",
+      "reason": "T2: live hosted proof needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "test": "TestLiveSuspendScopeDocuments",
+      "reason": "T2: live hosted proof needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    }
+  ],
+  "slowest_tests": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestSandboxEphemeral",
+      "duration_s": 31.34
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestSandboxKillsHungRun",
+      "duration_s": 20.11
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestSandboxExfilBlocked",
+      "duration_s": 18.63
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestDockerSandboxReal",
+      "duration_s": 16.25
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestMomNPopFullLoop",
+      "duration_s": 15.9
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestMomNPopAOnlyRefusesBCode",
+      "duration_s": 15.42
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestSandboxVendoredBuildsOffline",
+      "duration_s": 15.17
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestGoldenFullLoop",
+      "duration_s": 15.15
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestSandboxVendorContentTamperUndetectedByGo",
+      "duration_s": 14.99
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "test": "TestSandboxSpecRecorded",
+      "duration_s": 8.14
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "test": "TestVersionGate_RefusesPG16",
+      "duration_s": 6.74
+    }
+  ],
+  "first_error": "github.com/PithomLabs/miniapp-studio/cmd/studio : FAIL\tgithub.com/PithomLabs/miniapp-studio/cmd/studio [build failed]",
+  "exit_code": 1,
+  "started_utc": "2026-12-07T15:48:41Z",
+  "ended_utc": "2026-12-07T15:52:10Z",
+  "duration_s": 209.030913609
+}
