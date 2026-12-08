@@ -1,0 +1,20 @@
+# A-29 post-merge: full dev:test gate (v2)
+
+branch: distance/a29-miniapps-pin @ 7b14d5c
+command: task dev:test (MINIAPPS_DIR unset; cache auto-resolved)
+result: local gate pass=1189 fail=0 skip=22 pkgs=20
+  duration=382s, exit 0
+proof: plans/evidence/test-overhaul/localgate-20261208T172043Z-p2838341/proof.json
+  (git_head 7b14d5c, worktree dirty=True — expected: the
+  uncommitted A-29 work under verification — exit 0)
+cleanup line: "dev test: cleanup: container + rundir removed"
+
+Golden legs inside the gate (recounted from transcript):
+PASS TestGoldenFullLoop, TestGoldenTenantIsolation,
+TestGoldenDeterminism, TestAppEnvelopeGolden,
+TestAppUnknownVerbGoldenJSON, TestGoldenPathE2E,
+TestAssembleManifestGolden — 7/7, 0 fail, 0 skip.
+
+Verdict: PASS. The full gate is green on the merged tree with
+A-29 active; golden compatibility runs (not skips) against
+the auto-resolved pinned cache.

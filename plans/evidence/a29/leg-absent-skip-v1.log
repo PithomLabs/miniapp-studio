@@ -1,0 +1,8 @@
+# L3: cache absent, env unset (cache hidden, NOT deleted)
+# cmd: task dev:test:focused -- --pkgs ./server/
+# base: 1eda47421860a09be45ed8f54f4ad66c72e58900
+# date: 2026-12-08T15:15:33Z
+# resolve-exit=0 (expect 0, empty above)
+transcript: /home/chaschel/Documents/go/miniapp-studio/plans/evidence/test-overhaul/localgate-20261208T151827Z-p2743660/go-test.jsonl
+proof: /home/chaschel/Documents/go/miniapp-studio/plans/evidence/test-overhaul/localgate-20261208T151827Z-p2743660/proof.json (exit 0)
+dev test: cleanup: container + rundir removed

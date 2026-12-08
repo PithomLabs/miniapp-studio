@@ -1,0 +1,16 @@
+# A-29 post-merge: leg-corrupt-fail (v2)
+
+branch: distance/a29-miniapps-pin @ 7b14d5c
+setup: real cache moved aside (backup); a plain file planted at
+  the cache path; backup restored + revalidated after
+command: env -u MINIAPPS_DIR PKGS='./server/' task
+  dev:test:focused -- -run 'TestGoldenDeterminism' -count=1
+result: task FAILED during variable evaluation —
+  "miniapps: <cache>: not a git checkout" +
+  'task: Command "./scripts/miniapps/resolve.sh" failed:
+  exit status 1'; task exit code 1; the Go test runner never
+  started (no gate transcript produced, by design)
+restored: backup moved back, `./scripts/miniapps/sync.sh` →
+  "cache valid", exit 0
+
+Verdict: PASS (fail-closed before any test work, exact exit 1).

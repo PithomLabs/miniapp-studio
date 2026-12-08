@@ -1,0 +1,7 @@
+# cmd: task dev:check
+# base: 1eda47421860a09be45ed8f54f4ad66c72e58900
+# date: 2026-12-08T15:08:44Z
+task: [dev:check] test -z "$(gofmt -l .)"
+task: [dev:check] go vet ./...
+task: [dev:check] go build ./...
+# exit: 0

@@ -1,0 +1,9 @@
+# L1: pinned cache present, env unset, via dev:test
+# cmd: task dev:test -- --pkgs ./server/
+# base: 1eda47421860a09be45ed8f54f4ad66c72e58900
+# date: 2026-12-08T15:08:58Z
+/home/chaschel/.cache/miniapp-studio/miniapps@69ea3160d2cad6bcce5541691279d42fabb535d8
+local gate: pass=145 fail=0 skip=0 pkgs=1 duration=189s
+transcript: /home/chaschel/Documents/go/miniapp-studio/plans/evidence/test-overhaul/localgate-20261208T151208Z-p2672626/go-test.jsonl
+proof: /home/chaschel/Documents/go/miniapp-studio/plans/evidence/test-overhaul/localgate-20261208T151208Z-p2672626/proof.json (exit 0)
+dev test: cleanup: container + rundir removed

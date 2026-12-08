@@ -1,0 +1,12 @@
+# A-29 post-merge: leg-absent-skip (v2)
+
+branch: distance/a29-miniapps-pin @ 7b14d5c
+setup: cache moved aside to /tmp (backup), restored + revalidated after
+command: env -u MINIAPPS_DIR PKGS='./server/' task
+  dev:test:focused -- -run 'TestGoldenDeterminism' -count=1
+result: pass=0 fail=0 skip=1, exit 0 (honest skip preserved;
+  no fetch attempted — resolver has no network path by code
+  inspection and the run completed with no sync invocation)
+proof: plans/evidence/test-overhaul/localgate-20261208T171406Z-p2837615/proof.json
+
+Verdict: PASS. Missing cache stays a skip, never an implicit fetch.

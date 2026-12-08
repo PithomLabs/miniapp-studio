@@ -1,0 +1,24 @@
+# A-29 post-merge: cache-integrity rejections (v2)
+
+branch: distance/a29-miniapps-pin @ 7b14d5c
+method: `validate_cache` from scripts/miniapps/lib.sh sourced in
+  subshells against the live cache (read-only) and /tmp fixtures
+  (removed after). No live-cache mutation in any case.
+
+1. Wrong SHA: validate_cache <cache> 0000...0000 <canonical>
+   → "HEAD <pin> != pin 0000...", exit 1. PASS.
+2. Foreign remote: validate_cache <cache> <pin>
+   https://evil.example.com/x.git → "origin <canonical> !=
+   https://evil.example.com/x.git", exit 1. PASS.
+3. Dirty tree: fixture clone of cache at pin SHA + DIRTY-MARKER
+   file + origin repointed to canonical → "dirty working
+   tree", exit 1; fixture removed after. PASS.
+4. Corrupt (non-git path): validate_cache on a plain file →
+   "not a git checkout", exit 1. PASS.
+5. Hermetic twins: TestMiniappsWrongSHACacheRefusal,
+   TestMiniappsForeignOriginRefusal, TestMiniappsDirtyCheckoutRefusal
+   (each also asserts the refused cache is neither deleted nor
+   altered) — PASS in `go test ./scripts/`.
+
+Verdict: PASS. All four integrity classes refuse fail-closed
+with defect-naming diagnostics; refused stores are preserved.

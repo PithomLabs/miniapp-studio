@@ -1,0 +1,7 @@
+# L4: corrupt cache must abort pre-test
+# base: 1eda47421860a09be45ed8f54f4ad66c72e58900
+# date: 2026-12-08T15:18:39Z
+miniapps: /home/chaschel/.cache/miniapp-studio/miniapps@69ea3160d2cad6bcce5541691279d42fabb535d8: dirty working tree
+task: Command "./scripts/miniapps/resolve.sh" failed: exit status 1
+Command exited with non-zero status 1
+0.05user 0.03system 0:00.05elapsed 176%CPU (0avgtext+0avgdata 41580maxresident)k

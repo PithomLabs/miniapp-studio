@@ -1,0 +1,14 @@
+# A-29 post-merge: leg-cache-auto (v2)
+
+branch: distance/a29-miniapps-pin @ 7b14d5c
+command: env -u MINIAPPS_DIR PKGS='./server/' task
+  dev:test:focused -- -run 'TestGoldenDeterminism' -count=1
+  (valid pinned cache present; in-repo golden absent post-merge)
+result: pass=1 fail=0 skip=0, exit 0
+proof: plans/evidence/test-overhaul/localgate-20261208T171347Z-p2836356/proof.json
+
+Meaning: with no explicit env, the Taskfile auto-resolution
+selected the verified cache (the only possible source — the
+in-repo tree is gone), and the golden leg passed against it.
+
+Verdict: PASS.
