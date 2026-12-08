@@ -1,0 +1,140 @@
+# Local test lifecycle v2 — command transcripts (clean tree @ bba8d67)
+
+Verbatim command outputs from the G8 proof session (isolated clean
+worktree `/tmp/p81clean` at `bba8d67171f6626dcce8cd9dab517b8172ad4f23`,
+zero dirty files before the runs). Transcribed from session output;
+the proof.json/go-test.jsonl bundles carry the machine-readable
+record under the paths in evidence v2 §4.
+
+## T1 — hermetic gate (2026-12-08T06:26Z)
+
+$ task release:gates:hermetic
+PASS unit-root
+PASS race-kernel
+PASS race-t1
+PASS race-mompop
+PASS mcp
+PASS policy
+PASS scripts
+PASS admit
+PASS deploy
+
+--- database lane (NOT RUN here; separate verdict) ---
+db: task release:gates:db (local PG18 gate; hosted legs stay owner-terminal)
+evidence: plans/evidence/v0-impl/gates-20261208T062626Z.log
+gates: all green
+
+## T2 — cmd/studio lifecycle gate (2026-12-08T06:36Z)
+
+$ task dev:test:focused -- --pkgs ./cmd/studio/
+local gate: pass=360 fail=0 skip=4 pkgs=1 duration=102s
+transcript: /tmp/p81clean/plans/evidence/test-overhaul/localgate-20261208T063602Z-p2136438/go-test.jsonl
+proof: /tmp/p81clean/plans/evidence/test-overhaul/localgate-20261208T063602Z-p2136438/proof.json (exit 0)
+dev test: cleanup: container + rundir removed
+
+Lifecycle verdicts (recounted from go-test.jsonl — 22/22 pass,
+zero non-pass): 9 subprocess drills (Sigkilled, RedGate, Keep,
+Collision, Green, SetupFailure, Sigint, Concurrent, RepeatedKills)
++ 2 image pins + 8 sweep units + VerifyPreRemove + WatchShutdown
+(3 subtests) + RmToleratesGone. (4 gate skips are non-lifecycle
+package skips.)
+
+## T3 — server gate with DURING probe (2026-12-08T06:37–06:40Z)
+
+$ docker ps --format '{{.Names}}|{{.Image}}' | grep studio-devtest   # DURING 2026-12-08T06:37:51Z
+studio-devtest-pg18-2153784-0ae1e4|0115267ab5a5
+
+$ task dev:test:focused -- --pkgs ./server/   # tail
+local gate: pass=139 fail=0 skip=0 pkgs=1 duration=188s
+transcript: /tmp/p81clean/plans/evidence/test-overhaul/localgate-20261208T063919Z-p2153784/go-test.jsonl
+proof: /tmp/p81clean/plans/evidence/test-overhaul/localgate-20261208T063919Z-p2153784/proof.json (exit 0)
+dev test: cleanup: container + rundir removed
+
+## T4 — AFTER + prune (2026-12-08T06:40Z)
+
+$ docker ps -a --format '{{.Names}}' | grep studio-devtest | wc -l   # AFTER
+0
+
+$ task dev:test:prune
+sweep: removed orphan (dead owner pid 2154227) studio-validate-2154227-46088f
+prune: removed 1, kept 0, failed 0 (force=false)
+
+Note: the reaped B1 orphan is the expected steady-state strand from
+TestSandboxKillsHungRun (20s backend timeout kills the docker CLI while
+the hung `select {}` container runs detached; owner = gate test binary,
+dead after the gate). Cross-lane reconciliation proven live.
+
+## T5 — standalone testdb bundle (2026-12-08T06:41Z)
+
+$ go run ./cmd/studio dev test --pkgs ./testdb/ --evidence-dir plans/evidence/test-overhaul
+transcript: /tmp/p81clean/plans/evidence/test-overhaul/localgate-20261208T064120Z-p2189482/go-test.jsonl
+proof: /tmp/p81clean/plans/evidence/test-overhaul/localgate-20261208T064120Z-p2189482/proof.json (exit 0)
+dev test: cleanup: container + rundir removed
+
+proof.json: git_head=bba8d67171f6626dcce8cd9dab517b8172ad4f23
+tests={pass: 21, fail: 0, skip: 3} (21 = 20 + TestPGProbeIdentity)
+
+## T6 — standalone database-backed path: migratedb battery
+
+$ go test ./migratedb/ -count=1
+ok  	github.com/PithomLabs/miniapp-studio/migratedb	47.784s
+
+(Own disposable-PG provisioner, lane `migratedb`, unique names +
+owner labels; no fixed `vb-ambiguity`, no blind pre-rm.)
+
+## T7 — kernel gate + policy
+
+$ task kernel:test
+countcheck[kernel]: pass=200 skip=53 pkskip=8 (expected pass=200 skip=53 pkskip=8)
+countcheck[kernel]: clean
+
+$ task policy:check
+policy: deps+boundary+endpoint gates passed
+
+## T8 — endpoint-guard live drill (disposable loopback PG18)
+
+$ KERNEL_TEST_DATABASE_URL="$DSN" KERNEL_SCRATCH_STAMP="127.0.0.1" go test ./pgstore/ -run TestStampScratchIdentity -count=1
+ok  	github.com/PithomLabs/miniapp-kernel/pgstore	0.018s
+$ KERNEL_TEST_DATABASE_URL="$DSN" go test ./pgstore/ -run TestK4AuditPostgres -count=1
+ok  	github.com/PithomLabs/miniapp-kernel/pgstore	0.080s
+$ KERNEL_TEST_DATABASE_URL="postgres://u:p@db.internal:5432/x" go test ./pgstore/ -run TestK4AuditPostgres -count=1
+kernel:test:db refused: host "db.internal" is neither loopback nor *.neon.tech (...)
+drill container removed after (docker rm -f p81-guard)
+
+(Neon marker path needs owner k18 stamp + run — NOT RUN here;
+marker SQL roundtrip proven on loopback in the dirty-tree drill.)
+
+## T9 — image identity (clean tree)
+
+const internal/testlifecycle/testlifecycle.go:53:
+  postgres@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+CI .github/workflows/ci.yml:24: identical
+scripts/runtime/test-db.sh PGIMAGE: identical
+scripts/vision/sos-bootstrap.sh PGIMAGE: identical
+resolved RepoDigest (docker image inspect): identical
+server/validate.go:78 golang@sha256:1a6d4452...ac == resolved RepoDigest
+
+## T11 — single-SIGINT drill, clean tree (live)
+
+$ /tmp/p81sig dev test --pkgs ./server/ ...   # then kill -INT <studio-pid> mid-run
+SIGNALED
+exit: 1
+dev test: cleanup: container + rundir removed
+owned-after: 0
+
+(First signal cancels gracefully, cleanup runs + reports, exit is
+nonzero-interrupted, zero owned remain. The committed
+TestDevTestSigintReapsAndReports proves this in-gate every run.
+The second-signal escape is proven at the watcher seam by
+TestWatchShutdown/second_escapes (SIGINT→130, SIGTERM→143,
+quiet-done, first-cancels): it fires exactly when shutdown is
+stuck (done never closes); a live double-signal attempt during a
+fast shutdown correctly yields a clean exit 1 instead.)
+
+## T10 — tree dirt audit (after all runs)
+
+$ git status --porcelain=v1 | grep -v "^??"     # modified tracked
+ M plans/evidence/test-overhaul/localgate-latest.txt   (pointer churn only)
+$ git status --porcelain=v1 | grep "^??" | grep -v "evidence/"   # untracked non-evidence
+(empty)
+=> zero code dirt; dirt = run outputs (evidence bundles) + pointer.

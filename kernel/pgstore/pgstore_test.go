@@ -25,12 +25,16 @@ import (
 
 // testDSN requires an explicit scratch database. Without
 // KERNEL_TEST_DATABASE_URL the adapter suite SKIPs honestly.
+// A SET url must pass the destructive-test endpoint guard
+// (endpoint_guard_test.go) — a prod/shared/unverifiable
+// target fails hard, never truncates.
 func testDSN(t *testing.T) string {
 	t.Helper()
 	dsn := os.Getenv("KERNEL_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("KERNEL_TEST_DATABASE_URL unset: adapter proof pending")
 	}
+	requireScratchEndpoint(t, dsn)
 	return dsn
 }
 

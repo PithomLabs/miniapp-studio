@@ -2,6 +2,8 @@ package migratedb
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"os"
@@ -11,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/PithomLabs/miniapp-studio/internal/testlifecycle"
 )
 
 // This file holds the ambiguity-battery harness: real Docker PG18
@@ -324,7 +328,37 @@ var dockerPG struct {
 	err  error
 }
 
-const dockerPGContainer = "vb-ambiguity"
+// dockerPGContainer is unique per test-binary process (pid +
+// random suffix): the old fixed name forced a blind pre-rm
+// that could remove another run's live database. Unique
+// names need no pre-remove at all, and owner labels (lane
+// "migratedb") make abandoned runs reconcilable by the
+// common sweep. (A pre-contract `vb-ambiguity` corpse, if
+// any survives on an old daemon, needs one manual removal;
+// this code never creates that name.)
+var dockerPGContainer = dockerPGName()
+
+// dockerPGName builds the per-process disposable-PG name.
+func dockerPGName() string {
+	var raw [2]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return fmt.Sprintf("vb-pg-%d-%d", os.Getpid(), time.Now().UnixNano())
+	}
+	return fmt.Sprintf("vb-pg-%d-%s", os.Getpid(), hex.EncodeToString(raw[:]))
+}
+
+// dockerPGRunArgs builds the disposable-PG `docker run`
+// argv: canonical digest-pinned image + owner labels. Pure
+// (labels passed in) so tests pin it hermetically.
+func dockerPGRunArgs(name string, labels []testlifecycle.Label) []string {
+	args := []string{"run", "-d", "--name", name}
+	for _, l := range labels {
+		args = append(args, "--label", l.Key+"="+l.Value)
+	}
+	return append(args,
+		"-e", "POSTGRES_PASSWORD=postgres", "-p", "127.0.0.1::5432",
+		testlifecycle.PostgresImage)
+}
 
 // dockerPGAddr provisions (once) a disposable Docker PG18 and returns
 // its 127.0.0.1:port. Tests SKIP (clean reason, no DSN wording) only
@@ -348,10 +382,13 @@ func provisionDockerPG() (string, error) {
 	if _, err := run("info"); err != nil {
 		return "", fmt.Errorf("docker unavailable")
 	}
-	_, _ = run("rm", "-f", dockerPGContainer)
-	out, err := run("run", "-d", "--name", dockerPGContainer,
-		"-e", "POSTGRES_PASSWORD=postgres", "-p", "127.0.0.1::5432",
-		"postgres:18-alpine")
+	// No pre-remove: the name is unique per process (nothing
+	// to collide with), and blind pre-rm is exactly the
+	// wrong-kill shape the lifecycle contract forbids. The
+	// rms below only ever remove OUR just-created container.
+	var probe testlifecycle.SystemProber
+	labels := testlifecycle.OwnerLabels(&probe, os.Getpid(), "migratedb", false)
+	out, err := run(dockerPGRunArgs(dockerPGContainer, labels)...)
 	if err != nil {
 		return "", fmt.Errorf("docker run: %v (%s)", err, out)
 	}
@@ -384,4 +421,36 @@ func TestMain(m *testing.M) {
 		_ = exec.Command("docker", "rm", "-f", dockerPGContainer).Run()
 	}
 	os.Exit(code)
+}
+
+// TestDockerPGIdentity pins the disposable-PG lifecycle
+// shape hermetically: per-process unique name, canonical
+// digest image, owner labels (common-sweep reconcilable).
+func TestDockerPGIdentity(t *testing.T) {
+	a, b := dockerPGName(), dockerPGName()
+	if a == b {
+		t.Fatalf("names not unique per call: %q", a)
+	}
+	wantPrefix := fmt.Sprintf("vb-pg-%d-", os.Getpid())
+	if !strings.HasPrefix(a, wantPrefix) {
+		t.Fatalf("name %q lacks prefix %q", a, wantPrefix)
+	}
+	fixture := []testlifecycle.Label{
+		{Key: testlifecycle.LabelManaged, Value: "true"},
+		{Key: testlifecycle.LabelLane, Value: "migratedb"},
+	}
+	joined := strings.Join(dockerPGRunArgs("vb-pg-1-abcd", fixture), " ")
+	for _, want := range []string{
+		"--name", "vb-pg-1-abcd",
+		"studio.devtest.managed=true",
+		"studio.devtest.lane=migratedb",
+		testlifecycle.PostgresImage,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("run argv lacks %q: %s", want, joined)
+		}
+	}
+	if strings.Contains(joined, "postgres:18-alpine") {
+		t.Fatalf("mutable tag in run argv: %s", joined)
+	}
 }

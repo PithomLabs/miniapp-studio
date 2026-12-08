@@ -20,7 +20,7 @@ tasks:
     cmds:
       - gofmt -l .
       - go vet ./...
-      - go test -json ./... -race -count=1 | python3 ../scripts/ci/countcheck.py --label kernel --expect-pass 198 --expect-skip 52 --expect-pkskip 8
+      - go test -json ./... -race -count=1 | python3 ../scripts/ci/countcheck.py --label kernel --expect-pass 200 --expect-skip 53 --expect-pkskip 8
 
   test:db:
     desc: T2 adapter conformance on Neon PG18 branch (race-enabled per WU-BC M5; PG16 retired 2026-12-04)
@@ -33,6 +33,14 @@ tasks:
     desc: One-time S5 handoff — prompt (hidden) for the kernel PG18 Neon DSN into a 0600 file (TARGET=k18; FORCE=1 overwrites)
     cmds:
       - ./scripts/mompop/neon-bind.sh '{{.TARGET}}'
+
+  neon:stamp:
+    desc: One-time owner step — stamp the k18 branch as kernel-test scratch (marker handshake for the destructive-test endpoint guard; KERNEL_SCRATCH_STAMP must equal the branch host) — OWNER TERMINAL ONLY
+    dir: kernel
+    cmds:
+      - 'test -n "$KERNEL_PG18_TEST_URL" || { echo "KERNEL_PG18_TEST_URL unset: export it from the k18 bind file first"; exit 1; }'
+      - 'test -n "$KERNEL_SCRATCH_STAMP" || { echo "KERNEL_SCRATCH_STAMP unset: set it to the k18 branch host (proves the target was inspected)"; exit 1; }'
+      - KERNEL_TEST_DATABASE_URL="$KERNEL_PG18_TEST_URL" KERNEL_SCRATCH_STAMP="$KERNEL_SCRATCH_STAMP" go test ./pgstore/ -run TestStampScratchIdentity -count=1 -v
 
   test:db:neon:
     desc: R10-LIVE kernel PG18 leg on the same-region Fly runner (default; DSN from neon:bind file; versioned transcript) — OWNER TERMINAL ONLY. LOCAL=1 runs locally instead (stamped LOCAL-ONLY, never VA-HOST-qualifying). VM=performance-2x MEM=4096 selects a larger ephemeral machine (default shared-cpu-1x/1024MB; billed per-second to the owner org)

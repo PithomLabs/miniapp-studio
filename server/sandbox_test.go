@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/PithomLabs/miniapp-studio/internal/testlifecycle"
 )
 
 // dockerAvailable reports whether sandbox tests can run
@@ -27,21 +29,32 @@ func TestSandboxFlagsPinned(t *testing.T) {
 	// flags — any weakening fails here, not in production.
 	// Both module modes pinned (vendor trees must not
 	// inherit -mod=mod, which would ignore vendor/).
+	fixture := []testlifecycle.Label{
+		{Key: testlifecycle.LabelManaged, Value: "true"},
+		{Key: testlifecycle.LabelPID, Value: "4242"},
+		{Key: testlifecycle.LabelStart, Value: "987654"},
+		{Key: testlifecycle.LabelBoot, Value: "boot-aaa"},
+		{Key: testlifecycle.LabelLane, Value: "validate"},
+	}
 	for _, mod := range []string{"mod", "vendor"} {
-		args := sandboxArgs("/work", "/src", dockerImage, mod, "go", "version")
+		args := sandboxArgs("/work", "/src", "test-name-1", dockerImage, mod, fixture, "go", "version")
 		joined := strings.Join(args, " ")
 		if !strings.Contains(joined, "GOFLAGS=-mod="+mod) {
 			t.Fatalf("mod %s: flags lack GOFLAGS pin: %s", mod, joined)
 		}
 	}
-	args := sandboxArgs("/work", "/src", dockerImage, "mod", "go", "version")
+	args := sandboxArgs("/work", "/src", "test-name-1", dockerImage, "mod", fixture, "go", "version")
 	joined := strings.Join(args, " ")
 	for _, want := range []string{
 		"--rm", "--network=none",
 		"/src:ro", "/work",
 		"GOPROXY=off", "GOSUMDB=sum.golang.org", "GOFLAGS=-mod=mod",
 		"--memory=2g", "--cpus=2", "--pids-limit=256",
-		"golang:1.24-bookworm",
+		"golang@sha256:",
+		"--name", "test-name-1",
+		"studio.devtest.managed=true",
+		"studio.devtest.pid=4242",
+		"studio.devtest.lane=validate",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("flags lack %q: %s", want, joined)
@@ -65,7 +78,7 @@ func TestSandboxSpecDigest(t *testing.T) {
 	// self-consistent (recomputes from the body — no golden
 	// bytes, since uid/gid vary by runner).
 	spec := sandboxSpec(dockerImage, "sha256:"+strings.Repeat("0", 64), "mod")
-	for _, want := range []string{"network=none", "golang:1.24-bookworm", "GOPROXY=off", "spec_sha256:"} {
+	for _, want := range []string{"network=none", "golang@sha256:", "GOPROXY=off", "spec_sha256:"} {
 		if !strings.Contains(spec, want) {
 			t.Fatalf("spec lacks %q:\n%s", want, spec)
 		}

@@ -27,6 +27,24 @@ github.com/PithomLabs/miniapp-studio
 github.com/PithomLabs/miniapp-studio/cmd/hostexec
 github.com/PithomLabs/miniapp-studio/internal/schemaeval
 
+# CLASS (1): SIGKILL-orphan regression — local-gate-only by design
+# (spawns and kills a real gate run; meaningless hermetically).
+# Runs in every local gate; skips elsewhere with cause.
+github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestReapsSigkilledOrphan
+# CLASS (1): red-gate reap regression — local-gate-only by design
+# (runs a real failing gate; meaningless hermetically).
+github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestRedGateReapsContainer
+# CLASS (2): keep-survival + collision-refusal drills — local-gate-only
+# (run real gates against real containers; meaningless hermetically).
+github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestKeepSurvivesSafeReconciliation
+github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestCollisionRefusesLive
+# CLASS (4): green/concurrency/repetition/signal drills — local-gate-only
+# (run real gates against real containers; meaningless hermetically).
+github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestGreenRunLeavesNothing
+github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestSigintReapsAndReports
+github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestConcurrentRunsIsolated
+github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestRepeatedKillsDoNotAccumulate
+
 # CLASS (1) [expect: SOS_BOOTSTRAP_DSN unset]: run via task vision:sos:bootstrap
 github.com/PithomLabs/miniapp-studio/scripts/vision TestVisionSOSBootstrap
 

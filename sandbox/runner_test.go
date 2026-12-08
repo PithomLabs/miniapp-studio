@@ -4,13 +4,20 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/PithomLabs/miniapp-studio/internal/testlifecycle"
 )
 
 // TestContainerArgs pins every gate-C control to its docker flag.
 // Any flag removed or weakened here fails loudly.
 func TestContainerArgs(t *testing.T) {
 	r := NewRunner(Config{})
-	args := r.containerArgs("n", "img", "/w", "/s", Request{Workdir: "/work/app", Command: []string{"go", "test"}})
+	fixture := []testlifecycle.Label{
+		{Key: testlifecycle.LabelManaged, Value: "true"},
+		{Key: testlifecycle.LabelPID, Value: "4242"},
+		{Key: testlifecycle.LabelLane, Value: "sandbox-runner"},
+	}
+	args := r.containerArgs("n", "img", "/w", "/s", fixture, Request{Workdir: "/work/app", Command: []string{"go", "test"}})
 	joined := strings.Join(args, " ")
 	for _, want := range []string{
 		"--network=none",
@@ -32,6 +39,9 @@ func TestContainerArgs(t *testing.T) {
 		"GOCACHE=/tmp/gocache",
 		"GOMODCACHE=/go/pkg/mod",
 		"CGO_ENABLED=0",
+		"studio.devtest.managed=true",
+		"studio.devtest.pid=4242",
+		"studio.devtest.lane=sandbox-runner",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("container args lack %q:\n%s", want, joined)

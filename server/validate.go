@@ -40,6 +40,7 @@ import (
 	"time"
 
 	"github.com/PithomLabs/miniapp-studio/admit"
+	"github.com/PithomLabs/miniapp-studio/internal/testlifecycle"
 	"github.com/PithomLabs/miniapp-studio/mcp"
 	"github.com/PithomLabs/miniapp-studio/store"
 	"github.com/PithomLabs/miniapp/audit"
@@ -70,7 +71,11 @@ type RunBackend interface {
 
 // dockerImage pins the sandbox toolchain (recorded on runs;
 // changing it is a validator change, not invisible drift).
-const dockerImage = "golang:1.24-bookworm"
+// Canonical sandbox image: pure digest form (tag recorded
+// for humans; the digest is the identity). Resolved
+// 2026-12-08 from golang:1.24-bookworm; refresh deliberately
+// on toolchain rebuilds.
+const dockerImage = "golang@sha256:1a6d4452c65dea36aac2e2d606b01b4a029ec90cc1ae53890540ce6173ea77ac"
 
 // dockerSandbox runs go build/vet/test in an ephemeral,
 // network-less container: source read-only, scratch workdir
@@ -116,16 +121,31 @@ func (b *dockerSandbox) Available(ctx context.Context) error {
 // vendor/, never the network), else "mod" (a successful
 // -mod=mod build mechanically proves a dependency-free
 // tree). Pure (no engine) so tests pin the flags hermetically.
-func sandboxArgs(workdir, treeDir, image, mod string, args ...string) []string {
-	full := append([]string{"run", "--rm", "--network=none",
+func sandboxArgs(workdir, treeDir, name, image, mod string, labels []testlifecycle.Label, args ...string) []string {
+	full := []string{"run", "--rm", "--name", name}
+	for _, l := range labels {
+		full = append(full, "--label", l.Key+"="+l.Value)
+	}
+	full = append(full, "--network=none",
 		"--memory=2g", "--cpus=2", "--pids-limit=256",
 		"--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
-		"-v", treeDir + ":/src:ro", "-v", workdir + ":/work",
+		"-v", treeDir+":/src:ro", "-v", workdir+":/work",
 		"-w", "/src",
-		"-e", "GOCACHE=/work/cache", "-e", "GOFLAGS=-mod=" + mod,
+		"-e", "GOCACHE=/work/cache", "-e", "GOFLAGS=-mod="+mod,
 		"-e", "GOPROXY=off", "-e", "GOSUMDB=sum.golang.org",
-		image}, args...)
-	return full
+		image)
+	return append(full, args...)
+}
+
+// sandboxRunName is unique per validation run (pid + random
+// suffix): concurrent validations must never share a name,
+// and the name anchors the lifecycle labels below.
+func sandboxRunName() string {
+	var raw [3]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return fmt.Sprintf("studio-validate-%d-%d", os.Getpid(), time.Now().UnixNano())
+	}
+	return fmt.Sprintf("studio-validate-%d-%x", os.Getpid(), raw)
 }
 
 // vendorMode reports whether the tree vendors (Go's own
@@ -180,9 +200,15 @@ func (b *dockerSandbox) resolveImageID(ctx context.Context) (string, error) {
 }
 
 // dockerRun executes one sandboxed docker invocation via
-// sandboxArgs (the only run-argument assembly point).
+// sandboxArgs (the only run-argument assembly point). The
+// container is named and owner-labeled (lifecycle lane
+// "validate") so abnormal owner death is recoverable by the
+// common sweep — anonymous containers would strand outside
+// every reconciliation story.
 func (b *dockerSandbox) dockerRun(ctx context.Context, workdir, treeDir, mod string, args ...string) ([]byte, error) {
-	return exec.CommandContext(ctx, "docker", sandboxArgs(workdir, treeDir, b.image, mod, args...)...).CombinedOutput()
+	var probe testlifecycle.SystemProber
+	labels := testlifecycle.OwnerLabels(&probe, os.Getpid(), "validate", false)
+	return exec.CommandContext(ctx, "docker", sandboxArgs(workdir, treeDir, sandboxRunName(), b.image, mod, labels, args...)...).CombinedOutput()
 }
 
 func (b *dockerSandbox) Run(ctx context.Context, treeDir string) ([]CheckOutput, error) {

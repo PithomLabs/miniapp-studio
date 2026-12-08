@@ -2,12 +2,24 @@
 # sos-bootstrap.sh — V2P0-04 proof: from an empty Docker PG18 volume,
 # provision, migrate to latest (incl. 000055 SOS core), health-check,
 # backup, drop, restore, and re-verify. Self-cleaning (trap removes
-# the container). Evidence: caller redirects stdout to the vN log.
+# the container = best-effort; owner labels below are the guarantee —
+# a SIGKILL'd run reconciles at the next sweep). Evidence: caller
+# redirects stdout to the vN log.
 # Zero-CLI entry: `task vision:sos:bootstrap`.
 set -u
-NAME="vision-sos-bootstrap-$$"
+# Lifecycle identity (contract §1): owner pid + /proc starttime
+# (field 22, paren-aware) + boot id; "unknown" degrades safe.
+STARTNS="$(sed 's/.*) //' "/proc/$$/stat" 2>/dev/null | awk '{print $20}')"
+[ -n "$STARTNS" ] || STARTNS="unknown"
+BOOT="$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo unknown)"
+RAND="$(od -An -tx1 -N3 /dev/urandom 2>/dev/null | tr -d ' \n')"
+[ -n "$RAND" ] || RAND="norand"
+NAME="vision-sos-bootstrap-$$-${RAND}"
 PORT="${SOS_PORT:-5555}"
 PASS="vision-sos-proof"
+# Canonical PG18 digest (same identity as testlifecycle.PostgresImage;
+# refresh deliberately, all copies at once — pinned equal by test).
+PGIMAGE="postgres@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71"
 cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; }
 trap cleanup EXIT INT TERM
 fail() { echo "BOOTSTRAP FAIL: $*"; exit 1; }
@@ -15,8 +27,14 @@ fail() { echo "BOOTSTRAP FAIL: $*"; exit 1; }
 command -v docker >/dev/null || fail "docker missing"
 command -v go >/dev/null || fail "go missing"
 [ -z "$(docker ps -q -f "name=^${NAME}$")" ] || fail "stale container $NAME"
-docker run -d --name "$NAME" -e "POSTGRES_PASSWORD=$PASS" \
-  -p "127.0.0.1:${PORT}:5432" postgres:18-alpine >/dev/null || fail "docker run"
+docker run -d --name "$NAME" \
+  --label studio.devtest.managed=true \
+  --label "studio.devtest.pid=$$" \
+  --label "studio.devtest.startns=$STARTNS" \
+  --label "studio.devtest.boot=$BOOT" \
+  --label studio.devtest.lane=sos \
+  -e "POSTGRES_PASSWORD=$PASS" \
+  -p "127.0.0.1:${PORT}:5432" "$PGIMAGE" >/dev/null || fail "docker run"
 echo "container: $NAME on 127.0.0.1:$PORT"
 for i in $(seq 1 30); do
   docker exec "$NAME" pg_isready -U postgres >/dev/null 2>&1 && break

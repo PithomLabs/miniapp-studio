@@ -17,6 +17,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -24,31 +25,50 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/PithomLabs/miniapp-studio/dbenv"
+	"github.com/PithomLabs/miniapp-studio/internal/testlifecycle"
 	"github.com/PithomLabs/miniapp-studio/store"
 )
 
 const (
-	localPGImage     = "postgres:18-alpine"
+	// Canonical test database image: single-sourced from
+	// the lifecycle contract (pure digest form; the digest
+	// is the identity — resolved 2026-12-08 from
+	// postgres:18-alpine; refresh deliberately there + the
+	// identical CI service line on security rebuilds).
+	localPGImage = testlifecycle.PostgresImage
+	// cleanupTimeout bounds the deferred reap on its own
+	// context, independent of the test context (contract §3).
+	cleanupTimeout   = 90 * time.Second
 	localConnectDB   = "postgres"
 	localReadyTries  = 60
 	localReadyPause  = time.Second
 	localStopTimeout = 15 * time.Second
 )
 
-// localContainerName is unique per runner process: two concurrent
-// gates must never share (or rm -f each other's) database.
-func localContainerName() string {
-	return fmt.Sprintf("studio-devtest-pg18-%d", os.Getpid())
+// localContainerName is unique per RUN (pid + random suffix):
+// two concurrent gates must never share (or rm -f each
+// other's) database, and a recycled pid must not collide
+// with a live same-pid container (D5).
+// STUDIO_DEVTEST_FIXED_NAME is a TEST-ONLY override (live
+// collision drills); production runs must never set it.
+func localContainerName() (string, error) {
+	if fixed := strings.TrimSpace(os.Getenv("STUDIO_DEVTEST_FIXED_NAME")); fixed != "" {
+		fmt.Printf("dev test: WARNING: fixed container name %q (test-only override)\n", fixed)
+		return fixed, nil
+	}
+	suffix, err := randomHex(3) // 6 hex chars: 16M names per pid
+	if err != nil {
+		return "", fmt.Errorf("dev test: container name entropy: %w", err)
+	}
+	return fmt.Sprintf("studio-devtest-pg18-%d-%s", os.Getpid(), suffix), nil
 }
 
 // LocalProof is the machine-readable Docker-first evidence record
@@ -127,7 +147,9 @@ var skipSuspicious = regexp.MustCompile(`(?i)dsn|database_url|policy|neon|unset|
 const bindingFileName = "local-bind.json"
 
 // runDevTestLocal implements `studio dev test` (local-only gate).
-func runDevTestLocal(args []string) error {
+// Named return: the deferred cleanup joins its failure into the
+// result (a failed cleanup is never a silent green).
+func runDevTestLocal(args []string) (rerr error) {
 	fs := flag.NewFlagSet("dev test", flag.ContinueOnError)
 	dbOnly := fs.Bool("db-only", false, "run only database-touching packages")
 	runPattern := fs.String("run", "", "pass -run to go test")
@@ -138,9 +160,14 @@ func runDevTestLocal(args []string) error {
 	laneFlag := fs.String("lane", "normal", "test lane: normal (default), extended, or all")
 	raceFlag := fs.Bool("race", false, "run go test with -race (slower; required pre-release check)")
 	keep := fs.Bool("keep", false, "leave the container and run dir for debugging (default: reap)")
+	prune := fs.Bool("prune", false, "remove dead-owner gate containers and exit (no tests run)")
+	force := fs.Bool("force", false, "with --prune: also remove live and legacy containers (explicit authorization)")
 	evidenceDir := fs.String("evidence-dir", "", "directory for the proof record (default: plans/evidence/test-overhaul)")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *prune {
+		return runPrune(context.Background(), *force)
 	}
 	started := time.Now().UTC()
 	root, err := repoRoot()
@@ -150,6 +177,21 @@ func runDevTestLocal(args []string) error {
 	// Docker preflight first: actionable failure, never a fallback.
 	if err := dockerPreflight(); err != nil {
 		return err
+	}
+	// Orphan sweep before starting ours: SIGKILL-class death
+	// bypasses in-process reaping, so every run reaps dead
+	// owners first (safe mode only — live containers kept).
+	containerName, err := localContainerName()
+	if err != nil {
+		return err
+	}
+	sweepCtx, cancelSweep := context.WithTimeout(context.Background(), sweepTimeout)
+	_, serr := sweepManagedOrphans(sweepCtx, realDockerRunner,
+		&testlifecycle.SystemProber{}, containerName, false,
+		func(f string, a ...any) { fmt.Printf("dev test: "+f+"\n", a...) })
+	cancelSweep()
+	if serr != nil {
+		return serr
 	}
 	imageID, err := dockerImageID(localPGImage)
 	if err != nil {
@@ -167,29 +209,63 @@ func runDevTestLocal(args []string) error {
 	if err != nil {
 		return fmt.Errorf("dev test: run dir: %w", err)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-	// Exactly-once reaping on BOTH paths: the deferred call does
-	// the ordered work before process exit (normal flow always
-	// reaches it: CommandContext SIGKILLs the child on cancel so
-	// cmd.Wait returns); the goroutine is a backstop for hangs
-	// outside the child wait. sync.Once, not a bare flag: the
-	// two paths race by construction (P7-2 interrupt finding).
-	container := localContainerName()
+	container := containerName
+	// Exactly-once reaping on BOTH paths (deferred normal
+	// cleanup + signal backstop via the shutdown watcher):
+	// sync.Once, not a bare flag — the two paths race by
+	// construction (P7-2 interrupt finding). Cleanup runs on
+	// its own bounded context, independent of the (possibly
+	// already cancelled) test context; failures are reported
+	// and joined into the result (never a silent green).
 	var reapOnce sync.Once
+	var cleanupErrs []error
+	// created gates container removal: the reap must remove
+	// ONLY a container this run actually created. In
+	// particular, a fail-closed creation refusal (live or
+	// unverifiable same-named incumbent) must NOT lead the
+	// deferred cleanup to remove the incumbent it refused to
+	// touch. The rundir is always ours (MkdirTemp succeeded).
+	var created bool
 	reap := func() {
-		if *keep {
-			return
-		}
 		reapOnce.Do(func() {
-			dockerRm(container)
-			os.RemoveAll(runDir)
+			if *keep {
+				fmt.Printf("dev test: cleanup: kept %s + rundir for debugging (--keep)\n", container)
+				return
+			}
+			cctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
+			defer cancel()
+			if created {
+				if err := sweepRm(cctx, realDockerRunner, container); err != nil {
+					cleanupErrs = append(cleanupErrs, err)
+				}
+			}
+			if err := os.RemoveAll(runDir); err != nil {
+				cleanupErrs = append(cleanupErrs, fmt.Errorf("rundir %s: %w", runDir, err))
+			}
+			if len(cleanupErrs) > 0 {
+				fmt.Printf("dev test: cleanup FAILED: %v\n", errors.Join(cleanupErrs...))
+			} else {
+				fmt.Printf("dev test: cleanup: container + rundir removed\n")
+			}
 		})
 	}
-	defer reap()
-	go func() {
-		<-ctx.Done()
+	ctx, shutdown := armShutdown(reap)
+	// Defer order (LIFO execution): the reap+join below runs
+	// BEFORE the watcher shutdown, so a second signal still
+	// escapes a stuck reap. errors.Join preserves silentExit
+	// for main's errors.As (exit code intact, failure printed
+	// above, never swallowed).
+	defer shutdown()
+	defer func() {
 		reap()
+		if len(cleanupErrs) > 0 {
+			cerr := fmt.Errorf("dev test: cleanup failed: %w", errors.Join(cleanupErrs...))
+			if rerr == nil {
+				rerr = cerr
+			} else {
+				rerr = errors.Join(rerr, cerr)
+			}
+		}
 	}()
 	password, err := randomHex(16)
 	if err != nil {
@@ -199,9 +275,10 @@ func runDevTestLocal(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := dockerRunPG(ctx, container, port, password); err != nil {
+	if err := dockerRunPG(ctx, container, port, password, *keep); err != nil {
 		return err
 	}
+	created = true
 	if err := dockerWaitReady(ctx, container); err != nil {
 		return err
 	}
@@ -284,7 +361,11 @@ func runDevTestLocal(args []string) error {
 	kept := filepath.Join(filepath.Dir(proofPath), "go-test.jsonl")
 	fmt.Printf("transcript: %s\nproof: %s (exit %d)\n", kept, proofPath, proof.ExitCode)
 	if proof.ExitCode != 0 {
-		os.Exit(proof.ExitCode)
+		// Return the code through normal control flow (main
+		// performs the single process exit): every exit path
+		// runs the deferred reap. os.Exit here would skip
+		// cleanup and leak the container (F1).
+		return &silentExit{Code: proof.ExitCode}
 	}
 	return nil
 }
@@ -317,29 +398,73 @@ func dockerPreflight() error {
 }
 
 func dockerImageID(image string) (string, error) {
-	out, err := exec.Command("docker", "images", "--format", "{{.ID}}", image).CombinedOutput()
+	// inspect (not `images` filtering): the list filter cannot
+	// match digest references, while inspect resolves tags,
+	// digests, and combos identically — presence + ID in one.
+	out, err := exec.Command("docker", "image", "inspect", "--format", "{{.Id}}", image).CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("dev test: docker images: %w", err)
+		return "", fmt.Errorf("dev test: image %s not present locally (pull it, then re-run; refusing to substitute another database)", image)
 	}
-	id := strings.TrimSpace(strings.Split(string(out), "\n")[0])
+	id := strings.TrimSpace(string(out))
 	if id == "" {
 		return "", fmt.Errorf("dev test: image %s not present locally (pull it, then re-run; refusing to substitute another database)", image)
 	}
 	return id, nil
 }
 
-func dockerRm(name string) {
-	_ = exec.Command("docker", "rm", "-f", name).Run()
+// verifyPreRemove enforces fail-closed creation (D5): a
+// same-named pre-existing container is removed ONLY after
+// its owner verdict is dead. Live, unknown, foreign, or
+// unverifiable incumbents refuse creation loudly — a process
+// must never remove a same-named container by name alone.
+func verifyPreRemove(ctx context.Context, run dockerRunner, probe testlifecycle.Prober, container string) error {
+	format := fmt.Sprintf("{{.Name}}|{{index .Config.Labels %q}}|{{index .Config.Labels %q}}|{{index .Config.Labels %q}}|{{index .Config.Labels %q}}",
+		testlifecycle.LabelManaged, testlifecycle.LabelPID,
+		testlifecycle.LabelStart, testlifecycle.LabelBoot)
+	out, err := run(ctx, "inspect", "--format", format, container)
+	if err != nil {
+		if strings.Contains(strings.ToLower(string(out)), "no such object") {
+			return nil // absent: free to create
+		}
+		return fmt.Errorf("dev test: inspect incumbent %s: %w (%s)",
+			container, err, strings.TrimSpace(string(out)))
+	}
+	parts := strings.Split(strings.TrimSpace(string(out)), "|")
+	for len(parts) < 5 {
+		parts = append(parts, "")
+	}
+	if parts[1] != "true" {
+		return fmt.Errorf("dev test: refusing creation: same-named foreign container %s exists (not Studio-managed)", container)
+	}
+	switch testlifecycle.ClassifyOwner(probe, parts[2], parts[3], parts[4]) {
+	case testlifecycle.OwnerDead:
+		if err := sweepRm(ctx, run, container); err != nil {
+			return fmt.Errorf("dev test: pre-remove %s: %w", container, err)
+		}
+		return nil
+	case testlifecycle.OwnerLive:
+		return fmt.Errorf("dev test: refusing creation: same-named container %s has a LIVE owner", container)
+	default:
+		return fmt.Errorf("dev test: refusing creation: same-named container %s has an UNVERIFIABLE owner", container)
+	}
 }
 
-func dockerRunPG(ctx context.Context, container string, port int, password string) error {
-	dockerRm(container)
-	cmd := exec.CommandContext(ctx, "docker", "run", "-d",
-		"--name", container,
+func dockerRunPG(ctx context.Context, container string, port int, password string, keep bool) error {
+	var probe testlifecycle.SystemProber
+	if err := verifyPreRemove(ctx, realDockerRunner, &probe, container); err != nil {
+		return err
+	}
+	// Owner identity labels come from the one contract
+	// helper (fixed schema, explicit degrade, D3 keep).
+	args := []string{"run", "-d", "--rm", "--name", container}
+	for _, l := range testlifecycle.OwnerLabels(&probe, os.Getpid(), "devtest", keep) {
+		args = append(args, "--label", l.Key+"="+l.Value)
+	}
+	cmd := exec.CommandContext(ctx, "docker", append(args,
 		"-e", "POSTGRES_PASSWORD="+password,
 		"-e", "POSTGRES_DB="+localConnectDB,
 		"-p", fmt.Sprintf("127.0.0.1:%d:5432", port),
-		localPGImage)
+		localPGImage)...)
 	// Password travels argv-local to a single exec (same trust as
 	// any local provisioner); it is never printed or persisted.
 	if out, err := cmd.CombinedOutput(); err != nil {

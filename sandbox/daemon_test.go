@@ -186,7 +186,7 @@ func TestDaemonFSConfinement(t *testing.T) {
 func TestDaemonPidsCap(t *testing.T) {
 	requireImage(t)
 	r := daemonRunner()
-	args := strings.Join(r.containerArgs("n", "img", "/w", "/s",
+	args := strings.Join(r.containerArgs("n", "img", "/w", "/s", nil,
 		Request{Workdir: "/work/app", Command: []string{"x"}}), " ")
 	if !strings.Contains(args, "--pids-limit "+defaultPidsLimit) {
 		t.Fatal("pids-limit flag absent: refusing to run the bomb")

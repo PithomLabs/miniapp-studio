@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/PithomLabs/miniapp-studio/artifact"
+	"github.com/PithomLabs/miniapp-studio/internal/testlifecycle"
 	"github.com/PithomLabs/miniapp-studio/secretspan"
 )
 
@@ -322,7 +323,9 @@ func (r *Runner) Run(ctx context.Context, req Request) (Result, error) {
 		return Result{}, fmt.Errorf("sandbox: run id: %w", err)
 	}
 	name := "phase-d-run-" + hex.EncodeToString(raw)
-	args := r.containerArgs(name, imageID, workdir, scratchdir, req)
+	var probe testlifecycle.SystemProber
+	labels := testlifecycle.OwnerLabels(&probe, os.Getpid(), "sandbox-runner", false)
+	args := r.containerArgs(name, imageID, workdir, scratchdir, labels, req)
 	runCtx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
 	defer func() { _ = r.runCmd(context.Background(), []string{"rm", "-f", name}) }()
@@ -372,8 +375,14 @@ func writeMember(dir, path string, data []byte) error {
 
 // containerArgs builds the docker run invocation. Every gate-C
 // control maps to a flag here; TestContainerArgs pins them all.
-func (r *Runner) containerArgs(name, imageID, workdir, scratchdir string, req Request) []string {
-	args := []string{"run", "--rm", "--name", name,
+// Owner labels (lifecycle lane "sandbox-runner") make abnormal
+// owner death recoverable by the common sweep.
+func (r *Runner) containerArgs(name, imageID, workdir, scratchdir string, labels []testlifecycle.Label, req Request) []string {
+	args := []string{"run", "--rm", "--name", name}
+	for _, l := range labels {
+		args = append(args, "--label", l.Key+"="+l.Value)
+	}
+	args = append(args,
 		"--network=none",
 		"--user", containerUser,
 		"--cap-drop=ALL",
@@ -383,10 +392,10 @@ func (r *Runner) containerArgs(name, imageID, workdir, scratchdir string, req Re
 		"--cpus", defaultCPUs,
 		"--read-only",
 		"--tmpfs", "/tmp:rw,exec,size=1g",
-		"-v", workdir + ":/work:ro",
-		"-v", scratchdir + ":/scratch:rw",
+		"-v", workdir+":/work:ro",
+		"-v", scratchdir+":/scratch:rw",
 		"-w", req.Workdir,
-	}
+	)
 	// /tmp stays executable: Go test binaries execute from the
 	// build cache under /tmp, so noexec would refuse every run.
 	// Containment comes from network/fs/user/capability controls.
