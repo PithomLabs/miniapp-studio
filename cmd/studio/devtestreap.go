@@ -65,7 +65,7 @@ func runPrune(ctx context.Context, force bool) error {
 	defer cancel()
 	res, err := sweepManagedOrphans(ctx, realDockerRunner,
 		&testlifecycle.SystemProber{}, "", force,
-		func(f string, a ...any) { fmt.Printf(f + "\n", a...) })
+		func(f string, a ...any) { fmt.Printf(f+"\n", a...) })
 	fmt.Printf("prune: removed %d, kept %d, failed %d (force=%v)\n",
 		len(res.Removed), len(res.Kept), len(res.Failed), force)
 	for _, name := range res.Kept {

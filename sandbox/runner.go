@@ -392,8 +392,8 @@ func (r *Runner) containerArgs(name, imageID, workdir, scratchdir string, labels
 		"--cpus", defaultCPUs,
 		"--read-only",
 		"--tmpfs", "/tmp:rw,exec,size=1g",
-		"-v", workdir + ":/work:ro",
-		"-v", scratchdir + ":/scratch:rw",
+		"-v", workdir+":/work:ro",
+		"-v", scratchdir+":/scratch:rw",
 		"-w", req.Workdir,
 	)
 	// /tmp stays executable: Go test binaries execute from the

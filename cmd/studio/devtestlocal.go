@@ -46,7 +46,7 @@ const (
 	localPGImage = testlifecycle.PostgresImage
 	// cleanupTimeout bounds the deferred reap on its own
 	// context, independent of the test context (contract §3).
-	cleanupTimeout = 90 * time.Second
+	cleanupTimeout   = 90 * time.Second
 	localConnectDB   = "postgres"
 	localReadyTries  = 60
 	localReadyPause  = time.Second

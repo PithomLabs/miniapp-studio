@@ -129,9 +129,9 @@ func sandboxArgs(workdir, treeDir, name, image, mod string, labels []testlifecyc
 	full = append(full, "--network=none",
 		"--memory=2g", "--cpus=2", "--pids-limit=256",
 		"--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
-		"-v", treeDir + ":/src:ro", "-v", workdir + ":/work",
+		"-v", treeDir+":/src:ro", "-v", workdir+":/work",
 		"-w", "/src",
-		"-e", "GOCACHE=/work/cache", "-e", "GOFLAGS=-mod=" + mod,
+		"-e", "GOCACHE=/work/cache", "-e", "GOFLAGS=-mod="+mod,
 		"-e", "GOPROXY=off", "-e", "GOSUMDB=sum.golang.org",
 		image)
 	return append(full, args...)
