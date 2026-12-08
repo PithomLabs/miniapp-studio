@@ -19,9 +19,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
-	"github.com/PithomLabs/miniapp-kernel/audit"
-	"github.com/PithomLabs/miniapp-kernel/authz"
-	"github.com/PithomLabs/miniapp-kernel/idempotency"
+	"github.com/PithomLabs/miniapp-studio/kernel/audit"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
 	"github.com/PithomLabs/miniapp-studio/runtime/execa"
 	"github.com/PithomLabs/miniapp-studio/runtime/fx"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/agglock"
@@ -29,8 +29,8 @@ import (
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
 	"github.com/PithomLabs/miniapp-studio/sdk/policy"
+	tdurable "github.com/PithomLabs/miniapp-studio/t1/durable"
 	"github.com/PithomLabs/miniapp-studio/wireschema"
-	tdurable "github.com/PithomLabs/miniapp-t1/durable"
 )
 
 // installWorkerIdentity attaches the trusted worker identity

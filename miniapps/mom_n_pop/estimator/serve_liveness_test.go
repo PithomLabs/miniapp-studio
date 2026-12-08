@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PithomLabs/miniapp-t1/httpbound"
-	"github.com/PithomLabs/miniapp-t1/river"
-	"github.com/PithomLabs/miniapp-t1/webauth"
+	"github.com/PithomLabs/miniapp-studio/t1/httpbound"
+	"github.com/PithomLabs/miniapp-studio/t1/river"
+	"github.com/PithomLabs/miniapp-studio/t1/webauth"
 	"github.com/PithomLabs/mom-pop-miniapps/estimator/server"
 	"github.com/PithomLabs/mom-pop-miniapps/estimator/usecase"
 	"github.com/jackc/pgx/v5"

@@ -1,3 +1,3 @@
-module github.com/PithomLabs/miniapp-t1
+module github.com/PithomLabs/miniapp-studio/t1
 
 go 1.24

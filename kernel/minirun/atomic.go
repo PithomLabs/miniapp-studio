@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/idempotency"
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
 )
 
 // AtomicDecision is one fenced decide + receipt + audit bundle: every

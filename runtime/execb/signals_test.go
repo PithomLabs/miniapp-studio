@@ -29,15 +29,15 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
-	"github.com/PithomLabs/miniapp-kernel/minirun"
-	kpgstore "github.com/PithomLabs/miniapp-kernel/pgstore"
-	"github.com/PithomLabs/miniapp-kernel/retry"
 	"github.com/PithomLabs/miniapp-studio/flowtranslate"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
+	kpgstore "github.com/PithomLabs/miniapp-studio/kernel/pgstore"
+	"github.com/PithomLabs/miniapp-studio/kernel/retry"
 	"github.com/PithomLabs/miniapp-studio/runtime/execa"
 	"github.com/PithomLabs/miniapp-studio/runtime/fx"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
 	"github.com/PithomLabs/miniapp-studio/sdk/policy"
-	tdurable "github.com/PithomLabs/miniapp-t1/durable"
+	tdurable "github.com/PithomLabs/miniapp-studio/t1/durable"
 )
 
 // D-03 signal decls (each name bound in exactly one test unless

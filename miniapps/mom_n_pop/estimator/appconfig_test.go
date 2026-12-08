@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PithomLabs/miniapp-t1/config"
+	"github.com/PithomLabs/miniapp-studio/t1/config"
 )
 
 func TestLoadBaseConfigDefaults(t *testing.T) {

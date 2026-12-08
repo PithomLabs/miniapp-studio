@@ -17,8 +17,8 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 
-	tdurable "github.com/PithomLabs/miniapp-t1/durable"
-	t1river "github.com/PithomLabs/miniapp-t1/river"
+	tdurable "github.com/PithomLabs/miniapp-studio/t1/durable"
+	t1river "github.com/PithomLabs/miniapp-studio/t1/river"
 )
 
 // resumeQueue is the D wake queue (mirrors the facade topology

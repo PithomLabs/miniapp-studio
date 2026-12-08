@@ -81,7 +81,7 @@ func TestCheckBoundary_T1MustNotImportStudio(t *testing.T) {
 	}
 	good := []PackageImports{{
 		Dir:     "t1/observe",
-		Imports: []string{"go.opentelemetry.io/otel", "github.com/PithomLabs/miniapp-kernel/idempotency"},
+		Imports: []string{"go.opentelemetry.io/otel", "github.com/PithomLabs/miniapp-studio/kernel/idempotency"},
 	}}
 	for _, f := range CheckBoundary(good, cfg) {
 		if f.Rule == "boundary/t1-imports-studio" {
@@ -122,7 +122,7 @@ func TestCheckBoundary_DurableIsCore(t *testing.T) {
 		Dir: "t1/durable",
 		Imports: []string{
 			"github.com/jackc/pgx/v5/pgxpool",
-			"github.com/PithomLabs/miniapp-kernel/idempotency",
+			"github.com/PithomLabs/miniapp-studio/kernel/idempotency",
 		},
 	}}
 	if findings := CheckBoundary(good, cfg); len(findings) != 0 {

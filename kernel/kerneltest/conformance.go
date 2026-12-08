@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/audit"
-	"github.com/PithomLabs/miniapp-kernel/authz"
-	"github.com/PithomLabs/miniapp-kernel/idempotency"
-	"github.com/PithomLabs/miniapp-kernel/identity"
-	"github.com/PithomLabs/miniapp-kernel/tenant"
+	"github.com/PithomLabs/miniapp-studio/kernel/audit"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
+	"github.com/PithomLabs/miniapp-studio/kernel/identity"
+	"github.com/PithomLabs/miniapp-studio/kernel/tenant"
 )
 
 // CheckIdentity pins K1: propagation round-trips, absence fails

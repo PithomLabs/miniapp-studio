@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/PithomLabs/miniapp-t1/identity"
+	"github.com/PithomLabs/miniapp-studio/t1/identity"
 )
 
 // Conformance proves a Store behaves like the reference: tenant

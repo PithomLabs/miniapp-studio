@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/PithomLabs/miniapp-t1/evidence"
-	"github.com/PithomLabs/miniapp-t1/identity"
+	"github.com/PithomLabs/miniapp-studio/t1/evidence"
+	"github.com/PithomLabs/miniapp-studio/t1/identity"
 )
 
 // Lead is one validated customer lead.

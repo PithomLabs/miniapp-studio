@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/idempotency"
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
 )
 
 // TestDownThenMigrateConverges (L4): every down migration deletes

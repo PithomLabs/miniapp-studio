@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 
-	"github.com/PithomLabs/miniapp-kernel/journal"
+	"github.com/PithomLabs/miniapp-studio/kernel/journal"
 )
 
 func handle(ctx context.Context, st journal.Store) {

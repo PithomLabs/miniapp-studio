@@ -47,12 +47,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 
-	"github.com/PithomLabs/miniapp-kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/ids"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
+	t1river "github.com/PithomLabs/miniapp-studio/t1/river"
 	"github.com/PithomLabs/miniapp-studio/wireschema"
-	t1river "github.com/PithomLabs/miniapp-t1/river"
 )
 
 // JobArgs is the River payload for one v3 Job start. Identity

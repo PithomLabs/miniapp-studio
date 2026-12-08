@@ -40,7 +40,7 @@ import (
 
 	"github.com/PithomLabs/miniapp-studio/flowtranslate"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
-	tdurable "github.com/PithomLabs/miniapp-t1/durable"
+	tdurable "github.com/PithomLabs/miniapp-studio/t1/durable"
 )
 
 // fenceParkCh gates the T3 handler's slow step (nil = no park).

@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/authz"
-	"github.com/PithomLabs/miniapp-kernel/idempotency"
-	"github.com/PithomLabs/miniapp-kernel/journal"
-	"github.com/PithomLabs/miniapp-kernel/minirun"
-	"github.com/PithomLabs/miniapp-kernel/receipts"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
+	"github.com/PithomLabs/miniapp-studio/kernel/journal"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
+	"github.com/PithomLabs/miniapp-studio/kernel/receipts"
 )
 
 // NewTestBundle builds a memory-backed Bundle with the suite's authz
@@ -215,8 +215,8 @@ func TestNoDeniedReexport(t *testing.T) {
 		"StateFailed": true, "StateUnknown": true,
 		"ErrNoEffect": true, "ErrFenced": true,
 	}
-	journalPkg := "github.com/PithomLabs/miniapp-kernel/journal"
-	receiptsPkg := "github.com/PithomLabs/miniapp-kernel/receipts"
+	journalPkg := "github.com/PithomLabs/miniapp-studio/kernel/journal"
+	receiptsPkg := "github.com/PithomLabs/miniapp-studio/kernel/receipts"
 	fset := token.NewFileSet()
 	for _, e := range entries {
 		name := e.Name()

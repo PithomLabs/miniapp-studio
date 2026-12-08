@@ -33,10 +33,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/PithomLabs/miniapp-kernel/authz"
-	"github.com/PithomLabs/miniapp-kernel/minirun"
-	kpgstore "github.com/PithomLabs/miniapp-kernel/pgstore"
-	"github.com/PithomLabs/miniapp-kernel/retry"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
+	kpgstore "github.com/PithomLabs/miniapp-studio/kernel/pgstore"
+	"github.com/PithomLabs/miniapp-studio/kernel/retry"
 	"github.com/PithomLabs/miniapp-studio/runtime/fx"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/mtest"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"

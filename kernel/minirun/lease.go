@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/idempotency"
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
 )
 
 // Compile-time: the concrete K6 fence satisfies the sealed

@@ -28,8 +28,8 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivertype"
 
-	"github.com/PithomLabs/miniapp-kernel/minirun"
-	kpgstore "github.com/PithomLabs/miniapp-kernel/pgstore"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
+	kpgstore "github.com/PithomLabs/miniapp-studio/kernel/pgstore"
 	"github.com/PithomLabs/miniapp-studio/runtime/execa"
 	"github.com/PithomLabs/miniapp-studio/runtime/fx"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"

@@ -23,9 +23,9 @@ func writeSrc(t *testing.T, body string) (string, []string) {
 const dbosSrc = "package main\n\nimport _ \"github.com/dbos-inc/dbos-transact-golang/dbos\"\n\nfunc F() {}\n"
 const riverSrc = "package main\n\nimport _ \"github.com/riverqueue/river\"\n\nfunc F() {}\n"
 const dualSrc = "package main\n\nimport (\n\t_ \"github.com/dbos-inc/dbos-transact-golang/dbos\"\n\t_ \"github.com/riverqueue/river\"\n)\n\nfunc F() {}\n"
-const durableSrc = "package main\n\nimport _ \"github.com/PithomLabs/miniapp-t1/durable\"\n\nfunc F() {}\n"
+const durableSrc = "package main\n\nimport _ \"github.com/PithomLabs/miniapp-studio/t1/durable\"\n\nfunc F() {}\n"
 const plainSrc = "package main\n\nfunc F() {}\n"
-const dbosDurableSrc = "package main\n\nimport (\n\t_ \"github.com/dbos-inc/dbos-transact-golang/dbos\"\n\t_ \"github.com/PithomLabs/miniapp-t1/durable\"\n)\n\nfunc F() {}\n"
+const dbosDurableSrc = "package main\n\nimport (\n\t_ \"github.com/dbos-inc/dbos-transact-golang/dbos\"\n\t_ \"github.com/PithomLabs/miniapp-studio/t1/durable\"\n)\n\nfunc F() {}\n"
 
 func declForTest(id, class, substrate string) Manifest {
 	return Manifest{ID: "t", Owner: "t", Workflows: []WorkflowDecl{
@@ -53,7 +53,7 @@ func TestRunnerUsage_EngineInA_Fails(t *testing.T) {
 func TestRunnerUsage_DBOSVsManifestRiver_Fails(t *testing.T) {
 	// Code satisfies the batch rule (RunBatch present) so ONLY the engine
 	// contradiction can fail this test — guards against vacuous passes.
-	src := "package main\n\nimport (\n\t_ \"github.com/dbos-inc/dbos-transact-golang/dbos\"\n\t\"github.com/PithomLabs/miniapp-kernel/minirun\"\n)\n\nfunc F(b *minirun.Bundle) { _ = b.RunBatch }\n"
+	src := "package main\n\nimport (\n\t_ \"github.com/dbos-inc/dbos-transact-golang/dbos\"\n\t\"github.com/PithomLabs/miniapp-studio/kernel/minirun\"\n)\n\nfunc F(b *minirun.Bundle) { _ = b.RunBatch }\n"
 	dir, files := writeSrc(t, src)
 	fs := checkRunnerUsage(declForTest("w", "C", "river"), dir, files)
 	if !hasRule(fs, "class/runtime-mismatch") {
@@ -76,7 +76,7 @@ func TestRunnerUsage_DBOSVsManifestDBOS_Clean(t *testing.T) {
 }
 
 func TestRunnerUsage_DualSubstrate_FailsOnce(t *testing.T) {
-	batchDual := "package main\n\nimport (\n\t_ \"github.com/dbos-inc/dbos-transact-golang/dbos\"\n\t_ \"github.com/riverqueue/river\"\n\t\"github.com/PithomLabs/miniapp-kernel/minirun\"\n)\n\nfunc F(b *minirun.Bundle) { _ = b.RunBatch }\n"
+	batchDual := "package main\n\nimport (\n\t_ \"github.com/dbos-inc/dbos-transact-golang/dbos\"\n\t_ \"github.com/riverqueue/river\"\n\t\"github.com/PithomLabs/miniapp-studio/kernel/minirun\"\n)\n\nfunc F(b *minirun.Bundle) { _ = b.RunBatch }\n"
 	dir, files := writeSrc(t, batchDual)
 	fs := checkRunnerUsage(declForTest("w", "C", "dbos"), dir, files)
 	if !hasRule(fs, "substrate/dual") {
@@ -110,7 +110,7 @@ func TestRunnerUsage_DPgnativeWithDBOSCode_Fails(t *testing.T) {
 func TestRunnerUsage_RiverMarkersRequired(t *testing.T) {
 	// RT4: B/C+river workflows must show river-delivery markers (riverqueue
 	// or studio-river imports) in code, not just Tick/RunBatch.
-	tickOnly := "package main\n\nimport \"github.com/PithomLabs/miniapp-kernel/minirun\"\n\nfunc F(b *minirun.Bundle) { _, _, _ = b.Tick() }\n"
+	tickOnly := "package main\n\nimport \"github.com/PithomLabs/miniapp-studio/kernel/minirun\"\n\nfunc F(b *minirun.Bundle) { _, _, _ = b.Tick() }\n"
 	dir, files := writeSrc(t, tickOnly)
 	fs := checkRunnerUsage(declForTest("w", "B", "river"), dir, files)
 	found := false
@@ -122,12 +122,12 @@ func TestRunnerUsage_RiverMarkersRequired(t *testing.T) {
 	if !found {
 		t.Errorf("B+river without river markers must fail mismatch; got %v", fs)
 	}
-	withRiver := "package main\n\nimport (\n\t\"github.com/PithomLabs/miniapp-kernel/minirun\"\n\triverqueue \"github.com/riverqueue/river\"\n)\n\nfunc F(b *minirun.Bundle) { _, _, _ = b.Tick(); _ = riverqueue.QueueConfig{} }\n"
+	withRiver := "package main\n\nimport (\n\t\"github.com/PithomLabs/miniapp-studio/kernel/minirun\"\n\triverqueue \"github.com/riverqueue/river\"\n)\n\nfunc F(b *minirun.Bundle) { _, _, _ = b.Tick(); _ = riverqueue.QueueConfig{} }\n"
 	dir, files = writeSrc(t, withRiver)
 	if fs := checkRunnerUsage(declForTest("w", "B", "river"), dir, files); len(fs) != 0 {
 		t.Errorf("B+river with Tick+river markers must be clean; got %v", fs)
 	}
-	withAdapter := "package main\n\nimport (\n\t\"github.com/PithomLabs/miniapp-kernel/minirun\"\n\tstudioriver \"github.com/PithomLabs/miniapp-t1/river\"\n)\n\nfunc F(b *minirun.Bundle) { _, _, _ = b.Tick(); _ = studioriver.Runner(nil) }\n"
+	withAdapter := "package main\n\nimport (\n\t\"github.com/PithomLabs/miniapp-studio/kernel/minirun\"\n\tstudioriver \"github.com/PithomLabs/miniapp-studio/t1/river\"\n)\n\nfunc F(b *minirun.Bundle) { _, _, _ = b.Tick(); _ = studioriver.Runner(nil) }\n"
 	dir, files = writeSrc(t, withAdapter)
 	if fs := checkRunnerUsage(declForTest("w", "B", "river"), dir, files); len(fs) != 0 {
 		t.Errorf("B+river with Tick+adapter import must be clean; got %v", fs)
@@ -198,7 +198,7 @@ func TestRunnerUsage_DurableInB_Fails(t *testing.T) {
 	// misclassified D: durable markers have no meaning under B.
 	// (Tick + river markers present, so ONLY the durable arm fires —
 	// guards against vacuous passes.)
-	src := "package main\n\nimport (\n\t\"github.com/PithomLabs/miniapp-kernel/minirun\"\n\triverqueue \"github.com/riverqueue/river\"\n\t_ \"github.com/PithomLabs/miniapp-t1/durable\"\n)\n\nfunc F(b *minirun.Bundle) { _, _, _ = b.Tick(); _ = riverqueue.QueueConfig{} }\n"
+	src := "package main\n\nimport (\n\t\"github.com/PithomLabs/miniapp-studio/kernel/minirun\"\n\triverqueue \"github.com/riverqueue/river\"\n\t_ \"github.com/PithomLabs/miniapp-studio/t1/durable\"\n)\n\nfunc F(b *minirun.Bundle) { _, _, _ = b.Tick(); _ = riverqueue.QueueConfig{} }\n"
 	dir, files := writeSrc(t, src)
 	fs := checkRunnerUsage(declForTest("w", "B", "river"), dir, files)
 	if len(fs) != 1 || fs[0].Rule != "class/runtime-mismatch" {
@@ -209,8 +209,8 @@ func TestRunnerUsage_DurableInB_Fails(t *testing.T) {
 	}
 }
 
-const dotTickSrc = "package main\n\nimport . \"github.com/PithomLabs/miniapp-kernel/minirun\"\n\nfunc F() { Tick() }\n"
-const dotBatchSrc = "package main\n\nimport . \"github.com/PithomLabs/miniapp-kernel/minirun\"\n\nfunc F() { RunBatch() }\n"
+const dotTickSrc = "package main\n\nimport . \"github.com/PithomLabs/miniapp-studio/kernel/minirun\"\n\nfunc F() { Tick() }\n"
+const dotBatchSrc = "package main\n\nimport . \"github.com/PithomLabs/miniapp-studio/kernel/minirun\"\n\nfunc F() { RunBatch() }\n"
 
 func TestRunnerUsage_DotImportTickCounts(t *testing.T) {
 	// F-minor-6: `import . minirun` + bare Tick() is runner use. A

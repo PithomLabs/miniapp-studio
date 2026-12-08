@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/audit"
-	"github.com/PithomLabs/miniapp-kernel/authz"
-	"github.com/PithomLabs/miniapp-kernel/idempotency"
-	"github.com/PithomLabs/miniapp-kernel/journal"
-	"github.com/PithomLabs/miniapp-kernel/minirun"
+	"github.com/PithomLabs/miniapp-studio/kernel/audit"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
+	"github.com/PithomLabs/miniapp-studio/kernel/journal"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
 )
 
 // runnerAllowPolicy is the non-authz suites' authorizer: tick/batch

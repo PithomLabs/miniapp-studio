@@ -3,8 +3,8 @@ module github.com/PithomLabs/mom-pop-miniapps/estimator
 go 1.27.3
 
 require (
-	github.com/PithomLabs/miniapp-kernel v0.0.0-00010101000000-000000000000
-	github.com/PithomLabs/miniapp-t1 v0.0.0
+	github.com/PithomLabs/miniapp-studio/kernel v0.0.0-00010101000000-000000000000
+	github.com/PithomLabs/miniapp-studio/t1 v0.0.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/riverqueue/river v0.51.2
 	github.com/riverqueue/river/rivertype v0.51.2
@@ -42,6 +42,6 @@ require (
 	golang.org/x/text v0.44.0 // indirect
 )
 
-replace github.com/PithomLabs/miniapp-t1 => ../../../t1
+replace github.com/PithomLabs/miniapp-studio/t1 => ../../../t1
 
-replace github.com/PithomLabs/miniapp-kernel => ../../../kernel
+replace github.com/PithomLabs/miniapp-studio/kernel => ../../../kernel

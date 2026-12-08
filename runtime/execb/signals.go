@@ -50,7 +50,7 @@ import (
 
 	"github.com/PithomLabs/miniapp-studio/runtime/fx"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
-	tdurable "github.com/PithomLabs/miniapp-t1/durable"
+	tdurable "github.com/PithomLabs/miniapp-studio/t1/durable"
 )
 
 // Delivery outcomes (control types — business outcomes, not failures).

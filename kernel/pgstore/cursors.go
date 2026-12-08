@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/PithomLabs/miniapp-kernel/minirun"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
 )
 
 // CursorStore is the Class C cursor implementation over the

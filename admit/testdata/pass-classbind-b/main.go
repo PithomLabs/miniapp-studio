@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/minirun"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
 	"github.com/riverqueue/river"
 )
 

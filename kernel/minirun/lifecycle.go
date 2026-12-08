@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/authz"
-	"github.com/PithomLabs/miniapp-kernel/idempotency"
-	"github.com/PithomLabs/miniapp-kernel/journal"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
+	"github.com/PithomLabs/miniapp-studio/kernel/journal"
 )
 
 // checkEffectEntry validates an effect entry point's inputs uniformly:

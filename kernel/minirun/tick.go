@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/authz"
-	"github.com/PithomLabs/miniapp-kernel/idempotency"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
 )
 
 // TickPolicy bounds duplicate handling for one-shot ticks.

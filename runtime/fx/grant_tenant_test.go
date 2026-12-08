@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/PithomLabs/miniapp-kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx"
 )
 

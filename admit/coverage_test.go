@@ -64,7 +64,7 @@ func TestCoverageWideFlip(t *testing.T) {
 			"determinism", "flow.go"},
 		{"transport", `{"id":"x","owner":"t","workflows":[{"id":"tick","class":"B","substrate":"river","database":"neon","files":["**/*.go"]}]}`,
 			"transport/", "dial.go"},
-		{"kernel", `{"id":"x","owner":"t","workflows":[{"id":"tick","class":"B","substrate":"river","database":"neon","files":["**/*.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-kernel","github.com/jackc","golang.org/x"]}`,
+		{"kernel", `{"id":"x","owner":"t","workflows":[{"id":"tick","class":"B","substrate":"river","database":"neon","files":["**/*.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-studio/kernel","github.com/jackc","golang.org/x"]}`,
 			"seal/", "raw.go"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

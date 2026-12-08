@@ -81,10 +81,11 @@ func DefaultDepConfig() DepConfig {
 			"gorm", "pop", "ent", "bun", "sqlboiler", "upper.io", "gorp",
 		},
 		AllowReplace: []AllowEntry{
-			// Reviewed RT2/R24: same-repo pre-publish kernel module. Remove
-			// when the kernel publishes versioned releases (then the plain
-			// require carries no replace). Stale detection guards removal.
-			{Module: "github.com/PithomLabs/miniapp-kernel", Reason: "RT2 reviewed: same-repo pre-publish kernel; see rt2-v1.log"},
+			// Reviewed RT2/R24: same-repo kernel module, deliberately
+			// replaced to the checkout (G7 kept the replace; dropping
+			// it for versioned releases is out-of-scope follow-up,
+			// not this gate). Stale detection guards removal.
+			{Module: "github.com/PithomLabs/miniapp-studio/kernel", Reason: "RT2 reviewed: same-repo pre-publish kernel; see rt2-v1.log"},
 		},
 	}
 }

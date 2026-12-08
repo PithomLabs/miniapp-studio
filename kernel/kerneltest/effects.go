@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/journal"
-	"github.com/PithomLabs/miniapp-kernel/receipts"
-	"github.com/PithomLabs/miniapp-kernel/retry"
+	"github.com/PithomLabs/miniapp-studio/kernel/journal"
+	"github.com/PithomLabs/miniapp-studio/kernel/receipts"
+	"github.com/PithomLabs/miniapp-studio/kernel/retry"
 )
 
 // CheckJournal pins K5 over any Store: the full lifecycle, every

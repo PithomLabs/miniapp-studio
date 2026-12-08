@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/PithomLabs/miniapp-kernel/authz"
-	"github.com/PithomLabs/miniapp-t1/identity"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/t1/identity"
 )
 
 func ctxFor(tenant, principal string) context.Context {

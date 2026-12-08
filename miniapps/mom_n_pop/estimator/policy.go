@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/PithomLabs/miniapp-kernel/authz"
-	"github.com/PithomLabs/miniapp-t1/identity"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/t1/identity"
 	"github.com/jackc/pgx/v5"
 )
 

@@ -54,17 +54,17 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
-	"github.com/PithomLabs/miniapp-kernel/audit"
-	"github.com/PithomLabs/miniapp-kernel/authz"
-	"github.com/PithomLabs/miniapp-kernel/journal"
 	"github.com/PithomLabs/miniapp-studio/flowtranslate"
+	"github.com/PithomLabs/miniapp-studio/kernel/audit"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/journal"
 	"github.com/PithomLabs/miniapp-studio/runtime/execa"
 	"github.com/PithomLabs/miniapp-studio/runtime/fx"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/ids"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
-	tdurable "github.com/PithomLabs/miniapp-t1/durable"
-	t1river "github.com/PithomLabs/miniapp-t1/river"
+	tdurable "github.com/PithomLabs/miniapp-studio/t1/durable"
+	t1river "github.com/PithomLabs/miniapp-studio/t1/river"
 )
 
 // FlowBinding[I, O] is the host-side Flow wiring: the verified

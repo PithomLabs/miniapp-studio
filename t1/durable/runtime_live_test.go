@@ -17,8 +17,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/PithomLabs/miniapp-kernel/idempotency"
-	kpgstore "github.com/PithomLabs/miniapp-kernel/pgstore"
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
+	kpgstore "github.com/PithomLabs/miniapp-studio/kernel/pgstore"
 	"github.com/PithomLabs/miniapp-studio/testdb"
 )
 

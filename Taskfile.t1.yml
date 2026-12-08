@@ -1,4 +1,4 @@
-# T1 module tasks. t1/ is its own Go module (miniapp-t1) with a
+# T1 module tasks. t1/ is its own Go module (miniapp-studio/t1) with a
 # locked 15-package catalogue; its gates run inside the module.
 version: "3"
 

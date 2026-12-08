@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/PithomLabs/miniapp-t1/river"
+	"github.com/PithomLabs/miniapp-studio/t1/river"
 )
 
 // TenantAuth verifies tenant ownership for River jobs against the

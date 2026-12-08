@@ -3,7 +3,7 @@ package persist
 import (
 	"context"
 
-	"github.com/PithomLabs/miniapp-t1/identity"
+	"github.com/PithomLabs/miniapp-studio/t1/identity"
 	"github.com/PithomLabs/mom-pop-miniapps/estimator/contacts"
 	"github.com/PithomLabs/mom-pop-miniapps/estimator/lead"
 )

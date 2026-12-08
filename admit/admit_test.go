@@ -478,6 +478,43 @@ func TestStudioImportAllowed(t *testing.T) {
 	}
 }
 
+// TestImportBoundaryCarveOut pins the G7 boundary split: kernel
+// and t1 subtrees live under miniapp-studio/ but are NOT judged
+// by the studio-boundary rule (kernel rules and manifest +
+// classbind + transitive rules own those families). Manifest
+// denies still apply to every path, and every other
+// non-contract Studio path stays default-denied.
+func TestImportBoundaryCarveOut(t *testing.T) {
+	kernel := "github.com/PithomLabs/miniapp-studio/kernel/identity"
+	t1 := "github.com/PithomLabs/miniapp-studio/t1/durable"
+	if importDeniedByBoundary(kernel, nil) {
+		t.Errorf("kernel path denied by boundary (kernel rules own it)")
+	}
+	if importDeniedByBoundary(t1, nil) {
+		t.Errorf("t1 path denied by boundary (manifest/classbind own it)")
+	}
+	for _, p := range []string{
+		"github.com/PithomLabs/miniapp-studio",
+		"github.com/PithomLabs/miniapp-studio/store",
+		"github.com/PithomLabs/miniapp-studio/deploy",
+		"github.com/PithomLabs/miniapp-studio/kernel-evil",
+		"github.com/PithomLabs/miniapp-studio/t1evil",
+	} {
+		if !importDeniedByBoundary(p, nil) {
+			t.Errorf("non-contract studio path %q not denied", p)
+		}
+	}
+	if importDeniedByBoundary("github.com/PithomLabs/miniapp-studio/spec", nil) {
+		t.Errorf("contract path denied")
+	}
+	if !importDeniedByBoundary(kernel, []string{"miniapp-studio/kernel"}) {
+		t.Errorf("manifest-denied kernel path not denied")
+	}
+	if !importDeniedByBoundary(t1, []string{"miniapp-studio/t1"}) {
+		t.Errorf("manifest-denied t1 path not denied")
+	}
+}
+
 // TestAdmitAuthorityImports pins the per-authority boundary: every
 // named authority package flags imports/denied (9 imports, 9
 // findings, nothing else).

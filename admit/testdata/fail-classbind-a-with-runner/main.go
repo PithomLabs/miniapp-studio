@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/minirun"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
 )
 
 // runTick misuses the Class B runner inside a class-A workflow.

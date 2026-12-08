@@ -46,8 +46,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/PithomLabs/miniapp-kernel/audit"
-	tdurable "github.com/PithomLabs/miniapp-t1/durable"
+	"github.com/PithomLabs/miniapp-studio/kernel/audit"
+	tdurable "github.com/PithomLabs/miniapp-studio/t1/durable"
 )
 
 // AdoptVersion migrates one execution's pin (see package doc for

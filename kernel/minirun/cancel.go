@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/authz"
-	"github.com/PithomLabs/miniapp-kernel/idempotency"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
 )
 
 // Durable tick/batch cancellation (ADR-Kernel-0001, WU-BC rows

@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/minirun"
-	"github.com/PithomLabs/miniapp-t1/approvals"
-	"github.com/PithomLabs/miniapp-t1/durable"
-	"github.com/PithomLabs/miniapp-t1/evidence"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
+	"github.com/PithomLabs/miniapp-studio/t1/approvals"
+	"github.com/PithomLabs/miniapp-studio/t1/durable"
+	"github.com/PithomLabs/miniapp-studio/t1/evidence"
 	"github.com/PithomLabs/mom-pop-miniapps/estimator/pricing"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

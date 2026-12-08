@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
 
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
 )

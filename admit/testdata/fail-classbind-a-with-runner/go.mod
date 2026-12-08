@@ -2,7 +2,7 @@ module fixture.local/fail-classbind-a-with-runner
 
 go 1.27.3
 
-require github.com/PithomLabs/miniapp-kernel v0.0.0
+require github.com/PithomLabs/miniapp-studio/kernel v0.0.0
 
 require (
 	github.com/jackc/pgpassfile v1.0.0 // indirect
@@ -11,4 +11,4 @@ require (
 	golang.org/x/text v0.41.0 // indirect
 )
 
-replace github.com/PithomLabs/miniapp-kernel => ../../../kernel
+replace github.com/PithomLabs/miniapp-studio/kernel => ../../../kernel

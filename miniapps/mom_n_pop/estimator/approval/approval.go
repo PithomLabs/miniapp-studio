@@ -8,14 +8,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/authz"
-	"github.com/PithomLabs/miniapp-kernel/journal"
-	"github.com/PithomLabs/miniapp-kernel/minirun"
-	"github.com/PithomLabs/miniapp-t1/approvals"
-	"github.com/PithomLabs/miniapp-t1/durable"
-	"github.com/PithomLabs/miniapp-t1/evidence"
-	"github.com/PithomLabs/miniapp-t1/policy"
-	"github.com/PithomLabs/miniapp-t1/providerkit"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/journal"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
+	"github.com/PithomLabs/miniapp-studio/t1/approvals"
+	"github.com/PithomLabs/miniapp-studio/t1/durable"
+	"github.com/PithomLabs/miniapp-studio/t1/evidence"
+	"github.com/PithomLabs/miniapp-studio/t1/policy"
+	"github.com/PithomLabs/miniapp-studio/t1/providerkit"
 	"github.com/PithomLabs/mom-pop-miniapps/estimator/pricing"
 )
 

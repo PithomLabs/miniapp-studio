@@ -76,6 +76,27 @@ func underDir(dir string, prefixes []string) bool {
 	return false
 }
 
+// isStudioProperImport reports whether an import path is a Studio
+// control-plane package: under miniapp-studio/ but outside the
+// kernel and t1 subtrees (kernel is t1's pinned leaf dependency;
+// t1's own subtree is self-imports). Segment-exact. The subtree
+// list duplicates the admit carve-out by design (policy must not
+// import admit — layering); keep them in sync.
+func isStudioProperImport(p string) bool {
+	if !strings.HasPrefix(p, "github.com/PithomLabs/miniapp-studio/") {
+		return false
+	}
+	for _, m := range []string{
+		"github.com/PithomLabs/miniapp-studio/kernel",
+		"github.com/PithomLabs/miniapp-studio/t1",
+	} {
+		if p == m || strings.HasPrefix(p, m+"/") {
+			return false
+		}
+	}
+	return true
+}
+
 func hasPathPrefix(path string, prefixes []string) bool {
 	for _, p := range prefixes {
 		if strings.HasPrefix(path, p) {
@@ -136,7 +157,13 @@ func CheckBoundary(pkgs []PackageImports, cfg BoundaryConfig) []Finding {
 			// carries non-test imports only, so this fires on
 			// production code; test-only Studio-harness imports
 			// (live conformance) stay permitted and documented.
-			if underDir(p.Dir, []string{"t1"}) && strings.HasPrefix(imp, "github.com/PithomLabs/miniapp-studio/") {
+			// G7 carve-out: kernel and t1 live under
+			// miniapp-studio/ but are NOT the control plane
+			// (kernel is t1's pinned leaf dependency; t1's own
+			// subtree is self-imports), so they are excluded
+			// here — same carve-out as the admit handoff
+			// boundary. Segment-exact: lookalikes do not match.
+			if underDir(p.Dir, []string{"t1"}) && isStudioProperImport(imp) {
 				out = append(out, Finding{
 					Rule:   "boundary/t1-imports-studio",
 					Module: p.Dir + ":" + imp,

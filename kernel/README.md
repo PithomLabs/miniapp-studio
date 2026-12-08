@@ -1,8 +1,7 @@
 # Miniapp Kernel v0 library (K1/K2/K3/K4/K6 in WU-KLIB)
 
 Closed, versioned Go surface per roadmap8.3 §3.7. Own Go module
-(`github.com/PithomLabs/miniapp-kernel`, placeholder path until the
-owner publishes): stdlib + pgx only — requiring it adds no Studio
+(`github.com/PithomLabs/miniapp-studio/kernel`, canonical path since G7): stdlib + pgx only — requiring it adds no Studio
 dependency, ever.
 
 Layout: `identity/` K1 · `tenant/` K2 · `authz/` K3 · `audit/` K4 ·

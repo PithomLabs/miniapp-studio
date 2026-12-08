@@ -114,14 +114,18 @@ const studioModule = "github.com/PithomLabs/miniapp-studio"
 // self-service listing cannot grant handoff authority (only a
 // justified admit:allow escapes, line by line).
 //
-// durable/ left this map with WU-RIVER-MOVE (now miniapp-t1/
-// durable, outside isStudioPath): minis import the T1 module
-// directly, allowed unless manifest-denied. The original pin
-// rationale stands relocated — minis author Class D steps
-// against its types (Define/Step/StepCtx/EffectKey); host power
-// inside (PGStore, MigrateUp, DueWakeups sweep) still needs a
-// pool the handler surface never provides (RU-A8). Symbol-level
-// fencing rides RTD4 if live evidence demands it.
+// durable/ left this map with WU-RIVER-MOVE (now miniapp-studio/
+// t1/durable). Since G7 the T1 subtree sits inside isStudioPath
+// but is explicitly carved out of this rule in
+// importDeniedByBoundary: minis import the T1 module directly,
+// allowed unless manifest-denied, judged by manifest +
+// classbind + transitive rules. The original pin rationale
+// stands relocated — minis author Class D steps against its
+// types (Define/Step/StepCtx/EffectKey); host power inside
+// (PGStore, MigrateUp, DueWakeups sweep) still needs a pool
+// the handler surface never provides (RU-A8). Symbol-level
+// fencing rides RTD4 if live evidence demands it. Kernel paths
+// are carved out the same way (judged by kernel rules).
 var studioContractPkgs = map[string]bool{
 	studioModule + "/spec":     true,
 	studioModule + "/genbuild": true,
@@ -153,9 +157,13 @@ func studioImportAllowed(p string) bool {
 
 // importDeniedByBoundary reports whether an import path violates the
 // handoff boundary: non-contract Studio paths always; manifest
-// denies by substring match.
+// denies by substring match. Kernel and T1 subtrees live under
+// miniapp-studio/ since G7 but are NOT judged here — kernel
+// rules (handler allow-list) own kernel paths and manifest +
+// classbind + transitive rules own t1 paths. Manifest denies
+// below still apply to every path, including those families.
 func importDeniedByBoundary(p string, denyImports []string) bool {
-	if isStudioPath(p) {
+	if isStudioPath(p) && !isKernelPath(p) && !isT1Path(p) {
 		return !studioContractPkgs[p]
 	}
 	for _, d := range denyImports {
@@ -1126,7 +1134,12 @@ func checkTransitive(m Manifest, mainMod string, pkgs []depPackage) []Finding {
 }
 
 // kernelModule is the Miniapp Kernel module path.
-const kernelModule = "github.com/PithomLabs/miniapp-kernel"
+const kernelModule = "github.com/PithomLabs/miniapp-studio/kernel"
+
+// t1Module is the Miniapp T1 module path. Single source for
+// exact-match rules (classbind markers); the boundary carve-out
+// in importDeniedByBoundary consults isT1Path, not literals.
+const t1Module = "github.com/PithomLabs/miniapp-studio/t1"
 
 // kernelHandlerAllow is the pinned kernel allow-list for HANDLER
 // files (union of workflow files globs): the value/type packages
@@ -1165,6 +1178,13 @@ func kernelImportDenied(p string) bool {
 // module (root or below).
 func isKernelPath(p string) bool {
 	return p == kernelModule || strings.HasPrefix(p, kernelModule+"/")
+}
+
+// isT1Path reports whether an import path belongs to the T1 module
+// (root or below). Segment-exact like isKernelPath: lookalikes such
+// as miniapp-studio/t1evil do not match.
+func isT1Path(p string) bool {
+	return p == t1Module || strings.HasPrefix(p, t1Module+"/")
 }
 
 // checkKernel enforces the B3 seal in handler files: kernel imports

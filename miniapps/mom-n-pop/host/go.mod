@@ -4,7 +4,7 @@ go 1.27.3
 
 require (
 	example.local/mom-n-pop v0.0.0
-	github.com/PithomLabs/miniapp-kernel v0.0.0-00010101000000-000000000000
+	github.com/PithomLabs/miniapp-studio/kernel v0.0.0-00010101000000-000000000000
 	github.com/PithomLabs/miniapp-studio/runtime v0.0.0
 	github.com/PithomLabs/miniapp-studio/sdk v0.0.0
 	github.com/jackc/pgx/v5 v5.13.0
@@ -14,7 +14,7 @@ require (
 
 require (
 	github.com/PithomLabs/miniapp-studio v0.0.0 // indirect
-	github.com/PithomLabs/miniapp-t1 v0.0.0-00010101000000-000000000000 // indirect
+	github.com/PithomLabs/miniapp-studio/t1 v0.0.0-00010101000000-000000000000 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.4 // indirect
@@ -31,12 +31,12 @@ require (
 
 replace example.local/mom-n-pop => ../
 
-replace github.com/PithomLabs/miniapp-kernel => ../../../kernel
+replace github.com/PithomLabs/miniapp-studio/kernel => ../../../kernel
 
 replace github.com/PithomLabs/miniapp-studio/runtime => ../../../runtime
 
 replace github.com/PithomLabs/miniapp-studio/sdk => ../../../sdk
 
-replace github.com/PithomLabs/miniapp-t1 => ../../../t1
+replace github.com/PithomLabs/miniapp-studio/t1 => ../../../t1
 
 replace github.com/PithomLabs/miniapp-studio => ../../../
