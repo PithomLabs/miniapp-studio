@@ -2,6 +2,7 @@ package dbenv
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -68,6 +69,28 @@ func TestNewRunDBName(t *testing.T) {
 // with CheckTestEndpoint. Its coverage moved to TestEndpointPolicy in
 // neon_test.go, where the old loopback accepts are now refusals by
 // approved architecture change (ADR-004/006) — not by test weakening.
+
+// TestCheckMajorVersionMatrix pins the PG18-only standard
+// hermetically: only major 18 (whatever the minor) is accepted,
+// every other major refused. Pure version numbers — no probe
+// server of any other major exists anywhere.
+func TestCheckMajorVersionMatrix(t *testing.T) {
+	for _, num := range []int{180000, 180007, 189999} {
+		if err := checkMajorVersion(num); err != nil {
+			t.Errorf("version %d refused, want accept: %v", num, err)
+		}
+	}
+	for _, num := range []int{0, -1, 150002, 160001, 170004, 190000} {
+		err := checkMajorVersion(num)
+		if err == nil {
+			t.Errorf("version %d accepted, want refusal", num)
+			continue
+		}
+		if got := err.Error(); !strings.Contains(got, "requires PostgreSQL 18") {
+			t.Errorf("version %d refusal %q lacks the contract phrase", num, got)
+		}
+	}
+}
 
 func redactURL(raw string) string {
 	if u, err := url.Parse(raw); err == nil {

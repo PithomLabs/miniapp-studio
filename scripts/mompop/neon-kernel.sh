@@ -5,7 +5,7 @@
 # explicitly. A LOCAL transcript is stamped LOCAL-ONLY and can NEVER
 # close VA-HOST — same shards, same assertions, wrong placement.)
 # DSN from the k18 file (see neon-bind.sh); versioned transcript.
-# PG16 retired 2026-12-04 (owner decision, repo-wide PG18 standard).
+# Repo-wide PG18-only standard (owner decision).
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=neon-lib.sh

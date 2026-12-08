@@ -1,0 +1,76 @@
+{
+  "at_utc": "2026-12-06T06:56:24Z",
+  "git_head": "b978ead82fc78731ca14bdf9cdbe706bf1506e81",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "d11f13363072d2ec8e31e9e04f562d858ded472852cad405c6a7d0da15b80efd",
+  "pg_image": "postgres:18-alpine",
+  "pg_image_id": "0115267ab5a5",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "template_db": "studio_test_run_2828447_1796540163_7dcc848e",
+  "template_fp": "65a7d259bcf677b5041ef8d7743b9e751e579974a573050c351a4c9ff3adf5b2",
+  "template_extensions": [
+    "plpgsql"
+  ],
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "39271",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 ./cmd/studio/"
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "pass": true,
+      "duration_s": 16.86,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 313,
+    "fail": 0,
+    "skip": 4
+  },
+  "skips": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestGatewayProvisionUnconfigured",
+      "reason": "T2: owner-terminal verb needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestGatewayCommandRoundTrip",
+      "reason": "T2: owner-terminal verb needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestProvisionFresh",
+      "reason": "T2: owner-terminal verb needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestProvisionRotationAndIdempotency",
+      "reason": "T2: owner-terminal verb needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    }
+  ],
+  "slowest_tests": null,
+  "first_error": "",
+  "exit_code": 0,
+  "started_utc": "2026-12-06T06:56:01Z",
+  "ended_utc": "2026-12-06T06:56:24Z",
+  "duration_s": 22.756598233
+}

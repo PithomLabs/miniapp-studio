@@ -1,0 +1,90 @@
+# Phase E verification evidence (hardening + acceptance)
+
+date: 2026-12-07T17:24Z (approx; closeout wall-clock)
+target: miniapp-studio 164d962 (peer gate+vision commits landed 17:03Z, before
+  all verification runs below) + miniapp-studio-ui worktree (no git)
+
+## 1. Closeout suites (all green, against current HEAD worktree)
+- UI `task check` → exit 0 (gofmt + vet + build)
+- UI `task test:live` (disposable PG18, -race) → exit 0, 5/5 packages
+- Studio `go test ./cmd/studio/ -count=1` → ok (17.7s)
+- Studio `PKGS='./server/' task dev:test:focused -- -run
+  'TestIntakeSubmit|TestKeptRoutesLive|TestRetiredRoutesGone|TestNoFrontendAssets'`
+  → local gate pass=9 fail=0 (proof:
+  plans/evidence/test-overhaul/localgate-20261207T172333Z-p1189883/proof.json)
+- Route-interference audit: no server test enumerates the mux (approval test
+  only serves ceremony routes through it); additive route provably safe.
+
+## 2. Final gate self-test, disposable PG18 + second-tenant fixture
+ui fingerprint: c3edaf7a7440edfd898bb68fa3a1c72aede7499efece93a3bca21641e76f33f7
+seed: session + 2 dev projects + SOS rows + dev2 tenant with foreign-p project,
+  intent, and pending approval. STUDIO_UI_GATE_FOREIGN_PROJECT=foreign-p.
+exit: 1 — SOLELY the designed rls negative control (mirror has no RLS).
+database: PASS | session: PASS | rls: FAIL (negative control, as designed)
+isolation: PASS (bogus + foreign probes empty — cross-tenant residual CLOSED)
+buckets: PASS (2 projects: needs=1 running=3 done=0)
+ceremony: PASS (1 link shape-ok; Studio not serving: connection refused)
+readonly: PASS (303/200/403/401/405 + intake 401/403; counts unchanged)
+cookieflags: PASS | prohibitions: PASS (composer live; live gates; no baseline; scope stated)
+Fixture creds + container removed after the run; transcript secret-clean.
+
+## 3. Hardening (this phase)
+- Token-never-in-HTML extended to refusal + ambiguous documents (tests).
+- Escaping audit: instruction (form + retry echo), receipt fields, project
+  names/IDs, CSRF/key echoes — all escaped or hex/UUID-shaped; bearer token
+  travels only in the relay Authorization header (asserted absent from bodies).
+- Limits: form 128KiB, instruction 32KiB, title 200 bytes rune-safe, relay
+  bodies capped both directions, Studio 64KiB cap + strict decode.
+- CSRF on the one POST route (double-submit, strict flags, no rotation);
+  every other POST still 405; UI DB transactions remain read-only (gate-proven).
+- No health inference added (no source); no shadow state; P1–P7 all preserved.
+
+## 4. Browser verification: NOT RUN (exact limitation)
+Probe 2026-12-08: no chromium/chrome/firefox binary, no playwright
+(py/node), no puppeteer in this environment. Per prompt §6, no heavyweight
+browser dependency was added for cosmetic testing. Static markup + served-
+HTML assertions cover structure; live render, project switching, milestone
+disclosure, and composer submission in a real browser remain owner-side
+(the owner has viewed the UI in their browser before).
+
+## 5. Residuals (all pre-existing or structural; none new)
+a. Cross-tenant gate proof: CLOSED by fixture (isolation: bogus + foreign
+   probes empty). A second PROD tenant was never required and never touched.
+b. Live ceremony click-through: RETAINED — needs Studio serving (Neon-bound,
+   owner terminal). Shape checks pass; live click is owner step 4 below.
+c. True UI→Studio→row composer end-to-end: owner-terminal (Studio serve is
+   Neon-policy-bound; agent cannot serve Studio locally). Exact owner steps
+   in the handoff; all legs proven separately live (endpoint on real PG18,
+   relay per-status incl. convergence, refusal-precedes-relay).
+d. Browser render: NOT RUN here (see §4); owner-viewable.
+
+## 6. Owner-terminal acceptance (exact commands)
+From miniapp-studio (Neon-bound dev DB, bearer terminal):
+  1. `task dev:seed-ui` — refreshes SOS rows + apps negative controls + dev
+     budget envelope (idempotent; refuses production).
+  2. `task dev:serve` — serve Studio (composer relay target + ceremony).
+From miniapp-studio-ui:
+  3. `task run` — serve the workspace (http://127.0.0.1:8081/).
+  4. In a browser: open the workspace, switch projects, expand evidence,
+     submit an instruction via the composer, confirm the acceptance
+     reference and the new intent under Running quietly; open one
+     ceremony link (closes residual b).
+  5. `task gate:integration` — expect 9/9 PASS on the real DB (rls PASS
+     there; counts needs≈1 running≈4+1 done≈2 with the fresh seed + your
+     submitted intent; prohibitions: composer live). Transcript lands in
+     plans/prompt80/evidence/gate-integration-vN.log.
+
+## 7. Shared-checkout audit (closeout)
+HEAD moved 4edfcbe → 8426440 → 164d962 (peer gate + vision commits, no
+overlap with prompt80 deps except mcp/noinvoke_test.go, a test file).
+My paths intact: server/intake_submit*.go (new), routes.go + headless_test.go
+(one line each), devseedui* + dev.go + Taskfile seed-ui hunks, prompt80/*,
+UI module. Peer/other paths untouched by me. localgate-latest.txt churn is
+local-gate harness self-capture from my verification runs (left as-is).
+No commits, branches, stashes, or resets performed.
+
+## Verdict
+Phase E gate green to the extent locally provable; owner-terminal steps
+(§6) close the remaining live legs. All P1–P7 preserved. Definition of
+done §7 items 1–10 verified as far as this environment permits; item 11
+(tracker accuracy) holds — this log + todo.md are current.

@@ -85,8 +85,7 @@ Per current trackers and evidence (see `plans/`):
   [docs/gateway-phase-a-evidence.md](docs/gateway-phase-a-evidence.md).
 - **B/C runtime** (M5): the K1–K8 kernel with durable tick/batch
   cancellation, fencing, and redrive — 26/26 acceptance rows with
-  Memory/PG18 race-enabled proof (M5 originally proved PG16+PG18;
-  Neon PG16 retired 2026-12-04)
+  Memory/PG18 race-enabled proof (M5 proved PG18).
   ([evidence](plans/evidence/wu-bc/rows-6-19-11-23-reverify.md)).
 - **Real local agent loop** (M3): MCP/tool unit suites, live Neon
   agent-cycle legs, and a real local coding-agent loop
@@ -142,8 +141,7 @@ narrow hosted proof owner-side after a green local proof.
 
 `task kernel:test:db` runs the PG18 adapter leg against an
 owner-managed Neon branch (see `task kernel:db:check` and
-[neon-branch-prerequisites](docs/architecture/neon-branch-prerequisites-v2.md);
-Neon PG16 retired 2026-12-04).
+[neon-branch-prerequisites](docs/architecture/neon-branch-prerequisites-v2.md)).
 Run `task policy:check` before adding or changing any dependency.
 
 ## Repository layout

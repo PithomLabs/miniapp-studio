@@ -57,7 +57,7 @@ func TestKeptRoutesLive(t *testing.T) {
 	if rec := doRequest(t, srv, http.MethodGet, "/readyz", ""); rec.Code != 200 {
 		t.Errorf("readyz = %d", rec.Code)
 	}
-	machine := []string{"/gw/v1/callback", "/v1/intake/fetch", "/v1/slack/events"}
+	machine := []string{"/gw/v1/callback", "/v1/intake/fetch", "/v1/intake/submit", "/v1/slack/events"}
 	for _, target := range machine {
 		rec := doRequest(t, srv, http.MethodPost, target, "")
 		if rec.Code == http.StatusNotFound {

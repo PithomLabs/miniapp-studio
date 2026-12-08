@@ -21,5 +21,5 @@ run the SAME `kerneltest` suites. Green on both = contract holds.
 
 Operate from the repo root (`kernel:` namespace — see
 `Taskfile.kernel.yml`): `task kernel:test` (T1, no DB),
-`task kernel:test:db` (T2, Neon PG18; PG16 retired 2026-12-04),
+`task kernel:test:db` (T2, Neon PG18),
 `task kernel:check` (static gate).

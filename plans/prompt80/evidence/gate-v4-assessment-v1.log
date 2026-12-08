@@ -1,0 +1,54 @@
+# gate-integration-v4 assessment (owner-terminal run, 2026-12-07T22:23:34Z)
+
+Verdict: PARTIAL — 6/9 PASS. NOT accepted as integration proof.
+Fingerprint c3edaf7a… matches final delivery code (current).
+
+## Per-check read
+- database/session/rls/isolation/ceremony: PASS. RLS forced 6/6, role
+  non-bypass, session tenant dev. Foreign probe unset (fixture cover
+  for cross-tenant stands from the agent self-test).
+- buckets: PASS, 2 projects needs=0 running=4 done=3 — EXACTLY the v3
+  counts. Consequences: (a) SOS-only counts hold with apps decoys +
+  budget row present; (b) the owner did NOT successfully re-run
+  `task dev:seed-ui` before v4 (a fresh seed would add Dec-08 projects
+  and a pending approval → 4 projects, needs≥1). Either skipped or failed.
+- readonly/cookieflags/prohibitions: FAIL — all three hang on page GETs
+  (client error / 5s timeouts awaiting headers) while GET / (auth +
+  ListProjects) succeeds and direct LoadFeed checks (buckets, ceremony)
+  pass. The page path adds LoadFeed + render to the root path.
+
+## Timeout diagnosis (open; prime suspect: slow LoadFeed)
+Direct-feed checks carry no per-op timeout; the HTTP checks time out at
+5s. A LoadFeed slower than 5s on the owner DB produces exactly this
+signature. v3 passed the same checks on the same code path, so a data or
+environment shift between the runs (or a concurrent lock/migration) is
+suspected — NOT a code hang (the page path gained no blocking call; render
+is pure; rand cannot block; template failure yields 503 with headers).
+Fixes deliberately WITHHELD pending evidence (no timeout masking, no
+speculative N+1 rewrite). Gate instrumented instead (this turn): readonly
+now reports the fetch error text + duration (it previously discarded the
+error), buckets reports slowest feed load in ms. One owner re-run with the
+instrumented gate discriminates slow-feed from transient/environmental.
+
+## Seed defect found in this turn (mine; FIXED)
+`dev seed-ui` used a DATELESS apps slug with a date-scoped app id: a second
+date's apps INSERT hit UNIQUE(tenant_id, slug) → DO NOTHING, then the
+deployments INSERT referenced the never-created app id → FK violation
+(`deployments_tenant_app_fkey`) → whole seed transaction rolled back.
+So any cross-date re-seed FAILED (exit ≠ 0) — consistent with v4's stale
+Dec-07-only rows. This also means studio_dev_ui very likely still lacks
+the budget envelope: composer submits would 403 until a successful re-seed.
+Fix: date-scoped slug (`ui-seed-excluded-<date>`), same per-date pattern as
+every other seed row. Regression: pure slug-scoping assertions +
+TestSeedUICrossDateConverges (live, real schema: date1 inserts, date2
+inserts, re-run converges to zero, 2 apps-lineage rows per table).
+RED proven (FK error verbatim), GREEN after fix (local gate pass=2).
+
+## Owner asks (one round trip)
+1. Paste the output of `task dev:seed-ui` (expect: success + N rows ensured
+   for the new date; proves the fix live and plants the budget envelope).
+2. Re-run `task gate:integration` (instrumented: buckets slowest-feed ms +
+   readonly fetch errors) and paste the new transcript path.
+3. State what else was running at 22:23Z (serve? serve-init? another gate?)
+   and roughly how long the v4 gate took wall-clock.
+On green: v5 acceptance + ceremony click + composer submit close the legs.

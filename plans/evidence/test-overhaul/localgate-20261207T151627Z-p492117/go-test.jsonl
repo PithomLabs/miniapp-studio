@@ -1,0 +1,6 @@
+{"ImportPath":"github.com/PithomLabs/miniapp-studio/store.test","Action":"build-output","Output":"# github.com/PithomLabs/miniapp-studio/store\n"}
+{"ImportPath":"github.com/PithomLabs/miniapp-studio/store.test","Action":"build-output","Output":"store/audit_chain_links_test.go:535:17: string literal not terminated\n"}
+{"ImportPath":"github.com/PithomLabs/miniapp-studio/store.test","Action":"build-fail"}
+{"Time":"2026-12-07T23:16:27.248298076+08:00","Action":"start","Package":"github.com/PithomLabs/miniapp-studio/store"}
+{"Time":"2026-12-07T23:16:27.248324266+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/store","Output":"FAIL\tgithub.com/PithomLabs/miniapp-studio/store [setup failed]\n","OutputType":"frame"}
+{"Time":"2026-12-07T23:16:27.248336689+08:00","Action":"fail","Package":"github.com/PithomLabs/miniapp-studio/store","Elapsed":0,"FailedBuild":"github.com/PithomLabs/miniapp-studio/store.test"}

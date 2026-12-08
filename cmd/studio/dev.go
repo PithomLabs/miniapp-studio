@@ -41,7 +41,7 @@ import (
 
 func runDev(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: studio dev <bind|setup|doctor|init|reset|test|fingerprint|diag-roles|serve-init|serve|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|invite-create|invite-accept|invite-revoke|invite-resend|invite-list|operator-offboard|capability-refresh|attest-record|attest-revoke|attest-list|sprite-smoke> [flags]")
+		return fmt.Errorf("usage: studio dev <bind|setup|doctor|init|reset|test|fingerprint|diag-roles|serve-init|serve|seed-ui|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|invite-create|invite-accept|invite-revoke|invite-resend|invite-list|operator-offboard|capability-refresh|attest-record|attest-revoke|attest-list|sprite-smoke> [flags]")
 	}
 	switch args[0] {
 	case "bind":
@@ -66,6 +66,8 @@ func runDev(args []string) error {
 		return runDevServeInit(args[1:])
 	case "serve":
 		return runDevServe(args[1:])
+	case "seed-ui":
+		return runDevSeedUI(args[1:])
 	case "secrets-validate":
 		return runDevSecretsValidate(args[1:], os.Stdout)
 	case "secrets-plan":
@@ -105,7 +107,7 @@ func runDev(args []string) error {
 	case "sprite-smoke":
 		return runDevSpriteSmoke(args[1:], os.Stdout)
 	default:
-		return fmt.Errorf("unknown dev command %q (want bind|setup|doctor|init|reset|test|fingerprint|diag-roles|serve-init|serve|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|invite-create|invite-accept|invite-revoke|invite-resend|invite-list|operator-offboard|capability-refresh|attest-record|attest-revoke|attest-list|sprite-smoke)", args[0])
+		return fmt.Errorf("unknown dev command %q (want bind|setup|doctor|init|reset|test|fingerprint|diag-roles|serve-init|serve|seed-ui|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|invite-create|invite-accept|invite-revoke|invite-resend|invite-list|operator-offboard|capability-refresh|attest-record|attest-revoke|attest-list|sprite-smoke)", args[0])
 	}
 }
 

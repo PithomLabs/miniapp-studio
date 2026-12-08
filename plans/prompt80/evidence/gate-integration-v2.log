@@ -1,0 +1,32 @@
+# Integration gate evidence
+
+date: 2026-12-07T16:12:16Z
+ceremony_base: http://127.0.0.1:8080
+foreign_probe: false
+ui fingerprint: 03c11ccd6cd5ffc78fc37fb78e969eea62500301ac8b8c37f809730716eefe45
+
+## database: PASS
+user=studio_app version=18.7 (3190d2f)
+
+## session: PASS
+tenant=dev binding=dev-operator expires=2026-12-08T03:44:38Z
+
+## rls: PASS
+forced on 6/6 tables; role non-bypass
+
+## isolation: PASS
+bogus probe empty (foreign probe unset: SKIP-grade coverage)
+
+## buckets: PASS
+2 projects: needs=1 running=4 done=2
+
+## ceremony: PASS
+1 links match http://127.0.0.1:8080/v1/approvals/dev/* (probe: Get "http://127.0.0.1:8080/v1/approvals/dev/ui-seed-20261207-appr-1": dial tcp 127.0.0.1:8080: connect: connection refused)
+
+## readonly: PASS
+303/200/403/401/405; counts unchanged
+
+## prohibitions: PASS
+composer disabled; baseline dated
+
+exit: 0

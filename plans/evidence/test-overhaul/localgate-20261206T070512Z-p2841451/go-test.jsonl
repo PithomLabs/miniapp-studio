@@ -1,0 +1,5 @@
+{"Time":"2026-12-06T15:05:12.503666496+08:00","Action":"start","Package":"github.com/PithomLabs/miniapp-studio/server"}
+{"Time":"2026-12-06T15:05:12.516822761+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/server","Output":"testing: warning: no tests to run\n"}
+{"Time":"2026-12-06T15:05:12.516923582+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/server","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-12-06T15:05:12.518879709+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/server","Output":"ok  \tgithub.com/PithomLabs/miniapp-studio/server\t0.015s [no tests to run]\n"}
+{"Time":"2026-12-06T15:05:12.518905448+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/server","Elapsed":0.015}

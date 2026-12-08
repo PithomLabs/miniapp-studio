@@ -73,7 +73,8 @@ func TestAppRoleNameLiteral(t *testing.T) {
 // TestNoProdDbenvImport proves the shared environment contract stays
 // out of production request paths. Only the test harness itself, the
 // `studio dev` command surface (dev.go, bind.go, devserve.go,
-// devbroker.go, devinvite.go, devrefresh.go, devattest.go), the
+// devbroker.go, devinvite.go, devrefresh.go, devattest.go,
+// devseedui.go), the
 // migrate boundary-enforcement point (migrate.go), the audited
 // pool constructor (pool.go), the CLI boundary/policy commands
 // (dsncheck.go, configcred.go, mcp.go — main package, endpoint
@@ -155,6 +156,14 @@ func TestNoProdDbenvImport(t *testing.T) {
 		if rel == filepath.Join("cmd", "studio", "devattest.go") {
 			return
 		}
+		// devseedui.go is the same `studio dev` command surface
+		// (owner-terminal seed-ui for local UI review); identical
+		// justification as devbroker.go. It touches only policy,
+		// production-guard, and pinned-pool symbols — no test
+		// credential, no provisioning.
+		if rel == filepath.Join("cmd", "studio", "devseedui.go") {
+			return
+		}
 		// store/migrate.go: endpoint policy + pinned pools only, enforced
 		// by TestMigrateDbenvSymbolRestriction below.
 		if rel == filepath.Join("store", "migrate.go") {
@@ -232,6 +241,7 @@ func TestPolicyOnlyDbenvSymbolRestriction(t *testing.T) {
 		filepath.Join("cmd", "studio", "dsncheck.go"),
 		filepath.Join("cmd", "studio", "configcred.go"),
 		filepath.Join("cmd", "studio", "mcp.go"),
+		filepath.Join("cmd", "studio", "devseedui.go"),
 	}
 	banned := []string{
 		"TestRoleName", "TestRolePassword", "EnsureClusterRoles",

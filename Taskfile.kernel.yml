@@ -1,4 +1,4 @@
-# Kernel v0 library tasks. TB8: Neon-only (D2) — the Docker PG16/18 flow is
+# Kernel v0 library tasks. TB8: Neon-only (D2) — the Docker flow is
 # retired. T2 legs consume owner-managed Neon branch URLs; see
 # docs/architecture/neon-branch-prerequisites-v1.md (Kernel T2 legs).
 version: "3"
@@ -10,7 +10,7 @@ tasks:
       - command -v go
 
   db:check:
-    desc: Verify Neon test-branch binding for kernel T2 legs (fail-closed; PG18 only — PG16 retired 2026-12-04)
+    desc: Verify Neon test-branch binding for kernel T2 legs (fail-closed; PG18 only)
     cmds:
       - 'test -n "$KERNEL_PG18_TEST_URL" || { echo "KERNEL_PG18_TEST_URL unset: provision a Neon PG18 branch per docs/architecture/neon-branch-prerequisites-v2.md"; exit 1; }'
 
@@ -23,7 +23,7 @@ tasks:
       - go test -json ./... -race -count=1 | python3 ../scripts/ci/countcheck.py --label kernel --expect-pass 200 --expect-skip 53 --expect-pkskip 8
 
   test:db:
-    desc: T2 adapter conformance on Neon PG18 branch (race-enabled per WU-BC M5; PG16 retired 2026-12-04)
+    desc: T2 adapter conformance on Neon PG18 branch (race-enabled per WU-BC M5)
     dir: kernel
     deps: [db:check]
     cmds:

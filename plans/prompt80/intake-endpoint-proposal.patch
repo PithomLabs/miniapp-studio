@@ -1,0 +1,324 @@
+# P5 proposal: Studio-owned browser-intake endpoint (Roadmap A composer)
+#
+# Decision record: plans/prompt80/intake-decision.md
+# Status: PROPOSED — not applied. Applies only on owner approval + peer notice.
+# Scope: 2 new files + 2 one-line hunks. No migration, no intent.go change,
+# no headless-guard marker touched (verified by inspection below).
+#
+# Apply (owner runs after approval; agent must not self-apply):
+#   git apply plans/prompt80/intake-endpoint-proposal.patch
+# Verify:
+#   gofmt -l server/ ; go vet ./server/ ; task dev:test (server package incl.)
+
+diff --git a/server/intake_submit.go b/server/intake_submit.go
+new file mode 100644
+--- /dev/null
++++ b/server/intake_submit.go
+@@ -0,0 +1,106 @@
++package server
++
++// Browser-driven intent intake (Roadmap A composer): POST
++// /v1/intake/submit {"project_id","idempotency_key","title",
++// "narrative_markdown"} with Authorization: Bearer <operator
++// session token> → 200 receipt | 400 invalid | 401 bad token |
++// 403 no budget envelope | 404 unknown project | 503 unavailable.
++//
++// Machine surface, headless-rule safe: JSON in/out, bearer auth
++// resolved through the session table (no cookies, no HTML, no
++// operator pages). Tenant and audit attribution come from the
++// validated session, never client input — the same rule as the MCP
++// intent.submit tool, with which this endpoint shares SubmitIntent
++// and IntentSubmitRequest.Validate.
++
++import (
++	"encoding/json"
++	"errors"
++	"io"
++	"net/http"
++	"strings"
++
++	"github.com/PithomLabs/miniapp-studio/mcp"
++	"github.com/PithomLabs/miniapp-studio/store"
++)
++
++// maxSubmitBytes caps the submit body: 32KiB narrative plus the
++// JSON envelope (mirrors the ceremony's 64KiB cap).
++const maxSubmitBytes = 64 * 1024
++
++// operatorAuthority is the audit authority kind for
++// operator-session-driven submits (cf. the MCP principal classes).
++const operatorAuthority = "operator"
++
++func (s *Server) handleIntakeSubmit(w http.ResponseWriter, r *http.Request) {
++	token, ok := bearerToken(r)
++	if !ok {
++		http.Error(w, `{"error":"bearer token required"}`, http.StatusUnauthorized)
++		return
++	}
++	sess, err := store.New(s.pool).Lookup(r.Context(), store.HashToken(token))
++	if err != nil {
++		if errors.Is(err, store.ErrNoSession) {
++			http.Error(w, `{"error":"intake refused"}`, http.StatusUnauthorized)
++			return
++		}
++		http.Error(w, `{"error":"unavailable"}`, http.StatusServiceUnavailable)
++		return
++	}
++	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxSubmitBytes))
++	if err != nil {
++		http.Error(w, `{"error":"body too large"}`, http.StatusBadRequest)
++		return
++	}
++	var in mcp.IntentSubmitRequest
++	dec := json.NewDecoder(strings.NewReader(string(raw)))
++	dec.DisallowUnknownFields()
++	if err := dec.Decode(&in); err != nil {
++		http.Error(w, `{"error":"invalid arguments"}`, http.StatusBadRequest)
++		return
++	}
++	if err := in.Validate(); err != nil {
++		http.Error(w, `{"error":"invalid arguments"}`, http.StatusBadRequest)
++		return
++	}
++	rec, err := s.SubmitIntent(r.Context(), sess.TenantID, mcp.IntentSubmission{
++		ProjectID: in.ProjectID, Agent: sess.BindingID,
++		AuthorityKind: operatorAuthority, AuthorityID: sess.BindingID,
++		IdemKey: in.IdempotencyKey, Title: in.Title,
++		Narrative: in.NarrativeMarkdown, BusinessCtx: in.BusinessContext,
++	})
++	if err != nil {
++		// SubmitIntent's own error strings, matched in-package:
++		// unknown project, missing budget envelope, else outage.
++		// The project check is tenant-scoped, so 404 reveals
++		// nothing across tenants.
++		switch {
++		case strings.Contains(err.Error(), "unknown project"):
++			http.Error(w, `{"error":"unknown project"}`, http.StatusNotFound)
++		case strings.Contains(err.Error(), "no budget envelope"):
++			http.Error(w, `{"error":"no budget envelope","code":"budget"}`, http.StatusForbidden)
++		default:
++			http.Error(w, `{"error":"unavailable"}`, http.StatusServiceUnavailable)
++		}
++		return
++	}
++	w.Header().Set("Content-Type", "application/json")
++	_ = json.NewEncoder(w).Encode(map[string]any{
++		"intent_id": rec.ID, "version": rec.Version,
++		"digest": rec.Digest, "state": rec.State, "duplicate": rec.Duplicate,
++	})
++}
++
++// bearerToken extracts the Authorization bearer token. Empty or
++// malformed headers refuse (no ambient auth: possession only).
++func bearerToken(r *http.Request) (string, bool) {
++	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
++	if !ok {
++		return "", false
++	}
++	token = strings.TrimSpace(token)
++	if token == "" {
++		return "", false
++	}
++	return token, true
++}
+diff --git a/server/intake_submit_test.go b/server/intake_submit_test.go
+new file mode 100644
+--- /dev/null
++++ b/server/intake_submit_test.go
+@@ -0,0 +1,171 @@
++package server
++
++// DB-backed tests for the browser-intake endpoint. Convention mirrors
++// the fetch endpoint tests: owner pool seeds, server pool serves.
++// Requires TEST_DATABASE_URL (same gate as the rest of server/).
++
++import (
++	"context"
++	"encoding/json"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/PithomLabs/miniapp-studio/orch"
++	"github.com/PithomLabs/miniapp-studio/store"
++)
++
++func doBearerRequest(t *testing.T, srv *Server, target, token, body string) *httptest.ResponseRecorder {
++	t.Helper()
++	req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(body))
++	req.Header.Set("Content-Type", "application/json")
++	if token != "" {
++		req.Header.Set("Authorization", "Bearer "+token)
++	}
++	rec := httptest.NewRecorder()
++	srv.Handler().ServeHTTP(rec, req)
++	return rec
++}
++
++func seedSubmitProject(t *testing.T, tenant, project string) {
++	t.Helper()
++	ctx := context.Background()
++	if _, err := ownerPool(t).Exec(ctx,
++		`INSERT INTO studio.projects (tenant_id, id, name) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
++		tenant, project, "Submit probe"); err != nil {
++		t.Fatalf("seed project: %v", err)
++	}
++}
++
++func seedSubmitBudget(t *testing.T, tenant string) {
++	t.Helper()
++	if err := orch.SetCeiling(context.Background(), ownerPool(t), tenant, "plan", orch.UnitMinor, 1000000); err != nil {
++		t.Fatalf("seed budget: %v", err)
++	}
++}
++
++func mintSubmitToken(t *testing.T, tenant, binding string) string {
++	t.Helper()
++	ctx := context.Background()
++	if err := store.UpsertOperator(ctx, ownerPool(t), tenant, binding, true); err != nil {
++		t.Fatalf("upsert operator: %v", err)
++	}
++	token, _, err := store.New(ownerPool(t)).Create(ctx, tenant, binding, time.Now())
++	if err != nil {
++		t.Fatalf("mint session: %v", err)
++	}
++	return token
++}
++
++type submitReceipt struct {
++	IntentID  string `json:"intent_id"`
++	Version   int64  `json:"version"`
++	Digest    string `json:"digest"`
++	State     string `json:"state"`
++	Duplicate bool   `json:"duplicate"`
++}
++
++func TestIntakeSubmitAcceptsAndConverges(t *testing.T) {
++	srv, _ := testServer(t)
++	seedSubmitProject(t, testTenant, "p-submit-1")
++	seedSubmitBudget(t, testTenant)
++	token := mintSubmitToken(t, testTenant, testBinding)
++	body := `{"project_id":"p-submit-1","idempotency_key":"123e4567-e89b-42d3-a456-426614174000",` +
++		`"title":"Handle invoices","narrative_markdown":"Read the inbox nightly."}`
++	rec := doBearerRequest(t, srv, "/v1/intake/submit", token, body)
++	if rec.Code != http.StatusOK {
++		t.Fatalf("submit = %d, want 200: %s", rec.Code, rec.Body.String())
++	}
++	var first submitReceipt
++	if err := json.Unmarshal(rec.Body.Bytes(), &first); err != nil {
++		t.Fatalf("receipt: %v", err)
++	}
++	if first.IntentID == "" || first.Digest == "" || first.State != "submitted" || first.Duplicate {
++		t.Fatalf("receipt = %+v, want fresh submitted receipt", first)
++	}
++	again := doBearerRequest(t, srv, "/v1/intake/submit", token, body)
++	if again.Code != http.StatusOK {
++		t.Fatalf("resubmit = %d, want 200", again.Code)
++	}
++	var second submitReceipt
++	if err := json.Unmarshal(again.Body.Bytes(), &second); err != nil {
++		t.Fatalf("receipt: %v", err)
++	}
++	if !second.Duplicate || second.IntentID != first.IntentID {
++		t.Fatalf("resubmit = %+v, want duplicate convergence on %s", second, first.IntentID)
++	}
++	var n int
++	if err := ownerPool(t).QueryRow(context.Background(),
++		`SELECT count(*) FROM studio.intents WHERE tenant_id = $1 AND idempotency_key = $2`,
++		testTenant, "123e4567-e89b-42d3-a456-426614174000").Scan(&n); err != nil {
++		t.Fatalf("count: %v", err)
++	}
++	if n != 1 {
++		t.Fatalf("intent rows = %d, want exactly 1 (no duplicate work)", n)
++	}
++}
++
++func TestIntakeSubmitRejectsBadToken(t *testing.T) {
++	srv, _ := testServer(t)
++	body := `{"project_id":"p-submit-1","idempotency_key":"123e4567-e89b-42d3-a456-426614174010",` +
++		`"title":"x","narrative_markdown":"y"}`
++	if rec := doBearerRequest(t, srv, "/v1/intake/submit", "bogus-token", body); rec.Code != http.StatusUnauthorized {
++		t.Fatalf("bogus token = %d, want 401", rec.Code)
++	}
++	if rec := doBearerRequest(t, srv, "/v1/intake/submit", "", body); rec.Code != http.StatusUnauthorized {
++		t.Fatalf("missing token = %d, want 401", rec.Code)
++	}
++}
++
++func TestIntakeSubmitValidatesBody(t *testing.T) {
++	srv, _ := testServer(t)
++	seedSubmitProject(t, testTenant, "p-submit-2")
++	seedSubmitBudget(t, testTenant)
++	token := mintSubmitToken(t, testTenant, testBinding)
++	bodies := map[string]string{
++		"bad uuid":    `{"project_id":"p-submit-2","idempotency_key":"nope","title":"t","narrative_markdown":"n"}`,
++		"empty title": `{"project_id":"p-submit-2","idempotency_key":"123e4567-e89b-42d3-a456-426614174021","title":"","narrative_markdown":"n"}`,
++		"long title":  `{"project_id":"p-submit-2","idempotency_key":"123e4567-e89b-42d3-a456-426614174022","title":"` + strings.Repeat("t", 201) + `","narrative_markdown":"n"}`,
++		"long narrative": `{"project_id":"p-submit-2","idempotency_key":"123e4567-e89b-42d3-a456-426614174023","title":"t","narrative_markdown":"` +
++			strings.Repeat("n", 33*1024) + `"}`,
++		"unknown field": `{"project_id":"p-submit-2","idempotency_key":"123e4567-e89b-42d3-a456-426614174024","title":"t","evil":1}`,
++	}
++	for name, body := range bodies {
++		if rec := doBearerRequest(t, srv, "/v1/intake/submit", token, body); rec.Code != http.StatusBadRequest {
++			t.Fatalf("%s = %d, want 400: %s", name, rec.Code, rec.Body.String())
++		}
++	}
++	unknown := `{"project_id":"p-submit-nope","idempotency_key":"123e4567-e89b-42d3-a456-426614174025","title":"t","narrative_markdown":"n"}`
++	if rec := doBearerRequest(t, srv, "/v1/intake/submit", token, unknown); rec.Code != http.StatusNotFound {
++		t.Fatalf("unknown project = %d, want 404", rec.Code)
++	}
++}
++
++func TestIntakeSubmitRefusesWithoutBudget(t *testing.T) {
++	srv, _ := testServer(t)
++	// Fresh tenant: operator + project + session exist, but no
++	// orch_budgets row — the fail-closed precondition fires.
++	seedSubmitProject(t, "t-nobudget", "p-nobudget-1")
++	token := mintSubmitToken(t, "t-nobudget", "op-nobudget")
++	body := `{"project_id":"p-nobudget-1","idempotency_key":"123e4567-e89b-42d3-a456-426614174030",` +
++		`"title":"t","narrative_markdown":"n"}`
++	if rec := doBearerRequest(t, srv, "/v1/intake/submit", token, body); rec.Code != http.StatusForbidden {
++		t.Fatalf("no budget = %d, want 403", rec.Code)
++	}
++}
++
++func TestIntakeSubmitIsTenantScoped(t *testing.T) {
++	srv, _ := testServer(t)
++	seedSubmitProject(t, testTenant, "p-submit-3")
++	seedSubmitBudget(t, "t-nobudget")
++	// Tenant t-nobudget's session submits against testTenant's
++	// project: the tenant-scoped project check refuses.
++	token := mintSubmitToken(t, "t-nobudget", "op-nobudget")
++	body := `{"project_id":"p-submit-3","idempotency_key":"123e4567-e89b-42d3-a456-426614174031",` +
++		`"title":"t","narrative_markdown":"n"}`
++	if rec := doBearerRequest(t, srv, "/v1/intake/submit", token, body); rec.Code != http.StatusNotFound {
++		t.Fatalf("cross-tenant submit = %d, want 404", rec.Code)
++	}
++}
+diff --git a/server/routes.go b/server/routes.go
+--- a/server/routes.go
++++ b/server/routes.go
+@@ -23,6 +23,9 @@ func (s *Server) routes() {
+ 	// Bundle fetch authenticates by single-use ref, not operator
+ 	// session.
+ 	mux.HandleFunc("POST /v1/intake/fetch", s.handleIntakeFetch)
++	// Intent submit authenticates by operator bearer token,
++	// resolved through the session table (Roadmap A composer).
++	mux.HandleFunc("POST /v1/intake/submit", s.handleIntakeSubmit)
+ 	// Slack events authenticate by HMAC, not operator session.
+ 	mux.HandleFunc("POST /v1/slack/events", s.handleSlackEvents)
+ 	// Human approval ceremony (O1): localhost-only, enforced
+diff --git a/server/headless_test.go b/server/headless_test.go
+--- a/server/headless_test.go
++++ b/server/headless_test.go
+@@ -57,7 +57,7 @@ func TestKeptRoutesLive(t *testing.T) {
+ 	if rec := doRequest(t, srv, http.MethodGet, "/readyz", ""); rec.Code != 200 {
+ 		t.Errorf("readyz = %d", rec.Code)
+ 	}
+-	machine := []string{"/gw/v1/callback", "/v1/intake/fetch", "/v1/slack/events"}
++	machine := []string{"/gw/v1/callback", "/v1/intake/fetch", "/v1/intake/submit", "/v1/slack/events"}
+ 	for _, target := range machine {
+ 		rec := doRequest(t, srv, http.MethodPost, target, "")
+ 		if rec.Code == http.StatusNotFound {

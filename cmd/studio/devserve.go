@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -496,6 +497,17 @@ func runDevServe(args []string) error {
 		"STUDIO_OPERATORS_FILE="+p.operators,
 		"MINIAPP_KEYS_FILE="+p.keys,
 		"MINIAPP_GRANTS_FILE="+p.grants,
+		// The child derives its endpoint policy from the environment
+		// only (ownerPolicy): forward the file-loaded branch binding
+		// so `task dev:serve` stays bare. Identities only, same trust
+		// domain — the parent already holds them for CheckEndpoint.
+		"NEON_PROJECT_ID="+pol.ProjectID,
+		"NEON_BRANCH_ID="+pol.BranchID,
+		"NEON_PARENT_BRANCH="+pol.ParentBranch,
+		"NEON_PROJECT_NAME="+pol.ProjectName,
+		"NEON_BRANCH_NAME="+pol.BranchName,
+		"NEON_ENDPOINT_HOSTS="+strings.Join(pol.Hosts, ","),
+		"NEON_BRANCH_PROTECTED="+strconv.FormatBool(pol.Protected),
 	)
 	fmt.Printf("dev serve: Studio on http://%s (tenant %q; stop with Ctrl-C)\n", strings.TrimSpace(*listen), marker.Tenant)
 	if err := cmd.Run(); err != nil {

@@ -1,7 +1,7 @@
 # Neon Branch Prerequisites v2 (per-environment)
 
-Supersedes v1 (preserved byte-identical): PG16 retired 2026-12-04
-(owner decision; PG18-only standard, matching dbenv.WantPGMajor).
+Supersedes v1 (preserved byte-identical): repo-wide PG18-only
+standard (owner decision, matching dbenv.WantPGMajor).
 
 | Field | Value |
 |---|---|
@@ -51,9 +51,9 @@ default branch, never a localhost fallback.
   `task kernel:test:db` (PG18 leg, `-race`).
 - No superuser-dependent statements in kernel migrations/tests (verified TB8),
   so `neon_superuser`-membership roles suffice.
-- Docker `kernel-pg16/18` flow is retired (TB8); historical references in
+- Docker kernel-pg flow is retired (TB8); historical references in
   evidence docs and old prompts are left intact as archive.
-- Neon PG16 retired 2026-12-04 (owner decision); v1 kept as archive.
+- Repo-wide PG18-only standard (owner decision); v1 kept as archive.
 
 ## Residuals (explicit, not silent)
 

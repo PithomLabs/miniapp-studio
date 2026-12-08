@@ -1,0 +1,55 @@
+{
+  "at_utc": "2026-12-06T07:19:11Z",
+  "git_head": "b978ead82fc78731ca14bdf9cdbe706bf1506e81",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "7c374a909e083e548bcc7ba33ca81c78242417e8f209eba04350ea9825275108",
+  "pg_image": "postgres:18-alpine",
+  "pg_image_id": "0115267ab5a5",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "template_db": "studio_test_run_2870767_1796541548_354b5e8b",
+  "template_fp": "3b16374ec1bc9b3bd845c171ac583d9d2287d43a922b8f53e8d0be577ac579e0",
+  "template_extensions": [
+    "plpgsql"
+  ],
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "32769",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 -run TestBudgetStatus|TestSubmitPlan ./server/"
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "pass": false,
+      "duration_s": 0.529,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 3,
+    "fail": 1,
+    "skip": 0
+  },
+  "skips": null,
+  "slowest_tests": null,
+  "first_error": "github.com/PithomLabs/miniapp-studio/server TestSubmitPlanBudgetFit: --- FAIL: TestSubmitPlanBudgetFit (0.07s)",
+  "exit_code": 1,
+  "started_utc": "2026-12-06T07:19:06Z",
+  "ended_utc": "2026-12-06T07:19:11Z",
+  "duration_s": 5.662977852
+}

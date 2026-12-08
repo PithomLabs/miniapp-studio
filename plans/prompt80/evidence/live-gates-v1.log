@@ -1,0 +1,29 @@
+# Live gates evidence — v1 (milestone 3)
+
+date: 2026-12-08
+studio HEAD: 4edfcbe43018536743a01b7237e265f436727b8d (shared checkout;
+only my devseedui files + seed-ui hunks touched by me)
+
+## Contract
+
+plans/prompt80/milestone-gates.md freezes the predicates. Discovery:
+no gate/milestone table exists in Studio (000001–000065 searched);
+projectstate.go is the precedent (blockers derived from row
+predicates). B0/B1 derive from project-scoped rows; B2–B5 are
+unverified-with-cause (no tenant/app proxies, ever).
+
+## Unit + integration suites (exit 0)
+
+- UI: task check + task test:live → 5/5 packages ok (derivation
+  matrix, strip render, live pg legs incl. read-only).
+- Studio affected: cmd/studio seed test ok; clicontract ok.
+
+## Live self-test vs disposable PG18 (observed)
+
+seed verb → 12 rows; mint → session; UI page strip:
+  B0 blocked · B1 passed · B2/B3/B4/B5 unverified
+gate transcript: database/session/isolation/buckets/ceremony/
+readonly/prohibitions PASS; rls FAIL (mirror has no RLS —
+negative control, production PASS already proven in
+gate-integration-v2.log). Baseline copy absent from page (0 hits).
+All temp containers, servers, and secret files removed; port free.

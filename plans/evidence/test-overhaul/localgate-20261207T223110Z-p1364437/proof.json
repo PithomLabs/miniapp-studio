@@ -1,0 +1,56 @@
+{
+  "at_utc": "2026-12-07T22:31:10Z",
+  "git_head": "b716a31a35d41079f55f6ddd5a12d2a63bb73299",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "945e24389079e7f3950ff15f23c8d18cfc81352a7268a9a6e5a17c280e0f693d",
+  "pg_image": "postgres:18-alpine",
+  "pg_image_id": "0115267ab5a5",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "template_db": "studio_test_run_1364437_1796682666_b459c095",
+  "template_fp": "65087840f6151d7143107aa5424c29a555f3172d3ee3c5aaeabe8dddc6b0ff53",
+  "template_extensions": [
+    "pgcrypto",
+    "plpgsql"
+  ],
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "45341",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 -run TestSeedPlanIDsAndDigests|TestSeedUICrossDateConverges ./cmd/studio/"
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "pass": true,
+      "duration_s": 0.307,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 2,
+    "fail": 0,
+    "skip": 0
+  },
+  "skips": null,
+  "slowest_tests": null,
+  "first_error": "",
+  "exit_code": 0,
+  "started_utc": "2026-12-07T22:31:03Z",
+  "ended_utc": "2026-12-07T22:31:10Z",
+  "duration_s": 6.439669556
+}

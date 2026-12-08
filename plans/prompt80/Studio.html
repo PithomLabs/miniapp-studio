@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio</title>
+<style>
+:root{
+  --bg:#faf8f4; --surface:#fff; --surface-2:#f4f0e8;
+  --line:#e8e3d8; --line-strong:#d4cdbf;
+  --ink:#1a1917; --ink-2:#4a4842; --muted:#6b6a66; --dim:#a8a49b;
+  --accent:#2f4a3a; --accent-hover:#243c2e;
+  --green:#3f7a5a; --amber:#b27a2f;
+  --serif:'Iowan Old Style','Charter',Georgia,serif;
+  --sans:-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--bg);color:var(--ink);font-family:var(--sans);
+  font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased;
+}
+.shell{display:flex;flex-direction:column;min-height:100dvh;max-width:760px;margin:0 auto;padding:0 24px}
+
+/* chrome */
+.chrome{display:flex;justify-content:space-between;align-items:center;padding:20px 0 12px;position:sticky;top:0;background:var(--bg);z-index:10}
+.brand{font-family:var(--serif);font-size:19px;font-weight:500;letter-spacing:-.02em}
+.chrome-actions{display:flex;gap:4px}
+.iconbtn{background:none;border:none;padding:8px 14px;font:inherit;font-size:13px;color:var(--muted);cursor:pointer;border-radius:8px;display:flex;align-items:center;gap:6px}
+.iconbtn:hover{background:var(--surface-2);color:var(--ink)}
+.status-dot{width:6px;height:6px;border-radius:50%;background:var(--green)}
+
+/* feed */
+.feed{flex:1;padding-bottom:100px}
+
+/* day headline */
+.day{padding:32px 0 40px}
+.day-date{font-size:13px;color:var(--muted);letter-spacing:.02em;text-transform:uppercase;margin-bottom:20px}
+.headline{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+.headline-number{font-family:var(--serif);font-size:clamp(40px,6vw,52px);font-weight:400;letter-spacing:-.03em;line-height:1;color:var(--ink)}
+.headline-context{font-size:14px;color:var(--muted);line-height:1.4}
+
+/* groups */
+.group{margin-bottom:40px}
+.group-head{display:flex;align-items:baseline;gap:10px;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.group-title{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}
+.group-count{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.group-hint{font-size:12px;color:var(--muted);margin-left:auto;font-style:italic}
+
+/* decision card */
+.decision{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:10px;transition:border-color .15s,box-shadow .15s}
+.decision:hover{border-color:var(--line-strong);box-shadow:0 1px 3px rgba(0,0,0,.03)}
+.decision-title{font-size:16px;font-weight:600;letter-spacing:-.01em;color:var(--ink);margin-bottom:4px}
+.decision-meta{font-size:13.5px;color:var(--ink-2);margin-bottom:12px}
+.decision-meta .sep{color:var(--dim);margin:0 8px}
+.decision-context{font-size:14px;color:var(--muted);margin-bottom:16px;padding:10px 14px;background:var(--surface-2);border-radius:8px;line-height:1.5}
+.decision-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+/* buttons */
+.btn{font:inherit;font-size:14px;font-weight:500;padding:9px 18px;border-radius:9px;border:1px solid transparent;cursor:pointer;transition:background .1s,border-color .1s}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{background:var(--accent-hover)}
+.btn-secondary{background:var(--surface);color:var(--ink);border-color:var(--line-strong)}
+.btn-secondary:hover{background:var(--surface-2)}
+.btn-ghost{background:none;color:var(--muted);padding:9px 10px}
+.btn-ghost:hover{color:var(--ink)}
+
+/* details (evidence expansion) */
+.details{margin-top:14px;padding-top:14px;border-top:1px solid var(--line);display:none}
+.decision.expanded .details{display:block}
+.detail-row{display:flex;gap:16px;padding:6px 0;font-size:13.5px}
+.detail-label{color:var(--muted);flex:0 0 100px;font-size:12.5px}
+.detail-value{color:var(--ink-2);flex:1}
+
+/* running quietly */
+.quiet{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.quiet-row{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line);font-size:14px}
+.quiet-row:last-child{border-bottom:none}
+.quiet-what{display:flex;align-items:center;gap:10px;color:var(--ink-2)}
+.quiet-what .indicator{width:6px;height:6px;border-radius:50%;background:var(--green);opacity:.6}
+.quiet-status{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+
+/* done today */
+.receipt{display:flex;align-items:baseline;gap:14px;padding:11px 2px;font-size:14px;color:var(--ink-2);cursor:pointer;border-radius:6px;transition:background .1s}
+.receipt:hover{background:var(--surface-2)}
+.receipt-time{font-size:12.5px;color:var(--dim);font-variant-numeric:tabular-nums;flex:0 0 64px}
+.receipt-what{flex:1}
+.receipt-what strong{font-weight:500;color:var(--ink)}
+.receipt-arrow{color:var(--dim);font-size:12px;opacity:0;transition:opacity .1s}
+.receipt:hover .receipt-arrow{opacity:1}
+
+/* composer */
+.composer{position:fixed;bottom:0;left:0;right:0;padding:16px 24px 20px;background:linear-gradient(to top,var(--bg) 60%,transparent);display:flex;justify-content:center;z-index:20}
+.composer-inner{width:100%;max-width:712px;display:flex;gap:8px;background:var(--surface);border:1px solid var(--line-strong);border-radius:12px;padding:6px 6px 6px 16px;box-shadow:0 2px 12px rgba(0,0,0,.04);transition:border-color .15s,box-shadow .15s}
+.composer-inner:focus-within{border-color:var(--accent);box-shadow:0 2px 16px rgba(47,74,58,.08)}
+.composer-input{flex:1;border:none;background:none;font:inherit;font-size:14.5px;color:var(--ink);padding:8px 0;outline:none}
+.composer-input::placeholder{color:var(--dim)}
+.composer-send{background:var(--accent);color:#fff;border:none;border-radius:8px;width:36px;height:36px;font-size:15px;cursor:pointer;display:grid;place-items:center}
+.composer-send:hover{background:var(--accent-hover)}
+
+@media(max-width:600px){
+  .shell{padding:0 16px}
+  .day{padding:24px 0 32px}
+  .composer{padding:12px 16px 16px}
+  .headline-number{font-size:40px}
+  .detail-row{flex-direction:column;gap:2px}
+  .detail-label{flex:none}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="chrome">
+    <div class="brand">Studio</div>
+    <div class="chrome-actions">
+      <button class="iconbtn"><span class="status-dot"></span> Running</button>
+      <button class="iconbtn" title="Settings">⋯</button>
+    </div>
+  </header>
+
+  <main class="feed">
+    <section class="day">
+      <div class="day-date">Tuesday · December 9</div>
+      <div class="headline">
+        <div class="headline-number">$14,280</div>
+        <div class="headline-context">cleared this week<br>↑ 23% from last week</div>
+      </div>
+    </section>
+
+    <section class="group">
+      <div class="group-head">
+        <span class="group-title">Needs you</span>
+        <span class="group-count">2</span>
+        <span class="group-hint">nothing else needs your attention</span>
+      </div>
+
+      <article class="decision">
+        <div class="decision-title">Review invoice INV-1042</div>
+        <div class="decision-meta">
+          Acme Corp
+          <span class="sep">·</span>
+          $420.50 billed, PO says $402.00
+        </div>
+        <div class="decision-context">
+          Amount mismatch on a previously trusted vendor. I found 3 similar invoices last quarter — all legitimate rounding differences from a rate change.
+        </div>
+        <div class="decision-actions">
+          <button class="btn btn-primary">Approve</button>
+          <button class="btn btn-secondary">Not yet</button>
+          <button class="btn btn-ghost" data-toggle>See details</button>
+        </div>
+        <div class="details">
+          <div class="detail-row"><div class="detail-label">Source</div><div class="detail-value">INV-1042.pdf · received 9:14am from ap@acme.example</div></div>
+          <div class="detail-row"><div class="detail-label">Rule</div><div class="detail-value">Approval required when billed amount differs from PO by more than 1%</div></div>
+          <div class="detail-row"><div class="detail-label">If approved</div><div class="detail-value">Payment scheduled for Friday. NetSuite updated. Receipt recorded.</div></div>
+          <div class="detail-row"><div class="detail-label">Already checked</div><div class="detail-value">Vendor identity ✓ · PO exists ✓ · Duplicate scan ✓ · Prior payment history ✓</div></div>
+        </div>
+      </article>
+
+      <article class="decision">
+        <div class="decision-title">Sign off Q4 compliance report</div>
+        <div class="decision-meta">
+          56 decisions receipted
+          <span class="sep">·</span>
+          due Friday
+        </div>
+        <div class="decision-context">
+          All 56 decisions this quarter have been reviewed, receipted, and cross-checked against policy. Report is ready for your signature.
+        </div>
+        <div class="decision-actions">
+          <button class="btn btn-primary">Sign off</button>
+          <button class="btn btn-secondary">Not yet</button>
+          <button class="btn btn-ghost" data-toggle>See details</button>
+        </div>
+        <div class="details">
+          <div class="detail-row"><div class="detail-label">Coverage</div><div class="detail-value">100% · every decision bound to a receipt</div></div>
+          <div class="detail-row"><div class="detail-label">If signed</div><div class="detail-value">Filed with the regulator. Full audit trail attached.</div></div>
+        </div>
+      </article>
+    </section>
+
+    <section class="group">
+      <div class="group-head">
+        <span class="group-title">Running quietly</span>
+        <span class="group-hint">no action needed</span>
+      </div>
+      <div class="quiet">
+        <div class="quiet-row"><div class="quiet-what"><span class="indicator"></span>Matching invoices to purchase orders</div><div class="quiet-status">47 today · 0 stuck</div></div>
+        <div class="quiet-row"><div class="quiet-what"><span class="indicator"></span>Watching compliance events</div><div class="quiet-status">1,240 seen · 14 escalated</div></div>
+        <div class="quiet-row"><div class="quiet-what"><span class="indicator"></span>Syncing vendor records to NetSuite</div><div class="quiet-status">3 in flight</div></div>
+      </div>
+    </section>
+
+    <section class="group">
+      <div class="group-head">
+        <span class="group-title">Done today</span>
+        <span class="group-count">23</span>
+        <span class="group-hint">every action receipted</span>
+      </div>
+      <div class="receipt">
+        <div class="receipt-time">3:42pm</div>
+        <div class="receipt-what"><strong>Paid $2,300</strong> to Initech · INV-1039</div>
+        <div class="receipt-arrow">→</div>
+      </div>
+      <div class="receipt">
+        <div class="receipt-time">2:18pm</div>
+        <div class="receipt-what"><strong>Synced 3 vendor records</strong> to NetSuite</div>
+        <div class="receipt-arrow">→</div>
+      </div>
+      <div class="receipt">
+        <div class="receipt-time">11:05am</div>
+        <div class="receipt-what"><strong>Resolved 12 invoice exceptions</strong> automatically</div>
+        <div class="receipt-arrow">→</div>
+      </div>
+      <div class="receipt">
+        <div class="receipt-time">9:30am</div>
+        <div class="receipt-what"><strong>Matched 38 invoices</strong> to their purchase orders</div>
+        <div class="receipt-arrow">→</div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="composer">
+    <div class="composer-inner">
+      <input class="composer-input" placeholder="Ask or tell Studio anything…" />
+      <button class="composer-send" aria-label="Send">→</button>
+    </div>
+  </footer>
+</div>
+
+<script>
+document.querySelectorAll('[data-toggle]').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    const card=btn.closest('.decision');
+    card.classList.toggle('expanded');
+    btn.textContent=card.classList.contains('expanded')?'Hide details':'See details';
+  });
+});
+</script>
+</body>
+</html>

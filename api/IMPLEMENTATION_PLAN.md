@@ -444,7 +444,7 @@ evidence under `api/evidence/` (phase logs), Docker-first per §H.
   fail-closed error (no handler run); KeyedBy serializes (parallel
   test). Tests: +commit/rollback/deny/RO-allow-reads; −write-in-
   Query, −deny-runs-handler, −lock-escape-after-rollback. Evidence:
-  api/evidence/ph2-v1.log (Docker PG18 per §H; PG16 retired 2026-12-04). Deps: PH1. Out:
+  api/evidence/ph2-v1.log (Docker PG18 per §H). Deps: PH1. Out:
   HTTP ingress (PH10 example wires httpbound; executor is
   transport-free), Start (PH4/PH7).
 - WU-2.2 A conformance slice. Objective: §G A-rows as runnable suite
@@ -700,7 +700,7 @@ neither; this section binds FUTURE implementation.)
 - Required version from the repo matrix: PG18 (kernel PG suites
   target the PG18 branch — Taskfile.kernel.yml; dbenv gates PG18
   for Neon prod; miniapp1 precedent: postgres:18-alpine).
-  PG16 retired repo-wide 2026-12-04 (owner decision); prompt77 S0
+  Repo-wide PG18-only standard (owner decision); prompt77 S0
   dual-version record stands as point-in-time archive. Future api/
   Docker fixtures: `postgres:18-alpine` (implementation resolves
   the exact tag + records).

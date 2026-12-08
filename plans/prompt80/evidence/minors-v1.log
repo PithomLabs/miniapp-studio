@@ -1,0 +1,30 @@
+# Minors burn-down evidence — v1
+
+date: 2026-12-08
+studio HEAD: 4edfcbe43018536743a01b7237e265f436727b8d (shared checkout; my hunks intact)
+
+## Closed (each RED→GREEN, full suite green after)
+
+- 8 terminal-intent states → Done via linked decision + labeled fallback
+- 10 approval scopes rendered as evidence pair
+- 11 PathEscape on redirect Location, ceremony URLs, switcher links
+- 12 template renders to buffer; render failure → 503 (renderPage unit-tested)
+- 13 server timeouts via tested constructor + graceful SIGINT/SIGTERM
+  shutdown (verified live: 401 served, shutdown logged, port freed)
+- 14 transactions read-only (live leg proves INSERT refused)
+- 15 dead ApprovalRow fields removed
+- 16 ceremony base trailing-slash trim; empty DSN file names itself
+- 17 route tests: LoadFeed-503, empty-root-200, unknown-404, HEAD-200
+- 18-half Ready rationale already in ui-contract.md (no code)
+
+## Incidental find
+
+- Unknown paths redirected (303) instead of 404 (`GET /` catch-all);
+  fixed with path check in handleRoot, covered by test.
+
+## Gates (exit 0)
+
+- task check (gofmt empty + vet + build)
+- task test:live (5/5 packages ok incl. read-only live leg)
+- Studio shared checkout builds (cmd/studio); my hunks byte-intact
+  (Taskfile +8, dev.go +4/-2); peer paths untouched.

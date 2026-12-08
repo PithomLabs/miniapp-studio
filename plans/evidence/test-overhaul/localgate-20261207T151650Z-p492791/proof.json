@@ -1,0 +1,56 @@
+{
+  "at_utc": "2026-12-07T15:16:50Z",
+  "git_head": "d8dc089fdad4004990f708825f0327d56fed0164",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "324b2461dcbc2f287a27c77442be361562c19e1cabb5d4cede9568b9ebab3f63",
+  "pg_image": "postgres:18-alpine",
+  "pg_image_id": "0115267ab5a5",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "template_db": "studio_test_run_492791_1796656607_45da2c48",
+  "template_fp": "48f34679dc0a3be6d6a980985599f520a2f1c34dffcce9610befc8d4abf32945",
+  "template_extensions": [
+    "pgcrypto",
+    "plpgsql"
+  ],
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "44993",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 -run TestAuditChainLink|TestAuditChainAppRole ./store/..."
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/store",
+      "pass": false,
+      "duration_s": 1.029,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 4,
+    "fail": 9,
+    "skip": 0
+  },
+  "skips": null,
+  "slowest_tests": null,
+  "first_error": "github.com/PithomLabs/miniapp-studio/store TestAuditChainLinkInversionPair: --- FAIL: TestAuditChainLinkInversionPair (0.23s)",
+  "exit_code": 1,
+  "started_utc": "2026-12-07T15:16:44Z",
+  "ended_utc": "2026-12-07T15:16:50Z",
+  "duration_s": 5.503170675
+}

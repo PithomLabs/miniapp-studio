@@ -1,0 +1,53 @@
+# Gate 4 evidence — v1
+
+date: 2026-12-07
+studio HEAD: d8dc089fdad4004990f708825f0327d56fed0164 (zero Studio diff)
+ui module fingerprint: 848f45629cfe2ef4c10d1b2030530503edd6764d5057f2eb887cd4bcbd1a6d31
+ui module: github.com/PithomLabs/miniapp-studio-ui (unversioned working dir)
+
+## Static gates (exit 0)
+
+command: task check  (gofmt empty + go vet ./... + go build ./...)
+result: pass
+
+## Full suite with live leg (exit 0)
+
+command: task test:live  (disposable PG18, mirrored schema, go test -race ./...)
+result:
+  ok  github.com/PithomLabs/miniapp-studio-ui/cmd/studio-ui
+  ok  github.com/PithomLabs/miniapp-studio-ui/internal/ui
+notes: TestPGReader ran unskipped (PASS) incl. tenant-isolation,
+expired-session, and revoked-session assertions; container
+destroyed by trap. Earlier dedicated run also observed PASS.
+
+## Final review (fresh context, read-only)
+
+reviewer: subagent 01a25102 (general-purpose), all 16 module files
+read fully, Studio sources spot-checked.
+verdict: Ready to merge — With fixes. Critical: none. Important: 6,
+all fixed in one pass, each RED→GREEN with green suite:
+  1. DB outage misreported as 401 → 503 split (TestDBOutageIs503Not401)
+  2. oldest decision won plan link → newest wins (TestPlanLinksNewestDecision)
+  3. unlinked approved plan vanished → updated_at fallback + label (view tests)
+  4. Running/Done rows lacked evidence → disclosures added (page tests)
+  5. strip lacked evidence → counts + unavailable lines (TestStripShowsEvidenceCounts)
+  6. live leg lacked isolation proof → tenant-b/expired/revoked seeds (TestPGReader)
+folded with disclosure: #7 ListProjects predicate (entailed by 6),
+#9 decided-without-decided_at → updated_at (same fallback as 3),
+#18 receipt-time UTC normalization (same template edit as 4).
+deferred minors: 8, 10, 11, 12, 13, 14, 15, 16, 17, half of 18 —
+see tracker activity log / final message.
+
+## Static markup checks (exit 0)
+
+lang, title, details/summary, aria-labels, viewport,
+prefers-reduced-motion present; zero script tags and zero inline
+handlers; ceremony links absolute. Live browser render NOT RUN
+(no headless browser on this machine).
+
+## Cleanup
+
+disposable PG18 container studio-ui-pgtest-1 removed; smoke server
+stopped and port verified free. No Studio files changed except
+plans/prompt80 docs (plan, tracker, contract map, ui-contract,
+evidence logs). No commits (not authorized).

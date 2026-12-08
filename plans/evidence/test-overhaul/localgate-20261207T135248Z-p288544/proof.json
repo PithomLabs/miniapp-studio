@@ -1,0 +1,77 @@
+{
+  "at_utc": "2026-12-07T13:52:48Z",
+  "git_head": "f52c58f0bf882197f55f27034b7f281d52bd8a9d",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "9817094d05c5304bfb3525ecb60ad9189613f9d019bd41a21c76f2d659de20a9",
+  "pg_image": "postgres:18-alpine",
+  "pg_image_id": "0115267ab5a5",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "template_db": "studio_test_run_288544_1796651523_8e6c8d91",
+  "template_fp": "48f34679dc0a3be6d6a980985599f520a2f1c34dffcce9610befc8d4abf32945",
+  "template_extensions": [
+    "pgcrypto",
+    "plpgsql"
+  ],
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "39979",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 ./store/..."
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/store",
+      "pass": false,
+      "duration_s": 43.344,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 77,
+    "fail": 9,
+    "skip": 4
+  },
+  "skips": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/store",
+      "test": "TestStudioLookupSetRepair",
+      "reason": "T2: requires Neon non-superuser role model (superuser clusters show no auto-membership row)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/store",
+      "test": "TestSOSNeonCompatDB",
+      "reason": "T2: Neon compat needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/store",
+      "test": "TestPromotionDryRunDB",
+      "reason": "T2: dry-run needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/store",
+      "test": "TestPromotionRehearsalNeon",
+      "reason": "T2: Neon rehearsal needs a bound branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    }
+  ],
+  "slowest_tests": null,
+  "first_error": "github.com/PithomLabs/miniapp-studio/store TestAuditChainConcurrentAppends: --- FAIL: TestAuditChainConcurrentAppends (0.14s)",
+  "exit_code": 1,
+  "started_utc": "2026-12-07T13:52:00Z",
+  "ended_utc": "2026-12-07T13:52:48Z",
+  "duration_s": 47.729132732
+}

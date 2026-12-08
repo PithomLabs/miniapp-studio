@@ -1,0 +1,29 @@
+{"Time":"2026-12-06T16:04:49.72922283+08:00","Action":"start","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio"}
+{"Time":"2026-12-06T16:04:49.740163045+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckMatch"}
+{"Time":"2026-12-06T16:04:49.740211486+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckMatch","Output":"=== RUN   TestContractCheckMatch\n","OutputType":"frame"}
+{"Time":"2026-12-06T16:04:49.740238698+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckMatch","Output":"    contract_test.go:13: match err = contract check: read manifest: open ../admit/testdata/pass-v3/miniapp.json: no such file or directory\n","OutputType":"error"}
+{"Time":"2026-12-06T16:04:49.740253666+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckMatch","Output":"--- FAIL: TestContractCheckMatch (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T16:04:49.740261461+08:00","Action":"fail","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckMatch","Elapsed":0}
+{"Time":"2026-12-06T16:04:49.740269957+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckMismatchJSON"}
+{"Time":"2026-12-06T16:04:49.740274976+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckMismatchJSON","Output":"=== RUN   TestContractCheckMismatchJSON\n","OutputType":"frame"}
+{"Time":"2026-12-06T16:04:49.74030308+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckMismatchJSON","Output":"--- PASS: TestContractCheckMismatchJSON (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T16:04:49.740309492+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckMismatchJSON","Elapsed":0}
+{"Time":"2026-12-06T16:04:49.740314531+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckUsage"}
+{"Time":"2026-12-06T16:04:49.740319461+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckUsage","Output":"=== RUN   TestContractCheckUsage\n","OutputType":"frame"}
+{"Time":"2026-12-06T16:04:49.740329109+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckUsage","Output":"usage: studio contract check \u003cdir\u003e [--manifest miniapp.json] [--format text|json]\n"}
+{"Time":"2026-12-06T16:04:49.740334559+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckUsage","Output":"\n"}
+{"Time":"2026-12-06T16:04:49.740338747+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckUsage","Output":"verbs:\n"}
+{"Time":"2026-12-06T16:04:49.740343827+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckUsage","Output":"  check           derive the v3 contract from source and compare with declared\n"}
+{"Time":"2026-12-06T16:04:49.740349047+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckUsage","Output":"usage: studio contract check \u003cdir\u003e [--manifest miniapp.json] [--format text|json]\n"}
+{"Time":"2026-12-06T16:04:49.740353555+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckUsage","Output":"\n"}
+{"Time":"2026-12-06T16:04:49.740357242+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckUsage","Output":"verbs:\n"}
+{"Time":"2026-12-06T16:04:49.740362342+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckUsage","Output":"  check           derive the v3 contract from source and compare with declared\n"}
+{"Time":"2026-12-06T16:04:49.740367381+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckUsage","Output":"usage: studio contract check \u003cdir\u003e [--manifest miniapp.json] [--format text|json]\n"}
+{"Time":"2026-12-06T16:04:49.7403719+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckUsage","Output":"\n"}
+{"Time":"2026-12-06T16:04:49.740375477+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckUsage","Output":"verbs:\n"}
+{"Time":"2026-12-06T16:04:49.740379705+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckUsage","Output":"  check           derive the v3 contract from source and compare with declared\n"}
+{"Time":"2026-12-06T16:04:49.740386307+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckUsage","Output":"--- PASS: TestContractCheckUsage (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-06T16:04:49.740391266+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Test":"TestContractCheckUsage","Elapsed":0}
+{"Time":"2026-12-06T16:04:49.740399402+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-12-06T16:04:49.742019478+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Output":"FAIL\tgithub.com/PithomLabs/miniapp-studio/cmd/studio\t0.013s\n","OutputType":"frame"}
+{"Time":"2026-12-06T16:04:49.742035138+08:00","Action":"fail","Package":"github.com/PithomLabs/miniapp-studio/cmd/studio","Elapsed":0.013}

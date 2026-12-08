@@ -1,0 +1,12 @@
+{"Time":"2026-12-07T09:29:49.264624971+08:00","Action":"start","Package":"github.com/PithomLabs/miniapp-studio/server"}
+{"Time":"2026-12-07T09:29:49.275394972+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/server","Test":"TestGoldenVendorDrift"}
+{"Time":"2026-12-07T09:29:49.2754363+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/server","Test":"TestGoldenVendorDrift","Output":"=== RUN   TestGoldenVendorDrift\n","OutputType":"frame"}
+{"Time":"2026-12-07T09:29:49.275866419+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/server","Test":"TestGoldenVendorDrift","Output":"--- PASS: TestGoldenVendorDrift (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-07T09:29:49.275881557+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/server","Test":"TestGoldenVendorDrift","Elapsed":0}
+{"Time":"2026-12-07T09:29:49.276178192+08:00","Action":"run","Package":"github.com/PithomLabs/miniapp-studio/server","Test":"TestMomNPopVendorDrift"}
+{"Time":"2026-12-07T09:29:49.276186658+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/server","Test":"TestMomNPopVendorDrift","Output":"=== RUN   TestMomNPopVendorDrift\n","OutputType":"frame"}
+{"Time":"2026-12-07T09:29:49.276602028+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/server","Test":"TestMomNPopVendorDrift","Output":"--- PASS: TestMomNPopVendorDrift (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-07T09:29:49.276609663+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/server","Test":"TestMomNPopVendorDrift","Elapsed":0}
+{"Time":"2026-12-07T09:29:49.276897921+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/server","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-12-07T09:29:49.278375021+08:00","Action":"output","Package":"github.com/PithomLabs/miniapp-studio/server","Output":"ok  \tgithub.com/PithomLabs/miniapp-studio/server\t0.014s\n"}
+{"Time":"2026-12-07T09:29:49.27839+08:00","Action":"pass","Package":"github.com/PithomLabs/miniapp-studio/server","Elapsed":0.014}
