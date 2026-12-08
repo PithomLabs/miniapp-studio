@@ -236,7 +236,7 @@ Studio `receipts`/`broker`/`sessions` as design precedent only
 (`identity/`, `tenant/`, `audit/`, `idempotency/`, `pgstore/`,
 `kerneltest/`). Excludes: K3/K5/K7/K8 (WU-KEFFECT), runtimes.
 Deps: none. Acceptance: kerneltest K1/K2/K4/K6 suites green;
-adapter installs into a scratch Miniapp DB; PG18 CI legs (PG16 retired 2026-12-04).
+adapter installs into a scratch Miniapp DB; PG18 CI legs.
 Tests: T1+T2. Evidence: conformance report + migration pair.
 Risks: contract misread — contain by freezing API review before
 store code; rollback = unused new module, zero blast radius.
