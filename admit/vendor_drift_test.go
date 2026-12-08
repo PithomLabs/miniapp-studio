@@ -14,12 +14,10 @@ import (
 	"testing"
 )
 
-func TestGoldenVendorDrift(t *testing.T) {
-	// The vendored SDK copy must stay byte-identical to sdk/
-	// (a drifted vendor would validate against stale shapes).
-	assertVendorDrift(t, "golden-summarizer")
-}
-
+// NOTE (P1 migration): golden-summarizer moved to PithomLabs/miniapps
+// (sdk pinned at v0.1.3; byte-identity proven at migration). Its drift
+// coverage now lives in the miniapps repo gates; only in-repo trees
+// keep drift tests here.
 func TestMomNPopVendorDrift(t *testing.T) {
 	assertVendorDrift(t, "mom-n-pop")
 }
