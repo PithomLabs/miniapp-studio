@@ -1,0 +1,2 @@
+task: [mcp:test] go test ./mcp/ -race -count=1
+ok  	github.com/PithomLabs/miniapp-studio/mcp	3.289s

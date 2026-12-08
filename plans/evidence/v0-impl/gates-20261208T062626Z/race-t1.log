@@ -1,0 +1,5 @@
+task: [t1:test] test -z "$(gofmt -l .)"
+task: [t1:test] go vet ./...
+task: [t1:test] go test -json ./... -race -count=1 | python3 ../scripts/ci/countcheck.py --label t1 --expect-pass 178 --expect-skip 22 --expect-pkskip 1
+countcheck[t1]: pass=178 skip=22 pkskip=1 (expected pass=178 skip=22 pkskip=1)
+countcheck[t1]: clean

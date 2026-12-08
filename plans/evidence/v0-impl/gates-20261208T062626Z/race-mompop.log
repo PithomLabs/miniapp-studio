@@ -1,0 +1,5 @@
+task: [mompop:test] test -z "$(gofmt -l .)"
+task: [mompop:test] go vet ./...
+task: [mompop:test] go test -json ./... -race -count=1 | python3 ../../../scripts/ci/countcheck.py --label mompop --expect-pass 103 --expect-skip 15 --expect-pkskip 0
+countcheck[mompop]: pass=103 skip=15 pkskip=0 (expected pass=103 skip=15 pkskip=0)
+countcheck[mompop]: clean
