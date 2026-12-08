@@ -27,6 +27,11 @@ github.com/PithomLabs/miniapp-studio
 github.com/PithomLabs/miniapp-studio/cmd/hostexec
 github.com/PithomLabs/miniapp-studio/internal/schemaeval
 
+# CLASS (1): SIGKILL-orphan regression — local-gate-only by design
+# (spawns and kills a real gate run; meaningless hermetically).
+# Runs in every local gate; skips elsewhere with cause.
+github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestReapsSigkilledOrphan
+
 # CLASS (1) [expect: SOS_BOOTSTRAP_DSN unset]: run via task vision:sos:bootstrap
 github.com/PithomLabs/miniapp-studio/scripts/vision TestVisionSOSBootstrap
 

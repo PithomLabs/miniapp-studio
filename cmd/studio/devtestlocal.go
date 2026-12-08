@@ -28,6 +28,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -38,7 +39,12 @@ import (
 )
 
 const (
-	localPGImage     = "postgres:18-alpine"
+	// Canonical test database image: pure digest form (tag
+	// recorded here for humans; the digest is the identity).
+	// Resolved 2026-12-08 from postgres:18-alpine; refresh
+	// deliberately (one line here + the identical CI service
+	// line) on security rebuilds.
+	localPGImage     = "postgres@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71"
 	localConnectDB   = "postgres"
 	localReadyTries  = 60
 	localReadyPause  = time.Second
@@ -138,9 +144,14 @@ func runDevTestLocal(args []string) error {
 	laneFlag := fs.String("lane", "normal", "test lane: normal (default), extended, or all")
 	raceFlag := fs.Bool("race", false, "run go test with -race (slower; required pre-release check)")
 	keep := fs.Bool("keep", false, "leave the container and run dir for debugging (default: reap)")
+	prune := fs.Bool("prune", false, "remove dead-owner gate containers and exit (no tests run)")
+	force := fs.Bool("force", false, "with --prune: also remove live and legacy containers (explicit authorization)")
 	evidenceDir := fs.String("evidence-dir", "", "directory for the proof record (default: plans/evidence/test-overhaul)")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *prune {
+		return runPrune(context.Background(), *force)
 	}
 	started := time.Now().UTC()
 	root, err := repoRoot()
@@ -149,6 +160,14 @@ func runDevTestLocal(args []string) error {
 	}
 	// Docker preflight first: actionable failure, never a fallback.
 	if err := dockerPreflight(); err != nil {
+		return err
+	}
+	// Orphan sweep before starting ours: SIGKILL-class death
+	// bypasses in-process reaping, so every run reaps dead
+	// owners first (safe mode only — live containers kept).
+	containerName := localContainerName()
+	if _, _, err := sweepManagedOrphans(context.Background(), realDockerRunner, containerName, false,
+		func(f string, a ...any) { fmt.Printf("dev test: "+f+"\n", a...) }); err != nil {
 		return err
 	}
 	imageID, err := dockerImageID(localPGImage)
@@ -175,7 +194,7 @@ func runDevTestLocal(args []string) error {
 	// cmd.Wait returns); the goroutine is a backstop for hangs
 	// outside the child wait. sync.Once, not a bare flag: the
 	// two paths race by construction (P7-2 interrupt finding).
-	container := localContainerName()
+	container := containerName
 	var reapOnce sync.Once
 	reap := func() {
 		if *keep {
@@ -317,11 +336,14 @@ func dockerPreflight() error {
 }
 
 func dockerImageID(image string) (string, error) {
-	out, err := exec.Command("docker", "images", "--format", "{{.ID}}", image).CombinedOutput()
+	// inspect (not `images` filtering): the list filter cannot
+	// match digest references, while inspect resolves tags,
+	// digests, and combos identically — presence + ID in one.
+	out, err := exec.Command("docker", "image", "inspect", "--format", "{{.Id}}", image).CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("dev test: docker images: %w", err)
+		return "", fmt.Errorf("dev test: image %s not present locally (pull it, then re-run; refusing to substitute another database)", image)
 	}
-	id := strings.TrimSpace(strings.Split(string(out), "\n")[0])
+	id := strings.TrimSpace(string(out))
 	if id == "" {
 		return "", fmt.Errorf("dev test: image %s not present locally (pull it, then re-run; refusing to substitute another database)", image)
 	}
@@ -334,8 +356,18 @@ func dockerRm(name string) {
 
 func dockerRunPG(ctx context.Context, container string, port int, password string) error {
 	dockerRm(container)
-	cmd := exec.CommandContext(ctx, "docker", "run", "-d",
+	// Owner identity labels for the out-of-band reaper (pid +
+	// process start time defeat PID reuse); --rm clears the
+	// corpse if the daemon itself stops the container.
+	start, err := procStartTicks(os.Getpid())
+	if err != nil {
+		start = "unknown" // degraded: pid-only checks downstream
+	}
+	cmd := exec.CommandContext(ctx, "docker", "run", "-d", "--rm",
 		"--name", container,
+		"--label", labelManaged+"=true",
+		"--label", labelPID+"="+strconv.Itoa(os.Getpid()),
+		"--label", labelStart+"="+start,
 		"-e", "POSTGRES_PASSWORD="+password,
 		"-e", "POSTGRES_DB="+localConnectDB,
 		"-p", fmt.Sprintf("127.0.0.1:%d:5432", port),

@@ -17,7 +17,11 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres@sha256:bb6e70add742cd868fb62cb3b2f67d1dd2bdd2b65a521e778420748753687c60
+      # Pinned to the canonical PG18 digest (same identity as the
+      # local gate's localPGImage; resolved 2026-12-08 from
+      # postgres:18-alpine). Version alignment only — provisioning
+      # shape untouched per T1 notice.
+      image: postgres@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
         env:
           POSTGRES_USER: studio
           POSTGRES_PASSWORD: studio-ci

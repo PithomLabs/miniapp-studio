@@ -70,7 +70,11 @@ type RunBackend interface {
 
 // dockerImage pins the sandbox toolchain (recorded on runs;
 // changing it is a validator change, not invisible drift).
-const dockerImage = "golang:1.24-bookworm"
+// Canonical sandbox image: pure digest form (tag recorded
+// for humans; the digest is the identity). Resolved
+// 2026-12-08 from golang:1.24-bookworm; refresh deliberately
+// on toolchain rebuilds.
+const dockerImage = "golang@sha256:1a6d4452c65dea36aac2e2d606b01b4a029ec90cc1ae53890540ce6173ea77ac"
 
 // dockerSandbox runs go build/vet/test in an ephemeral,
 // network-less container: source read-only, scratch workdir

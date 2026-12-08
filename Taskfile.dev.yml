@@ -349,6 +349,11 @@ tasks:
     cmds:
       - '{{.STUDIO}} dev test {{if .PKGS}}--pkgs {{.PKGS}}{{end}} {{.CLI_ARGS}}'
 
+  test:prune:
+    desc: "Remove dead-owner local-gate containers (safe default; -- --force also removes live ones)"
+    cmds:
+      - '{{.STUDIO}} dev test --prune {{.CLI_ARGS}}'
+
   test:neon:
     desc: Narrow hosted proof (preflight + Docker-proof gate + T2 suite; needs bind files; PROOF=path pins a proof) — OWNER TERMINAL ONLY
     preconditions:

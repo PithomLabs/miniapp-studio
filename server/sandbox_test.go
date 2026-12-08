@@ -41,7 +41,7 @@ func TestSandboxFlagsPinned(t *testing.T) {
 		"/src:ro", "/work",
 		"GOPROXY=off", "GOSUMDB=sum.golang.org", "GOFLAGS=-mod=mod",
 		"--memory=2g", "--cpus=2", "--pids-limit=256",
-		"golang:1.24-bookworm",
+		"golang@sha256:",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("flags lack %q: %s", want, joined)
@@ -65,7 +65,7 @@ func TestSandboxSpecDigest(t *testing.T) {
 	// self-consistent (recomputes from the body — no golden
 	// bytes, since uid/gid vary by runner).
 	spec := sandboxSpec(dockerImage, "sha256:"+strings.Repeat("0", 64), "mod")
-	for _, want := range []string{"network=none", "golang:1.24-bookworm", "GOPROXY=off", "spec_sha256:"} {
+	for _, want := range []string{"network=none", "golang@sha256:", "GOPROXY=off", "spec_sha256:"} {
 		if !strings.Contains(spec, want) {
 			t.Fatalf("spec lacks %q:\n%s", want, spec)
 		}
