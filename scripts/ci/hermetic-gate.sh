@@ -6,6 +6,13 @@
 # Needs: go toolchain, python3, git + docker present (absence changes
 # skip behavior and fails against the pinned list — by design).
 set -u
+# pipefail: go's exit status is load-bearing. Without it, a go test
+# process that dies (OOM/SIGKILL/runner death) after emitting the
+# last allowlisted skip would report clean on a truncated stream
+# (M1: tail packages wireschema/wizard carry real tests, zero
+# allowlisted skips). All four exit combos verified correct:
+# go✓/py✓→0; anything else nonzero.
+set -o pipefail
 cd "$(dirname "$0")/../.." || exit 1
 command -v python3 >/dev/null 2>&1 || { echo "hermetic-gate: python3 required" >&2; exit 2; }
 command -v go >/dev/null 2>&1 || { echo "hermetic-gate: go toolchain required" >&2; exit 2; }

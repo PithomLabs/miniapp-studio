@@ -128,6 +128,93 @@ func TestSkipcheckEmptyStream(t *testing.T) {
 	}
 }
 
+func TestSkipcheckReasonDrift(t *testing.T) {
+	// M2: identity match alone is not enough — an allowlisted
+	// skip whose reason lacks the section token must fail.
+	allow := "# CLASS (1) [expect: no database binding]\np B\n"
+	stream := `{"Action":"run","Package":"p","Test":"B"}
+{"Action":"output","Package":"p","Test":"B","Output":"    b_test.go:9: docker daemon exploded\n"}
+{"Action":"skip","Package":"p","Test":"B"}
+{"Action":"pass","Package":"p","Elapsed":0.01}
+`
+	out, code := skipcheckRun(t, allow, stream)
+	if code == 0 {
+		t.Fatalf("reason drift passed (want fail):\n%s", out)
+	}
+	if !strings.Contains(out, "REASON DRIFT") || !strings.Contains(out, "p B") {
+		t.Fatalf("report lacks the drift entry:\n%s", out)
+	}
+}
+
+func TestSkipcheckReasonMatch(t *testing.T) {
+	// M2: matching reason passes; output stays readable.
+	allow := "# CLASS (1) [expect: no database binding]\np B\n"
+	stream := `{"Action":"run","Package":"p","Test":"B"}
+{"Action":"output","Package":"p","Test":"B","Output":"    b_test.go:9: no database binding (need local Docker gate or Neon binding)\n"}
+{"Action":"skip","Package":"p","Test":"B"}
+{"Action":"pass","Package":"p","Elapsed":0.01}
+`
+	out, code := skipcheckRun(t, allow, stream)
+	if code != 0 {
+		t.Fatalf("exit=%d, want 0:\n%s", code, out)
+	}
+	if !strings.Contains(out, "ok-skip p B :: no database binding") {
+		t.Fatalf("report lacks the readable allowed skip:\n%s", out)
+	}
+}
+
+func TestSkipcheckSectionCount(t *testing.T) {
+	// Section entry counts are enforced (misfiled entries fail).
+	out, code := skipcheckRun(t, "# CLASS (2) [expect: x]\np B\n", skipStream)
+	if code == 0 {
+		t.Fatalf("wrong section count passed (want fail):\n%s", out)
+	}
+	if !strings.Contains(out, "section drift") {
+		t.Fatalf("report lacks section drift:\n%s", out)
+	}
+}
+
+func TestSkipcheckWholePackage(t *testing.T) {
+	// L2: bare-package allowlist branch in both directions.
+	stream := `{"Action":"output","Package":"p","Output":"?   \tp\t[no test files]\n"}
+{"Action":"skip","Package":"p"}
+`
+	if out, code := skipcheckRun(t, "p\n", stream); code != 0 {
+		t.Fatalf("allowlisted whole-package skip failed (want pass):\n%s", out)
+	}
+	out, code := skipcheckRun(t, "# empty\n", stream)
+	if code == 0 {
+		t.Fatalf("unclassified whole-package skip passed (want fail):\n%s", out)
+	}
+	if !strings.Contains(out, "UNCLASSIFIED WHOLE-PACKAGE") {
+		t.Fatalf("report lacks unclassified-package section:\n%s", out)
+	}
+	ran := "{\"Action\":\"pass\",\"Package\":\"p\",\"Elapsed\":0.01}\n"
+	out, code = skipcheckRun(t, "p\n", ran)
+	if code == 0 {
+		t.Fatalf("whole-package entry that ran passed (want stale fail):\n%s", out)
+	}
+	if !strings.Contains(out, "STALE") {
+		t.Fatalf("report lacks stale package entry:\n%s", out)
+	}
+}
+
+func TestSkipcheckMalformedLines(t *testing.T) {
+	// L2: garbage lines are tolerated ONLY when terminal events
+	// still prove the verdict; a stream whose failures vanish
+	// with the garbage is NOT clean — here every allowlisted
+	// skip survives, so the gate passes (documents the
+	// pipefail companion: producer death fails the lane).
+	stream := "NOT-JSON {{{ garbage\n" + skipStream
+	out, code := skipcheckRun(t, "p B\n", stream)
+	if code != 0 {
+		t.Fatalf("exit=%d, want 0 (garbage tolerated, verdict intact):\n%s", code, out)
+	}
+	if !strings.Contains(out, "skipcheck: clean") {
+		t.Fatalf("report lacks clean verdict:\n%s", out)
+	}
+}
+
 func TestHermeticGateScript(t *testing.T) {
 	// Static checks on the runner (live execution is gate
 	// evidence, not suite — too slow/flaky for unit runs).
@@ -140,7 +227,7 @@ func TestHermeticGateScript(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := string(raw)
-	for _, want := range []string{"-count=1", "-p 1", "skipcheck.py", "--allowlist", "python3", "set -u"} {
+	for _, want := range []string{"-count=1", "-p 1", "skipcheck.py", "--allowlist", "python3", "set -u", "pipefail"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("hermetic-gate.sh lacks %q", want)
 		}

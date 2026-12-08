@@ -65,6 +65,42 @@ then freeze. Superseded plan versions stay on disk untouched.
   old claims; the Finding B reclassifications stand as
   their record.
 
+## 2.2 Lane-coverage map (normative; M4, 2026-12-08)
+
+Every DB-capable suite lives in exactly one lane. No suite
+is covered twice; none is covered zero times.
+
+- Root hermetic (`scripts/ci/hermetic-gate.sh`, CI verify
+  + `release:gates:hermetic` unit-root): root `./...`
+  with forced-unreachable URL. DB suites skip; every
+  skip identity + reason enforced by
+  `scripts/ci/skip-allowlist.txt` (both directions).
+- Root DB lane (`task release:gates:db` → `dev test
+  --db-only`, local PG18, never CI): the 20
+  `dbTestPackages`; completeness test forbids unlisted
+  testdb importers.
+- Nested hermetic legs (`task kernel:test`, `t1:test`,
+  `mompop:test`, `runtime:test`, `sdk:test`; CI modules
+  job + release hermetic umbrella): exact pass/skip/
+  pkskip pins via `scripts/ci/countcheck.py` (drift
+  either direction fails; curate pins with reason).
+  `mcp:test` is root-module and additionally covered by
+  the root allowlist identities.
+- Nested self-provisioning DB legs (`task runtime:test:db`,
+  `task mompop:host:test`; CI nested-db job): Docker
+  PG, no credentials needed; run automatically.
+- Owner-terminal DB legs (NEVER automated, NEVER in CI,
+  transcript-per-release required):
+  `kernel:test:db`, `t1:test:db`, `mompop:test:db`
+  (Neon/owner-held bindings); `e2e/boundary_b`
+  (BOUNDARY_* env, runbook in its doc.go); Neon T2 legs.
+  Their PASS may only be claimed from a filed,
+  endpoint-attributed transcript of an explicit run —
+  never inherited from hermetic green.
+- Adding a DB suite means placing it on this map AND
+  wiring its enforcement (allowlist identity, pin, or
+  owner-terminal transcript rule) in the same change.
+
 ## 3. todo.md format
 
 - One section per phase group plus `Closeout`. A `Verdict:` line heads each

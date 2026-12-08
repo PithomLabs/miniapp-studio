@@ -3,10 +3,13 @@
 
 Reads test2json from stdin (or files), compares skips against the
 exact allowlist, and reports failures / unclassified skips / stale
-entries / allowed skips as SEPARATE sections. Exit 0 iff: no test
-or package failures, every skip allowlisted, every allowlist entry
-observed skipping (both directions — staleness fails loudly so the
-list cannot rot silently).
+entries / reason drift / allowed skips as SEPARATE sections.
+Exit 0 iff: no test or package failures, every skip allowlisted,
+every allowlist entry observed skipping (both directions —
+staleness fails loudly so the list cannot rot silently), every
+allowed skip's observed reason contains its section's expected
+token (M2 reason-drift contract), and every `# CLASS (N)`
+section holds exactly N entries.
 
 Usage: go test -json -p 1 -count=1 ./... | skipcheck.py --allowlist FILE
 Fail-closed: an empty/truncated stream fails (allowlist entries go
@@ -21,18 +24,44 @@ import sys
 def load_allowlist(path):
     allow = set()
     allow_pkg = set()
+    expect = {}  # (pkg, test) -> expected reason substring (M2 reason-drift contract)
+    cur_token = None
+    cur_count = 0
+    cur_want = None
+    problems = []
+
+    def close_section():
+        if cur_want is not None and cur_count != cur_want:
+            problems.append(
+                f"section [expect: {cur_token}] declares {cur_want} entries, holds {cur_count}")
+
     with open(path) as f:
         for line in f:
             line = line.strip()
-            if not line or line.startswith("#"):
+            if not line:
+                continue
+            if line.startswith("#"):
+                m = re.match(r"# CLASS \((\d+)\)(?: \[expect: ([^\]]+)\])?", line)
+                if m:
+                    close_section()
+                    cur_want = int(m.group(1))
+                    cur_count = 0
+                    cur_token = m.group(2)  # None for the bare-package section
                 continue
             pkg, sep, test = line.partition(" ")
             test = test.strip()
             if pkg and test:
                 allow.add((pkg, test))
+                if cur_token:
+                    expect[(pkg, test)] = cur_token
+                cur_count += 1
             elif pkg and not sep:
                 allow_pkg.add(pkg)  # bare package = whole-package skip (no test files)
-    return allow, allow_pkg
+                cur_count += 1
+    close_section()
+    if problems:
+        raise ValueError("allowlist section drift: " + "; ".join(problems))
+    return allow, allow_pkg, expect
 
 
 def main():
@@ -51,9 +80,12 @@ def main():
         print("skipcheck: --allowlist FILE required", file=sys.stderr)
         return 2
     try:
-        allow, allow_pkg = load_allowlist(allow_path)
+        allow, allow_pkg, expect = load_allowlist(allow_path)
     except OSError as e:
         print(f"skipcheck: allowlist unreadable: {e}", file=sys.stderr)
+        return 2
+    except ValueError as e:
+        print(f"skipcheck: {e}", file=sys.stderr)
         return 2
 
     results = {}  # (pkg, test) -> action
@@ -105,6 +137,15 @@ def main():
     allowed = sorted(f"{p} {t} :: {reasons.get((p, t), '?')}"
                      for (p, t), a in results.items()
                      if a == "skip" and (p, t) in allow)
+    # M2 reason-drift contract: an allowlisted skip whose observed
+    # reason no longer contains its section's expected token fails.
+    # Identity match alone is not enough — a reclassified skip
+    # (new env failure, changed gate) must curate, not coast.
+    drifted = sorted(f"{p} {t} :: observed [{reasons.get((p, t), '?')}] want [{expect[(p, t)]}]"
+                     for (p, t), a in results.items()
+                     if a == "skip" and (p, t) in allow
+                     and (p, t) in expect
+                     and expect[(p, t)] not in reasons.get((p, t), ""))
 
     bad = False
     if failed or pkg_fail:
@@ -129,6 +170,11 @@ def main():
         print("== STALE ALLOWLIST ENTRIES (curate: test ran or vanished) ==")
         for x in stale:
             print(f"  STALE {x}")
+    if drifted:
+        bad = True
+        print("== REASON DRIFT (allowlisted identity, unexpected reason — curate the token or fix the env) ==")
+        for x in drifted:
+            print(f"  DRIFT {x}")
     print(f"== ALLOWED SKIPS ({len(allowed)}, reported separately from passes) ==")
     for x in allowed:
         print(f"  ok-skip {x}")
