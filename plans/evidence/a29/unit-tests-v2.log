@@ -1,0 +1,18 @@
+# A-29 post-merge: hermetic Go regression suite (v2)
+
+branch: distance/a29-miniapps-pin @ 7b14d5c
+command: go test ./scripts/ -run 'TestMiniapps' -count=1 [-v]
+result: 17/17 top-level PASS, 0 fail (~1.5s, no network/Docker/cache)
+exit: 0
+
+Coverage (all in scripts/miniapps_test.go, read in review):
+syntax, no-xtrace, exec bits, lib purity, sync valid +
+idempotency + resolve, 8 malformed-pin shapes x sync+resolve,
+missing pin, cache-path selection (3 XDG cases), no-network
+absent-cache (+nothing-created proof), wrong-SHA / foreign-
+origin / dirty refusals (+preservation proof), existing-cache
+preserved (HEAD + ls-tree compare), 2-way concurrent sync,
+explicit precedence (+over-cache, +bad-dir refusal),
+absent-tree passthrough honesty, Taskfile wiring pins.
+
+Verdict: PASS.

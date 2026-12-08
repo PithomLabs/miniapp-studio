@@ -1,0 +1,16 @@
+# A-29 post-merge: leg-focused full server package (v2)
+
+branch: distance/a29-miniapps-pin @ 7b14d5c
+command: PKGS='./server/' task dev:test:focused
+  (MINIAPPS_DIR unset in shell; Taskfile auto-resolution
+  selects the verified pinned cache)
+result: local gate pass=145 fail=0 skip=0 pkgs=1
+  duration=192s, exit 0
+proof: plans/evidence/test-overhaul/localgate-20261208T172502Z-p2893234/proof.json
+
+Meaning: the entire server package — including the golden
+compatibility legs against the auto-resolved cache — passes
+through the focused runner on the merged tree. PKGS + task
+wiring intact.
+
+Verdict: PASS.

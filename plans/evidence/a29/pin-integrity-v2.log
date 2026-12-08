@@ -1,0 +1,17 @@
+# A-29 post-merge: pin integrity (v2)
+
+branch: distance/a29-miniapps-pin @ 7b14d5c (ff from 1eda474; origin/main)
+pin file: .miniapps-pin (repo=https://github.com/PithomLabs/miniapps.git,
+  sha=69ea3160d2cad6bcce5541691279d42fabb535d8, date=2026-12-08,
+  source=Miniapps PR #1)
+
+1. Strict parse: `scripts/miniapps_test.go` TestMiniappsPinMalformed
+   (8 malformed shapes x sync+resolve, both must refuse) — PASS as
+   part of `go test ./scripts/ -run TestMiniapps` (exit 0).
+2. Pin SHA still 69ea3160d2cad6bcce5541691279d42fabb535d8: verified
+   by reading .miniapps-pin (matches prompt expectation).
+3. Pinned tree contains golden-summarizer: `ls` of fresh cache
+   shows golden-summarizer/ plus contracts, distance-agent-2a,
+   distance-agent-2b-ui, go.mod, plans, scripts. PASS.
+
+Verdict: PASS. No network beyond the sync leg this file does not cover.

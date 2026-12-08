@@ -1,0 +1,56 @@
+# cmd: go test ./scripts/ -run TestMiniapps -count=1 -v
+# base: 1eda47421860a09be45ed8f54f4ad66c72e58900
+# date: 2026-12-08T15:08:46Z
+=== RUN   TestMiniappsBashSyntax
+--- PASS: TestMiniappsBashSyntax (0.00s)
+=== RUN   TestMiniappsNoSetX
+--- PASS: TestMiniappsNoSetX (0.00s)
+=== RUN   TestMiniappsExecutable
+--- PASS: TestMiniappsExecutable (0.00s)
+=== RUN   TestMiniappsLibSourceClean
+--- PASS: TestMiniappsLibSourceClean (0.00s)
+=== RUN   TestMiniappsSyncValid
+--- PASS: TestMiniappsSyncValid (0.07s)
+=== RUN   TestMiniappsPinMalformed
+=== RUN   TestMiniappsPinMalformed/duplicate-key
+=== RUN   TestMiniappsPinMalformed/missing-key
+=== RUN   TestMiniappsPinMalformed/noncanonical
+=== RUN   TestMiniappsPinMalformed/bad-date
+=== RUN   TestMiniappsPinMalformed/no-equals
+=== RUN   TestMiniappsPinMalformed/bad-sha-short
+=== RUN   TestMiniappsPinMalformed/bad-sha-nonhex
+=== RUN   TestMiniappsPinMalformed/unknown-key
+--- PASS: TestMiniappsPinMalformed (0.07s)
+    --- PASS: TestMiniappsPinMalformed/duplicate-key (0.01s)
+    --- PASS: TestMiniappsPinMalformed/missing-key (0.01s)
+    --- PASS: TestMiniappsPinMalformed/noncanonical (0.01s)
+    --- PASS: TestMiniappsPinMalformed/bad-date (0.01s)
+    --- PASS: TestMiniappsPinMalformed/no-equals (0.01s)
+    --- PASS: TestMiniappsPinMalformed/bad-sha-short (0.01s)
+    --- PASS: TestMiniappsPinMalformed/bad-sha-nonhex (0.01s)
+    --- PASS: TestMiniappsPinMalformed/unknown-key (0.01s)
+=== RUN   TestMiniappsPinMissing
+--- PASS: TestMiniappsPinMissing (0.01s)
+=== RUN   TestMiniappsCachePathSelection
+--- PASS: TestMiniappsCachePathSelection (0.01s)
+=== RUN   TestMiniappsMissingCacheNoNetwork
+--- PASS: TestMiniappsMissingCacheNoNetwork (0.01s)
+=== RUN   TestMiniappsWrongSHACacheRefusal
+--- PASS: TestMiniappsWrongSHACacheRefusal (0.06s)
+=== RUN   TestMiniappsForeignOriginRefusal
+--- PASS: TestMiniappsForeignOriginRefusal (0.07s)
+=== RUN   TestMiniappsDirtyCheckoutRefusal
+--- PASS: TestMiniappsDirtyCheckoutRefusal (0.08s)
+=== RUN   TestMiniappsExistingCachePreserved
+--- PASS: TestMiniappsExistingCachePreserved (0.06s)
+=== RUN   TestMiniappsConcurrentSync
+--- PASS: TestMiniappsConcurrentSync (0.07s)
+=== RUN   TestMiniappsExplicitPrecedence
+--- PASS: TestMiniappsExplicitPrecedence (0.05s)
+=== RUN   TestMiniappsAbsentTreeHonesty
+--- PASS: TestMiniappsAbsentTreeHonesty (0.00s)
+=== RUN   TestMiniappsTaskfileWiring
+--- PASS: TestMiniappsTaskfileWiring (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/scripts	1.527s
+# exit: 0

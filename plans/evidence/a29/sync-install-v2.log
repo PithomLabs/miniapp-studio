@@ -1,0 +1,29 @@
+# A-29 post-merge: sync install / idempotency / concurrency (v2)
+
+branch: distance/a29-miniapps-pin @ 7b14d5c
+pin SHA: 69ea3160d2cad6bcce5541691279d42fabb535d8
+cache: ~/.cache/miniapp-studio/miniapps@<sha>
+
+1. Fresh install: cache moved aside (backup kept), then
+   `./scripts/miniapps/sync.sh` → "miniapps: installed: ..."
+   exit 0. Fresh cache HEAD == pin SHA, clean tree, working
+   tree byte-identical to backup (diff -r, .git excluded).
+   Backup removed only after verification. PASS.
+2. Task path: `task dev:miniapps:sync` → "cache valid", exit 0. PASS.
+3. Idempotency: two further `sync.sh` runs → "cache valid",
+   exit 0 both. PASS.
+4. Concurrency, 3-way parallel: 1× "installed", 2× early
+   "cache valid", all exit 0. PASS (converged; loser branch
+   not triggered — arrivals serialized).
+5. Concurrency, 5-way parallel: 1× "installed", 4× early
+   "cache valid", all exit 0. PASS (same note).
+6. Concurrency, 3-way with start barrier: 1× "installed",
+   2× "cache valid (concurrent install)", all exit 0. PASS —
+   the mv-collision loser branch is empirically proven, not
+   just code-reviewed. Final cache re-validated after.
+7. `task dev:miniapps:sync` (task target): exit 0. PASS.
+
+Verdict: PASS. Install/idempotency/concurrency all proven live.
+Note: two scratch backups were created during move-aside tests
+and removed after verification; the live cache is a single
+verified install, never overwritten in place (script refuses).

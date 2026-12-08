@@ -1,0 +1,19 @@
+# A-29 post-merge: static + hermetic gates (v2)
+
+branch: distance/a29-miniapps-pin @ 7b14d5c
+
+1. `bash -n` over scripts/miniapps/{lib,sync,resolve}.sh: clean, exit 0.
+2. Executable bits: sync.sh + resolve.sh both +x (lib.sh sourced). PASS.
+3. No-xtrace grep over scripts/miniapps/*.sh: no matches. PASS.
+4. `gofmt -l .`: empty. PASS.
+5. `go vet ./...`: clean. PASS.
+6. `go build ./...`: clean. PASS.
+7. `task --list`: exit 0; lists dev:miniapps:sync, dev:test,
+   dev:test:focused with the A-29 wiring descriptions. PASS
+   (Taskfile parses; content pinned by TestMiniappsTaskfileWiring).
+8. No-implicit-fetch (static half): resolve.sh + lib.sh contain
+   zero network operations (no git fetch/clone/pull, curl, wget);
+   only the `miniapps:sync` task invokes sync.sh; test tasks
+   reference resolve.sh only. PASS by inspection + grep.
+
+Verdict: PASS.

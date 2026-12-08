@@ -1,0 +1,7 @@
+# Pinned Miniapps checkout (A-29). Parsed strictly by scripts/miniapps/*.sh:
+# exact keys {repo, sha, date, source}, '#' comments + blank lines allowed.
+# Update procedure: docs/miniapps-pin.md (deliberate commits only; never float).
+repo=https://github.com/PithomLabs/miniapps.git
+sha=69ea3160d2cad6bcce5541691279d42fabb535d8
+date=2026-12-08
+source=Miniapps PR #1

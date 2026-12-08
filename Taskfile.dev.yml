@@ -339,13 +339,28 @@ tasks:
       - go vet ./...
       - go build ./...
 
+  miniapps:sync:
+    desc: "Fetch the pinned Miniapps commit into the content-addressed cache (the only network step; idempotent; verifies before trusting)."
+    cmds:
+      - ./scripts/miniapps/sync.sh
+
   test:
-    desc: "Complete LOCAL gate on Docker PG18 (no Neon; self-capturing proof). Flags pass through: -- --db-only, -- --pkgs ./store/..., -- -run NAME."
+    desc: "Complete LOCAL gate on Docker PG18 (no Neon; self-capturing proof). Flags pass through: -- --db-only, -- --pkgs ./store/..., -- -run NAME. MINIAPPS_DIR auto-resolved (explicit env wins, else verified cache, else honest skip)."
+    vars:
+      MINIAPPS_RESOLVED:
+        sh: ./scripts/miniapps/resolve.sh
+    env:
+      MINIAPPS_DIR: '{{.MINIAPPS_RESOLVED}}'
     cmds:
       - "{{.STUDIO}} dev test --db-only {{.CLI_ARGS}}"
 
   test:focused:
-    desc: "Fast feedback on selected packages (local Docker; PKGS='./store/...' or -- --pkgs ...; empty selects the full gate)."
+    desc: "Fast feedback on selected packages (local Docker; PKGS='./store/...' or -- --pkgs ...; empty selects the full gate). MINIAPPS_DIR auto-resolved (see test)."
+    vars:
+      MINIAPPS_RESOLVED:
+        sh: ./scripts/miniapps/resolve.sh
+    env:
+      MINIAPPS_DIR: '{{.MINIAPPS_RESOLVED}}'
     cmds:
       - '{{.STUDIO}} dev test {{if .PKGS}}--pkgs {{.PKGS}}{{end}} {{.CLI_ARGS}}'
 

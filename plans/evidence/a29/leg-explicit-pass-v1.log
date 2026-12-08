@@ -1,0 +1,7 @@
+# L5: explicit MINIAPPS_DIR wins (real cache hidden)
+# cmd: MINIAPPS_DIR=/tmp/explicit-miniapps task dev:test -- --pkgs ./server/
+# base: 1eda47421860a09be45ed8f54f4ad66c72e58900
+# date: 2026-12-08T15:18:44Z
+transcript: /home/chaschel/Documents/go/miniapp-studio/plans/evidence/test-overhaul/localgate-20261208T152154Z-p2776073/go-test.jsonl
+proof: /home/chaschel/Documents/go/miniapp-studio/plans/evidence/test-overhaul/localgate-20261208T152154Z-p2776073/proof.json (exit 0)
+dev test: cleanup: container + rundir removed

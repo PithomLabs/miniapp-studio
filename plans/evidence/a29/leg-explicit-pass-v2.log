@@ -1,0 +1,23 @@
+# A-29 post-merge: leg-explicit (v2)
+
+branch: distance/a29-miniapps-pin @ 7b14d5c
+command: MINIAPPS_DIR=/home/chaschel/Documents/go/miniapps
+  PKGS='./server/' task dev:test:focused -- -run
+  'TestGoldenFullLoop|TestGoldenTenantIsolation|TestGoldenDeterminism'
+  -count=1
+result: local gate pass=3 fail=0 skip=0, exit 0
+proof: plans/evidence/test-overhaul/localgate-20261208T171311Z-p2832452/proof.json
+
+Discriminator case (explicit beats verified cache):
+command: MINIAPPS_DIR=/tmp/a29-emptydir (existing, no golden
+  tree) + same focused run of TestGoldenDeterminism, valid
+  cache present
+result: pass=0 fail=0 skip=1, exit 0
+proof: localgate-20261208T171353Z-p2836969/proof.json
+Meaning: the explicit dir was honored (resolver passthrough)
+and the helper skipped honestly instead of silently falling
+back to the cache. Precedence proven behaviorally, not just
+by code read.
+
+Verdict: PASS. External dir used read-only; miniapps checkout
+manifest verified unchanged separately (see closeout).
