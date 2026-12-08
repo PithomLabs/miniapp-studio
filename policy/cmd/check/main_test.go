@@ -25,7 +25,7 @@ go 1.27.3
 
 require github.com/jackc/pgx/v5 v5.13.0
 
-replace github.com/PithomLabs/miniapp-kernel => ./kernel
+replace github.com/PithomLabs/miniapp-studio/kernel => ./kernel
 `
 
 const gateInventory = `{"modules":[{"path":"github.com/jackc/pgx/v5","version":"v5.13.0"}]}`
@@ -165,7 +165,7 @@ func TestRun_T1ReplaceAllowed(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "t1"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	tmod := "module example.com/gate/t1\n\ngo 1.27.3\n\nrequire github.com/jackc/pgx/v5 v5.13.0\n\nreplace github.com/PithomLabs/miniapp-kernel => ../kernel\n"
+	tmod := "module example.com/gate/t1\n\ngo 1.27.3\n\nrequire github.com/jackc/pgx/v5 v5.13.0\n\nreplace github.com/PithomLabs/miniapp-studio/kernel => ../kernel\n"
 	if err := os.WriteFile(filepath.Join(dir, "t1", "go.mod"), []byte(tmod), 0o644); err != nil {
 		t.Fatal(err)
 	}

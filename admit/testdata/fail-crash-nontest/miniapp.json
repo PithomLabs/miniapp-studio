@@ -1,1 +1,1 @@
-{"id":"fail-crash-nontest","owner":"t","workflows":[{"id":"flow","class":"D","substrate":"pgnative","database":"neon","files":["flow.go"],"crash_tests":["*.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-studio","github.com/PithomLabs/miniapp-t1"]}
+{"id":"fail-crash-nontest","owner":"t","workflows":[{"id":"flow","class":"D","substrate":"pgnative","database":"neon","files":["flow.go"],"crash_tests":["*.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-studio","github.com/PithomLabs/miniapp-studio/t1"]}

@@ -698,7 +698,7 @@ Not present
 
 One important observation: miniapps/mom_n_pop/ currently contains planning documents, not a generated business application. That is consistent with our earlier instruction to study the reference and implement platform primitives rather than manually build the Mom-n-Pop application.
 
-Also, kernel/go.mod already declares github.com/PithomLabs/miniapp-kernel, but the Kernel is still physically inside the Studio repository as a nested Go module. The separate public repository has not yet been published. That is a distribution task, not a missing primitive.
+Also, kernel/go.mod already declares github.com/PithomLabs/miniapp-studio/kernel, but the Kernel is still physically inside the Studio repository as a nested Go module. The separate public repository has not yet been published. That is a distribution task, not a missing primitive.
 4. Where this sits in the larger Roadmap8.3
 Remember that Roadmap8.3 is the canonical frozen roadmap. The older Engineering Studio B0–B5 and Operations Studio R0–R8 roadmaps are not our current completion targets. 
 roadmap8.3.md
@@ -747,7 +747,7 @@ Then expand into B/C operations, and separately seek authorization for WU-RTD be
 Four housekeeping and expansion items
 Item	Why it matters
 Record N3 in go-plane-prereqs.md	Independent clearance found this prerequisite file missing. Record HasGoFiles error propagation as a prerequisite before enabling the Go plane.
-Publish miniapp-kernel separately	Needed to distribute and consume the canonical module outside the Studio monorepo.
+Publish miniapp-studio/kernel separately	Needed to distribute and consume the canonical module outside the Studio monorepo.
 Complete WU-RTD after separate authorization	Required for durable Class D waits and resume.
 Close Box Publisher and Sprite operational evidence	Required for Box-driven remote operation and end-to-end live delivery.
 
@@ -778,7 +778,7 @@ left untouched as historical record:
   `cmd/studio/appreview.go` (validate/review/approve no-manifest tripwires).
 - "Kernel still physically inside the Studio repository as a nested Go
   module" still accurate: `kernel/go.mod` declares
-  `github.com/PithomLabs/miniapp-kernel` in-tree; no separate public repo
+  `github.com/PithomLabs/miniapp-studio/kernel` in-tree; no separate public repo
   referenced by this tree.
 - "miniapps/mom_n_pop/ contains planning documents, not a generated business
   application" still accurate: 4 files, 0 `.go` files (planning docs only).

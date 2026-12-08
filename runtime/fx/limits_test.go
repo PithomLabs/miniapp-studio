@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/authz"
-	"github.com/PithomLabs/miniapp-kernel/journal"
-	"github.com/PithomLabs/miniapp-kernel/minirun"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/journal"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
 )

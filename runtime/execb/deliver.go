@@ -18,10 +18,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 
-	"github.com/PithomLabs/miniapp-kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
-	tdurable "github.com/PithomLabs/miniapp-t1/durable"
-	t1river "github.com/PithomLabs/miniapp-t1/river"
+	tdurable "github.com/PithomLabs/miniapp-studio/t1/durable"
+	t1river "github.com/PithomLabs/miniapp-studio/t1/river"
 )
 
 // deliverTx runs the §10.2 validation chain inside the caller tx.

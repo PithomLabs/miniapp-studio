@@ -50,13 +50,13 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
-	"github.com/PithomLabs/miniapp-kernel/audit"
-	"github.com/PithomLabs/miniapp-kernel/authz"
-	"github.com/PithomLabs/miniapp-kernel/minirun"
-	kpgstore "github.com/PithomLabs/miniapp-kernel/pgstore"
+	"github.com/PithomLabs/miniapp-studio/kernel/audit"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
+	kpgstore "github.com/PithomLabs/miniapp-studio/kernel/pgstore"
 	"github.com/PithomLabs/miniapp-studio/runtime/execa"
-	tdurable "github.com/PithomLabs/miniapp-t1/durable"
-	t1river "github.com/PithomLabs/miniapp-t1/river"
+	tdurable "github.com/PithomLabs/miniapp-studio/t1/durable"
+	t1river "github.com/PithomLabs/miniapp-studio/t1/river"
 )
 
 // Operator is the T-150 action surface (hostless — see package doc).

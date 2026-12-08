@@ -30,9 +30,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
-	"github.com/PithomLabs/miniapp-kernel/minirun"
-	kpgstore "github.com/PithomLabs/miniapp-kernel/pgstore"
-	"github.com/PithomLabs/miniapp-kernel/retry"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
+	kpgstore "github.com/PithomLabs/miniapp-studio/kernel/pgstore"
+	"github.com/PithomLabs/miniapp-studio/kernel/retry"
 	"github.com/PithomLabs/miniapp-studio/runtime/execa"
 	"github.com/PithomLabs/miniapp-studio/runtime/fx"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/mtest"

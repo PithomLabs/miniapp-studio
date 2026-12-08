@@ -1,7 +1,7 @@
 package approval
 
 import (
-	"github.com/PithomLabs/miniapp-t1/policy"
+	"github.com/PithomLabs/miniapp-studio/t1/policy"
 )
 
 // DecisionFacts carries one approval decision for policy evaluation.

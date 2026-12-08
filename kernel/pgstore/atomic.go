@@ -9,11 +9,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/PithomLabs/miniapp-kernel/audit"
-	"github.com/PithomLabs/miniapp-kernel/idempotency"
-	"github.com/PithomLabs/miniapp-kernel/journal"
-	"github.com/PithomLabs/miniapp-kernel/minirun"
-	"github.com/PithomLabs/miniapp-kernel/receipts"
+	"github.com/PithomLabs/miniapp-studio/kernel/audit"
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
+	"github.com/PithomLabs/miniapp-studio/kernel/journal"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
+	"github.com/PithomLabs/miniapp-studio/kernel/receipts"
 )
 
 // beforeDecide is the closure-1 test seam: when non-nil it runs

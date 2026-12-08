@@ -6,9 +6,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/PithomLabs/miniapp-kernel/authz"
-	"github.com/PithomLabs/miniapp-kernel/minirun"
-	"github.com/PithomLabs/miniapp-t1/providerkit"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
+	"github.com/PithomLabs/miniapp-studio/t1/providerkit"
 )
 
 type allowAll struct{}

@@ -14,9 +14,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/minirun"
-	"github.com/PithomLabs/miniapp-t1/evidence"
-	"github.com/PithomLabs/miniapp-t1/identity"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
+	"github.com/PithomLabs/miniapp-studio/t1/evidence"
+	"github.com/PithomLabs/miniapp-studio/t1/identity"
 	"github.com/PithomLabs/mom-pop-miniapps/estimator/approval"
 	"github.com/PithomLabs/mom-pop-miniapps/estimator/contacts"
 	"github.com/PithomLabs/mom-pop-miniapps/estimator/followup"

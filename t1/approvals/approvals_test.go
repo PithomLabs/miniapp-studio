@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PithomLabs/miniapp-t1/evalkit"
+	"github.com/PithomLabs/miniapp-studio/t1/evalkit"
 )
 
 func newTestStore() (*Memory, *evalkit.ManualClock) {

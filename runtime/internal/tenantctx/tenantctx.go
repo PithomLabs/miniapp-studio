@@ -21,7 +21,7 @@ import (
 	"context"
 	"fmt"
 
-	t1identity "github.com/PithomLabs/miniapp-t1/identity"
+	t1identity "github.com/PithomLabs/miniapp-studio/t1/identity"
 )
 
 // Install attaches verified identity. See package doc for the

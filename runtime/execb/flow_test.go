@@ -30,18 +30,18 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivertype"
 
-	"github.com/PithomLabs/miniapp-kernel/audit"
-	"github.com/PithomLabs/miniapp-kernel/minirun"
-	kpgstore "github.com/PithomLabs/miniapp-kernel/pgstore"
-	"github.com/PithomLabs/miniapp-kernel/retry"
 	"github.com/PithomLabs/miniapp-studio/flowtranslate"
+	"github.com/PithomLabs/miniapp-studio/kernel/audit"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
+	kpgstore "github.com/PithomLabs/miniapp-studio/kernel/pgstore"
+	"github.com/PithomLabs/miniapp-studio/kernel/retry"
 	"github.com/PithomLabs/miniapp-studio/runtime/execa"
 	"github.com/PithomLabs/miniapp-studio/runtime/fx"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/mtest"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
 	"github.com/PithomLabs/miniapp-studio/sdk/policy"
-	tdurable "github.com/PithomLabs/miniapp-t1/durable"
-	t1river "github.com/PithomLabs/miniapp-t1/river"
+	tdurable "github.com/PithomLabs/miniapp-studio/t1/durable"
+	t1river "github.com/PithomLabs/miniapp-studio/t1/river"
 )
 
 type flowIn struct {

@@ -3,7 +3,7 @@ module fixture.local/pass-classbind-b
 go 1.27.3
 
 require (
-	github.com/PithomLabs/miniapp-kernel v0.0.0
+	github.com/PithomLabs/miniapp-studio/kernel v0.0.0
 	github.com/riverqueue/river v0.51.2
 )
 
@@ -22,4 +22,4 @@ require (
 	golang.org/x/text v0.43.0 // indirect
 )
 
-replace github.com/PithomLabs/miniapp-kernel => ../../../kernel
+replace github.com/PithomLabs/miniapp-studio/kernel => ../../../kernel

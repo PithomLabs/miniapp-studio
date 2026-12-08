@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/PithomLabs/miniapp-t1/config"
+	"github.com/PithomLabs/miniapp-studio/t1/config"
 )
 
 // AppConfig is the estimator's typed boot configuration (single

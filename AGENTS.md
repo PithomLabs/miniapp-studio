@@ -81,7 +81,7 @@ provider needs explicit Owner approval in a new policy version.
 ## 3. Repository navigation
 
 - Two Go modules: root (`github.com/PithomLabs/miniapp-studio`)
-  and `kernel/` (`github.com/PithomLabs/miniapp-kernel`).
+  and `kernel/` (`github.com/PithomLabs/miniapp-studio/kernel`).
   `kernel:check` enforces the module boundary (kernel never
   imports the parent).
 - `cmd/studio/` — CLI (`serve`, `migrate`, `gateway`, `dev`,

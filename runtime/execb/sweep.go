@@ -56,7 +56,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 
-	t1river "github.com/PithomLabs/miniapp-t1/river"
+	t1river "github.com/PithomLabs/miniapp-studio/t1/river"
 )
 
 // resumeUniqueOpts single-flights LIVE wakes per workflow

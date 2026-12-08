@@ -1,8 +1,8 @@
 package minirun
 
 import (
-	"github.com/PithomLabs/miniapp-kernel/journal"
-	"github.com/PithomLabs/miniapp-kernel/receipts"
+	"github.com/PithomLabs/miniapp-studio/kernel/journal"
+	"github.com/PithomLabs/miniapp-studio/kernel/receipts"
 )
 
 // Miniapp-visible aliases (RU-A8): the few journal/receipt types

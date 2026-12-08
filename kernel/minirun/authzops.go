@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/PithomLabs/miniapp-kernel/authz"
-	"github.com/PithomLabs/miniapp-kernel/idempotency"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
 )
 
 // Runner K3 operations (D1: enforce at tick/batch entry, re-check at

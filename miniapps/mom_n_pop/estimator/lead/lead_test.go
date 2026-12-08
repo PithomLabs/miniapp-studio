@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PithomLabs/miniapp-t1/evidence"
-	"github.com/PithomLabs/miniapp-t1/identity"
+	"github.com/PithomLabs/miniapp-studio/t1/evidence"
+	"github.com/PithomLabs/miniapp-studio/t1/identity"
 )
 
 func ctxWith(id identity.Identity) context.Context {

@@ -120,7 +120,7 @@ type Mailer struct{ api.CapabilityOf[Followup, SendReceipt] }
 
 **Module boundary (P3 verdict: SEPARATE MODULE).** `api/go.mod` —
 module `github.com/PithomLabs/miniapp-api` — requiring ONLY
-`miniapp-kernel` + `miniapp-t1` (+ third-party pins shared with t1:
+`miniapp-studio/kernel` + `miniapp-studio/t1` (+ third-party pins shared with t1:
 pgx/v5, river v0.51.2, otel) with RELATIVE replaces (`../kernel`,
 `../t1`) for in-checkout development (estimator precedent). It MUST
 NEVER require `miniapp-studio` (root): leaf-ward direction is

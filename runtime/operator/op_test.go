@@ -15,15 +15,15 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/PithomLabs/miniapp-kernel/authz"
-	"github.com/PithomLabs/miniapp-kernel/journal"
-	kpgstore "github.com/PithomLabs/miniapp-kernel/pgstore"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/journal"
+	kpgstore "github.com/PithomLabs/miniapp-studio/kernel/pgstore"
 	"github.com/PithomLabs/miniapp-studio/runtime/execa"
 	"github.com/PithomLabs/miniapp-studio/runtime/execb"
 	"github.com/PithomLabs/miniapp-studio/runtime/fx"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/mtest"
 	"github.com/PithomLabs/miniapp-studio/secretspan"
-	tdurable "github.com/PithomLabs/miniapp-t1/durable"
+	tdurable "github.com/PithomLabs/miniapp-studio/t1/durable"
 )
 
 type opWorld struct {

@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/PithomLabs/miniapp-t1/identity"
-	"github.com/PithomLabs/miniapp-t1/river"
+	"github.com/PithomLabs/miniapp-studio/t1/identity"
+	"github.com/PithomLabs/miniapp-studio/t1/river"
 	"github.com/PithomLabs/mom-pop-miniapps/estimator/followup"
 	"github.com/PithomLabs/mom-pop-miniapps/estimator/usecase"
 	riverqueue "github.com/riverqueue/river"

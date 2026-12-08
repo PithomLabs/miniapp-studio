@@ -1,6 +1,6 @@
 package main
 
-import "github.com/PithomLabs/miniapp-kernel/minirun"
+import "github.com/PithomLabs/miniapp-studio/kernel/minirun"
 
 func handle(b *minirun.Bundle) string {
 	_ = b

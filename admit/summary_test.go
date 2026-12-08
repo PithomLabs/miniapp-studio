@@ -33,7 +33,7 @@ func TestSummarizePinsRows(t *testing.T) {
 	}
 	// The D+pgnative marker imports are real (stub-resolved) module
 	// edges (WU-RIVER-MOVE: durable marker now resolves via t1).
-	if len(s.Modules) != 2 || s.Modules[0] != "github.com/PithomLabs/miniapp-studio" || s.Modules[1] != "github.com/PithomLabs/miniapp-t1" {
+	if len(s.Modules) != 2 || s.Modules[0] != "github.com/PithomLabs/miniapp-studio" || s.Modules[1] != "github.com/PithomLabs/miniapp-studio/t1" {
 		t.Fatalf("modules = %v", s.Modules)
 	}
 	var buf bytes.Buffer

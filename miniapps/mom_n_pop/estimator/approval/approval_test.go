@@ -18,14 +18,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/authz"
-	"github.com/PithomLabs/miniapp-kernel/idempotency"
-	"github.com/PithomLabs/miniapp-kernel/minirun"
-	"github.com/PithomLabs/miniapp-t1/approvals"
-	"github.com/PithomLabs/miniapp-t1/durable"
-	"github.com/PithomLabs/miniapp-t1/evalkit"
-	"github.com/PithomLabs/miniapp-t1/evidence"
-	"github.com/PithomLabs/miniapp-t1/providerkit"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
+	"github.com/PithomLabs/miniapp-studio/t1/approvals"
+	"github.com/PithomLabs/miniapp-studio/t1/durable"
+	"github.com/PithomLabs/miniapp-studio/t1/evalkit"
+	"github.com/PithomLabs/miniapp-studio/t1/evidence"
+	"github.com/PithomLabs/miniapp-studio/t1/providerkit"
 	"github.com/PithomLabs/mom-pop-miniapps/estimator/pricing"
 )
 

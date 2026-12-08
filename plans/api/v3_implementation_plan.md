@@ -574,7 +574,7 @@ replace into each Miniapp — the mom-n-pop precedent):**
   DoEffect), `continue.go` (Start/Deliver), `aggregate.go`,
   `conn.go` (sealed transport + limiter), `tombstones.go`
   (P-5 design), `errors.go` (taxonomy). Depends on
-  miniapp-kernel (+ t1 for D/River hosts) via require +
+  miniapp-studio/kernel (+ miniapp-studio/t1 for D/River hosts) via require +
   replace — the kernel's stdlib+pgx self-containment
   (kernel/go.mod) is what makes this importable without
   Studio.

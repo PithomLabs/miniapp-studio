@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/idempotency"
+	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river/rivertype"
 )

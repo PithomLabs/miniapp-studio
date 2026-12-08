@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/PithomLabs/miniapp-t1/approvals"
-	"github.com/PithomLabs/miniapp-t1/durable"
+	"github.com/PithomLabs/miniapp-studio/t1/approvals"
+	"github.com/PithomLabs/miniapp-studio/t1/durable"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

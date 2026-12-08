@@ -1,12 +1,12 @@
-module github.com/PithomLabs/miniapp-t1
+module github.com/PithomLabs/miniapp-studio/t1
 
 go 1.27.3
 
-replace github.com/PithomLabs/miniapp-kernel => ../kernel
+replace github.com/PithomLabs/miniapp-studio/kernel => ../kernel
 
 require (
-	github.com/PithomLabs/miniapp-kernel v0.0.0-00010101000000-000000000000
 	github.com/PithomLabs/miniapp-studio v0.0.0-20261204064301-9278e646affb
+	github.com/PithomLabs/miniapp-studio/kernel v0.0.0-00010101000000-000000000000
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/riverqueue/river v0.51.2
 	github.com/riverqueue/river/riverdriver/riverpgxv5 v0.51.2

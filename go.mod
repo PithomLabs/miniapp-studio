@@ -50,4 +50,4 @@ require (
 	google.golang.org/protobuf v1.36.11 // indirect
 )
 
-replace github.com/PithomLabs/miniapp-kernel => ./kernel
+replace github.com/PithomLabs/miniapp-studio/kernel => ./kernel

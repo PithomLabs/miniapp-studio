@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/PithomLabs/miniapp-t1/evalkit"
+	"github.com/PithomLabs/miniapp-studio/t1/evalkit"
 )
 
 // State is the request lifecycle state.

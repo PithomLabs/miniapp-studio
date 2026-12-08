@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/minirun"
+	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
 )
 
 func jsonMarshal(v any) ([]byte, error) { return json.Marshal(v) }

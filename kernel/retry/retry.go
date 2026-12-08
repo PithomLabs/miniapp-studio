@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/PithomLabs/miniapp-kernel/journal"
+	"github.com/PithomLabs/miniapp-studio/kernel/journal"
 )
 
 // Class is one attempt's typed outcome: the caller's verdict on

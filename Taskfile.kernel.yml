@@ -73,4 +73,7 @@ tasks:
     cmds:
       - test -z "$(gofmt -l .)"
       - go vet ./...
-      - test -z "$(go list -m all | grep miniapp-studio)" && echo MODULE-BOUNDARY-OK
+      # The main module's own line is excluded: since G7 the kernel
+      # IS miniapp-studio/kernel, so only *other* Studio modules
+      # in the graph violate the boundary (e.g. a root require).
+      - test -z "$(go list -m all | grep miniapp-studio | grep -v '^github.com/PithomLabs/miniapp-studio/kernel$')" && echo MODULE-BOUNDARY-OK

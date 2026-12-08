@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/PithomLabs/miniapp-t1/observe"
+	"github.com/PithomLabs/miniapp-studio/t1/observe"
 	"github.com/PithomLabs/mom-pop-miniapps/estimator/persist"
 	pricing "github.com/PithomLabs/mom-pop-miniapps/estimator/pricing"
 )
