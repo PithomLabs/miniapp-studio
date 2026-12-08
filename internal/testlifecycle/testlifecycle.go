@@ -40,7 +40,7 @@ const (
 	// safe-mode reconciliation always exempts it (D3).
 	LabelKeep = "studio.devtest.keep"
 	// LabelLane names the creating lane (devtest, sandbox,
-	// migratedb, pgprobe, runtime-sh, sos-bootstrap, hostexec).
+	// migratedb, runtime-sh, sos-bootstrap, hostexec).
 	LabelLane = "studio.devtest.lane"
 )
 

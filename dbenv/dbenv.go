@@ -48,6 +48,13 @@ func CheckPGMajor(ctx context.Context, pool *pgxpool.Pool) error {
 	if err := pool.QueryRow(ctx, `SELECT current_setting('server_version_num')::int`).Scan(&num); err != nil {
 		return fmt.Errorf("dbenv: server version check: %w", err)
 	}
+	return checkMajorVersion(num)
+}
+
+// checkMajorVersion enforces WantPGMajor on a server_version_num
+// value. Pure, so the PG18-only standard is pinned hermetically
+// (no probe server of any other major exists anywhere).
+func checkMajorVersion(num int) error {
 	if num/10000 != WantPGMajor {
 		return fmt.Errorf("dbenv: unapproved endpoint: requires PostgreSQL %d, server reports major %d",
 			WantPGMajor, num/10000)

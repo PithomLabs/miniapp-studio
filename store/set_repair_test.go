@@ -20,7 +20,7 @@ import (
 func TestStudioLookupSetRepair(t *testing.T) {
 	env := setupTestEnv(t)
 	ctx := context.Background()
-	// Live-only contract (see header): the PG16+ CREATEROLE
+	// Live-only contract (see header): the CREATEROLE
 	// auto-membership quirk exists only for non-superuser owners
 	// (Neon role model). Superuser clusters never reproduce it —
 	// skip declared-hosted instead of failing the local gate.

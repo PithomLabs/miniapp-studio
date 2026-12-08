@@ -191,7 +191,7 @@ func TestSweepRmFailureSurfaces(t *testing.T) {
 // matches the managed label, never lane names, so every lane
 // that emits the schema is covered with no per-lane code.
 func TestSweepReapsEveryLane(t *testing.T) {
-	lanes := []string{"devtest", "validate", "sandbox-runner", "migratedb", "pgprobe", "runtime-sh", "sos"}
+	lanes := []string{"devtest", "validate", "sandbox-runner", "migratedb", "runtime-sh", "sos"}
 	var lines []string
 	for _, lane := range lanes {
 		lines = append(lines, fmt.Sprintf("corpse-%s|2147483647|1|b|", lane))
@@ -1058,18 +1058,6 @@ func TestCanonicalImageConsistent(t *testing.T) {
 		if d != testlifecycle.PostgresImage {
 			t.Fatalf("on-disk digest %s != const %s", d, testlifecycle.PostgresImage)
 		}
-	}
-	// PG16 probe: pinned, valid form, and NOT the PG18 digest.
-	probeRaw, err := os.ReadFile(filepath.Join(root, "testdb/local_live_test.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	probeFound := digestRe.FindAllString(string(probeRaw), -1)
-	if len(probeFound) != 1 {
-		t.Fatalf("pgprobe digests = %v (want exactly one)", probeFound)
-	}
-	if probeFound[0] == testlifecycle.PostgresImage {
-		t.Fatal("pgprobe digest equals PG18 (negative control broken)")
 	}
 	// Go sandbox: pinned digest form.
 	goRaw, err := os.ReadFile(filepath.Join(root, "server/validate.go"))

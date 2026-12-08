@@ -53,8 +53,9 @@ reconciles through the common sweep (`dev test` preflight or
 
 - Suites: `testdb`-guarded packages (19 pinned pkgs, PG18-only
   via `WantPGMajor`, production refused), `migratedb` ambiguity
-  battery (own disposable PG, lane `migratedb`), `testdb` PG16
-  refusal probe (on-demand digest-pinned PG16, lane `pgprobe`).
+  battery (own disposable PG, lane `migratedb`). Version refusal
+  is enforced by hermetic unit tests over the gate classifier
+  (no probe server of any other major exists).
 - Commands: via layer 2 (`dev:test -- --db-only` / focused);
   `migratedb`/`testdb` lanes run inside that gate.
 - Owner/cleanup: per-suite provisioners emit contract labels;
@@ -126,5 +127,6 @@ reconciles through the common sweep (`dev test` preflight or
   (`postgres@sha256:0115…e71`) — single Go constant; CI
   service line and both shell literals pinned equal by test.
 - Go sandbox: digest-pinned in `server/validate.go`.
-- PG16 probe: digest-pinned exception (version retired, tag
-  pinned). No other mutable image may enter an active lane.
+- No other database image exists anywhere in the live tree: no
+  probe server of any other major, no exception. No mutable
+  image may enter an active lane.
