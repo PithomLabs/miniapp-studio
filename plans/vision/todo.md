@@ -464,6 +464,14 @@ OD-5 + W9-continuity + hosted-CI direction).
 - [ ] [agent] W12/V2P4-02 notifier slice — NOT RUN
 - [ ] [agent] W13/V2P4-03..07 proof battery — NOT RUN
 - [ ] [agent] W14/NSP-14 deprecation marking — NOT RUN
+- [x] [agent] P13 remediation (M1–M4 + L1–L2) — implementation PASS
+  (pipefail + reason-drift contract + parity hardening +
+  nested count pins + coverage map + e2e classification +
+  drills; evidence p13-remediation-v1.md +
+  p13-remediation-hermetic.log; scripts suite green,
+  ci-parity 17/17, 5 nested tasks pinned-green,
+  hermetic live 436/436 allowed with 0 drift; uncommitted,
+  awaiting owner acceptance for full closeout)
 
 ## Activity log
 
