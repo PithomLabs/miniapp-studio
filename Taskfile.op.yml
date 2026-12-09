@@ -11,7 +11,7 @@
 #   task op:resolve TENANT=ten1 ACTOR=op-alice NS=ns KEY=eff1 OUTCOME=CONFIRMED EVIDENCE="receipt R-1"
 #   task op:redrive TENANT=ten1 ACTOR=op-alice REF=o.flow/k1
 #   task op:cancel TENANT=ten1 ACTOR=op-alice REF=v1:abc123 REASON="operator halt"
-#   task op:contract-check ACTOR=op-alice DIR=miniapps/mom-n-pop
+#   task op:contract-check ACTOR=op-alice DIR=<miniapps-checkout>/mom-n-pop
 #   task op:contract-diff ACTOR=op-alice OLD=v1dir NEW=v2dir TENANT=ten1
 version: "3"
 

@@ -208,23 +208,13 @@ func DefaultEndpointConfig() EndpointConfig {
 		// (events carry classifications only). Covered by the
 		// migratedb ambiguity battery + existing secret-hygiene.
 		"migratedb/ambiguity.go": "reconcile pools from stored vetted ConnConfig (prompt8)",
-		// v0.1.0 Copy-B: Golden Path example app (NOT Studio
-		// framework). Audited 2026-12-04: single pgxpool.New in
-		// Open(ctx, dsn); DSN from ESTIMATOR_DATABASE_URL env only,
-		// required, never printed (prints are domain JSON; errors
-		// wrap without DSN). E4 moved store.go to persist/store.go
-		// (same constructor, re-audited: TestSecretHygiene green);
-		// Miniapp independence forbids dbenv routing (zero Studio
-		// imports), so the audited-file entry is the correct scope.
-		"miniapps/mom_n_pop/estimator/persist/store.go": "Copy-B audited: Miniapp-owned env DSN, never logged (E4 persist move)",
-		// AP1-A-03 audited 2026-12-06: v3 demo host (NOT Studio
-		// framework). Single pgxpool.New from MOM_DATABASE_URL env
-		// only, required, exit-2 when absent; DSN-path failures
-		// print static text (no err interpolation — pool errors
-		// can echo DSN material). Miniapp independence forbids
-		// dbenv routing (zero Studio imports), so the audited-file
-		// entry is the correct scope (Copy-B precedent).
-		"miniapps/mom-n-pop/host/main.go": "AP1-A-03 audited: demo-host env DSN, static DSN-path errors (ap1-moma-v1.log)",
+		// P1-later D-P1-09: the two miniapps entries lived here until the
+		// lane/host trees moved to PithomLabs/miniapps (mom_n_pop/,
+		// mom-n-pop/). Enforcement relocated with them: miniapps
+		// scripts/ci/dsn-guard.sh pins the same two sites with the
+		// same justifications (Copy-B E4 / AP1-A-03 ap1-moma-v1.log),
+		// wired into miniapps CI. This map keeps Studio-framework
+		// sites only; Miniapp-plane sites are Miniapp-owned (R4).
 		// AP1-OP audited 2026-12-07: T-150 operator CLI for
 		// Miniapp-owned databases (NOT Studio framework paths).
 		// dbenv routing is inapplicable (dbenv governs Studio

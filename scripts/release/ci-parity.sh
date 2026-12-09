@@ -19,18 +19,19 @@ need() { # file, pattern, mapping
 
 # ci.yml hermetic legs mirror task targets (commands may inline the
 # same go invocations; the mapping below is the contract).
-need $CI_YML 'gofmt' 'fmt == task kernel:test / mompop:test / t1:test fmt legs'
+need $CI_YML 'gofmt' 'fmt == task kernel:test / t1:test fmt legs (+ miniapps-side gofmt for lanes)'
 need $CI_YML 'go vet' 'vet legs'
 need $CI_YML 'go build' 'build legs'
 need $CI_YML 'go test' 'unit legs'
 need $CI_YML 'task kernel:test' 'kernel hermetic gate'
 need $CI_YML 'task t1:test' 't1 hermetic gate'
-need $CI_YML 'task mompop:test' 'reference Miniapp gate'
+need $CI_YML 'task --dir miniapps mompop:test' 'reference Miniapp gate (miniapps-pinned, P1-later)'
 need $CI_YML 'task mcp:test' 'mcp gate'
 need $CI_YML 'task sdk:test' 'sdk unit gate (M-14)'
 need $CI_YML 'task sdk:offline' 'sdk offline gate (M-14)'
 need $CI_YML 'task runtime:test:db' 'runtime DB suite (M-14)'
-need $CI_YML 'task mompop:host:test' 'mom-n-pop host suite (M-14)'
+need $CI_YML 'task --dir miniapps mompop:host:test' 'mom-n-pop host suite (miniapps-pinned, M-14)'
+need $CI_YML 'PithomLabs/miniapps' 'pinned miniapps checkout present for lane legs'
 need $CI_YML 'task release:gates:hermetic' 'release hermetic umbrella observed by CI'
 need $CI_YML 'scripts/ci/hermetic-gate.sh' 'verify job enforces the skip allowlist'
 # The DB lane must never be INVOKED in CI (no hosted DB

@@ -47,6 +47,9 @@ func TestKernelT1GateShape(t *testing.T) {
 // nested hermetic `test` task pipes its suite through countcheck
 // with all three pins. Removing the counter (or a pin) fails
 // here; live runs prove the pinned values.
+// mompop removed P1-later (task moved to PithomLabs/miniapps with
+// identical pins, verified green there); miniapps CI asserts the
+// wiring on its side (taskfile-wiring step).
 func TestNestedCountcheckWired(t *testing.T) {
 	root := repoRoot(t)
 	cases := []struct {
@@ -55,7 +58,6 @@ func TestNestedCountcheckWired(t *testing.T) {
 	}{
 		{"Taskfile.kernel.yml", "kernel"},
 		{"Taskfile.t1.yml", "t1"},
-		{"Taskfile.mompop.yml", "mompop"},
 		{"Taskfile.runtime.yml", "runtime"},
 		{"Taskfile.sdk.yml", "sdk"},
 	}

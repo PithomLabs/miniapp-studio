@@ -28,13 +28,16 @@ echo "date: $TS head: $HEAD"
 echo
 } | tee "$GATES_OUT"
 
-gate_run fmt sh -c 'test -z "$(gofmt -l . kernel/ t1/ miniapps/)"'
-gate_run vet sh -c 'go vet ./... && (cd kernel && go vet ./...) && (cd t1 && go vet ./...) && (cd miniapps/mom_n_pop/estimator && go vet ./...)'
-gate_run build sh -c 'go build ./... && (cd kernel && go build ./...) && (cd t1 && go build ./...) && (cd miniapps/mom_n_pop/estimator && go build -o /tmp/est-gate .)'
+gate_run fmt sh -c 'test -z "$(gofmt -l . kernel/ t1/)"'
+gate_run vet sh -c 'go vet ./... && (cd kernel && go vet ./...) && (cd t1 && go vet ./...)'
+gate_run build sh -c 'go build ./... && (cd kernel && go build ./...) && (cd t1 && go build ./...)'
 gate_run unit-root sh -c './scripts/ci/hermetic-gate.sh'
 gate_run race-kernel sh -c 'task kernel:test'
 gate_run race-t1 sh -c 'task t1:test'
-gate_run race-mompop sh -c 'task mompop:test'
+# race-mompop removed P1-later (lanes moved to PithomLabs/miniapps):
+# hermetic + Docker coverage lives in miniapps CI now, and Studio CI
+# invokes the pinned checkout (ci.yml modules/nested-db jobs). The
+# umbrella keeps Studio-tree gates only; no coverage dropped.
 gate_run mcp sh -c 'task mcp:test'
 gate_run policy sh -c 'task policy:check'
 gate_run scripts sh -c 'go test ./scripts/ -count=1'

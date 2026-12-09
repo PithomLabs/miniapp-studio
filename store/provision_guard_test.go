@@ -274,15 +274,15 @@ func TestPolicyOnlyDbenvSymbolRestriction(t *testing.T) {
 // R6 dispositions (Deferred, see rem-m3-v1.log §2-table: plan v2 is
 // immutable, so the supplement record lives there): admit/classbind.go
 // (R6, execution-class binding pending D6), admit/summary.go (R7,
-// v1-model review rendering), miniapps/mom_n_pop/specbuild/main.go
-// (R1, v1 generation lane pending v4-native target).
+// v1-model review rendering). R1 (specbuild) moved to PithomLabs/miniapps
+// (mom_n_pop_specbuild/main.go, P1-later D-P1-09) with its disposition;
+// miniapps scripts/ci/spec-guard.sh enforces it there.
 func TestV1ImporterAllowlist(t *testing.T) {
 	needle := "miniapp-studio/spec\""
 	allowed := map[string]bool{}
 	for _, p := range []string{
 		"admit/classbind.go",
 		"admit/summary.go",
-		"miniapps/mom_n_pop/specbuild/main.go",
 		"agentlaunch/agentlaunch.go",
 		"approve/approve.go",
 		"approve/review.go",
@@ -324,10 +324,11 @@ func TestV1ImporterAllowlist(t *testing.T) {
 	// Positive control: every R6 entry must still import spec, so
 	// the disposition cannot outlive its justification silently
 	// (a refactor removing the import should remove the entry).
+	// R1/specbuild excluded: file left the repo (P1-later D-P1-09);
+	// its positive control lives in miniapps spec-guard.sh.
 	for _, p := range []string{
 		"admit/classbind.go",
 		"admit/summary.go",
-		"miniapps/mom_n_pop/specbuild/main.go",
 	} {
 		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p)))
 		if err != nil {
