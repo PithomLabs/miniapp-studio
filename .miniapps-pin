@@ -2,6 +2,9 @@
 # exact keys {repo, sha, date, source}, '#' comments + blank lines allowed.
 # Update procedure: docs/miniapps-pin.md (deliberate commits only; never float).
 repo=https://github.com/PithomLabs/miniapps.git
-sha=69ea3160d2cad6bcce5541691279d42fabb535d8
+sha=fed0cc0cf85b747060ff91eca3329cdfb2b00642
 date=2026-12-08
-source=Miniapps PR #1
+source=Miniapps PR #2 (P0 records + P1-later lane/host migration)
+# Pinned content: golden + mom_n_pop/ + mom-n-pop/ + specbuild (P1-later).
+# Advance past future miniapps merges only (deliberate commits; the
+# Studio CI cross-invocation and dev:test golden legs resolve here).
