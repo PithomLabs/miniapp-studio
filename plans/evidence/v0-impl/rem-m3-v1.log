@@ -86,3 +86,16 @@ elsewhere (D6, cutover approval).
 MAJOR CLOSED. Invariant holds: every production spec importer
 is dispositioned and enforced; every dbenv importer is
 audited-or-excluded with symbol confinement.
+
+## Amendment 2026-12-08 (P1-later D-P1-09; history above untouched)
+
+R1 (`miniapps/mom_n_pop/specbuild/main.go`, Deferred-with-reason:
+deterministic v1 generation lane pending v4-native target + D6)
+RELOCATED with the file to PithomLabs/miniapps
+`mom_n_pop_specbuild/main.go` (same content, same reason, same
+Deferred status). Studio's TestV1ImporterAllowlist dropped its R1
+entry + positive control (file left the scan root); enforcement
+continues miniapps-side via `scripts/ci/spec-guard.sh` (exact-set
+pin + stale-entry detection, red-then-green proven, wired into
+miniapps CI). Invariant restated across repos: every production
+spec importer is dispositioned here and enforced where it lives.

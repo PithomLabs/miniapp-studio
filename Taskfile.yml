@@ -12,7 +12,8 @@ includes:
   w1: ./Taskfile.w1.yml
   w2: ./Taskfile.w2.yml
   miniapp1: ./Taskfile.miniapp1.yml
-  mompop: ./Taskfile.mompop.yml
+  # mompop: moved to PithomLabs/miniapps (P1-later D-P1-08); Studio CI
+  # invokes the pinned checkout (see .github/workflows/ci.yml).
   t1: ./Taskfile.t1.yml
   release: ./Taskfile.release.yml
   kernel: ./Taskfile.kernel.yml

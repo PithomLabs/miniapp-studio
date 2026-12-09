@@ -68,7 +68,17 @@ jobs:
       # Hermetic module gates (DB legs skip without bindings).
       - run: task kernel:test
       - run: task t1:test
-      - run: task mompop:test
+      # Lane hermetic suite lives in PithomLabs/miniapps (P1-later move);
+      # run it from a pinned checkout (pin: .miniapps-pin, A-29 mechanism).
+      - name: read miniapps pin
+        id: pin
+        run: echo "sha=$(grep ^sha= .miniapps-pin | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: PithomLabs/miniapps
+          ref: ${{ steps.pin.outputs.sha }}
+          path: miniapps
+      - run: task --dir miniapps mompop:test
       - run: task mcp:test
       - run: task runtime:test
       - run: task sdk:test
@@ -92,7 +102,16 @@ jobs:
         with:
           version: 3.x
       - run: task runtime:test:db
-      - run: task mompop:host:test
+      # Host Docker suite lives in PithomLabs/miniapps (P1-later move).
+      - name: read miniapps pin
+        id: pin
+        run: echo "sha=$(grep ^sha= .miniapps-pin | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: PithomLabs/miniapps
+          ref: ${{ steps.pin.outputs.sha }}
+          path: miniapps
+      - run: task --dir miniapps mompop:host:test
 
   release:
     runs-on: ubuntu-latest

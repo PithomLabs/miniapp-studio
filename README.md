@@ -128,7 +128,10 @@ task --list            # every documented entry point
 go build ./...         # root module
 task kernel:test       # kernel T1: format + vet + full -race suite (no DB)
 task mcp:test          # MCP/tool unit suites (live legs skip without a DB binding)
-task mompop:test       # reference Miniapp: format + vet + full -race suite (DB legs skip)
+# Reference Miniapp suites moved to PithomLabs/miniapps (P1-later):
+#   task --dir <miniapps-checkout> mompop:test       # format + vet + full -race suite (DB legs skip)
+#   task --dir <miniapps-checkout> mompop:host:test  # Docker-backed host suite
+# (Studio CI pins the checkout via .miniapps-pin; see D-P1-08.)
 
 # Database-backed work (needs the owner-provisioned Neon binding):
 task dev:setup         # preflight: metadata, endpoint, TLS, live version

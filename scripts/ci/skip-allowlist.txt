@@ -83,7 +83,7 @@ github.com/PithomLabs/miniapp-studio/testdb TestProvisionFromTemplate_RefusesMis
 # CLASS (1) [expect: needs root to prove a real uid transition]
 github.com/PithomLabs/miniapp-studio/cmd/gateway TestCheckAgentSpawnRealDrop
 
-# CLASS (409) [expect: no database binding (need local Docker gate or Neon binding)]
+# CLASS (407) [expect: no database binding (need local Docker gate or Neon binding)]
 github.com/PithomLabs/miniapp-studio/attest TestAttestEvidenceHygiene
 github.com/PithomLabs/miniapp-studio/attest TestAttestExpiryAndIsolation
 github.com/PithomLabs/miniapp-studio/attest TestAttestLifecycle
@@ -242,8 +242,6 @@ github.com/PithomLabs/miniapp-studio/server TestHealthzReadyz
 github.com/PithomLabs/miniapp-studio/server TestIntakeFetchRoundTrip
 github.com/PithomLabs/miniapp-studio/server TestIntakeFetchUnconfigured
 github.com/PithomLabs/miniapp-studio/server TestKeptRoutesLive
-github.com/PithomLabs/miniapp-studio/server TestMomNPopAOnlyRefusesBCode
-github.com/PithomLabs/miniapp-studio/server TestMomNPopFullLoop
 github.com/PithomLabs/miniapp-studio/server TestNewRefusesUnmigratedDatabase
 github.com/PithomLabs/miniapp-studio/server TestProjectStateCrossTenantExplicit
 github.com/PithomLabs/miniapp-studio/server TestProjectStateLifecycle
