@@ -35,65 +35,72 @@ insufficient.
 
 Note: MiniappSpec records what humans discussed and decided
 (user intent). Tenant identity, authorization, scope, approvals,
-execution state, and deployment authority live in Studio's own
-records, not in MiniappSpec.
+execution state, and deployment authority live in the Miniapp's
+own records (Role 2b Core), not in MiniappSpec.
 
 ## Architecture and core concepts
 
-One central **control plane** serves multiple tenants; each tenant
-has application workspaces. Serving an application involves:
+Miniapp Studio is a Go framework, not a hosted control plane.
+Each Miniapp has exactly two application roles: Role 2a
+(conversational runtime, dedicated Fly Sprite) and Role 2b
+(deterministic authority + durable Core, Fly Machine +
+app-owned Neon). Serving an application involves:
 
 | Component | Owns |
 |---|---|
-| **Miniapp Studio** (this repo) | Tenant conversations, requirements, builds, approvals, artifacts, deployments, audit |
-| **Miniapp framework** | Application framework, MiniappSpec interpretation, tool invocation, policy, audit boundaries |
+| **Miniapp Studio** (this repo) | Framework contracts, checks, operator tooling, conformance, evidence shapes |
+| **Miniapp framework** | Application framework, MiniappSpec interpretation, typed SDK, policy hooks, audit boundaries |
 | **Execution kernel** (`kernel/`, own Go module) | Primitives K1–K8: identity, tenancy, authz, audit, journal, idempotency, retry, receipts |
-| **T1 support** (`t1/`, own Go module) | Miniapp mechanics: HTTP ingress, sessions, approvals, durable workflows, River adapter, config, telemetry ([catalogue](docs/v0.1/t1-catalogue.md)) |
-| **Reference Miniapp** (`miniapps/mom_n_pop/estimator/`) | Mom-n-Pop estimator proving Classes A–D, six-screen UI, Studio independence ([guide](docs/v0.1/golden-path.md)) |
-| **Builder Sprite** | One dedicated, long-lived development workspace per application; builds, tests, Agent Gateway |
-| **Runtime Sprite** | Runs the approved Miniapp artifact only — no agent, no Gateway, no dev tools |
-| **Agent Gateway** | Signed command handling, agent supervision, session bookkeeping, event translation, callback outbox |
+| **T1 support** (`t1/`, own Go module) | Miniapp mechanics: HTTP ingress, durable workflows, River adapter, config, telemetry ([catalogue](docs/v0.1/t1-catalogue.md)) |
+| **Reference Miniapp** (`PithomLabs/miniapps`) | Pinned checkout proving classes, UI, and Studio independence (see `.miniapps-pin`) |
+| **Role 2a Sprite** | Dedicated conversational runtime — proposals only, no business authority, no production credentials |
+| **Role 2b Machine** | Deterministic Core + durable state — validates, decides, executes, reconciles |
 | **Fly Connectors** | Controlled provider-call routing and credential custody |
 
-Interfaces, per [AGENTS_PROTOCOL.md](AGENTS_PROTOCOL.md): the `studio`
-CLI is the canonical operational interface; Studio MCP complements
-it for agent tool discovery; a versioned HTTP API and a human UI
-round out the four surfaces. All four share one set of application
-services, domain rules, and authorization policies.
+Agent-facing surfaces, per [AGENTS_PROTOCOL.md](AGENTS_PROTOCOL.md):
+the `studio` CLI is the canonical operational interface; the
+typed SDK, Skills, and admission diagnostics complete the set.
+All surfaces agree on one set of contracts, policies, and evidence.
 
 Two conversations exist: the **business conversation**
-(user ↔ Studio — permanent, authoritative, tenant-owned) and the
-**execution conversation** (Studio ↔ Gateway ↔ coding agent —
-internal protocol state). The user never connects directly to a
-Sprite terminal.
+(user ↔ Miniapp — permanent, authoritative, tenant-owned, recorded
+in MiniappSpec) and the **execution record** (Core ↔ Effects —
+journaled dispatch, attempts, reconciliation). Users never connect
+directly to a Sprite terminal.
 
 Data: Neon-first PostgreSQL (see [docs/dev-contract.md](docs/dev-contract.md)).
 Tenant-owned tables require row-level security; provider
-credentials stay at the connector boundary, never in Builders.
+credentials stay at the connector boundary, never in Miniapp runtimes.
 
 Studio is domain-agnostic: it owns generic development
 infrastructure, while each Miniapp owns its business
 domain (see [ADR-0017](docs/adr/0017-domain-agnostic-studio.md)).
 
-## Current capabilities
+## v0.1.0 baseline (accepted history — not the v0.2.0 surface)
 
-Per current trackers and evidence (see `plans/`):
+Per accepted trackers and evidence (see `plans/`); v0.2.0 G0
+retired the hosted product surface below while keeping the
+runtime/kernel core:
 
-- **Conversation infrastructure** (Phase A, accepted): tenant
-  conversations, approvals, artifacts, secret sanitization,
-  shutdown recovery — evidence in
+- **Conversation infrastructure** (Phase A, accepted; RETIRED in
+  v0.2.0 G0 with Gateway/agent paths) — evidence in
   [docs/gateway-phase-a-evidence.md](docs/gateway-phase-a-evidence.md).
-- **B/C runtime** (M5): the K1–K8 kernel with durable tick/batch
-  cancellation, fencing, and redrive — 26/26 acceptance rows with
-  Memory/PG18 race-enabled proof (M5 proved PG18).
+- **B/C runtime** (M5, retained core): the K1–K8 kernel with
+  durable tick/batch cancellation, fencing, and redrive — 26/26
+  acceptance rows with Memory/PG18 race-enabled proof.
   ([evidence](plans/evidence/wu-bc/rows-6-19-11-23-reverify.md)).
-- **Real local agent loop** (M3): MCP/tool unit suites, live Neon
-  agent-cycle legs, and a real local coding-agent loop
+- **Real local agent loop** (M3, RETIRED in v0.2.0 G0 with
+  mcp/tools): MCP/tool unit suites, live Neon agent-cycle legs,
+  and a real local coding-agent loop
   ([evidence](plans/evidence/wu-mcp2/m3-closeout.md)).
-- **v0.1.0 platform** (this release): locked T1 catalogue,
-  Class A–D Golden Path reference Miniapp (AI-disabled),
-  eight-stage lifecycle acceptance, independence battery,
-  and release gates ([evidence](plans/evidence/v0-impl/)).
+- **v0.1.0 platform**: locked T1 catalogue, Class A–D Golden Path
+  reference Miniapp (AI-disabled), eight-stage lifecycle
+  acceptance, independence battery, and release gates
+  ([evidence](plans/evidence/v0-impl/)). Reference Miniapps now
+  live in `PithomLabs/miniapps` (pinned).
+
+v0.2.0 direction: framework + toolchain + conformance (see the
+[v0.2.0 tracker](plans/miniapp-studio-v0.2.0/todo.md)).
 
 ## Limitations
 

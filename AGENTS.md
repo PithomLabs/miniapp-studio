@@ -46,9 +46,11 @@ testing, one tracker).
   source of truth; Sprite files, sessions, and outboxes are
   execution state reconciled with Studio. Tenant-owned tables
   require RLS enabled and forced.
-- **Trust boundaries:** Builders never hold production connector
-  credentials; agents never self-approve; clarification, proposal,
-  and authorization stay distinct operations.
+- **Trust boundaries:** Miniapp runtimes never hold production
+  connector credentials (scoped refs only; custody stays at the
+  connector/operator boundary); agents never self-approve;
+  clarification, proposal, and authorization stay distinct
+  operations.
 - **Open decisions:** F1 (operator sessions) and G-01 (stale
   `PENDING` ownership) stay open — no consequential business
   writes, no F1/G-01 bypass. Class D (WU-RTD) is separately
@@ -84,19 +86,26 @@ provider needs explicit Owner approval in a new policy version.
   and `kernel/` (`github.com/PithomLabs/miniapp-studio/kernel`).
   `kernel:check` enforces the module boundary (kernel never
   imports the parent).
-- `cmd/studio/` — CLI (`serve`, `migrate`, `gateway`, `dev`,
-  `app`, `mcp`, …; note: no `--help` flag — it errors with the
-  command list). `mcp/`, `tools/` — MCP server + agent tools.
-  `gateway/` — Sprite-side Gateway. `server/`, `store/` —
-  control plane. `admit/`, `approve/`, `grants/` — admission and
-  authorization. `dbenv/`, `secrets/`, `broker/` — environment,
-  credentials, leases. `scripts/<area>/` — executable ops paired
-  with Taskfile targets. `e2e/` — end-to-end suites.
+- `cmd/studio/` — CLI (`dev`, `config`, `contract`, `flow`;
+  note: no `--help` flag — it errors with the command list).
+  `grants/`, `broker/`, `receipts/` — authorization, lease
+  broker, audit ledger (per-package migration chains).
+  `pgutil/`, `dbenv/`, `testdb/` — pool/migrate primitives,
+  environment binding, test provisioning. `admit/`,
+  `connector/`, `deploy/` — admission, connection/capability
+  contracts, trusted releaser. `gateway/` — supervisor
+  proc/Runner remnant (Studio-internal). `sdk/`, `runtime/`,
+  `t1/` — v3 authoring SDK, execution runtime, application
+  catalogue (separate modules). `scripts/<area>/` — executable
+  ops paired with Taskfile targets. (v0.2.0 G0 retired the v1
+  control plane: `server/`, `store/`, `mcp/`, `tools/`,
+  Gateway command handling, `approve/`, `e2e/`.)
 - `docs/` — architecture, ADRs, contracts (`dev-contract.md`),
   evidence records. `plans/` — work plans, per-execution
   trackers, and versioned evidence bundles (`plans/evidence/`).
-- Current program state: `plans/prompt74/todo.md` (M3/M5
-  trackers), `plans/roadmap8.3_status.md`.
+- Current program state: `plans/miniapp-studio-v0.2.0/todo.md`
+  (v0.2.0 implementation tracker, one live tracker per execution;
+  versioned step evidence under `plans/evidence/v0-2-0-impl/`).
 
 ## 4. Implementation workflow
 
