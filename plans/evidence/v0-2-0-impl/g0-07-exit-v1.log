@@ -1,0 +1,76 @@
+# G0-07 — pin verification + G0 exit battery
+
+Date: 2026-12-11. Branch: vision/v02-impl. Parent: 38ab905 (G0-06).
+G0 exit: all acceptance criteria observed green on the final tree;
+no review cycle; G1 entry authorized directly.
+
+## Pin + identity verification (observed)
+
+- .miniapps-pin: sha=fed0cc0cf85b747060ff91eca3329cdfb2b00642 (A-29),
+  file untouched by G0 work (git status clean).
+- G7 ancestry: 2b1b3c79 is an ancestor of HEAD (merge-base check OK).
+- Tags peel to the G7 commit: kernel/v0.1.4, t1/v0.1.4,
+  runtime/v0.1.4 → 2b1b3c79 (all three observed via rev-parse ^{};
+  tags unmoved, no retag).
+- P1-rewire intact: CI still resolves the pinned miniapps checkout
+  (ci-parity "pinned checkout" leg green in the scripts suite).
+- Go floor intact: `go 1.27.3` (go.mod head observed).
+- t1/ pin-advance recorded as future work (t1/river/live_test.go
+  store→grants switch when the t1 root pin advances past A2).
+
+## G0-06 doc reconciliation (committed 38ab905)
+
+- README (quickstart + layout table rewritten to the A2 tree),
+  AGENTS.md (command table: MCP rows dropped, dev row fixed),
+  AGENTS_ZERO_CLI.md (example target), AGENTS_TODO.md (dbTestPackages
+  20→5, e2e/boundary_b retired), docs/dev-contract.md (entry table),
+  docs/taskfile.md (dead families removed, dev:test rewritten for the
+  local Docker gate), docs/secrets.md (rotation parenthetical).
+- Deleted: docs/dev-serve.md, docs/invitations.md,
+  docs/capabilities.md, docs/attestations.md (feature docs for removed
+  surface; historical evidence refs preserved in git).
+- cmd/studio/dev.go: two dead `dev init` pointers fixed (help text +
+  setup next-step hint; store→pgutil package mention too).
+- Residuals recorded IN the docs: broker-verb DB preparation and
+  owner-terminal app-role rotation are G1 items.
+
+## Exit battery (observed on the final tree)
+
+- task dev:check → exit 0 (gofmt+vet+build)
+- task dev:test → pass=238 fail=0 skip=3 pkgs=5, exit 0
+  (proof plans/evidence/test-overhaul/localgate-20261210T164857Z-p1351217/,
+  committed with this log; one intermediate exit run failed on the
+  guard-needle trip below, fixed, rerun green)
+- hermetic-gate.sh → clean (45 classified, 0 failures), exit 0
+- task policy:check → deps+boundary+endpoint passed, exit 0
+- task kernel:check → MODULE-BOUNDARY-OK, exit 0
+- task kernel:test → 200/53/8 clean, exit 0
+- task runtime:test → 45/230/6 clean, exit 0
+- task runtime:test:db → CARRIED (green on the A2 tree; nothing in its
+  dependency cone — admit/flowtranslate/secretspan/wireschema —
+  changed in G0-05/G0-06: policy tests + docs + one hint string only)
+- task t1:test → 178/22/1 clean, exit 0
+- task sdk:test → 27/0/0 clean, exit 0
+
+## Exit fix (in this commit)
+
+- policy/provision_guards_test.go TestNoProdTestDBImport needle
+  assembled from parts ("miniapp-studio/test"+"db\""): the literal
+  tripped TestDbTestPackagesExist's test-file scan (policy/ flagged
+  as a testdb importer). Same precedent as the retired rotation
+  guard. Both directions verified green before the exit rerun.
+
+## G0 acceptance (owner closeout checklist)
+
+- Destructive removals have absence + safety evidence: YES (A2 log
+  step 8: 29-package census, 33-area import sweep clean, M13 green,
+  hermetic clean, privilege safety proven live).
+- Retained primitives have surviving implementations: YES (pgutil,
+  grants/broker/receipts chains + golden proof, connector contract,
+  migrated guards, curated gates — all green).
+- PG18 gates green: YES (P7 local Docker PG18 + hermetic + kernel T1;
+  hosted legs remain owner-terminal per standing rules).
+- connector/ provider-neutral: YES (stdlib-only, opaque provider
+  strings, no provider behavior; full proof in the A2 log).
+- G1 entry: DIRECT (no premature start — G0 criteria met first; no
+  extra review — authorized by the standing direction).

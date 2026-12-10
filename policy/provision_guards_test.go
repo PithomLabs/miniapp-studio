@@ -19,7 +19,10 @@ import (
 // TestNoProdTestDBImport proves the test-only provisioning package
 // stays out of production code: no non-test Go file may import it.
 func TestNoProdTestDBImport(t *testing.T) {
-	needle := "miniapp-studio/testdb\""
+	// Assembled from parts: TestDbTestPackagesExist scans test files
+	// for this literal, and must not match the scanner's own source
+	// (same precedent as the retired rotation guard).
+	needle := "miniapp-studio/test" + "db\""
 	root := guardRepoRoot(t)
 	var offenders []string
 	walkGuardGo(t, root, func(path string, isTest bool, body string) {
