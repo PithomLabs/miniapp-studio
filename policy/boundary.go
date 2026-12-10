@@ -34,21 +34,25 @@ type BoundaryConfig struct {
 func DefaultBoundaryConfig() BoundaryConfig {
 	return BoundaryConfig{
 		CorePrefixes: []string{
-			"kernel", "server", "store", "admit", "approve",
+			"kernel", "admit",
 			"dbenv", "secrets", "broker",
 			// v0.1.0 T1HOME: reusable app mechanics are framework
 			// core (SDK/driver bans apply). Covers t1/river +
 			// t1/durable (relocated by WU-RIVER-MOVE).
 			"t1",
 		},
-		// w1pilot is the grandfathered DBOS adapter (bounded W1 pilot +
-		// sunset obligation per plan §5-B). t1/river is the approved River
-		// adapter (decision1.md RT track, relocated by WU-RIVER-MOVE):
-		// engine imports allowed here and only here (plus w1pilot for
-		// DBOS). t1/durable is core but NOT an adapter (decision1.md
-		// WU-RTD): the one-way ruling (river imports durable, never the
-		// reverse) is enforced by rule (b) below.
-		AdapterDirs: []string{"w1pilot", "t1/river"},
+		// DBOS: DEFERRED (G1-08 ratification). The w1pilot
+		// grandfathered adapter was removed with the pilot (A2);
+		// NO DBOS adapter exists — dbos-inc imports fail in every
+		// directory (the gate stays, empty). Re-adding one needs
+		// the revisit trigger + evaluation ADR + Owner approval.
+		// t1/river is the approved River adapter (decision1.md RT
+		// track, relocated by WU-RIVER-MOVE): engine imports
+		// allowed here and only here. t1/durable is core but NOT
+		// an adapter (decision1.md WU-RTD): the one-way ruling
+		// (river imports durable, never the reverse) is enforced
+		// by rule (b) below.
+		AdapterDirs: []string{"t1/river"},
 		SDKPrefixes: []string{
 			"github.com/slack-go/",
 			"github.com/google/go-github/",

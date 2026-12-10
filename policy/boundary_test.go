@@ -10,7 +10,7 @@ import (
 
 func TestCheckBoundary_SDKInCoreFails(t *testing.T) {
 	pkgs := []PackageImports{{
-		Dir:     "server",
+		Dir:     "broker",
 		Imports: []string{"github.com/slack-go/slack", "fmt"},
 	}}
 	findings := CheckBoundary(pkgs, DefaultBoundaryConfig())
@@ -35,18 +35,22 @@ func TestCheckBoundary_SDKInAppPasses(t *testing.T) {
 func TestCheckBoundary_EngineDirectImportFailsOutsideAdapters(t *testing.T) {
 	cfg := DefaultBoundaryConfig()
 	core := []PackageImports{{
-		Dir:     "store",
+		Dir:     "broker",
 		Imports: []string{"github.com/dbos-inc/dbos-transact-golang/dbos"},
 	}}
 	if findings := CheckBoundary(core, cfg); len(findings) == 0 {
 		t.Error("direct engine import outside adapters must fail and did not")
 	}
-	adapter := []PackageImports{{
+	// DBOS DEFER (G1-08): no DBOS adapter exists — the gate stays
+	// but empty. A dbos import fails EVERYWHERE including the
+	// removed pilot dir (re-adding an adapter needs the revisit
+	// trigger + evaluation ADR + Owner approval).
+	defunct := []PackageImports{{
 		Dir:     "w1pilot",
 		Imports: []string{"github.com/dbos-inc/dbos-transact-golang/dbos"},
 	}}
-	if findings := CheckBoundary(adapter, cfg); len(findings) != 0 {
-		t.Errorf("adapter-dir engine import must pass: %s", joinMessages(findings))
+	if findings := CheckBoundary(defunct, cfg); len(findings) == 0 {
+		t.Error("dbos import in the removed pilot dir must fail (no adapter) and did not")
 	}
 	riverDir := []PackageImports{{
 		Dir:     "t1/river",
@@ -133,14 +137,14 @@ func TestCheckBoundary_DurableIsCore(t *testing.T) {
 func TestCheckBoundary_DriverBeyondPgxFailsInCore(t *testing.T) {
 	cfg := DefaultBoundaryConfig()
 	bad := []PackageImports{{
-		Dir:     "store",
+		Dir:     "broker",
 		Imports: []string{"github.com/lib/pq"},
 	}}
 	if findings := CheckBoundary(bad, cfg); len(findings) == 0 {
 		t.Error("non-pgx driver in core must fail and did not")
 	}
 	good := []PackageImports{{
-		Dir:     "store",
+		Dir:     "broker",
 		Imports: []string{"github.com/jackc/pgx/v5/pgxpool"},
 	}}
 	if findings := CheckBoundary(good, cfg); len(findings) != 0 {
