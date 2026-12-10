@@ -583,12 +583,13 @@ func TestM13Completeness(t *testing.T) {
 	// supervisor proc/Runner remnant (denied: Studio-internal).
 	deniedTop := map[string]bool{
 		"admit": true, "agentenv": true, "broker": true,
-		"cmd": true, "connector": true, "dbenv": true,
-		"deploy": true, "fly": true, "flowtranslate": true,
-		"gateway": true, "grants": true, "internal": true,
-		"migratedb": true, "pgutil": true, "receipts": true,
-		"scripts": true, "secrets": true, "secretspan": true,
-		"testdb": true, "policy": true, "wireschema": true,
+		"cmd": true, "connector": true, "dapr": true,
+		"dbenv": true, "deploy": true, "fly": true,
+		"flowtranslate": true, "gateway": true, "grants": true,
+		"internal": true, "migratedb": true, "pgutil": true,
+		"receipts": true, "scripts": true, "secrets": true,
+		"secretspan": true, "testdb": true, "policy": true,
+		"wireschema": true,
 	}
 	seen := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
