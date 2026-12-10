@@ -154,6 +154,12 @@ func TestSiteFor(t *testing.T) {
 	if a != b || a == "" {
 		t.Fatalf("stability: %q vs %q", a, b)
 	}
+	// Frozen bytes (Identity Rules v1 rule 3; v0.1.3-compat):
+	// prefix + \x1f + key. Any reframing re-keys recorded
+	// EffectIDs — change only via versioned rule amendment.
+	if got := SiteFor("p", "k"); got != "p\x1fk" {
+		t.Fatalf("framing = %q, want %q", got, "p\x1fk")
+	}
 	if SiteFor("line-discount", "L2") == a {
 		t.Fatal("distinct keys collide")
 	}

@@ -971,3 +971,124 @@ func TestClassBindBadSpec(t *testing.T) {
 		t.Fatal("bad spec silently accepted")
 	}
 }
+
+// identityFixture writes one Miniapp source file to a temp dir for
+// the rule unit tests (checkIdentity takes explicit file lists —
+// no manifest/contract/module machinery involved).
+func identityFixture(t *testing.T, src string) (string, []string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir, []string{"main.go"}
+}
+
+func identityRules(fs []Finding) []string {
+	var out []string
+	for _, f := range fs {
+		if f.Rule == "identity/site-literal" {
+			out = append(out, f.File)
+		}
+	}
+	return out
+}
+
+// TestIdentitySiteLiteral pins rule 1 both directions: literal
+// fixed parts pass (any import alias), computed ones fail,
+// dynamic SiteFor KEYS pass by design, and admit:allow escapes.
+func TestIdentitySiteLiteral(t *testing.T) {
+	pkg := "github.com/PithomLabs/miniapp-studio/sdk"
+	cases := map[string]struct {
+		src  string
+		want int
+	}{
+		"literal-site": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _ = miniapp.Site(\"step\")\n",
+			0,
+		},
+		"literal-prefix-dynamic-key": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _ = miniapp.SiteFor(\"line\", recordID)\n",
+			0,
+		},
+		"computed-site": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _ = miniapp.Site(\"step-\" + suffix)\n",
+			1,
+		},
+		"computed-prefix": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _ = miniapp.SiteFor(prefixVar, \"k\")\n",
+			1,
+		},
+		"dot-import-computed": {
+			"package main\n\nimport . \"" + pkg + "\"\n\nvar _ = Site(nameVar)\n",
+			1,
+		},
+		"dot-import-literal": {
+			"package main\n\nimport . \"" + pkg + "\"\n\nvar _ = SiteFor(\"p\", k)\n",
+			0,
+		},
+		"aliased-ctor": {
+			"package main\n\nvar _ = other.Site(dynamicSite)\n",
+			0, // unattributable (no sdk import) — not our call
+		},
+		"escape": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _ = miniapp.Site(siteConst) // admit:allow const-declared stable site\n",
+			0,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir, files := identityFixture(t, tc.src)
+			if got := identityRules(checkIdentity(dir, files)); len(got) != tc.want {
+				t.Fatalf("findings = %d, want %d", len(got), tc.want)
+			}
+		})
+	}
+}
+
+// TestIdentityAliasingClose pins the evasion close: a bare
+// sdk.Site/SiteFor reference outside call position fails (it
+// would dodge the arg check); direct literal calls stay quiet.
+func TestIdentityAliasingClose(t *testing.T) {
+	pkg := "github.com/PithomLabs/miniapp-studio/sdk"
+	src := "package main\n\nimport miniapp \"" + pkg + "\"\n\nvar ctor = miniapp.Site\n\nvar _ = ctor\n"
+	dir, files := identityFixture(t, src)
+	if got := identityRules(checkIdentity(dir, files)); len(got) != 1 {
+		t.Fatalf("findings = %d, want 1", len(got))
+	}
+}
+
+// TestIdentityWiredIntoCheck proves the rule fires through the
+// full admission path (other findings tolerated — filtered).
+func TestIdentityWiredIntoCheck(t *testing.T) {
+	pkg := "github.com/PithomLabs/miniapp-studio/sdk"
+	dir := t.TempDir()
+	manifest := `{"id":"identity-wire","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}],"allow_modules":["` + pkg + `"]}`
+	if err := os.WriteFile(filepath.Join(dir, "miniapp.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	src := "package main\n\nimport miniapp \"" + pkg + "\"\n\nfunc main() { _ = miniapp.Site(\"s-\" + dyn) }\n"
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module fixture.local/identity-wire\n\ngo 1.24\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "miniapp.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := Check(raw, dir)
+	if err != nil {
+		t.Fatalf("check error: %v", err)
+	}
+	found := false
+	for _, f := range fs {
+		if f.Rule == "identity/site-literal" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no identity finding through Check (got %v)", fs)
+	}
+}

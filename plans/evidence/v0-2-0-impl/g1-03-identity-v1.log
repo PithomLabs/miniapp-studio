@@ -1,0 +1,78 @@
+# G1-03 — call-site identity rules + enforcement (G1-4)
+
+Date: 2026-12-11. Branch: vision/v02-impl.
+Card: V0-G1-03 (plan §19): stability rules (explicit IDs,
+loops/fan-out/refactor/version/re-execution, collisions) +
+admit/static enforcement where feasible. Live-creds: no.
+
+## Rules record: sdk/identity.go (IdentityRulesVersion = 1)
+
+Single authoritative record (was scattered across constructor
+comments): explicit stable sites; loops/fan-out via SiteFor with
+immutable-input keys; canonical \x1f framing FROZEN (v0.1.3
+compat); refactor = new identity (migrate as drain/dual-record);
+Version routes compat but does NOT scope EffectIDs (same key
+replays — version-scope keys when meaning changes); re-execution
+= replay via ReplayCursor (Flow) / journal + dispatch record
+(B/C); collisions converge first-wins (intake ErrConflict on
+fingerprint mismatch; fx replays recorded response).
+
+## Latent split-identity trap removed
+
+ids.SiteFor (engine-side, decimal framing, error returns) vs
+sdk.SiteFor (author-side, \x1f framing, panics): zero callers of
+the former, different bytes for one logical site = one effect
+minting two EffectIDs. Removed ids.SiteFor + its test (dead
+co-deletion, not weakening); occurrence-framing coverage lives
+in sdk's TestSiteFor, now pinning the exact frozen bytes.
+sdk framing kept (published v0.1.3 bytes verified in git).
+
+## Enforcement (all green)
+
+- Admit rule identity/site-literal (NEW, all classes): Site
+  names + SiteFor prefixes must be string literals (aliased +
+  dot imports matched; bare-ctor aliasing flagged;
+  admit:allow escapes with reason). Hooked into CheckEx.
+  Tests: 8-case battery + aliasing close + Check() wiring
+  probe — all PASS; full admit suite green (no fixture
+  regressions).
+- Flow-verb sites: ALREADY enforced (flowtranslate literal/
+  dup/reserved rules + nonliteral-site reject battery) —
+  verified, referenced, untouched.
+- Collision convergence (rule 7): TestFxCollisionConverges
+  (NEW DB leg) — same key + different Req replays the first
+  response with a single provider send. PASS live.
+- Determinism/aliasing/recordID discipline: already pinned
+  (ids golden vectors + no-aliasing + transient exclusion) —
+  verified, untouched.
+
+## Files
+
+- sdk/identity.go (NEW: rules v1 + version const).
+- sdk/sdk_test.go (exact-framing pin).
+- runtime/internal/ids/ids.go + ids_test.go (SiteFor removal +
+  co-deleted test, rationale notes).
+- admit/admit.go (identity/site-literal rule + CheckEx hook).
+- admit/admit_test.go (battery + close + wiring).
+- runtime/fx/fx_test.go (collision leg).
+- Taskfile.runtime.yml pins 50/235/6 → 49/236/6 (−1 ids
+  test, +1 fx skip; verified, no drift).
+
+## Gates (observed)
+
+- Admit suite (incl. 3 new tests): green, exit 0.
+- sdk:test: 27/0/0 clean, exit 0 (unchanged).
+- runtime:test hermetic: 49/236/6 clean (pins updated).
+- TestFxCollisionConverges live (targeted Docker PG18):
+  PASS, container reaped.
+- runtime:test:db full suite: exit 0, all packages ok
+  (ids removal + collision leg + pin churn regression-clean).
+
+## Residuals
+
+- Occurrence-KEY provenance (immutable-input rule) stays a
+  caller contract — statically unverifiable by construction
+  (constructors receive strings); enforced by review + the
+  runtime's fail-closed record checks (documented in rule 2).
+- LogicalKey app-func determinism likewise: presence panics
+  exist (sdk.go); purity is review-enforced.

@@ -169,19 +169,13 @@ func SignalDeliveryID(tenant, flowExecutionID, signalName, sourceKind, sourceIde
 		Str(sourceKind), Str(sourceIdentity))
 }
 
-// SiteFor derives a deterministic site string from a fixed prefix
-// and a stable occurrence key (v3 §6.1). Both must be non-empty.
-// Decimal length-framing makes ("a:b","c") and ("a","b:c")
-// distinct; the output is printable ASCII (PG-safe, no NUL).
-func SiteFor(prefix, key string) (string, error) {
-	if prefix == "" || key == "" {
-		return "", fmt.Errorf("ids: SiteFor requires non-empty prefix and key")
-	}
-	if strings.ContainsRune(prefix, 0) || strings.ContainsRune(key, 0) {
-		return "", fmt.Errorf("ids: SiteFor components must not contain NUL")
-	}
-	return fmt.Sprintf("%d:%s:%s", len(prefix), prefix, key), nil
-}
+// NOTE (G1-03): the engine-side SiteFor lived here with decimal
+// length-framing — a DIVERGENT encoding from sdk.SiteFor's frozen
+// "\x1f" bytes. Zero callers, and mixing encodings for one logical
+// site splits identity (one effect, two EffectIDs). Removed: the
+// sdk constructor is the sole occurrence-site source (Identity
+// Rules v1, rule 3); this package hashes site strings, never mints
+// occurrence sites.
 
 // InputFingerprint hashes a canonical input encoding under the
 // input schema identity (v3 §4.4). canonical must already be in

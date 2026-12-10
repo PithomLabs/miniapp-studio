@@ -252,6 +252,7 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 	out = append(out, checkV3Suite(m, srcDir, files)...)
 	out = append(out, checkImports(m, srcDir, files)...)
 	out = append(out, checkDeterminism(m, srcDir, files)...)
+	out = append(out, checkIdentity(srcDir, files)...)
 	out = append(out, checkTransport(m, srcDir, files)...)
 	out = append(out, checkCrashTests(m, files)...)
 	mainMod := mainModulePath(srcDir)
@@ -763,6 +764,112 @@ func checkDeterminismCalls(rel string, fset *token.FileSet, f *ast.File, names m
 					Message: fmt.Sprintf("dot-imported %s: crypto/rand use in Class D fails admission until the Phase 4 non-replayed boundary exists", id.Name),
 					Fix:     "remove it; no comment escape exists for this rule"})
 			}
+		}
+		return true
+	})
+	return out
+}
+
+// checkIdentity enforces Identity Rules v1 rule 1 (G1-03) in every
+// Miniapp class: sdk.Site names and sdk.SiteFor prefixes MUST be
+// string literals. A computed site is never stable across
+// refactors/reorders (loops must use SiteFor with an immutable
+// occurrence key — the KEY stays dynamic by design; only the
+// fixed parts are pinned here). Matches aliased + dot imports;
+// per-line `// admit:allow <reason>` escapes with justification
+// (e.g. const indirection — the checker cannot resolve consts,
+// so the author asserts stability explicitly).
+func checkIdentity(srcDir string, files []string) []Finding {
+	var out []Finding
+	fset := token.NewFileSet()
+	for _, rel := range files {
+		if strings.HasSuffix(rel, "_test.go") {
+			continue
+		}
+		f, err := parseOne(fset, filepath.Join(srcDir, rel))
+		if err != nil {
+			continue // imports/parse already reported it
+		}
+		names := localImportNames(f)
+		allowed := allowLines(fset, f)
+		out = append(out, checkIdentitySites(rel, fset, f, names, allowed)...)
+	}
+	return out
+}
+
+// checkIdentitySites flags non-literal Site names / SiteFor prefixes
+// plus bare (aliased) constructor references outside call position.
+func checkIdentitySites(rel string, fset *token.FileSet, f *ast.File, names map[string]string, allowed map[int]bool) []Finding {
+	var out []Finding
+	isSDK := func(sel *ast.SelectorExpr) (string, bool) {
+		id, ok := sel.X.(*ast.Ident)
+		if !ok {
+			return "", false
+		}
+		if names[id.Name] != sdkImportPath {
+			return "", false
+		}
+		if sel.Sel.Name != "Site" && sel.Sel.Name != "SiteFor" {
+			return "", false
+		}
+		return sel.Sel.Name, true
+	}
+	dotSDK := names["."] == sdkImportPath
+	// callFuns marks selector exprs consumed as call targets, so
+	// the aliasing check below does not re-flag checked calls.
+	callFuns := map[*ast.SelectorExpr]bool{}
+	flag := func(pos token.Pos, msg, fix string) {
+		line := fset.Position(pos).Line
+		if allowed[line] {
+			return
+		}
+		out = append(out, Finding{File: rel, Line: line, Rule: "identity/site-literal",
+			Message: msg, Fix: fix})
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		// sdk.Site(…)/sdk.SiteFor(…) selector form (any alias).
+		if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
+			if ctor, ok := isSDK(sel); ok {
+				callFuns[sel] = true
+				if len(call.Args) == 0 {
+					return true // arity is the compiler's job
+				}
+				if lit, ok := call.Args[0].(*ast.BasicLit); !ok || lit.Kind != token.STRING {
+					flag(call.Pos(),
+						fmt.Sprintf("%s fixed part must be a string literal (computed sites are never stable)", ctor),
+						"use Site(\"name\") / SiteFor(\"prefix\", key); justify const indirection with // admit:allow <reason>")
+				}
+				return true
+			}
+		}
+		// Dot-imported bare calls.
+		if id, ok := call.Fun.(*ast.Ident); ok && dotSDK && (id.Name == "Site" || id.Name == "SiteFor") {
+			if len(call.Args) == 0 {
+				return true
+			}
+			if lit, ok := call.Args[0].(*ast.BasicLit); !ok || lit.Kind != token.STRING {
+				flag(call.Pos(),
+					fmt.Sprintf("dot-imported %s fixed part must be a string literal", id.Name),
+					"use a literal; justify indirection with // admit:allow <reason>")
+			}
+		}
+		return true
+	})
+	// Aliasing close: a bare sdk.Site/SiteFor reference outside
+	// call position (stored, passed, wrapped) evades the arg check.
+	ast.Inspect(f, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok || callFuns[sel] {
+			return true
+		}
+		if ctor, ok := isSDK(sel); ok {
+			flag(sel.Pos(),
+				fmt.Sprintf("bare %s reference (aliasing evades the literal check)", ctor),
+				"call Site()/SiteFor() directly with a literal; justify with // admit:allow <reason>")
 		}
 		return true
 	})

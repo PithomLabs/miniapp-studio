@@ -187,6 +187,36 @@ func TestFxConfirmAndReplay(t *testing.T) {
 	}
 }
 
+// TestFxCollisionConverges pins Identity Rules v1 rule 7: two
+// intents sharing one EffectID CONVERGE on the first recorded
+// decision — the second intent's input is never executed.
+func TestFxCollisionConverges(t *testing.T) {
+	w := newDrvWorld(t)
+	w.grant(t)
+	ctx := context.Background()
+	cap := &scriptCap{id: "fx.test"}
+	key := testEffectID(t, "s-collide")
+	first := w.call(cap, key)
+	out, err := Execute(ctx, w.driver, w.conn, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Msg != "ok:hello" || cap.calls != 1 {
+		t.Fatalf("out=%+v calls=%d", out, cap.calls)
+	}
+	// Same key, DIFFERENT request bytes: must replay the first
+	// response, never fire the provider again.
+	second := w.call(cap, key)
+	second.Req = fxReq{Msg: "different-intent"}
+	out2, err := Execute(ctx, w.driver, w.conn, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out2.Msg != "ok:hello" || cap.calls != 1 {
+		t.Fatalf("collision: out=%+v calls=%d (want first-wins, single send)", out2, cap.calls)
+	}
+}
+
 func TestFxTerminalFailure(t *testing.T) {
 	w := newDrvWorld(t)
 	w.grant(t)
