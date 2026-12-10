@@ -207,7 +207,7 @@ Concurrency and failure recovery are security concerns whenever commands can cau
 
 ### 5.1 Model the state machine before coding
 
-For each command, session, build, callback, and outbox item, enumerate:
+For each command, session, build, callback, and dispatch item, enumerate:
 
 - valid states and transitions;
 - which component owns each transition;
@@ -363,7 +363,7 @@ Pair normal behavior tests with adversarial and negative tests appropriate to th
 - process exit after intermediate error output;
 - SIGTERM, child/grandchild cleanup, and process recovery;
 - service provisioning while another build is active; and
-- outbox failure, requeue, and reconciliation.
+- dispatch failure, redrive, and reconciliation.
 
 For crash tests, place the crash at the boundary between two durable or externally visible actions. A generic “restart test” is not sufficient if it misses the dangerous window.
 

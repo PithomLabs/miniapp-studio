@@ -42,10 +42,10 @@ testing, one tracker).
   (`kernel/pgstore`); no second store, no DBOS/River inside the
   kernel (see `docs/adr/0003-dbos-adoption-studio.md` for the
   evaluated boundary).
-- **Control/data-plane separation:** Studio Postgres rows are the
-  source of truth; Sprite files, sessions, and outboxes are
-  execution state reconciled with Studio. Tenant-owned tables
-  require RLS enabled and forced.
+- **Authority/execution separation:** each Miniapp's durable
+  records (Role 2b Core) are the source of truth; Sprite files,
+  sessions, and dispatch records are execution state reconciled
+  with them. Tenant-owned tables require RLS enabled and forced.
 - **Trust boundaries:** Miniapp runtimes never hold production
   connector credentials (scoped refs only; custody stays at the
   connector/operator boundary); agents never self-approve;
