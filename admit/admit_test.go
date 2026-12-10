@@ -123,6 +123,26 @@ func TestAdmitClassAClean(t *testing.T) {
 	}
 }
 
+// TestEX04UnsupervisedSpawnDenied pins EX-04's detected leg (G1-06):
+// os/exec in Miniapp handler files is refused (transport/denied-
+// import), so unsupervised child-process spawn has no Miniapp-side
+// path — supervised execution goes through the gateway Supervisor
+// (bounded lifetime + group kill + reap). This test names the
+// EX-04 binding explicitly so a future transport-rationale edit
+// cannot silently drop the supervision enforcement.
+func TestEX04UnsupervisedSpawnDenied(t *testing.T) {
+	fs := checkFixture(t, "fail-transport-exec")
+	found := false
+	for _, f := range fs {
+		if f.Rule == "transport/denied-import" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("os/exec handler import not denied (EX-04 detected leg broken): %v", fs)
+	}
+}
+
 // TestAdmitTransportMatrix pins the closure-2 transport boundary:
 // direct http.Post, net.Dial, exec'd curl, and a third-party HTTP
 // client import are all rejected with the rule named.
