@@ -71,7 +71,7 @@ github.com/PithomLabs/miniapp-studio/testdb TestClosureProbe_CatchesEscapee
 github.com/PithomLabs/miniapp-studio/testdb TestProvisionFromTemplate_RefusesMissingTemplate
 
 
-# CLASS (31) [expect: no database binding (need local Docker gate or Neon binding)]
+# CLASS (35) [expect: no database binding (need local Docker gate or Neon binding)]
 github.com/PithomLabs/miniapp-studio/broker TestBrokerConcurrentMintRevokeStaysTyped
 github.com/PithomLabs/miniapp-studio/broker TestBrokerConsumeRefusals
 github.com/PithomLabs/miniapp-studio/broker TestBrokerEmitsReceipts
@@ -84,6 +84,10 @@ github.com/PithomLabs/miniapp-studio/broker TestBrokerRevokeBeforeConsumeRetires
 github.com/PithomLabs/miniapp-studio/broker TestBrokerRevokeDuringExchangeFailsMint
 github.com/PithomLabs/miniapp-studio/broker TestBrokerRowsHoldNoSecrets
 github.com/PithomLabs/miniapp-studio/broker TestBrokerStaleInvalidGrantKeepsReenrollment
+github.com/PithomLabs/miniapp-studio/broker TestBudgetAbsentIsUnbounded
+github.com/PithomLabs/miniapp-studio/broker TestBudgetCapPauses
+github.com/PithomLabs/miniapp-studio/broker TestBudgetNegativeRefusals
+github.com/PithomLabs/miniapp-studio/broker TestBudgetTenantsSeparate
 github.com/PithomLabs/miniapp-studio/grants TestGrantActorAuditDB
 github.com/PithomLabs/miniapp-studio/grants TestGrantAuditCleanDB
 github.com/PithomLabs/miniapp-studio/grants TestGrantCeremonyDB
