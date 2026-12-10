@@ -294,3 +294,112 @@ func walkGuardGo(t *testing.T, root string, visit func(path string, isTest bool,
 		t.Fatal(err)
 	}
 }
+
+// TestDeployImporterSeam pins the EX-09 sub-rule (G1-05): the
+// deploy/ packages are importable only by cmd/studio (main
+// package — unimportable from Miniapps by construction) and
+// tests. No sdk/t1/runtime/app code may take the dependency.
+func TestDeployImporterSeam(t *testing.T) {
+	root := guardRepoRoot(t)
+	var offenders []string
+	walkGuardGo(t, root, func(path string, isTest bool, body string) {
+		if isTest {
+			return
+		}
+		if !strings.Contains(body, "miniapp-studio/deploy") {
+			return
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(rel, "cmd"+string(filepath.Separator)) {
+			return
+		}
+		offenders = append(offenders, rel)
+	})
+	if len(offenders) > 0 {
+		t.Errorf("deploy/ imported outside cmd/studio:\n  - %s", strings.Join(offenders, "\n  - "))
+	}
+}
+
+// TestNoProdTestlifecycleImport completes the testonly rule for
+// the lifecycle harness (G1-05): only the approved dev commands
+// (reap + local test runner) and tests may import it.
+func TestNoProdTestlifecycleImport(t *testing.T) {
+	needle := "internal/testlifecycle\""
+	root := guardRepoRoot(t)
+	allowed := map[string]bool{
+		filepath.Join("cmd", "studio", "devtestreap.go"):  true,
+		filepath.Join("cmd", "studio", "devtestlocal.go"): true,
+	}
+	var offenders []string
+	walkGuardGo(t, root, func(path string, isTest bool, body string) {
+		if isTest || !strings.Contains(body, needle) {
+			return
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !allowed[rel] {
+			offenders = append(offenders, rel)
+		}
+	})
+	if len(offenders) > 0 {
+		t.Errorf("testlifecycle imported outside approved tooling:\n  - %s", strings.Join(offenders, "\n  - "))
+	}
+}
+
+// TestNoProdKerneltestImport completes the testonly rule for the
+// kernel conformance suites (G1-05): tests only, no exceptions —
+// production code never imports conformance.
+func TestNoProdKerneltestImport(t *testing.T) {
+	needle := "kerneltest\""
+	root := guardRepoRoot(t)
+	var offenders []string
+	walkGuardGo(t, root, func(path string, isTest bool, body string) {
+		if isTest || !strings.Contains(body, needle) {
+			return
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		offenders = append(offenders, rel)
+	})
+	if len(offenders) > 0 {
+		t.Errorf("kerneltest imported by production files:\n  - %s", strings.Join(offenders, "\n  - "))
+	}
+}
+
+// TestInternalInventory pins the internal/ map (G1-05/B2): two
+// trees, seven packages. New internal packages fail closed until
+// justified here (non-public by construction, but not invisible).
+func TestInternalInventory(t *testing.T) {
+	root := guardRepoRoot(t)
+	want := []string{
+		filepath.Join("internal", "schemaeval"),
+		filepath.Join("internal", "testlifecycle"),
+		filepath.Join("runtime", "internal", "agglock"),
+		filepath.Join("runtime", "internal", "ids"),
+		filepath.Join("runtime", "internal", "mtest"),
+		filepath.Join("runtime", "internal", "pgxadapt"),
+		filepath.Join("runtime", "internal", "tenantctx"),
+	}
+	var got []string
+	for _, tree := range []string{"internal", filepath.Join("runtime", "internal")} {
+		entries, err := os.ReadDir(filepath.Join(root, tree))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			if e.IsDir() {
+				got = append(got, filepath.Join(tree, e.Name()))
+			}
+		}
+	}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("internal map drifted:\n got:  %s\n want: %s\n(justify deliberately)", strings.Join(got, ","), strings.Join(want, ","))
+	}
+}

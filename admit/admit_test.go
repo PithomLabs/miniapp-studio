@@ -515,11 +515,12 @@ func TestImportBoundaryCarveOut(t *testing.T) {
 }
 
 // TestAdmitAuthorityImports pins the per-authority boundary: every
-// named authority package flags imports/denied (9 imports, 9
-// findings, nothing else).
+// named authority package flags imports/denied (11 imports, 11
+// findings, nothing else) — including root + nested internal/
+// trees (G1-05 internal map enforcement).
 func TestAdmitAuthorityImports(t *testing.T) {
 	fs := checkFixture(t, "fail-authority-imports")
-	if len(fs) != 9 {
+	if len(fs) != 11 {
 		t.Fatalf("findings: %v", fs)
 	}
 	for _, f := range fs {

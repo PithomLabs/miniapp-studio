@@ -1,0 +1,2800 @@
+===== PACKAGE ./audit =====
+package audit // import "github.com/PithomLabs/miniapp-studio/kernel/audit"
+
+Package audit implements Kernel K4: a structured local audit/ evidence sink
+for Miniapp actions. Events are append-only facts about what the Miniapp did;
+the sink never updates or deletes. This is the Miniapp's own authority domain —
+distinct from Studio's control-plane audit, with no shared tables or services.
+
+CONSTANTS
+
+const (
+	MaxFieldLen  = 1024
+	MaxDetailLen = 16384
+)
+    Limits (engineering bounds).
+
+
+FUNCTIONS
+
+func SortedKeys(details map[string]string) []string
+    SortedKeys renders detail keys deterministically (evidence helper).
+
+
+TYPES
+
+type Event struct {
+	Tenant        string
+	Actor         string
+	Action        string
+	Outcome       string
+	Details       map[string]string
+	At            time.Time
+	Object        string
+	CorrelationID string
+	Provenance    string
+	Digest        string
+}
+    Event is one attributable Miniapp fact: tenant/actor/action/ outcome/at
+    stay required; Object names what the event is about, CorrelationID traces
+    it across retries and adoptions, Provenance names the recording code path,
+    and Digest cross-references the content digest (e.g. the K8 receipt digest
+    for effect decisions).
+
+func (e Event) Validate() error
+    Validate rejects malformed events. Tenant/actor/action/outcome/at stay
+    required; details keys and values are bounded (identities and outcome data
+    only — never token bytes; callers own that rule and kerneltest pins it).
+    The M5 fields validate by shape when present: digest must be 64-hex (never
+    a truncated or decorated hash), object/correlation/provenance bounded and
+    NUL-free.
+
+type Memory struct {
+	// Has unexported fields.
+}
+    Memory is a concurrency-safe in-memory Sink for tests. Events returns a copy
+    in append order.
+
+func (m *Memory) Append(_ context.Context, e Event) error
+    Append implements Sink (validates first — invalid events are programming
+    errors and fail loudly, never half-recorded).
+
+func (m *Memory) Events() []Event
+    Events returns appended events in order. Each Details map is a fresh copy:
+    callers can never mutate the sink through a returned event (M3 alias pin —
+    pg returns fresh rows by construction).
+
+type Sink interface {
+	Append(ctx context.Context, e Event) error
+}
+    Sink appends events. Implementations: the canonical Postgres sink (pgstore)
+    for production; Memory for tests and CLIs without a DB.
+
+===== PACKAGE ./authz =====
+package authz // import "github.com/PithomLabs/miniapp-studio/kernel/authz"
+
+Package authz implements Kernel K3: a typed Miniapp-local grant/permission
+vocabulary and evaluation interfaces for a Miniapp's own users and resources.
+
+K3 is a reusable LOCAL authorization contract, not a business policy engine:
+standing policies, thresholds, approval rules, and lifecycle semantics live in
+Miniapp userland tables and are EVALUATED THROUGH this vocabulary. Enforcement
+must occur in trusted Miniapp server code and/or its database policy. This is
+not Studio's platform grants and confers no Studio permissions.
+
+VARIABLES
+
+var ErrDenied = fmt.Errorf("kernel: denied")
+    ErrDenied reports an explicit boolean denial (the policy evaluated and said
+    no). Distinguished from infrastructure failures (wrapped, never ErrDenied)
+    so callers audit real denials as denials and surface sick stores raw — a
+    store outage mislabeled "denied" would hide the outage. Use errors.Is;
+    the message is the historical "kernel: denied".
+
+
+FUNCTIONS
+
+func Check(ctx context.Context, pol Policy, p Permission) error
+    Check validates p and evaluates it against pol. It returns nil iff
+    explicitly allowed; every other outcome (deny, error, malformed) is a
+    non-nil error. Trusted code gates effects on Check, never on Allows' boolean
+    alone.
+
+func CheckTx(ctx context.Context, pol TxPolicy, tx pgx.Tx, p Permission) error
+    CheckTx validates p and evaluates it against pol inside tx. It mirrors
+    Check exactly (nil iff explicitly allowed; deny, error, and malformed
+    are all non-nil errors). Whether tx may be nil is the POLICY's decision,
+    not CheckTx's: PG implementations refuse nil, Memory implementations refuse
+    non-nil (tx-polarity pairing — mis-paired deployments fail loudly instead of
+    authorizing outside the transaction).
+
+
+TYPES
+
+type DenyAll struct{}
+    DenyAll is a Policy that denies everything. Use as the safe default while
+    userland policy is unconfigured.
+
+func (DenyAll) Allows(_ context.Context, _ Permission) (bool, error)
+    Allows implements Policy.
+
+type Grant struct {
+	Subject   string
+	Object    string
+	Operation string
+}
+    Grant is one static allow rule for StaticPolicy.
+
+type Permission struct {
+	Subject   string
+	Object    string
+	Operation string
+}
+    Permission is one authorization question: may subject perform operation
+    on object? All three are opaque Miniapp-defined strings (user IDs,
+    resource URNs, verb names). The Kernel attaches no business meaning — only
+    exact-match mechanics.
+
+func (p Permission) Validate() error
+    Validate rejects malformed permissions. Empty fields never authorize (fail
+    closed at the boundary, not in policy code).
+
+type Policy interface {
+	// Allows reports whether p is permitted. A non-nil error MUST
+	// be treated as deny by every caller.
+	Allows(ctx context.Context, p Permission) (bool, error)
+}
+    Policy answers authorization questions. Implementations live in userland
+    (static tables, database lookups, standing-policy evaluators); the Kernel
+    defines the question and the default-deny contract: any error denies,
+    and unknown denies.
+
+type StaticPolicy struct {
+	// Has unexported fields.
+}
+    StaticPolicy is an exact-match in-memory policy for tests, CLIs, and
+    Miniapps whose authorization is a fixed table. Production userland policies
+    with dynamic rules implement Policy directly.
+
+func NewStaticPolicy(grants []Grant) *StaticPolicy
+    NewStaticPolicy builds a policy allowing exactly grants.
+
+func (p *StaticPolicy) Allows(_ context.Context, perm Permission) (bool, error)
+    Allows implements Policy by exact match. Unknown anything denies.
+
+type TxPolicy interface {
+	Policy
+	// AllowsTx reports whether p is permitted, evaluated in tx.
+	// A non-nil error MUST be treated as deny by every caller,
+	// exactly like Allows.
+	AllowsTx(ctx context.Context, tx pgx.Tx, p Permission) (bool, error)
+}
+    TxPolicy is the transaction-capable K3 extension (ADR-Kernel-0001):
+    authorization evaluated INSIDE a caller-held SQL transaction, for operations
+    whose check and lifecycle mutation must be atomic (durable cancellation).
+    It embeds Policy so one deployment-wide policy serves entry checks
+    (connection of its choice) and cancel checks (the passed tx). The tx
+    parameter is authoritative: a PG implementation MUST evaluate using it
+    (typically SELECT .. FOR UPDATE on its persistent grant rows), never another
+    connection or a preliminary check; a Memory implementation asserts the tx
+    is nil (its documented pairing) and evaluates under the shared bundle mutex
+    instead. Revocation MUST be a state transition on a persistent grant row,
+    never DELETE — SELECT FOR UPDATE on an absent row locks nothing (phantom
+    revoke-vs-check race).
+
+===== PACKAGE ./dryrun =====
+package dryrun // import "github.com/PithomLabs/miniapp-studio/kernel/dryrun"
+
+Package dryrun is the Miniapp dry-run harness (WU-DRY): run a scenario (ticks,
+batches, effects) against throwaway memory stores, snapshot everything the
+scenario journaled, receipted, audited, and claimed, and diff the snapshot
+against golden plan files. Dry-run performs NO external effects by construction:
+the harness wires memory stores only, and provider clients never enter the
+picture (scenarios inject fakes at their own seams).
+
+Fixture conventions (Miniapp-owned, under fixtures/):
+
+    <scenario>.input.json  — scenario inputs (Miniapp-defined shape)
+    <scenario>.plan.json   — golden Plan from a reviewed run
+
+Workflow: run the scenario via a Harness, Save the plan on the first reviewed
+run, Check it on every later run. A plan diff is either an intended behavior
+change (re-review + re-save) or a regression. Golden files are reviewed
+artifacts, not auto-updated outputs: nothing here overwrites a golden except an
+explicit Save call by the developer.
+
+FUNCTIONS
+
+func Ctx() context.Context
+    Ctx is a convenience background context for scenarios.
+
+
+TYPES
+
+type Harness struct {
+	Stores *minirun.Stores
+	Audit  *audit.Memory
+	Idem   *idempotency.Memory
+	Journ  *journal.Memory
+	Recept *receipts.Memory
+	Cursor *minirun.MemoryCursor
+}
+    Harness bundles throwaway memory stores for one scenario.
+
+func New() *Harness
+    New returns a Harness with fresh memory stores. Authz defaults to DenyAll
+    (MemoryStores); scenarios install their test policy.
+
+func (h *Harness) Snapshot() Plan
+    Snapshot captures the harness's current plan.
+
+type Plan struct {
+	Effects     []PlanEffect  `json:"effects"`
+	Receipts    []PlanReceipt `json:"receipts"`
+	Audit       []PlanAudit   `json:"audit"`
+	Idempotency []PlanIdem    `json:"idempotency"`
+	Cursors     []PlanCursor  `json:"cursors"`
+}
+    Plan is the deterministic snapshot of one scenario run: every journaled
+    effect (with attempt close-evidence + resolution transcript), receipt (with
+    evidence), audit event (with details, IN emission order), idempotency claim
+    (with result), and batch cursor (offset/status/report). Timestamps are
+    normalized out — plans compare BEHAVIOR (states, counts, keys, outcomes,
+    payloads), not wall clocks.
+
+func (p Plan) Check(path string) error
+    Check compares the plan against a golden file. A nil return means
+    byte-identical behavior; otherwise the error carries both blobs for review
+    (re-review + re-save if intended, fix if not).
+
+func (p Plan) Save(path string) error
+    Save writes the plan as canonical JSON golden bytes.
+
+type PlanAttempt struct {
+	Number        int    `json:"number"`
+	State         string `json:"state"`
+	OpenEvidence  string `json:"open_evidence,omitempty"`
+	CloseEvidence string `json:"close_evidence,omitempty"`
+}
+    PlanAttempt is one attempt's open/close evidence.
+
+type PlanAudit struct {
+	Action        string            `json:"action"`
+	Outcome       string            `json:"outcome"`
+	Actor         string            `json:"actor"`
+	Details       map[string]string `json:"details,omitempty"`
+	Object        string            `json:"object,omitempty"`
+	CorrelationID string            `json:"correlation_id,omitempty"`
+	Provenance    string            `json:"provenance,omitempty"`
+}
+    PlanAudit is one audit event with details, in emission order (NEVER sorted —
+    event order is behavior).
+
+type PlanCursor struct {
+	Key         string `json:"key"`
+	Offset      int    `json:"offset"`
+	Status      string `json:"status"`
+	Report      string `json:"report"`
+	Version     int64  `json:"version"`
+	ItemsDigest string `json:"items_digest"`
+}
+    PlanCursor is one batch cursor's durable position.
+
+type PlanEffect struct {
+	Key              string        `json:"key"`
+	State            string        `json:"state"`
+	Attempts         int           `json:"attempts"`
+	ResolvedEvidence string        `json:"resolved_evidence,omitempty"`
+	History          []PlanAttempt `json:"history,omitempty"`
+}
+    PlanEffect is one journaled operation with its attempt history.
+
+type PlanIdem struct {
+	Key        string `json:"key"`
+	Completed  bool   `json:"completed"`
+	Failed     bool   `json:"failed"`
+	Result     string `json:"result,omitempty"`
+	ErrText    string `json:"err_text,omitempty"`
+	Generation int64  `json:"generation"`
+}
+    PlanIdem is one idempotency claim with its recorded result.
+
+type PlanReceipt struct {
+	Key      string            `json:"key"`
+	Outcome  string            `json:"outcome"`
+	Evidence map[string]string `json:"evidence,omitempty"`
+	Actor    string            `json:"actor,omitempty"`
+	Digest   string            `json:"digest,omitempty"`
+}
+    PlanReceipt is one recorded receipt with its evidence payload.
+
+===== PACKAGE ./idempotency =====
+package idempotency // import "github.com/PithomLabs/miniapp-studio/kernel/idempotency"
+
+Package idempotency implements Kernel K6: stable business-operation identity
+with first-writer-wins claiming and durable result replay. Retrying an operation
+with the same key returns the original outcome instead of re-executing — the
+foundation every at-least-once caller (ticks, batches, retries, human re-runs)
+builds on.
+
+Fenced leases (RU-R1): every claim carries a generation, a lease, and a
+claimed-at. Crashed winners stop renewing; a duplicate takes over ONLY expired
+leases (Adopt, single-winner); the old worker observes the generation bump
+through its Fence handle and stands down WITHOUT recording or calling. Age alone
+is never fencing — only the generation decides who may act.
+
+Clocks: Postgres evaluates lease expiry with now() INSIDE single conditional
+statements (no Go timestamp enters the decision — worker-local skew cannot
+cause premature adoption). Memory takes an injected clock (wall by default,
+manual in tests).
+
+Fencing model (G1-04 line): the framework owns MECHANICS ONLY —
+claim/lease/generation/fence/renew/adopt/result-terminality as defined by Store,
+plus minirun's lease-renewal and tick/batch cancel helpers. POLICY lives
+downstream: Role 2b generation fencing (takeover/hand-back decisions, generation
+mapping to conversation turns, WHO adopts WHEN) is Miniapp application logic
+built EXCLUSIVELY on these primitives — never raw SQL against kernel tables,
+never wall-clock ownership, never a second lease scheme. Terminal is terminal
+across the line: ErrAlreadyRecorded refuses late results on every Store.
+
+CONSTANTS
+
+const MaxKeyLen = 256
+    Limits (engineering bounds).
+
+
+VARIABLES
+
+var ErrAlreadyDecided = fmt.Errorf("kernel: idempotency claim already decided")
+    ErrAlreadyDecided reports an adoption/renewal attempt on a decided claim:
+    the outcome stands, read it instead of acting.
+
+var ErrAlreadyRecorded = fmt.Errorf("kernel: idempotency result already recorded")
+    ErrAlreadyRecorded reports a result write (Complete/Fail) on an
+    already-terminal claim (G1-04 result-after-cancel semantics): terminal is
+    terminal — the first recorded outcome stands, the late write is refused,
+    and the caller reads the recorded outcome instead of acting on its own. Both
+    Stores return it; the fence conformance pins it on every implementation.
+
+var ErrFenced = fmt.Errorf("kernel: idempotency generation fenced")
+    ErrFenced reports a stale generation: another worker adopted the key.
+    The caller must stand down WITHOUT recording or calling.
+
+var ErrLeaseHeld = fmt.Errorf("kernel: idempotency lease still held")
+    ErrLeaseHeld reports an adoption attempt on a live lease: another worker
+    still owns the key.
+
+var ErrNoClaim = fmt.Errorf("kernel: no such idempotency claim")
+    ErrNoClaim reports a key with no claim.
+
+
+FUNCTIONS
+
+func DigestParams(params map[string]string) string
+    DigestParams canonicalizes effect params (sorted keys, uvarint
+    length-prefixed fields — the RU-C2 recipe) and returns the hex sha256.
+    The attestation binds this digest; DoReconcile recomputes it from live
+    params (amount/recipient drift refuses).
+
+func Join(parts ...string) string
+    Join composes collision-free compound keys: each segment escapes `%` → `%25`
+    then `/` → `%2F`, segments join with `/`. Total over arbitrary segments
+    (empty, unicode, %-heavy, separator-bearing all safe) — separator injection
+    cannot alias two distinct inputs.
+
+func ProviderKey(tenant, namespace, key string) string
+    ProviderKey derives the stable provider idempotency key for one operation:
+    the FULL identity (tenant/namespace/key), escaped. Bare operation keys MUST
+    NOT reach providers (cross-tenant collisions would deduplicate unrelated
+    operations).
+
+
+TYPES
+
+type EvidenceType int
+    EvidenceType classifies provider reconciliation evidence for one UNKNOWN
+    operation. The userland adapter classifies its provider's verbatim response
+    into exactly one type (its contract tests pin the classification);
+    the Kernel enforces what each type authorizes. Kernel mechanics, provider
+    semantics — never mixed.
+
+const (
+	// EvidenceIdempotentSafe: the provider honors idempotency keys
+	// and accepts the same key (safe re-fire under it).
+	EvidenceIdempotentSafe EvidenceType = iota + 1
+	// EvidenceAuthoritativeAbsent: the provider supplies a FINALITY
+	// GUARANTEE for the queried key — a statement covering
+	// previously submitted in-flight requests, not a bare
+	// "not found" (which proves nothing about in-flight work).
+	EvidenceAuthoritativeAbsent
+	// EvidenceOwnerAttested: no finality obtainable; the owner
+	// explicitly attests duplicate-application is acceptable for
+	// this exact operation (bounded, single-purpose, recorded).
+	EvidenceOwnerAttested
+)
+type Fence struct {
+	// Has unexported fields.
+}
+    Fence is the cooperative stand-down handle bound to one (key, generation):
+    Check verifies the holder still owns its generation. It satisfies
+    minirun.Checker structurally (asserted in minirun — this package never
+    imports upward, so no cycle).
+
+func NewFence(store Store, k Key, generation int64) Fence
+    NewFence binds a fence handle. The store is consulted on every Check (no
+    caching — staleness must surface immediately).
+
+func (f Fence) Check(ctx context.Context) error
+    Check verifies live generation. nil means still owner; any error (fenced,
+    vanished key, store failure) means stand down — never record, never call,
+    never retry blindly.
+
+func (f Fence) Generation() int64
+    Generation returns the bound generation (test introspection).
+
+type IdempotencyKeys int
+    IdempotencyKeys declares a provider adapter's idempotency-key support.
+    The zero value is None (fail closed): undeclared providers are treated as
+    keyless. Adapters are userland; they declare through this vocabulary and the
+    reconciler enforces it.
+
+const (
+	// IdempotencyNone: the provider ignores idempotency keys (or
+	// declares nothing). Retries risk duplicates; reconciliation
+	// requires authoritative absence or owner attestation.
+	IdempotencyNone IdempotencyKeys = iota
+	// IdempotencyBestEffort: the provider accepts keys without a
+	// documented guarantee. Treated as None for authorization
+	// (hope is not a guarantee); the distinction documents intent.
+	IdempotencyBestEffort
+	// IdempotencySupported: the provider documents same-key
+	// deduplication. Safe re-fire under the identical key.
+	IdempotencySupported
+)
+type Key struct {
+	Tenant    string
+	Namespace string
+	Key       string
+}
+    Key identifies one business operation: tenant + caller-chosen namespace (one
+    per Miniapp workflow, e.g. "lead-ingest") + the caller-supplied stable key
+    (message ID, idempotency token).
+
+func (k Key) Validate() error
+    Validate rejects malformed keys. Empty parts never claim.
+
+type Memory struct {
+	// Has unexported fields.
+}
+    Memory is a concurrency-safe in-memory Store for tests.
+
+func NewMemory() *Memory
+    NewMemory returns an empty Store on the wall clock.
+
+func NewMemoryWithClock(now func() time.Time) *Memory
+    NewMemoryWithClock returns an empty Store on an injected clock (clock-skew
+    suites drive expiry deterministically through this).
+
+func (m *Memory) Adopt(_ context.Context, k Key, ttl time.Duration) (Outcome, error)
+
+func (m *Memory) Claim(_ context.Context, k Key, ttl time.Duration) (bool, Outcome, error)
+
+func (m *Memory) Complete(_ context.Context, k Key, result []byte) error
+
+func (m *Memory) Fail(_ context.Context, k Key, errText string) error
+
+func (m *Memory) Lookup(_ context.Context, k Key) (Outcome, error)
+
+func (m *Memory) Renew(_ context.Context, k Key, generation int64, ttl time.Duration) error
+
+func (m *Memory) Snapshot() []SnapshotEntry
+    Snapshot returns every claim with its result (dev/dry-run observability;
+    not part of the Store contract).
+
+type Outcome struct {
+	Completed  bool
+	Result     []byte
+	Failed     bool
+	ErrText    string
+	Generation int64
+	LeaseUntil time.Time
+	ClaimedAt  time.Time
+}
+    Outcome records a claimed key's state: InProgress while the winner executes
+    (no Completed/Failed set), then Completed with the immutable result bytes,
+    or Failed with a terminal error string. Generation/LeaseUntil/ClaimedAt are
+    the fence: LeaseUntil bounds the winner's hold (duplicates may Adopt past
+    it); Generation fences stale workers (a new generation means stand down).
+    Crashed winners recover through Adopt + Renew (never raw SQL and never
+    caller-invented age checks — age alone is not fencing).
+
+type OwnerAttestation struct {
+	Tenant       string
+	Namespace    string
+	Op           string
+	Provider     string
+	ParamsDigest string // hex sha256 over the canonical params (binds amount/recipient/...)
+	FirstAttempt int    // journal attempt number this attestation was issued for
+	MaxAttempts  int    // additional attempts authorized (explicitly bounded)
+	AttestedBy   string
+	Note         string
+}
+    OwnerAttestation binds a duplicate-risk acceptance to ONE exact operation.
+    It is single-purpose evidence, never reusable standing authority: the
+    operation, provider, exact params digest, and attempt window must all match
+    at reconcile time.
+
+type ReconcileEvidence struct {
+	Provider    string
+	Key         string // the idempotency key queried
+	Type        EvidenceType
+	Transcript  string // verbatim (required — evidence without bytes is hearsay)
+	Attestation *OwnerAttestation
+}
+    ReconcileEvidence is one provider evidence transcript for an UNKNOWN
+    operation: the adapter's classification plus the verbatim provider response
+    (or attestation record). Evaluate decides what it authorizes; the transcript
+    persists verbatim in the reconciliation record for audit.
+
+func (e ReconcileEvidence) Evaluate(in ReconcileInput) (record string, err error)
+    Evaluate decides what one evidence transcript authorizes. It returns the
+    reconciliation record (verbatim transcript plus the marking) or a refusal.
+    Refusals keep the operation UNKNOWN — callers never retry on refusal. Owner
+    approval alone authorizes NOTHING here: approval selects the reconciliation
+    path, only qualifying evidence authorizes the retry.
+
+func (e ReconcileEvidence) Precheck(in ReconcileInput) error
+    Precheck validates everything except quiescence: type, transcript presence,
+    capability declarations, and attestation binding. Pure and side-effect-free
+    — reconcilers run it BEFORE touching stores so malformed evidence never
+    churns fences.
+
+type ReconcileInput struct {
+	Tenant         string
+	Namespace      string
+	Op             string
+	ProviderCaps   IdempotencyKeys
+	Params         map[string]string
+	CurrentAttempt int
+	FenceAdvanced  bool
+	LeaseExpired   bool
+}
+    ReconcileInput carries everything Evaluate needs beyond the evidence itself:
+    the exact operation, the adapter's key-support declaration, the exact
+    effect params, the current attempt number, and the quiescence state (fence
+    advancement + grant expiry).
+
+type SnapshotEntry struct {
+	Key        Key
+	Completed  bool
+	Failed     bool
+	Result     []byte
+	ErrText    string
+	Generation int64
+}
+    SnapshotEntry is one claim's observable state (results included — dry-run
+    goldens prove payloads, not just key presence).
+
+type Store interface {
+	// Claim attempts first-writer ownership with a lease of ttl
+	// (ttl must be positive — unbounded claims never issue). held
+	// means this caller won and must execute (renewing while it
+	// runs); held=false means another claim exists — the returned
+	// outcome describes it (decided: read instead of executing;
+	// in-progress: await or Adopt past expiry).
+	Claim(ctx context.Context, k Key, ttl time.Duration) (held bool, out Outcome, err error)
+	// Complete records the winner's immutable result. Second
+	// completions fail (result is write-once).
+	Complete(ctx context.Context, k Key, result []byte) error
+	// Fail records a terminal failure for the key.
+	Fail(ctx context.Context, k Key, errText string) error
+	// Lookup returns the current outcome or ErrNoClaim.
+	Lookup(ctx context.Context, k Key) (Outcome, error)
+	// Adopt takes over an expired, undecided claim (single-winner
+	// via conditional generation bump) and returns the new lease.
+	// Decided claims are NOT adopted: the recorded outcome returns
+	// with ErrAlreadyDecided (read it, never re-fire). Unexpired
+	// claims refuse with ErrLeaseHeld; unknown keys with ErrNoClaim.
+	Adopt(ctx context.Context, k Key, ttl time.Duration) (Outcome, error)
+	// Renew extends the lease iff generation matches. Stale holders
+	// get ErrFenced (stand down); decided claims get
+	// ErrAlreadyDecided; unknown keys get ErrNoClaim.
+	Renew(ctx context.Context, k Key, generation int64, ttl time.Duration) error
+}
+    Store is the idempotency contract. Implementations: the canonical Postgres
+    store (pgstore) for production; Memory for tests.
+
+===== PACKAGE ./identity =====
+package identity // import "github.com/PithomLabs/miniapp-studio/kernel/identity"
+
+Package identity implements Kernel K1: a typed identity for a Miniapp's own
+running workload. It answers "which workload is acting" inside Miniapp process
+boundaries — it is not a user login, not a Studio credential, and confers no
+platform authority.
+
+CONSTANTS
+
+const MaxIDLen = 128
+    Limits (engineering bounds).
+
+
+FUNCTIONS
+
+func WithContext(ctx context.Context, id Identity) context.Context
+    WithContext attaches the workload identity to ctx. Callers must pass a
+    Validate()d identity; this is a propagation helper, not a minting authority.
+
+
+TYPES
+
+type Identity struct {
+	ID   string
+	Name string
+}
+    Identity is one workload principal: a stable operator-assigned ID plus a
+    human display name. Both come from explicit Miniapp configuration, never
+    from self-assertion at runtime.
+
+func FromContext(ctx context.Context) (Identity, bool)
+    FromContext returns the attached identity and whether one was present.
+    Absence is an explicit false, never a zero identity.
+
+func Require(ctx context.Context) (Identity, error)
+    Require returns the attached identity or fails closed. Trusted Miniapp
+    code calls this at every authenticated boundary instead of defaulting to an
+    ambient identity.
+
+func (id Identity) Validate() error
+    Validate rejects empty, overlong, or NUL-bearing identities.
+
+===== PACKAGE ./journal =====
+package journal // import "github.com/PithomLabs/miniapp-studio/kernel/journal"
+
+Package journal implements Kernel K5: the reusable effect journal/ledger
+contract for consequential Miniapp-side effects.
+
+Lifecycle: PENDING → ATTEMPTING → CONFIRMED | FAILED | UNKNOWN. Every transition
+is version-guarded (optimistic fencing): stale deciders lose loudly instead of
+overwriting. Attempts are separate immutable records; one operation may carry
+many attempts but exactly one terminal outcome.
+
+The three escape hatches from non-terminal states are explicit:
+  - FAILED → ATTEMPTING only via Retry, which requires the caller to assert a
+    definitive no-effect failure (roadmap §3.7: a new bounded K7 attempt under
+    the same operation identity).
+  - UNKNOWN → CONFIRMED | FAILED only via Resolve, which requires reconciler
+    evidence. UNKNOWN is quarantine: the Kernel never blindly repeats an
+    ambiguous non-idempotent effect, and if the provider cannot prove the
+    outcome, UNKNOWN stands for the Miniapp's human operator.
+  - CONFIRMED is terminal and irreversible.
+
+The Kernel supplies mechanics, never provider semantics: what an attempt DOES,
+how outcomes are classified, and how reconciliation reads providers all live in
+Miniapp userland by composition.
+
+CONSTANTS
+
+const (
+	StatePending    = "PENDING"
+	StateAttempting = "ATTEMPTING"
+	StateConfirmed  = "CONFIRMED"
+	StateFailed     = "FAILED"
+	StateUnknown    = "UNKNOWN"
+)
+    States.
+
+const MaxKeyLen = 256
+    Limits (engineering bounds).
+
+
+VARIABLES
+
+var ErrFenced = fmt.Errorf("kernel: stale fencing number")
+    ErrFenced reports a stale fencing number: another attempt has superseded
+    this decider. The caller must re-read, never retry blindly.
+
+var ErrNoEffect = fmt.Errorf("kernel: no such journaled effect")
+    ErrNoEffect reports an unknown operation key.
+
+
+TYPES
+
+type Attempt struct {
+	Number        int
+	State         string // ATTEMPTING while open, then its outcome
+	OpenEvidence  string
+	CloseEvidence string
+}
+    Attempt is one immutable execution record under an operation. OpenEvidence
+    carries the retry assertion for retried attempts (empty for first attempts);
+    CloseEvidence carries the decision outcome evidence. Neither is ever
+    overwritten once written.
+
+type Effect struct {
+	State            string
+	Version          int64
+	Attempts         int
+	ResolvedEvidence string
+}
+    Effect is the durable operation record: current state, fencing version
+    (incremented by every transition), attempt count, and the resolve-evidence
+    transcript (set by Resolve, empty otherwise — quarantine accountability
+    survives resolution).
+
+type ErrBadTransition struct {
+	From string
+	Op   string
+}
+    ErrBadTransition reports a transition the lifecycle forbids.
+
+func (e *ErrBadTransition) Error() string
+
+type Key struct {
+	Tenant    string
+	Namespace string
+	Key       string
+}
+    Key identifies one logical effect: tenant + caller-chosen namespace (one
+    per Miniapp workflow) + stable operation key. It deliberately mirrors the
+    idempotency key shape without importing that package: journal and dedup
+    compose, neither owns the other.
+
+func (k Key) Validate() error
+    Validate rejects malformed keys.
+
+type Memory struct {
+	// Has unexported fields.
+}
+    Memory is a concurrency-safe in-memory Store for tests.
+
+func NewMemory() *Memory
+    NewMemory returns an empty Store.
+
+func (m *Memory) Attempts(_ context.Context, k Key) ([]Attempt, error)
+
+func (m *Memory) BeginAttempt(_ context.Context, k Key) (Attempt, error)
+
+func (m *Memory) Decide(_ context.Context, k Key, number int, outcome, evidence string) error
+
+func (m *Memory) Lookup(_ context.Context, k Key) (Effect, error)
+
+func (m *Memory) Open(_ context.Context, k Key) (Effect, error)
+
+func (m *Memory) Resolve(_ context.Context, k Key, outcome, evidence string) error
+
+func (m *Memory) Retry(_ context.Context, k Key, noEffectEvidence string) (Attempt, error)
+
+func (m *Memory) Snapshot() []SnapshotEntry
+    Snapshot returns every operation (dev/dry-run observability; not part of the
+    Store contract).
+
+type SnapshotEntry struct {
+	Key      Key
+	Effect   Effect
+	Attempts []Attempt
+}
+    SnapshotEntry is one operation's observable state.
+
+type Store interface {
+	// Open creates the PENDING operation, or returns the existing
+	// record when the key is already open (idempotent open — a
+	// redelivered intent never forks an operation).
+	Open(ctx context.Context, k Key) (Effect, error)
+	// BeginAttempt moves PENDING → ATTEMPTING and records a new
+	// immutable attempt, returning its fencing number. Only the
+	// holder of the latest number may decide the operation.
+	BeginAttempt(ctx context.Context, k Key) (Attempt, error)
+	// Decide closes the CURRENT attempt (number must match the
+	// latest) with a terminal outcome and moves the operation to
+	// it. Stale numbers fail with ErrFenced.
+	Decide(ctx context.Context, k Key, number int, outcome string, evidence string) error
+	// Retry re-opens a FAILED operation for another bounded attempt
+	// (FAILED → ATTEMPTING, new attempt number). The caller
+	// asserts definitive no-effect; the assertion is recorded as
+	// the attempt's opening evidence. Refused from any other state.
+	Retry(ctx context.Context, k Key, noEffectEvidence string) (Attempt, error)
+	// Resolve settles an UNKNOWN operation to CONFIRMED or FAILED
+	// with reconciler evidence. Refused from any other state.
+	Resolve(ctx context.Context, k Key, outcome string, evidence string) error
+	// Lookup returns the current record or ErrNoEffect.
+	Lookup(ctx context.Context, k Key) (Effect, error)
+	// Attempts lists immutable attempt records in number order.
+	Attempts(ctx context.Context, k Key) ([]Attempt, error)
+}
+    Store is the K5 contract. Implementations: the canonical Postgres store
+    (pgstore, same adapter as K4/K6) for production; Memory for tests.
+
+===== PACKAGE ./kerneltest =====
+package kerneltest // import "github.com/PithomLabs/miniapp-studio/kernel/kerneltest"
+
+Package kerneltest is the bounded conformance suite for the frozen Kernel
+v0 contract (roadmap8.3 §3.7): every Check* function asserts the OBSERVABLE
+semantics one primitive promises, independent of implementation. Memory
+implementations and the canonical Postgres adapter BOTH run these suites — a
+Miniapp (or a future adapter author) proves conformance by going green, not by
+code inspection. This package tests the named eight-primitive contract only;
+it is not a general testing framework.
+
+FUNCTIONS
+
+func AllowRunnerAuthz(s *minirun.Stores) *minirun.Stores
+    AllowRunnerAuthz wraps s so tick/batch entry checks allow while effect
+    checks delegate to the bundle's configured policy. Every Check* suite that
+    drives Tick/RunBatch without testing authorization applies this to its
+    stores.
+
+func CheckAtomicCrash(t *testing.T, name string, newStores func() *minirun.Stores, readAudit func(*minirun.Stores) []audit.Event)
+    CheckAtomicCrash pins defined recovery when the bundle fails mid-sequence.
+    PG is one transaction: ANY failure rolls back to zero writes (K5 unmoved, no
+    receipt, no audit) and a clean redrive commits. Memory is mutex-serialized
+    but NOT transactional: a late failure surfaces the error with K5 already
+    decided, and redrive stands down on the recorded decision. DIVERGENT
+    mechanics, ONE shared invariant: no failure mode duplicates a decision or
+    silently succeeds.
+
+func CheckAtomicRace(t *testing.T, name string, newStores func() *minirun.Stores, readAudit func(*minirun.Stores) []audit.Event)
+    CheckAtomicRace pins the closure-1 binding in both orders through the PUBLIC
+    bundle API (both legs): a stale fence refuses with ErrFenced and zero new
+    writes; a same-fence double-decide stands down with ErrBadTransition and a
+    single decision; a concurrent double-decide elects exactly one winner. (The
+    deterministic in-tx pause-between interleave lives in pgstore's same-package
+    suite, which owns the beforeDecide seam.)
+
+func CheckAuditSink(t *testing.T, name string, sink audit.Sink, read func() []audit.Event)
+    CheckAuditSink pins K4 over any Sink plus a reader: valid events append and
+    read back byte-identical (fields + details + order); malformed events are
+    refused before persistence.
+
+func CheckAuthorizedLifecycle(t *testing.T, name string, newStores func() *minirun.Stores, readAudit func(*minirun.Stores) []audit.Event)
+    CheckAuthorizedLifecycle pins RU-R4's five compositions: every
+    retry/resume/resolve/reconcile re-checks K3 (revocation between
+    transitions denies with the op unmoved), wrong states name the right call,
+    and DoReconcile moves UNKNOWN only on qualifying evidence (bare not-found
+    and approval-alone refuse; finality moves; duplicate-risk marks; transcripts
+    persist verbatim).
+
+func CheckAuthz(t *testing.T, name string, pol authz.Policy)
+    CheckAuthz pins K3 over any Policy implementation factory: exact-match
+    allow, default deny, nil-policy deny, malformed deny, erroring-policy deny.
+
+func CheckBatch(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckBatch pins Class C over any Stores: bounded refusal, exactly-once per
+    item, cursor resume after abort, partial-failure reports under Continue,
+    replay without re-execution, and resume-with-different-items rejected.
+
+func CheckBatchAuthz(t *testing.T, name string, newStores func() *minirun.Stores, readAudit func(*minirun.Stores) []audit.Event)
+    CheckBatchAuthz pins D1 for Class C over any Stores: entry denies before
+    any cursor read/claim/work (no cursor created or read); precise grants bind
+    subject + object + operation; revocation between items stops the next item
+    while committed outcomes persist and the batch stays resumable.
+
+func CheckBatchBounds(t *testing.T, name string, newStores func() *minirun.Stores, readAudit func(*minirun.Stores) []audit.Event)
+    CheckBatchBounds pins the Class C bounds over any Stores: positive
+    MaxDuration/ItemTimeout/MaxPayloadBytes and MaxConcurrency==1 are required
+    (refused pre-run, nothing allocated); aggregate payload over the limit
+    refuses; items run sequentially in list order; the overall deadline stops
+    new items (cursor parks aborted, resumable, timeout audited); per-item
+    timeouts flow through OnError (late successes never record).
+
+func CheckBatchKeyIsolation(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckBatchKeyIsolation pins H8 at the batch level: batch/item pairs that
+    naive concatenation aliases onto one claim run as independent items (escaped
+    composition — no silent skips), and hostile shapes (percent, unicode,
+    long) run clean.
+
+func CheckBatchRedrive(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckBatchRedrive pins H6/H7/M1/M7 over any Stores: concurrent drivers
+    execute each item exactly once; crashed items adopt past expiry;
+    keyless items surface UNKNOWN with zero re-calls; list-shape changes refuse;
+    tampered digests refuse; incoherent terminals refuse; interleaved drivers
+    converge monotonically. Stores must grant owner/campaign:7/send (the keyless
+    handler routes through DoEffect — the layering rule under test).
+
+func CheckBatchTenant(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckBatchTenant pins Row 22: same batchKey under different tenants
+    completes independently (even with different item lists); tenant B cannot
+    resume tenant A's batch (its call starts B's own cursor and leaves A's
+    untouched); report reads for absent tenant keys hit ErrNoCursor.
+
+func CheckCancelLifecycle(t *testing.T, name string, newStores func() *minirun.Stores, readAudit func(*minirun.Stores) []audit.Event, newPolicy func(*minirun.Stores) CancelTestPolicy)
+    CheckCancelLifecycle pins ADR-Kernel-0001 over any Stores: pre-emptive
+    cancel, mid-run cancel (record-gate + renewal-hook quiescence), terminal
+    replay, deny/infra separation, cross-tenant denial, batch direct-close,
+    gated claim/adopt determinism, and the Decision 7 revoke-vs-cancel
+    serialization proof. The PG legs run the identical suite (Phase D wiring);
+    Memory runs it now.
+
+func CheckConflictRedriveConverge(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckConflictRedriveConverge closes the Row 17 loop: a racing wave elects
+    at most one full winner (zero is possible — leaders can mutually conflict
+    while every other driver is already out; see concurrent-drivers), and every
+    loser's redrive converges into the identical completed report (completions
+    precede replays, each item runs exactly once overall — no second winner,
+    no wedge).
+
+func CheckConflictingLists(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckConflictingLists pins Row 21's narrow gap: two drivers racing one batch
+    key with DIFFERENT item lists elect exactly one cursor winner (no fork); the
+    loser conflicts or refuses on digest, and its list stays refused afterwards
+    while the winner replays.
+
+func CheckCrashMidChunk(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckCrashMidChunk pins Row 14: a crash between an item's K6 Complete and
+    its cursor Save resumes through the decided-item skip path (no re-execution,
+    no skip, no cursor beyond durable outcomes).
+
+func CheckCursor(t *testing.T, name string, newStore func() minirun.CursorStore)
+    CheckCursor pins versioned cursors over any CursorStore: validated
+    keys/cursors, conditional saves (stale loses), terminal immutability,
+    digest round-trip, and malformed refusal.
+
+func CheckDecideRecheck(t *testing.T, name string, newStores func() *minirun.Stores, readAudit func(*minirun.Stores) []audit.Event)
+    CheckDecideRecheck pins the Row 8 boundary: the entry policy is re-verified
+    before the atomic decide bundle runs, so a principal revoked mid-execution
+    records nothing — the op stays ATTEMPTING (redrivable), no receipt lands,
+    and the denial is audited. Covers the winner path (DoEffect), the adoption
+    path (DoResume), and the quarantine path (caller-bug outcome + revocation
+    joins both errors).
+
+func CheckDoEffect(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckDoEffect pins the effectful-operation composition: denied permissions
+    journal nothing; CONFIRMED/FAILED/UNKNOWN outcomes flow through journal +
+    receipt + audit; terminal replays never re-execute; error returns are typed.
+
+func CheckDoEffectFences(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckDoEffectFences pins fenced effects over any Stores: joined provider
+    keys with cross-tenant isolation, fence-loss stand-down without deciding,
+    single-charge recovery at key-honoring providers, UNKNOWN quarantine with
+    zero re-calls at keyless ones, and pre-claim validation that journals
+    nothing.
+
+func CheckDuplicateItemDelivery(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckDuplicateItemDelivery pins duplicate convergence at item granularity: a
+    staggered second driver conflicts on the live item (never double-executes),
+    then redrives into the winner's replay.
+
+func CheckEvidenceFailure(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckEvidenceFailure pins M4: evidence-write failure fails the operation
+    everywhere, with operation + evidence errors BOTH attached (neither is
+    lost).
+
+func CheckFencedLeases(t *testing.T, name string, newStore func() idempotency.Store)
+    CheckFencedLeases pins K6 fenced leases over any Store: generations,
+    expiry-gated single-winner adoption, renewal matching, decided refusal,
+    terminal-write refusal (result-after-cancel: first outcome stands), fence
+    checks, TTL validation, and unknown-key behavior.
+
+func CheckIdempotencyStore(t *testing.T, name string, newStore func() idempotency.Store)
+    CheckIdempotencyStore pins K6 over any Store: first claim wins, losers read
+    the winner's outcome, results replay byte-identical, double-decide fails,
+    unknown keys report ErrNoClaim, concurrent claims settle exactly one winner,
+    and tenant/namespace isolate.
+
+func CheckIdentity(t *testing.T)
+    CheckIdentity pins K1: propagation round-trips, absence fails closed,
+    malformed identities are rejected, contexts don't leak.
+
+func CheckItemRenewalStanddown(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckItemRenewalStanddown pins the Row 17 batch analogue of the tick
+    stand-down: an item winner whose renewal dies makes zero provider calls and
+    records nothing (no cursor either); a healed resume adopts and completes
+    with exactly one provider call overall.
+
+func CheckItemSingleCharge(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckItemSingleCharge pins Row 16 at item granularity: a fenced item winner
+    stands down without deciding; the adopted redrive re-fires under the same
+    provider key; a key-honoring provider charges exactly once across both
+    executions.
+
+func CheckJournal(t *testing.T, name string, newStore func() journal.Store)
+    CheckJournal pins K5 over any Store: the full lifecycle, every illegal
+    transition, fencing under races, UNKNOWN quarantine with reconciler
+    resolution, retry-after-no-effect, immutable attempts, and version
+    monotonicity.
+
+func CheckOrderingEnforced(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckOrderingEnforced pins Row 18's runner rule: a handler that swallows
+    a DoEffect error and reports success fails loudly — the tick fails (never
+    completes past the unconfirmed effect) and the item fails through OnError
+    (never advances silently). The effect rows themselves keep their recorded
+    outcomes.
+
+func CheckReceipts(t *testing.T, name string, newStore func() receipts.Store)
+    CheckReceipts pins K8 over any Store: append/list round-trip in attempt
+    order, strict write-once (even identical replays fail), malformed inputs
+    refused, empty list for unknown ops.
+
+func CheckRetry(t *testing.T)
+    CheckRetry pins K7: exact deterministic delay sequences, Runner
+    success/retry/exhaustion/deadline/cancel semantics, typed classes,
+    Retry-After handling, cap refusal, seeded jitter, and policy validation.
+    All time is injected (fake clock + recorder) — no wall-clock dependence
+    except the production Sleep smoke check.
+
+func CheckRetryExhaustionReport(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckRetryExhaustionReport pins the Row 23 exhaustion leg: an item whose
+    handler exhausts K7 retries records the exhaustion as its per-item failure
+    (explicit in the report, never silent).
+
+func CheckSelectiveRetry(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckSelectiveRetry pins Row 15: resuming an interrupted Continue batch
+    runs ONLY undecided items (failed-recorded items keep their failure — never
+    silently retried); partial and aborted reports persist readably through the
+    BatchReport accessor.
+
+func CheckSuccessReadbacks(t *testing.T, name string, newStores func() *minirun.Stores, readAudit func(*minirun.Stores) []audit.Event)
+    CheckSuccessReadbacks closes the §9 gap: success paths persist readable
+    evidence, not just nil errors. DoEffect success reads back its receipt
+    (outcome/evidence/actor/digest) and its decided audit; Tick success replays
+    the recorded value with duplicate set (replay reads, never rewrites);
+    Batch success replays the identical report with duplicate set.
+
+func CheckTenant(t *testing.T)
+    CheckTenant pins K2: same propagation contract as K1 with tenant semantics;
+    untrusted (empty/malformed) IDs are refused, never defaulted.
+
+func CheckTick(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckTick pins Class B over any Stores: first claim runs once, concurrent
+    redeliveries collapse onto the winner's outcome, and terminal failures
+    replay instead of re-executing.
+
+func CheckTickAuthz(t *testing.T, name string, newStores func() *minirun.Stores, readAudit func(*minirun.Stores) []audit.Event)
+    CheckTickAuthz pins D1 for Class B over any Stores: entry denies before
+    claim/work with nothing allocated and the denial audited; precise grants
+    bind subject + object + operation; adoption re-checks (denied adopters
+    churn nothing and an authorized duplicate recovers); nil/DenyAll/typed-nil
+    policies deny without panicking.
+
+func CheckTickEffectComposition(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckTickEffectComposition pins Row 9 (tick ↔ effect composition):
+    a business effect executed through DoEffect inside a Tick handler is never
+    duplicated — sequential replays never re-invoke the attempt, and crash-adopt
+    runs adopt-and-decide under the same provider key (a key-honoring provider
+    charges exactly once).
+
+func CheckTickRedrive(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckTickRedrive pins crash recovery over any Stores: expired ticks adopt
+    and run once; decided ticks replay; renewal failure stands down without
+    recording; audit failure fails loudly and recovers; empty actors never
+    claim; gated adopters read instead of re-firing.
+
+func CheckTickTenant(t *testing.T, name string, newStores func() *minirun.Stores)
+    CheckTickTenant pins Row 10: same tickID under different tenants runs
+    independently (both complete with their own results); cross-tenant outcome
+    reads hit ErrNoClaim (key-scoped refusal); K3 objects bind the tenant (a
+    grant for tenant A's tick denies tenant B's same-ID tick).
+
+func CheckTickTimeout(t *testing.T, name string, newStores func() *minirun.Stores, readAudit func(*minirun.Stores) []audit.Event)
+    CheckTickTimeout pins the Class B execution bound over any Stores:
+    MaxDuration is required positive; cooperative AND non-cooperative handlers
+    that outrun it FAIL terminally (a late success never records); the timeout
+    is audited; duplicates replay the failure; underlying K5 effects keep their
+    own outcomes (CONFIRMED stays confirmed, UNKNOWN stays quarantined).
+
+
+TYPES
+
+type CancelHookPolicy interface {
+	CancelTestPolicy
+	ParkCheck() (entered <-chan authz.Permission, release chan<- struct{})
+}
+    CancelHookPolicy is implemented by conformance policies supporting the
+    deterministic revoke-vs-cancel proof: ParkCheck arms a one-shot hook (the
+    next AllowsTx sends the permission on entered, then blocks until release
+    closes — while the check's serialization is held: the bundle mutex on
+    Memory, the bundle tx on PG). A revoke issued while parked MUST block until
+    release; if it slips through yet the request still succeeds, check and
+    record were not atomic.
+
+type CancelTestPolicy interface {
+	authz.TxPolicy
+	Grant(subject, object, operation string)
+	Revoke(subject, object, operation string)
+}
+    CancelTestPolicy is the cancellation-conformance policy seam: a TxPolicy
+    with grant mutation (Revoke/Grant) for the Decision 7 revoke-vs-cancel
+    serialization proof. Memory and PG fakes share this shape; each backend
+    wires its own atomicity (bundle mutex vs transaction locks) underneath.
+    Exported: the PG fake lives in the pgstore test package (it needs the pool).
+
+===== PACKAGE ./minirun =====
+package minirun // import "github.com/PithomLabs/miniapp-studio/kernel/minirun"
+
+Package minirun is the Miniapp-side Class B/C execution runtime: one-shot
+scheduled ticks and cursor batch runs composed from the frozen Kernel contracts
+(K3/K4/K5/K6/K8). It is Miniapp-embeddable library code in the Kernel module —
+no Studio imports, no Studio database, no live Studio calls.
+
+What lives here: tick dedup + bounded duplicate await, batch cursors with resume
++ partial-failure reports, and the DoEffect helper where one effectful operation
+meets authorization, journaling, receipts, and audit in exactly one place.
+
+What does NOT live here: Class D durable waits (WU-RTD, separate authorization),
+provider clients or retry classification (Miniapp userland), and scheduling
+itself (cron/systemd triggers ticks; this package makes each tick safe,
+not timely).
+
+CONSTANTS
+
+const (
+	StatePending    = journal.StatePending
+	StateAttempting = journal.StateAttempting
+	StateConfirmed  = journal.StateConfirmed
+	StateFailed     = journal.StateFailed
+	StateUnknown    = journal.StateUnknown
+)
+    Journal state constants, mirrored for Miniapp-visible signatures.
+
+const (
+	// OpTickExecute guards starting or continuing one tick (entry +
+	// adoption/re-claim rechecks).
+	OpTickExecute = "tick.execute"
+	// OpBatchExecute guards starting or continuing one batch (entry
+	// + per-item rechecks).
+	OpBatchExecute = "batch.execute"
+	// OpTickCancel guards requesting cancellation of one tick
+	// (evaluated in-tx via TxPolicy — never check-then-act).
+	OpTickCancel = "tick.cancel"
+	// OpBatchCancel guards requesting cancellation of one batch
+	// (evaluated in-tx via TxPolicy — never check-then-act).
+	OpBatchCancel = "batch.cancel"
+)
+    Runner K3 operations (D1: enforce at tick/batch entry, re-check at every
+    required item/effect boundary). The runner CONSTRUCTS these permissions
+    from the call's identity and evaluates Stores.Authz — it never infers
+    authorization from a non-empty actor string.
+
+    Trust boundary (same as DoEffect): Tick/RunBatch are called by trusted
+    Miniapp server code that passes the authenticated principal as actor.
+    The runner's job is to EVALUATE the policy for (actor, object, operation),
+    not to authenticate the actor.
+
+    Check-then-act scope, stated plainly: entry/item/decide checks run BEFORE
+    their claim/transition (fail closed, denied actors leave zero state).
+    A revocation landing between the check and the write is not caught here
+    — that residual window is inherent to the opaque K3 Policy interface
+    (userland-owned grant storage cannot join the adapter transaction).
+    Durable tick/batch CANCELLATION requires that atomicity and goes through
+    authz.TxPolicy (ADR-Kernel-0001): the grant check joins the lifecycle/K6
+    bundle transaction. Entry/item/effect paths follow the established DoEffect
+    check-then-act precedent, which §10.5 rows 7/8/20 require; only cancellation
+    requires the transactional policy.
+
+const (
+	TickControlRunning         = "running"
+	TickControlCancelRequested = "cancel_requested"
+	TickControlCanceled        = "canceled"
+	TickControlCompleted       = "completed"
+	TickControlFailed          = "failed"
+)
+    Tick-control lifecycle states (the tick linearization point).
+
+const (
+	MethodGet     = http.MethodGet
+	MethodPost    = http.MethodPost
+	MethodPut     = http.MethodPut
+	MethodPatch   = http.MethodPatch
+	MethodDelete  = http.MethodDelete
+	MethodHead    = http.MethodHead
+	MethodOptions = http.MethodOptions
+)
+    Harmless net/http re-exports (RU-A3): method and status constants handlers
+    need WITHOUT importing net/http (the transport denylist forbids that import
+    in handler files — the constants travel through minirun instead). Values
+    only; no Client, Transport, Request, or Response types are re-exported —
+    handlers cannot construct network I/O from these.
+
+const (
+	StatusOK                  = http.StatusOK
+	StatusCreated             = http.StatusCreated
+	StatusAccepted            = http.StatusAccepted
+	StatusNoContent           = http.StatusNoContent
+	StatusBadRequest          = http.StatusBadRequest
+	StatusUnauthorized        = http.StatusUnauthorized
+	StatusForbidden           = http.StatusForbidden
+	StatusNotFound            = http.StatusNotFound
+	StatusConflict            = http.StatusConflict
+	StatusTooManyRequests     = http.StatusTooManyRequests
+	StatusInternalServerError = http.StatusInternalServerError
+	StatusBadGateway          = http.StatusBadGateway
+	StatusServiceUnavailable  = http.StatusServiceUnavailable
+	StatusGatewayTimeout      = http.StatusGatewayTimeout
+)
+const (
+	CursorRunning         = "running"
+	CursorCompleted       = "completed"
+	CursorAborted         = "aborted"
+	CursorCancelRequested = "cancel_requested"
+	CursorCanceled        = "canceled"
+)
+    Cursor statuses.
+
+const MaxCursorFieldLen = 256
+    Cursor key bounds (mirror the K5/K6 key rules).
+
+const MaxTickFieldLen = 256
+    MaxTickFieldLen bounds tick-control key fields (mirror the K5/K6 key rules).
+
+
+VARIABLES
+
+var (
+	ErrNoEffect = journal.ErrNoEffect
+	ErrFenced   = journal.ErrFenced
+)
+    Sentinel errors, mirrored for Miniapp-visible handling.
+
+var ErrCancelNotRequested = fmt.Errorf("kernel: settle requires a recorded cancel request first")
+    ErrCancelNotRequested reports a settle call for work whose lifecycle was
+    never cancel-requested. Settle converges an authorized request; it never
+    initiates cancellation.
+
+var ErrLifecycleSkew = fmt.Errorf("kernel: lifecycle/K6 skew (invariant violation)")
+    ErrLifecycleSkew reports a lifecycle/K6 state combination the bundles
+    can never produce (e.g. completed control with an undecided K6 row):
+    an invariant violation, failed closed loudly for investigation rather than
+    guessed through.
+
+var ErrLifecycleUnavailable = fmt.Errorf("kernel: lifecycle bundle unavailable (wire Memory/PG lifecycle into Stores)")
+    ErrLifecycleUnavailable reports lifecycle-bundle operations on hand-built
+    Stores without one (fail closed — never silently non-atomic, never
+    cancel-blind execution).
+
+var ErrNoCursor = fmt.Errorf("kernel: no such batch cursor")
+    ErrNoCursor reports a batch with no cursor yet (first run).
+
+var ErrNoTickControl = fmt.Errorf("kernel: no such tick-control record")
+    ErrNoTickControl reports a tick with no lifecycle record yet (never started,
+    never pre-emptively canceled).
+
+var ErrStaleCursor = fmt.Errorf("kernel: stale batch cursor")
+    ErrStaleCursor reports a conditional-save mismatch: another driver advanced
+    the cursor (reload and redrive, never overwrite).
+
+var ErrTerminalCursor = fmt.Errorf("kernel: batch cursor terminal (completed/canceled/requested)")
+    ErrTerminalCursor reports a save over a terminal cursor: completed AND
+    canceled batches are immutable (replay, never rewrite). Cancel-requested
+    cursors refuse normal saves too (the request must settle first) — same
+    error, redrive observes the durable state and converges.
+
+var ErrTickControlConflict = fmt.Errorf("kernel: tick-control version conflict (lost race, reload)")
+    ErrTickControlConflict reports a lost lifecycle race: the record moved under
+    the caller (another bundle transitioned first). Callers reload and follow
+    the observed state (replay terminal, redrive live) — never overwrite.
+
+
+FUNCTIONS
+
+func AdoptAndDecide(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Policy, attemptNum int, outcomeFn AttemptFunc) error
+    AdoptAndDecide takes over a stale execution and decides it: K6 Adopt
+    (expiry-gated, single-winner), then the outcome func runs under the new
+    fence (renewal-covered, fence-loss aborts WITHOUT deciding), then K5 Decide
+    + receipt + audit. RU-R4's ResumeEffect wraps this with authorization;
+    RU-R4's tx bundle makes the verify+decide atomic (here they are separate
+    steps — the race RU-R4 closes, proven by its pause-between test).
+
+    Already-decided K6 claims read back their K5 outcome (never re-fire); live
+    leases refuse (duplicate in flight); unknown K6 keys claim fresh (legacy
+    rows predate fencing).
+
+    policy is the entry authorization, re-verified at the decide boundary
+    (DoEffect passes s.Authz; DoResume/ResumeEffect pass their explicit fresh
+    policy). A nil policy fails fast — adoption without an authorizer never
+    starts.
+
+func AdoptAndDecideOwned(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Policy, attemptNum int, lease idempotency.Outcome, outcomeFn AttemptFunc) error
+    AdoptAndDecideOwned runs the decide half under an already-held fence
+    (freshly adopted or freshly claimed over a stale K5 row).
+
+func BatchCancelPermission(actor, tenant, namespace, batchKey string) authz.Permission
+    BatchCancelPermission builds the cancellation permission for one batch (same
+    shape rule as TickCancelPermission).
+
+func BatchObject(tenant, namespace, batchKey string) string
+    BatchObject renders one batch's authorization object (same framing rule as
+    TickObject, disjoint "batch:" prefix).
+
+func BatchPermission(actor, tenant, namespace, batchKey string) authz.Permission
+    BatchPermission builds the entry/item permission for one batch call.
+
+func CancelBatch(ctx context.Context, s *Stores, tenant, namespace, batchKey, actor, reason string) error
+    CancelBatch authorizes and records batch cancellation; see
+    AtomicLifecycle.CancelBatch for semantics (denials are audited inside the
+    bundle as batch.cancel_denied).
+
+func DoEffect(ctx context.Context, s *Stores, spec EffectSpec, attempt AttemptFunc) error
+    DoEffect executes one effectful operation through the full safety stack, in
+    order: (1) pre-claim validation + K3 authorization — denied effects journal
+    nothing (audit records the denial); (2) K6 fenced claim of the op key (first
+    winner holds generation 1; duplicates adopt past expiry); (3) K5 open/begin
+    — an already-terminal operation replays its outcome instead of re-executing;
+    (4) the caller's attempt under a fenced attempt context (fence verified
+    before the provider call; renewal covers the run; fence loss aborts WITHOUT
+    deciding); (5) K5 decide; (6) K8 receipt; (7) K4 audit.
+
+    attempt runs the provider call and returns the journal outcome it observed
+    (CONFIRMED, FAILED, or UNKNOWN) plus evidence. Provider HTTP goes through
+    the attempt context's instrumented client (idempotency-key injection,
+    live fence enforcement, call counting). A non-nil error forces FAILED
+    with the error text as evidence. attempt MUST be honest about ambiguity:
+    timed-out-after-send is UNKNOWN, never FAILED. Misclassification here is
+    the one thing the Kernel cannot detect — userland provider adapters own that
+    judgment and its contract tests.
+
+    Revocation between winner-start and decide IS re-checked at the decide
+    boundary: recordDecision re-verifies the entry policy (s.Authz here)
+    before the atomic bundle runs, so a principal revoked mid-execution
+    records nothing (the op stays ATTEMPTING for an authorized redrive;
+    the denial is audited as effect.denied). Residual window, stated plainly:
+    a revocation landing between that re-check and the bundle commit is not
+    caught (check-then-act — the same accepted scope as the entry check;
+    only durable cancellation demands in-tx authorization, and it is STOPPED —
+    see plans/evidence/wu-bc/k3-tx-gap.md).
+
+    Deadline ownership, stated plainly: the CALLER's ctx bounds every wait below
+    (claim, attempt, decide, receipt). DoEffect imposes no timeout of its own
+    — a caller passing Background gets unbounded waits, which wedge the run on
+    a sick store instead of failing it. Batch/tick handlers must thread the
+    provided HandlerCtx (it carries the item/tick bound); standalone callers
+    must supply their own deadline. Tested by wedged-claim-bounded (batch claim
+    bound) and the keyless-redrive handler threading (item bound honored).
+
+func DoResolve(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Policy, outcome, evidence string) error
+    DoResolve resolves an UNKNOWN op under fresh authorization, persisting
+    the reconciler's evidence verbatim (quarantine accountability survives
+    resolution).
+
+func DoResume(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Policy, outcomeFn AttemptFunc) error
+    DoResume adopts a stale ATTEMPTING execution and decides it under fresh
+    authorization (adopt-and-decide with the caller's outcome function).
+    Live leases refuse fast (duplicate in flight — redrive later); wrong states
+    name the right call.
+
+func EffectDigest(op Key, attempt int, outcome, evidence string) string
+    EffectDigest pins the canonical receipt/audit digest:
+    hex sha256 over uvarint length-prefixed fields in fixed order
+    tenant→namespace→op→attempt→outcome→evidence (never separator-joined bytes
+    — framing ambiguity cannot alias distinct inputs). Exported: both atomic
+    deciders (memory + pgstore tx) share this one definition, and adapters
+    verify receipts against it — never a second encoder.
+
+func RequestTickCancel(ctx context.Context, s *Stores, tenant, namespace, tickID, actor, reason string) error
+    RequestTickCancel authorizes and records tick cancellation; see
+    AtomicLifecycle.RequestTickCancel for semantics (denials are audited inside
+    the bundle as tick.cancel_denied).
+
+func ResumeEffect(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Policy, outcomeFn AttemptFunc) error
+    ResumeEffect is the state-dispatching resume: PENDING suggests DoEffect,
+    FAILED suggests DoRetry, UNKNOWN suggests DoReconcile, CONFIRMED is already
+    done (nil — resume is idempotent-safe), and ATTEMPTING checks freshness —
+    a live holder refuses explicitly ("fresh — owner holds it"), a stale one
+    adopts and decides. The freshness pre-check is advisory Go-time (it only
+    errors early); the Adopt inside is the authoritative gate.
+
+func SettleBatchCancel(ctx context.Context, s *Stores, tenant, namespace, batchKey, actor, reason string) error
+    SettleBatchCancel converges a recorded batch cancel request. No policy
+    (janitorial convergence — see AtomicLifecycle).
+
+func SettleTickCancel(ctx context.Context, s *Stores, tenant, namespace, tickID, actor, reason string) error
+    SettleTickCancel converges a recorded tick cancel request. No policy
+    (janitorial convergence — see AtomicLifecycle).
+
+func Tick(ctx context.Context, s *Stores, tenant, namespace, tickID, actor string, pol TickPolicy, fn TickFunc) (result []byte, duplicate bool, err error)
+    Tick executes one scheduled one-shot under a stable identity: the first
+    claim wins and runs fn; concurrent or redelivered duplicates read the
+    winner's committed outcome instead of re-executing; duplicates past a
+    crashed winner's lease expiry ADOPT the tick (single-winner) and run it
+    themselves. fn's returned bytes are the durable result; a nil error with
+    empty bytes is a valid (empty) result, while a non-nil error fails the tick
+    terminally.
+
+    actor attributes the audit trail (required — unattributed ticks never
+    claim). tenant/namespace/tickID must be stable across redeliveries of the
+    same logical tick (e.g. the cron fire time) — unstable IDs fork effects
+    instead of deduping them, and no library can detect that; name them
+    carefully.
+
+    Fencing: the winner holds generation N of a K6 lease and renews it while
+    fn runs. If renewal fails (adopted, or store outage), the run's context
+    cancels (in-flight provider calls abort) and the winner stands down WITHOUT
+    completing — no provider call lands after fence loss, and no outcome is
+    recorded without provable ownership.
+
+    Authorization (D1): tick.execute is evaluated BEFORE the K6 claim — a
+    revoked or unauthorized caller is refused before claiming, working,
+    or allocating anything, and the denial is audited (tick.denied).
+    Adopting/re-claiming duplicates re-check before taking ownership (see
+    awaitOrAdopt); decided replays are key-scoped reads and need no recheck
+    (TickResult parity).
+
+func TickCancelPermission(actor, tenant, namespace, tickID string) authz.Permission
+    TickCancelPermission builds the cancellation permission for one tick (ADR
+    decision 9): Subject is the authenticated actor passed by the trusted
+    server boundary (never caller-controlled data), Object reuses the canonical
+    TickObject renderer, Operation is the dedicated tick.cancel (disjoint from
+    tick.execute grants).
+
+func TickObject(tenant, namespace, tickID string) string
+    TickObject renders one tick's authorization object: the "tick:" prefix plus
+    the escaped tenant/namespace/tick identity. The prefix keeps tick grants
+    disjoint from batch grants; idempotency.Join keeps distinct identities from
+    aliasing (same pin as item claims). Over-long identities fail authz.Validate
+    downstream (fail closed — unauthorizable, never silently truncated).
+
+func TickPermission(actor, tenant, namespace, tickID string) authz.Permission
+    TickPermission builds the entry/adopt permission for one tick call.
+
+
+TYPES
+
+type AtomicDecision struct {
+	Op       Key
+	Attempt  int
+	Outcome  string
+	Evidence string
+	// FenceGeneration is the holder's K6 generation, re-verified
+	// inside the atomic step (mismatch or decided K6 row → fenced,
+	// zero writes).
+	FenceGeneration int64
+	Actor           string
+	AuditDetails    map[string]string
+	Audit           AuditRef
+}
+    AtomicDecision is one fenced decide + receipt + audit bundle: every input
+    the atomic step needs, as data (no store handles cross the boundary — the
+    decider owns its stores).
+
+type AtomicEffectDecider interface {
+	DecideAtomic(ctx context.Context, d AtomicDecision) error
+}
+    AtomicEffectDecider performs fenced decide + receipt + audit as ONE
+    atomic step (the closure-1 K6↔K5 binding). PG: a single tx (lock K6,
+    lock K5 in fixed K6→K5 order for deadlock-freedom, re-verify the generation,
+    conditional decide, receipt, audit, commit). Memory: one bundle mutex around
+    the same sequence. Attempt-number fencing stays as defense in depth beneath
+    both.
+
+func NewMemoryDecider(s *Stores) AtomicEffectDecider
+    NewMemoryDecider builds the memory bundle decider over one Stores.
+    Assemblies that need it (tests wiring Stores literally) call this;
+    MemoryStores wires it automatically.
+
+type AtomicLifecycle interface {
+	// RequestTickCancel authorizes (TxPolicy, in-bundle) and records
+	// running→cancel_requested. Terminal ticks replay; never-started
+	// ticks are pre-emptively created canceled with zero K6 state.
+	// Settle is separate (SettleTickCancel) so crash-between has a
+	// defined redrive recovery.
+	RequestTickCancel(ctx context.Context, pol authz.TxPolicy, req TickCancelRequest) error
+	// SettleTickCancel completes cancel_requested→canceled + K6
+	// close for a quiescent-or-absent holder. No policy: settle
+	// converges an already-authorized request (ErrCancelNotRequested
+	// when no request exists). Idempotent: already-canceled replays
+	// success.
+	SettleTickCancel(ctx context.Context, req TickCancelRequest) error
+	// CancelBatch is the batch analogue: running (or quiescent
+	// aborted, closed directly per §10.2) → cancel_requested.
+	// Terminal cursors replay; absent cursors are pre-emptively
+	// created canceled with zero K6 reads or writes (item keys are
+	// unknowable without a cursor — in-flight first items quiesce
+	// via lifecycle gates, their K6 rows going inert-by-gate).
+	CancelBatch(ctx context.Context, pol authz.TxPolicy, req BatchCancelRequest) error
+	// SettleBatchCancel completes a batch request (same janitorial
+	// rule as SettleTickCancel). Item K6 rows are deliberately
+	// untouched (unaddressable without item IDs — inert-by-gate,
+	// pinned by conformance).
+	SettleBatchCancel(ctx context.Context, req BatchCancelRequest) error
+	// ClaimTickGated claims a tick K6 key gated on its lifecycle:
+	// absent control is created running in-bundle; terminal control
+	// replays without touching K6. Returns the standard Claim shape.
+	ClaimTickGated(ctx context.Context, key idempotency.Key, ctl TickControlKey, ttl time.Duration) (bool, idempotency.Outcome, error)
+	// AdoptTickGated adopts an expired tick claim gated on lifecycle
+	// (cancel_requested/canceled refuse with zero K6 writes and zero
+	// handler invocation).
+	AdoptTickGated(ctx context.Context, key idempotency.Key, ctl TickControlKey, ttl time.Duration) (idempotency.Outcome, error)
+	// ClaimItemGated claims a batch item K6 key gated on its cursor
+	// (running/aborted proceed; cancel_requested/canceled refuse;
+	// completed replays via the existing decided path).
+	ClaimItemGated(ctx context.Context, ck CursorKey, item idempotency.Key, ttl time.Duration) (bool, idempotency.Outcome, error)
+	// AdoptItemGated adopts an expired item claim gated on its
+	// cursor (same refusal rule).
+	AdoptItemGated(ctx context.Context, ck CursorKey, item idempotency.Key, ttl time.Duration) (idempotency.Outcome, error)
+	// RecordTickOutcome records lifecycle-terminal + K6 decision +
+	// terminal audit as one bundle (outcome-selected). Refuses (zero
+	// writes) unless the lifecycle is running.
+	RecordTickOutcome(ctx context.Context, rec TickOutcomeRecord) error
+	// RecordItemStep records one batch item's K6 decision + cursor
+	// advance as one bundle. Without atomicity, cancel landing
+	// between the two would omit a committed outcome from the
+	// report (decided-ahead under cancel); the bundle makes
+	// decided-ahead unreachable for new writes (legacy tolerance
+	// stays via the decided-skip path). Refuses (zero writes) unless
+	// the cursor is running (version-matched); terminal cursors map
+	// to redrive outcomes, never overwrites.
+	RecordItemStep(ctx context.Context, rec ItemStepRecord) error
+}
+    AtomicLifecycle is the lifecycle atomicity seam (ADR-Kernel-0001):
+    cancellation, gated claim/adopt, and completion recording with lifecycle+K6
+    moved together. Memory and PG implementations share these exact semantics
+    (conformance-proven); hand-built Stores without one fail these paths loudly
+    via ErrLifecycleUnavailable.
+
+    Every method is atomic with respect to every other method on the same
+    tick/batch: one tx on PG (grant → lifecycle → K6 row order), one shared
+    bundle mutex on Memory. Single-winner per race; losers observe durable state
+    and stand down with zero writes.
+
+type Attempt = journal.Attempt
+    Miniapp-visible aliases (RU-A8): the few journal/receipt types compositions
+    need in signatures, re-exported as Go type aliases — ONE canonical
+    definition (these ARE journal.Key etc., not copies). Miniapps use these
+    WITHOUT importing the store packages (the admission package rule denies
+    those imports in handler files).
+
+func DoReconcile(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Policy, req ReconcileRequest) (Attempt, error)
+    DoReconcile moves an UNKNOWN op on qualifying evidence ONLY: evaluate
+    the RU-R1 standard (pre-check first — garbage never touches stores),
+    prove quiescence for absence claims (expiry-gated Adopt), persist the record
+    via Resolve (verbatim transcript in ResolvedEvidence), and re-open via Retry
+    carrying the record. Bare not-found and owner-approval-alone refuse with the
+    op remaining UNKNOWN. Returns the reopened attempt.
+
+func DoRetry(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Policy, noEffectEvidence string) (Attempt, error)
+    DoRetry re-opens a FAILED op under fresh authorization: the caller asserts
+    no-effect with evidence (idempotency-key proof, provider describe, or the
+    reconciliation record DoReconcile persisted). Revocation between attempts
+    denies (the policy is read fresh at every transition — never cached across
+    calls).
+
+type AttemptCtx struct {
+	context.Context
+
+	// Has unexported fields.
+}
+    AttemptCtx is the sealed effect-attempt context: the cooperative Checker,
+    the stable idempotency key, the fence-grant deadline, and the instrumented
+    HTTP capability. It embeds context.Context.
+
+func (a AttemptCtx) Calls() []CallRecord
+    Calls returns the instrumented calls made through this context (method+host
+    records, in order).
+
+func (a AttemptCtx) Checker() Checker
+    Checker returns the cooperative stand-down handle.
+
+func (a AttemptCtx) GrantDeadline() time.Time
+    GrantDeadline returns the fence-grant deadline (zero when unset).
+    Named apart from context.Context.Deadline on purpose: AttemptCtx embeds the
+    context AND exposes the grant, and the two must never collide (the grant is
+    fence policy; the context deadline is cancellation).
+
+func (a AttemptCtx) HTTP() AttemptHTTP
+    HTTP returns the instrumented provider-call capability — the ONLY HTTP path
+    handlers hold (method-limited interface, never the underlying client).
+
+func (a AttemptCtx) IdempotencyKey() string
+    IdempotencyKey returns the stable key injected into provider calls.
+
+type AttemptFunc func(AttemptCtx) (outcome, evidence string, err error)
+    AttemptFunc is one effect attempt: it receives the sealed attempt context
+    (use it as the ctx; provider calls go through HTTP()) and returns the
+    observed journal outcome plus evidence.
+
+type AttemptHTTP interface {
+	Do(ctx context.Context, req HTTPRequest) (HTTPResponse, error)
+}
+    AttemptHTTP is the ONLY HTTP capability handlers receive (owner requirement:
+    a method-limited interface, never a mutable *http.Client — handlers cannot
+    replace the instrumented transport or bypass idempotency-key injection;
+    there is simply no method for it).
+
+type AuditRef struct {
+	Object      string
+	Correlation string
+	Provenance  string
+	Digest      string
+}
+    AuditRef carries the M5 cross-reference fields for audited decisions
+    (empty for events that need none). Exported: the atomic bundle contract
+    (AtomicDecision) crosses package boundaries.
+
+type BatchCancelRequest struct {
+	Tenant    string
+	Namespace string
+	Batch     string
+	Actor     string
+	Reason    string
+}
+    BatchCancelRequest carries one batch cancellation (same actor rule as
+    TickCancelRequest).
+
+func (r BatchCancelRequest) Validate() error
+    Validate rejects malformed requests.
+
+type BatchCanceledError struct {
+	Batch  string
+	Actor  string
+	Reason string
+}
+    BatchCanceledError reports a batch that reached terminal cancellation.
+    Committed item outcomes persist (recorded in the report); unstarted items
+    never run.
+
+func (e *BatchCanceledError) Error() string
+
+type BatchFunc func(HandlerCtx, Item) error
+    BatchFunc is one batch item's handler under the sealed context.
+
+type BatchPolicy struct {
+	// MaxItems caps batch size. Batches are BOUNDED by contract:
+	// oversized input is refused before anything runs, never
+	// silently truncated or streamed unbounded. Must be >= 1.
+	MaxItems int
+	// OnError governs item failure handling.
+	OnError OnError
+	// Lease arms each item's K6 claim (must be positive — unbounded
+	// claims never issue). Redrive adopts past its expiry; until
+	// then it bounds how long a crashed item stays unadoptable.
+	Lease time.Duration
+	// MaxDuration bounds the WHOLE run: it must be positive. Past
+	// it, no new item starts — the run stops, the cursor parks
+	// aborted (resumable under a fresh run deadline), and a
+	// BatchTimeoutError is returned. The earlier caller deadline
+	// wins when present.
+	MaxDuration time.Duration
+	// ItemTimeout bounds ONE item attempt: it must be positive. An
+	// item still running past it fails with an ItemTimeoutError
+	// under the explicit OnError policy (Abort parks the cursor on
+	// the item; Continue records the failure and proceeds).
+	// Non-cooperative item handlers that ignore the context still
+	// time out — a late success never records.
+	ItemTimeout time.Duration
+	// MaxPayloadBytes bounds the aggregate input: the sum of all
+	// item Payload lengths must fit. It must be positive; oversize
+	// batches are refused before anything runs (split them, do not
+	// stream them).
+	MaxPayloadBytes int
+	// MaxConcurrency selects item parallelism. v0 is sequential:
+	// it must be exactly 1 (any other value is refused — parallel
+	// item execution is not proven safe and is not added here).
+	MaxConcurrency int
+}
+    BatchPolicy bounds one batch run.
+
+type BatchReport struct {
+	Total     int               `json:"total"`
+	Completed int               `json:"completed"`
+	Failed    int               `json:"failed"`
+	Done      []string          `json:"done"`
+	Errors    map[string]string `json:"errors"`
+}
+    BatchReport is the durable outcome: completed item IDs plus per-item errors
+    keyed by item ID. Counts derive from set sizes, so recounting after a crash
+    can never double-count: an ID is in Done at most once and in Errors at most
+    once.
+
+func RunBatch(ctx context.Context, s *Stores, tenant, namespace, batchKey string, items []Item, pol BatchPolicy, actor string, handler BatchFunc) (BatchReport, bool, error)
+    RunBatch executes items under batchKey with cursor resume: each item
+    runs at most once per committed outcome (per-item idempotency keys),
+    the cursor advances durably, and a repeat run with the same key resumes
+    (running/aborted) or replays (completed) instead of re-executing.
+
+    Item handlers MUST be idempotent: a crash between an item's side effect and
+    its completion record redrives that item on resume. The runner guarantees
+    at-least-once per item and exactly-once per committed outcome — it cannot
+    make a non-idempotent handler safe.
+
+    Multi-instance story: any number of drivers may run the same batch
+    concurrently. Per-item K6 claims serialize execution (first claimer runs;
+    redrive adopts past expiry, single-winner); versioned cursor saves serialize
+    position (losers get ErrStaleCursor and redrive); live-lease losers fail
+    fast with DriverConflictError (no worker holds a batch run waiting on
+    another — the scheduler redrives, and committed items skip). Progress is
+    monotonic (cursor offsets never retreat; terminal reports never change),
+    so interleaved drivers converge instead of livelocking.
+
+    Layering (effect safety lives INSIDE the handler): batch-level Adopt
+    covers DRIVER mechanics only. Whether a redriven item's provider call may
+    re-fire is governed by the handler's DoEffect under the K6 capability
+    contract — a keyless-irreversible item redrives into UNKNOWN + owner
+    path (EffectUnknownError surfaces as the item error) instead of silently
+    re-firing. Handlers performing external effects MUST route through DoEffect.
+
+    tenant/namespace/batchKey must be stable across resume attempts of the same
+    logical batch. actor attributes the audit trail.
+
+    Authorization (D1): batch.execute is evaluated BEFORE any cursor read, item
+    claim, or work — a revoked or unauthorized caller is refused with nothing
+    claimed, nothing started, and no cursor created or read (batch.denied is
+    audited). The same permission is re-checked before each next item (see
+    the item loop); a mid-run revocation stops new items while committed item
+    outcomes persist.
+
+type BatchTimeoutError struct {
+	Batch       string
+	MaxDuration time.Duration
+}
+    BatchTimeoutError reports a run that outran its overall MaxDuration (or the
+    earlier caller deadline). Committed item outcomes persist; the cursor parks
+    aborted (resumable — a new run carries a fresh deadline); per-item errors
+    stay inspectable.
+
+func (e *BatchTimeoutError) Error() string
+
+type Bundle struct {
+	// Has unexported fields.
+}
+    Bundle is the opaque Miniapp-facing API (RU-A8): the object returned by
+    OpenStores exposes ONLY authorized compositions — raw journal/retry/resolve,
+    receipt mutation, pools, transactions, and stores are unreachable from
+    Miniapp code by construction. Its fields are unexported; its method set is
+    reflect-asserted in kerneltest (no Store/pool/tx/client-returning method,
+    ever).
+
+func OpenStores(s *Stores) *Bundle
+    OpenStores wraps a store bundle in the opaque API. Wiring (the Miniapp
+    composition root, outside handler files) assembles Stores from the canonical
+    adapter and hands the Bundle — never Stores — to handlers.
+
+func (b *Bundle) BatchReport(ctx context.Context, tenant, namespace, batchKey string) (BatchReport, error)
+    BatchReport reads one batch's durable report (values only).
+
+func (b *Bundle) CancelBatch(ctx context.Context, tenant, namespace, batchKey, actor, reason string) error
+    CancelBatch records batch cancellation (operator-facing).
+
+func (b *Bundle) Close() error
+    Close releases Bundle resources. Pools stay owned by their opener
+    (pgstore.Store / test constructors) — Close currently releases nothing and
+    reserves the lifecycle hook.
+
+func (b *Bundle) DoEffect(ctx context.Context, spec EffectSpec, attempt AttemptFunc) error
+    DoEffect executes one effectful operation under the Bundle's stores (same
+    contract as the package-level DoEffect).
+
+func (b *Bundle) DoReconcile(ctx context.Context, spec EffectSpec, policy authz.Policy, req ReconcileRequest) (Attempt, error)
+    DoReconcile moves an UNKNOWN op on qualifying evidence ONLY.
+
+func (b *Bundle) DoResolve(ctx context.Context, spec EffectSpec, policy authz.Policy, outcome, evidence string) error
+    DoResolve resolves an UNKNOWN op under fresh authorization.
+
+func (b *Bundle) DoResume(ctx context.Context, spec EffectSpec, policy authz.Policy, outcomeFn AttemptFunc) error
+    DoResume adopts a stale ATTEMPTING execution and decides it under fresh
+    authorization.
+
+func (b *Bundle) DoRetry(ctx context.Context, spec EffectSpec, policy authz.Policy, noEffectEvidence string) (Attempt, error)
+    DoRetry re-opens a FAILED op under fresh authorization.
+
+func (b *Bundle) EffectOutcome(ctx context.Context, op Key) (Effect, error)
+    EffectOutcome reads one operation's journal record (values only; ErrNoEffect
+    when nothing was journaled).
+
+func (b *Bundle) RequestTickCancel(ctx context.Context, tenant, namespace, tickID, actor, reason string) error
+    RequestTickCancel records tick cancellation (operator-facing, like Tick —
+    scalar signature keeps the Bundle method-set assertion green).
+
+func (b *Bundle) ResumeEffect(ctx context.Context, spec EffectSpec, policy authz.Policy, outcomeFn AttemptFunc) error
+    ResumeEffect is the state-dispatching resume under fresh authorization.
+
+func (b *Bundle) RunBatch(ctx context.Context, tenant, namespace, batchKey string, items []Item, pol BatchPolicy, actor string, handler BatchFunc) (BatchReport, bool, error)
+    RunBatch executes items under the Bundle's stores (same contract as the
+    package-level RunBatch).
+
+func (b *Bundle) SettleBatchCancel(ctx context.Context, tenant, namespace, batchKey, actor, reason string) error
+    SettleBatchCancel converges a recorded batch cancel request (operator-facing
+    janitorial — see the package-level contract).
+
+func (b *Bundle) SettleTickCancel(ctx context.Context, tenant, namespace, tickID, actor, reason string) error
+    SettleTickCancel converges a recorded tick cancel request (operator-facing
+    janitorial — see the package-level contract).
+
+func (b *Bundle) Tick(ctx context.Context, tenant, namespace, tickID, actor string, pol TickPolicy, fn TickFunc) ([]byte, bool, error)
+    Tick executes one scheduled one-shot under the Bundle's stores (same
+    contract as the package-level Tick).
+
+func (b *Bundle) TickResult(ctx context.Context, tenant, namespace, tickID string) ([]byte, error)
+    TickResult replays one tick's committed outcome (values only, no handles —
+    duplicates read, never re-execute).
+
+type CallRecord struct {
+	Method string
+	Host   string
+}
+    CallRecord is one instrumented provider call (method + host ONLY — never
+    bodies, paths, or query strings).
+
+type Checker interface {
+	Check(ctx context.Context) error
+}
+    Checker is the cooperative stand-down handle: Check verifies the caller
+    still owns its generation. RU-R1's concrete K6 Fence satisfies this
+    interface structurally (compile-time asserted in lease.go); minirun
+    defines it here so handler contexts never import upward (no import cycle by
+    construction — minirun is the leaf). Check takes a context (deviation from
+    the plan's spelling: store-backed checks need cancellation; a context-free
+    check would hide it).
+
+type Cursor struct {
+	Offset      int
+	Status      string
+	Report      []byte
+	Version     int64
+	ItemsDigest string
+}
+    Cursor is one batch's durable position: offset = next item index, status
+    running|completed|aborted, report = outcome JSON, Version = optimistic
+    fence (every save bumps), ItemsDigest = hex sha256 over the complete ordered
+    item-ID list (resume identity — a resume presenting any other list refuses
+    before anything runs).
+
+func (c Cursor) Validate() error
+    Validate rejects malformed cursors (unknown status, negative
+    offset/version). Report bytes stay lazy (unmarshal errors surface at resume
+    with the stored bytes blamed, never silently).
+
+type CursorKey struct {
+	Tenant    string
+	Namespace string
+	Batch     string
+}
+    CursorKey identifies one batch cursor.
+
+func (k CursorKey) Validate() error
+    Validate rejects malformed cursor keys.
+
+type CursorSnapshotEntry struct {
+	Key    CursorKey
+	Cursor Cursor
+}
+    CursorSnapshotEntry is one batch cursor's observable state.
+
+type CursorStore interface {
+	Load(ctx context.Context, k CursorKey) (Cursor, error)
+	Save(ctx context.Context, k CursorKey, c Cursor) error
+}
+    CursorStore persists batch cursors. MemoryCursor serves tests; the canonical
+    Postgres implementation lives in pgstore (same adapter, same migration path
+    — never a second store). Saves are conditional on Version (single-writer
+    per version — concurrent drivers serialize, losers get ErrStaleCursor and
+    redrive).
+
+type DriverConflictError struct {
+	Batch string
+	Item  string
+}
+    DriverConflictError reports a lost driver race: another driver holds the
+    item (or advanced the cursor). Redrivable — the scheduler retries later
+    and the run resumes from the cursor; never a poisoned batch, never silent
+    double-execution.
+
+func (e *DriverConflictError) Error() string
+
+type Effect = journal.Effect
+    Miniapp-visible aliases (RU-A8): the few journal/receipt types compositions
+    need in signatures, re-exported as Go type aliases — ONE canonical
+    definition (these ARE journal.Key etc., not copies). Miniapps use these
+    WITHOUT importing the store packages (the admission package rule denies
+    those imports in handler files).
+
+type EffectFailedError struct {
+	Evidence string
+}
+    EffectFailedError reports a terminal FAILED outcome with the recorded
+    evidence attached.
+
+func (e *EffectFailedError) Error() string
+
+type EffectInProgressError struct {
+	Op Key
+}
+    EffectInProgressError reports a duplicate arrival while another worker owns
+    the execution (live fence elsewhere). Redrivable: the caller retries later
+    and the run replays or adopts — never a poisoned operation, never silent
+    double-execution.
+
+func (e *EffectInProgressError) Error() string
+
+type EffectSpec struct {
+	Op    Key
+	Perm  authz.Permission
+	Actor string
+	// Lease arms the operation's K6 claim (must be positive).
+	// Another worker may adopt past its expiry and finish the
+	// attempt (adopt-and-decide); the winner renews while it runs.
+	Lease time.Duration
+}
+    EffectSpec describes one effectful operation: its stable journal
+    identity (minirun alias — Miniapp-visible without a journal import),
+    the authorization question guarding it, the actor for the audit trail,
+    and the K6 hold for this execution.
+
+type EffectUnknownError struct {
+	Evidence string
+}
+    EffectUnknownError reports a quarantined UNKNOWN outcome. The caller must
+    reconcile (journal.Resolve), never blindly retry.
+
+func (e *EffectUnknownError) Error() string
+
+type HTTPRequest struct {
+	Method  string
+	URL     string
+	Headers map[string]string
+	Body    []byte
+}
+    HTTPRequest is one instrumented provider request in plain types: handlers
+    build these WITHOUT importing net/http (the transport denylist forbids that
+    import in handler files).
+
+type HTTPResponse struct {
+	Status  int
+	Headers map[string]string
+	Body    []byte
+}
+    HTTPResponse is one instrumented provider response in plain types.
+
+type HandlerCtx struct {
+	context.Context
+
+	// Has unexported fields.
+}
+    HandlerCtx is the sealed batch/tick handler context: DoEffect plus read-only
+    outcome accessors and NOTHING ELSE (reflect-asserted in kerneltest — no
+    Store/pool/tx-returning method). It embeds context.Context, so handlers
+    use it wherever a ctx fits. The stores travel in an unexported field:
+    Miniapp code cannot reach raw journal/receipt/cursor/pool handles from here
+    by construction.
+
+func (h HandlerCtx) BatchReport(tenant, namespace, batchKey string) (BatchReport, error)
+    BatchReport reads one batch's durable report.
+
+func (h HandlerCtx) DoEffect(spec EffectSpec, attempt AttemptFunc) error
+    DoEffect executes one effectful operation from a handler through the full
+    safety stack (same contract as the package-level DoEffect). The return is
+    tracked: a handler that swallows a DoEffect error and reports success fails
+    the Row 18 ordering rule (the runner refuses to advance past the unconfirmed
+    effect).
+
+func (h HandlerCtx) EffectOutcome(op Key) (Effect, error)
+    EffectOutcome reads one operation's journal record (ErrNoEffect when nothing
+    was journaled — e.g. a denied effect).
+
+func (h HandlerCtx) TickResult(tenant, namespace, tickID string) ([]byte, error)
+    TickResult replays one tick's committed outcome (duplicates read, never
+    re-execute).
+
+type Item struct {
+	ID      string
+	Payload []byte
+}
+    Item is one batch element: stable ID (unique within the batch, durable
+    across resumes) plus an opaque payload the handler decodes.
+
+type ItemStepRecord struct {
+	Cursor CursorKey
+	Item   idempotency.Key
+	Tenant string
+	Actor  string
+	// Expected cursor version (optimistic concurrency — mismatch
+	// means another driver moved first; caller redrives).
+	ExpVersion int64
+	// New cursor content (offset advanced, outcome folded, status
+	// running/aborted/completed — never cancel states; those move
+	// only via CancelBatch/SettleBatchCancel).
+	New Cursor
+	// Failed selects K6 Fail(ErrText) over K6 Complete.
+	Failed  bool
+	ErrText string
+}
+    ItemStepRecord carries one batch item completion through the bundle:
+    K6 decision + cursor advance (+folded report) move together, so cancel can
+    never strand a committed outcome outside the report. Failed carries ErrText;
+    Completed carries nothing (item results live in the cursor report,
+    which the caller folds before calling — the bundle persists the given cursor
+    verbatim).
+
+type ItemTimeoutError struct {
+	Batch string
+	Item  string
+}
+    ItemTimeoutError reports one item attempt that outran ItemTimeout. It flows
+    through the explicit OnError policy like any item error.
+
+func (e *ItemTimeoutError) Error() string
+
+type Key = journal.Key
+    Miniapp-visible aliases (RU-A8): the few journal/receipt types compositions
+    need in signatures, re-exported as Go type aliases — ONE canonical
+    definition (these ARE journal.Key etc., not copies). Miniapps use these
+    WITHOUT importing the store packages (the admission package rule denies
+    those imports in handler files).
+
+type MemoryCursor struct {
+	// Has unexported fields.
+}
+    MemoryCursor is a concurrency-safe in-memory CursorStore.
+
+func NewMemoryCursor() *MemoryCursor
+    NewMemoryCursor returns an empty store.
+
+func (m *MemoryCursor) Load(_ context.Context, k CursorKey) (Cursor, error)
+
+func (m *MemoryCursor) Save(_ context.Context, k CursorKey, c Cursor) error
+
+func (m *MemoryCursor) Snapshot() []CursorSnapshotEntry
+    Snapshot returns every cursor (dev/dry-run observability; not part of the
+    CursorStore contract).
+
+type MemoryLifecycle struct {
+	// Has unexported fields.
+}
+    MemoryLifecycle is the in-memory AtomicLifecycle: one shared mutex
+    serializes grant-check, Revoke (via policies built on Mutex()), lifecycle
+    transition, and K6 close. Store-internal mutexes nest strictly inside it
+    (never reverse) — deadlock-free by construction. Production userland Memory
+    policies MUST share this mutex (not a private one) or revoke-vs-cancel is
+    not serialized.
+
+func NewMemoryLifecycle(s *Stores) *MemoryLifecycle
+    NewMemoryLifecycle wires the bundle to its stores.
+
+func (l *MemoryLifecycle) AdoptItemGated(ctx context.Context, ck CursorKey, item idempotency.Key, ttl time.Duration) (idempotency.Outcome, error)
+    AdoptItemGated implements AtomicLifecycle: item adopt gated on its cursor
+    (same refusal rule as ClaimItemGated; Adopt error shapes preserved for
+    existing callers).
+
+func (l *MemoryLifecycle) AdoptTickGated(ctx context.Context, key idempotency.Key, ctl TickControlKey, ttl time.Duration) (idempotency.Outcome, error)
+    AdoptTickGated implements AtomicLifecycle: adopt gated on lifecycle.
+    Cancel states refuse before any K6 touch (zero writes, zero handler
+    invocation downstream); completed/failed replay via K6 truth (Adopt's own
+    already-decided shape); running proceeds to Adopt, which keeps its existing
+    expiry/held semantics.
+
+func (l *MemoryLifecycle) CancelBatch(ctx context.Context, pol authz.TxPolicy, req BatchCancelRequest) error
+    CancelBatch implements AtomicLifecycle.
+
+func (l *MemoryLifecycle) ClaimItemGated(ctx context.Context, ck CursorKey, item idempotency.Key, ttl time.Duration) (bool, idempotency.Outcome, error)
+    ClaimItemGated implements AtomicLifecycle: item claim gated on its cursor.
+    Absent cursor proceeds ungated (first-item fast path — the cursor is created
+    by first save; a racing pre-emptive cancel wins cleanly: our K6 claim goes
+    inert-by-gate and our first save refuses terminal). Running/aborted proceed;
+    cancel states refuse with zero K6 writes; completed replays via K6 truth.
+
+func (l *MemoryLifecycle) ClaimTickGated(ctx context.Context, key idempotency.Key, ctl TickControlKey, ttl time.Duration) (bool, idempotency.Outcome, error)
+    ClaimTickGated implements AtomicLifecycle: first-claim gated on tick
+    lifecycle. Absent control + absent K6 creates running and claims; absent +
+    decided K6 replays without creating anything; canceled/requested refuses
+    with the recorded provenance and zero K6 writes; completed/failed replays
+    via K6 truth (undecided there is skew — fail closed, bundles never produce
+    it).
+
+func (l *MemoryLifecycle) Mutex() *sync.Mutex
+    Mutex exposes the shared bundle mutex for reference/test policies and
+    production userland Memory policies. Locking rule, stated plainly:
+    Revoke/Grant (external mutation) MUST take it (that is what serializes
+    revocation against in-bundle checks); AllowsTx MUST NOT take it (the bundle
+    holds it across the check — taking it there self-deadlocks). Never hold a
+    store mutex while taking it — bundle-first order only.
+
+func (l *MemoryLifecycle) RecordItemStep(ctx context.Context, rec ItemStepRecord) error
+    RecordItemStep implements AtomicLifecycle: K6 decision + cursor advance
+    as one bundle. Refuses (zero writes) unless the cursor is running at the
+    expected version: version mismatch → ErrStaleCursor (another driver moved;
+    caller redrives), terminal cursor → the terminal outcome (caller converges
+    without writing).
+
+func (l *MemoryLifecycle) RecordTickOutcome(ctx context.Context, rec TickOutcomeRecord) error
+    RecordTickOutcome implements AtomicLifecycle: lifecycle-terminal + K6
+    decision + terminal audit as one bundle. Refuses (zero writes) unless the
+    lifecycle is running: canceled/requested returns the recorded cancellation
+    (caller settles), completed/failed returns ErrFenced (lost race — same
+    vocabulary K6 races already use).
+
+func (l *MemoryLifecycle) RequestTickCancel(ctx context.Context, pol authz.TxPolicy, req TickCancelRequest) error
+    RequestTickCancel implements AtomicLifecycle.
+
+func (l *MemoryLifecycle) SettleBatchCancel(ctx context.Context, req BatchCancelRequest) error
+    SettleBatchCancel implements AtomicLifecycle: complete a recorded request.
+    No policy (janitorial convergence). Item K6 rows are deliberately untouched:
+    cursor rows carry no item IDs, so in-flight items are unaddressable —
+    instead they go inert by gate (adopt/complete/record all refuse under a
+    canceled cursor), which the conformance suite pins.
+
+func (l *MemoryLifecycle) SettleTickCancel(ctx context.Context, req TickCancelRequest) error
+    SettleTickCancel implements AtomicLifecycle: converge a recorded request. No
+    policy (janitorial convergence of an authorized outcome, never initiation).
+
+type MemoryTickControl struct {
+	// Has unexported fields.
+}
+    MemoryTickControl is the in-memory tick-control store. Its mutex protects
+    the map only; lifecycle bundles additionally hold the shared bundle mutex
+    across check+transition (consistent nesting order shared→store, never
+    reverse).
+
+func NewMemoryTickControl() *MemoryTickControl
+    NewMemoryTickControl returns an empty tick-control store.
+
+func (m *MemoryTickControl) Load(_ context.Context, k TickControlKey) (TickControl, error)
+    Load returns the record or ErrNoTickControl.
+
+type OnError int
+    OnError decides batch behavior when one item fails.
+
+const (
+	// OnErrorAbort stops at the first failure (cursor stays on it).
+	OnErrorAbort OnError = iota
+	// OnErrorContinue records the failure and proceeds; the report
+	// carries every item error.
+	OnErrorContinue
+)
+type Receipt = receipts.Receipt
+    Receipt aliases for outcome accessors.
+
+type ReceiptKey = receipts.Key
+    Receipt aliases for outcome accessors.
+
+type ReconcileRequest struct {
+	Provider string
+	Caps     idempotency.IdempotencyKeys
+	Params   map[string]string
+	Evidence idempotency.ReconcileEvidence
+}
+    ReconcileRequest bundles one reconciliation: the provider, its declared key
+    support, the exact effect params, and the provider evidence transcript.
+
+type Stores struct {
+	Idempotency idempotency.Store
+	Journal     journal.Store
+	Receipts    receipts.Store
+	Audit       audit.Sink
+	Cursors     CursorStore
+	// TickControls loads tick lifecycle records. All WRITES go
+	// through the Lifecycle bundle (atomic with grant check + K6
+	// close) — the interface exposes Load only, by design.
+	TickControls TickControlStore
+	Authz        authz.Policy
+	// Atomic is the fenced decide bundle (closure-1 K6↔K5 binding).
+	// Constructors wire it (memory decider / pgstore tx bundle);
+	// hand-built Stores without one fail effect paths loudly
+	// (never silently non-atomic).
+	Atomic AtomicEffectDecider
+	// Lifecycle is the atomic tick/batch lifecycle bundle
+	// (ADR-Kernel-0001): cancellation, gated claim/adopt, and
+	// completion recording with lifecycle+K6 moved together.
+	// Constructors wire it (memory bundle / pgstore tx bundle);
+	// hand-built Stores without one fail those paths loudly
+	// (never silently non-atomic, never cancel-blind execution).
+	Lifecycle AtomicLifecycle
+}
+    Stores bundles the Kernel contracts one runner needs. Memory implementations
+    serve tests and CLIs without a database; the canonical Postgres adapter
+    serves production. Either way the SAME runner code executes — that
+    substitutability is what the conformance suites prove.
+
+func MemoryStores() *Stores
+    MemoryStores returns a fully in-memory bundle for tests and database-less
+    CLIs. authz is DenyAll until the Miniapp supplies its policy: effects
+    without a policy deny loudly, never drift open.
+
+type TickCancelRequest struct {
+	Tenant    string
+	Namespace string
+	Tick      string
+	Actor     string
+	Reason    string
+}
+    TickCancelRequest carries one tick cancellation. Actor is the authenticated
+    principal supplied by the trusted server boundary (ADR decision 9 — never
+    caller-controlled request data).
+
+func (r TickCancelRequest) Validate() error
+    Validate rejects malformed requests (empty identity/actor/reason).
+
+type TickCanceledError struct {
+	Tick   string
+	Actor  string
+	Reason string
+}
+    TickCanceledError reports a tick that reached terminal cancellation:
+    requested by an authorized actor, observed, quiesced, and closed. The K6
+    claim carries the same text (Fail reason), so duplicates replay cancellation
+    instead of re-executing.
+
+func (e *TickCanceledError) Error() string
+
+type TickControl struct {
+	State   string
+	Version int64
+	Actor   string
+	Reason  string
+}
+    TickControl is one tick's durable lifecycle state: the tick linearization
+    point. Version fences concurrent transitions (single-winner per version —
+    losers observe and stand down).
+
+func (c TickControl) Validate() error
+    Validate rejects malformed tick-control records (unknown state, negative
+    version).
+
+type TickControlKey struct {
+	Tenant    string
+	Namespace string
+	Tick      string
+}
+    TickControlKey identifies one tick's lifecycle record.
+
+func (k TickControlKey) Validate() error
+    Validate rejects malformed tick-control keys.
+
+type TickControlStore interface {
+	Load(ctx context.Context, k TickControlKey) (TickControl, error)
+}
+    TickControlStore loads tick lifecycle records. All WRITES go through the
+    AtomicLifecycle bundle (atomic with grant check + K6 close) — there is
+    intentionally no public Save.
+
+type TickFunc func(HandlerCtx) ([]byte, error)
+    TickFunc is one tick's handler: it receives the sealed context (use it as
+    the ctx; effectful work goes through DoEffect).
+
+type TickOutcomeKind int
+    TickOutcomeKind selects which terminal pair RecordTickOutcome records.
+    Timeout is a distinct kind (not a string-sniffed Fail) because it audits
+    tick.timeout rather than tick.failed.
+
+const (
+	TickOutcomeCompleted TickOutcomeKind = iota + 1
+	TickOutcomeFailed
+	TickOutcomeTimeout
+)
+type TickOutcomeRecord struct {
+	Key     idempotency.Key
+	Ctl     TickControlKey
+	Tenant  string
+	Actor   string
+	Outcome TickOutcomeKind
+	Result  []byte
+	ErrText string
+}
+    TickOutcomeRecord carries one tick completion through the bundle: lifecycle
+    transition + K6 decision + terminal audit move together (a completed
+    lifecycle with an undecided K6 would strand the result bytes — the pair is
+    atomic or nothing persists).
+
+type TickPolicy struct {
+	// Await caps how long a duplicate waits for the winner's
+	// outcome before failing loudly. Zero means a single attempt:
+	// duplicates of a live in-progress tick fail immediately (an
+	// EXPIRED lease still adopts immediately — adoption is not
+	// waiting).
+	Await time.Duration
+	// Lease is the winner's hold: it must be positive (fail closed
+	// — unbounded claims never issue). The winner renews it
+	// automatically while the handler runs; duplicates may adopt
+	// past its expiry (crashed winners recover by rule, never by
+	// raw SQL).
+	Lease time.Duration
+	// MaxDuration bounds HANDLER execution: it must be positive
+	// (fail closed — unbounded handlers never run). The handler
+	// context carries the earlier of the caller deadline and
+	// now+MaxDuration; a handler still running past it cannot
+	// complete (not even a non-cooperative one that ignores the
+	// context) — the tick FAILS with a TickTimeoutError instead.
+	// Await is duplicate-wait only; Lease is ownership only;
+	// neither is an execution timeout. This field is.
+	MaxDuration time.Duration
+}
+    TickPolicy bounds duplicate handling for one-shot ticks.
+
+type TickTimeoutError struct {
+	Tick        string
+	MaxDuration time.Duration
+}
+    TickTimeoutError reports a tick whose handler outran its MaxDuration (or
+    the earlier caller deadline). The K6 claim FAILS terminally with this text
+    (duplicates replay the failure, never re-execute); underlying K5 effects
+    keep their own outcomes, including unresolved UNKNOWN.
+
+func (e *TickTimeoutError) Error() string
+
+type UnconfirmedEffectError struct {
+	Op Key
+}
+    UnconfirmedEffectError reports a handler that returned success while one
+    of its DoEffect calls did not confirm (failed, unknown, or still owned
+    elsewhere). Returning the DoEffect error instead records the outcome
+    honestly through the normal failure path; swallowing it never advances
+    silently.
+
+func (e *UnconfirmedEffectError) Error() string
+
+===== PACKAGE ./pgstore =====
+package pgstore // import "github.com/PithomLabs/miniapp-studio/kernel/pgstore"
+
+Package pgstore is the canonical Miniapp-owned Postgres adapter for Kernel
+v0 persistent primitives (roadmap8.3 §3.7 store freeze: Postgres is the ONLY
+supported v0 adapter; K7 is pure and needs none). It installs into the Miniapp's
+OWN database — never Studio Postgres — with kernel_-prefixed tables that cannot
+collide with Miniapp domain tables.
+
+WU-KLIB ships the adapter shell (pool, migrations) plus the K4/K6 stores.
+WU-KEFFECT extends this SAME package with the K5/K8 tables — K5/K6/K8 share
+exactly one canonical store (owner invariant); a second adapter is a defect,
+not an option.
+
+TYPES
+
+type AuditSink struct {
+	// Has unexported fields.
+}
+    AuditSink is the K4 Postgres implementation. Append-only: this file contains
+    no UPDATE or DELETE against audit rows.
+
+func (a *AuditSink) Append(ctx context.Context, e audit.Event) error
+    Append implements audit.Sink.
+
+type CursorStore struct {
+	// Has unexported fields.
+}
+    CursorStore is the Class C cursor implementation over the canonical adapter
+    (same pool, same migrations as K4/K5/K6/K8).
+
+func (st *CursorStore) Load(ctx context.Context, k minirun.CursorKey) (minirun.Cursor, error)
+    Load implements minirun.CursorStore.
+
+func (st *CursorStore) Save(ctx context.Context, k minirun.CursorKey, c minirun.Cursor) error
+    Save implements minirun.CursorStore as a conditional write: inserts at
+    version 1 (expected 0 only — a nonzero expectation on a missing row is
+    stale, never a silent fork); updates bump the version iff it matches AND the
+    stored status is not terminal (completed AND canceled batches are immutable;
+    cancel-requested rows refuse normal saves until the request settles). Plain
+    Save never writes cancel states (cancellation moves exclusively through the
+    lifecycle bundle, atomic with grant check + K6 close). Mismatches diagnose
+    stale vs terminal (same contract as Memory).
+
+type IdempotencyStore struct {
+	// Has unexported fields.
+}
+    IdempotencyStore is the K6 Postgres implementation.
+
+func (st *IdempotencyStore) Adopt(ctx context.Context, k idempotency.Key, ttl time.Duration) (idempotency.Outcome, error)
+    Adopt implements idempotency.Store: single-statement conditional
+    takeover (expired AND undecided, generation bumped, lease re-armed) —
+    concurrent adopters serialize in Postgres, exactly one wins. Adopt refuses
+    already-decided claims (the recorded outcome returns with ErrAlreadyDecided
+    — read it, never re-fire). Expiry evaluates now() INSIDE the statement:
+    no Go timestamp enters the decision, so worker-local skew cannot cause
+    premature (or belated) adoption.
+
+func (st *IdempotencyStore) Claim(ctx context.Context, k idempotency.Key, ttl time.Duration) (bool, idempotency.Outcome, error)
+    Claim implements idempotency.Store with first-writer-wins plus a
+    database-time lease (generation 1). Losers read the current lease back
+    (decided: read the outcome; in-progress: await or Adopt past expiry).
+
+func (st *IdempotencyStore) Complete(ctx context.Context, k idempotency.Key, result []byte) error
+    Complete implements idempotency.Store (write-once result).
+
+func (st *IdempotencyStore) Fail(ctx context.Context, k idempotency.Key, errText string) error
+    Fail implements idempotency.Store (terminal failure).
+
+func (st *IdempotencyStore) Lookup(ctx context.Context, k idempotency.Key) (idempotency.Outcome, error)
+    Lookup implements idempotency.Store.
+
+func (st *IdempotencyStore) Renew(ctx context.Context, k idempotency.Key, generation int64, ttl time.Duration) error
+    Renew implements idempotency.Store: the lease extends iff the generation
+    matches (single conditional statement, database time).
+
+type JournalStore struct {
+	// Has unexported fields.
+}
+    JournalStore is the K5 Postgres implementation over the canonical adapter.
+    Every transition is a single conditional UPDATE (state + version/fencing
+    match), so concurrent deciders serialize in Postgres: exactly one wins,
+    losers get ErrFenced or ErrBadTransition — never a lost update.
+
+func (st *JournalStore) Attempts(ctx context.Context, k journal.Key) ([]journal.Attempt, error)
+
+func (st *JournalStore) BeginAttempt(ctx context.Context, k journal.Key) (journal.Attempt, error)
+
+func (st *JournalStore) Decide(ctx context.Context, k journal.Key, number int, outcome, evidence string) error
+
+func (st *JournalStore) Lookup(ctx context.Context, k journal.Key) (journal.Effect, error)
+
+func (st *JournalStore) Open(ctx context.Context, k journal.Key) (journal.Effect, error)
+
+func (st *JournalStore) Resolve(ctx context.Context, k journal.Key, outcome, evidence string) error
+
+func (st *JournalStore) Retry(ctx context.Context, k journal.Key, noEffectEvidence string) (journal.Attempt, error)
+
+type ReceiptStore struct {
+	// Has unexported fields.
+}
+    ReceiptStore is the K8 Postgres implementation over the canonical adapter.
+    Append-only: write-once per (op, attempt) via the primary key — a second
+    append fails closed.
+
+func (st *ReceiptStore) Append(ctx context.Context, k receipts.Key, r receipts.Receipt) error
+
+func (st *ReceiptStore) List(ctx context.Context, tenant, namespace, op string) ([]receipts.Receipt, error)
+
+type Store struct {
+	// Has unexported fields.
+}
+    Store is the canonical adapter handle: one pool, applied migrations, and the
+    K4/K6 implementations over it.
+
+func Open(ctx context.Context, dsn string) (*Store, error)
+    Open connects to the Miniapp-owned database. dsn comes from the Miniapp's
+    environment and is never logged.
+
+func (s *Store) AdoptItemGated(ctx context.Context, ck minirun.CursorKey, item idempotency.Key, ttl time.Duration) (idempotency.Outcome, error)
+    AdoptItemGated implements minirun.AtomicLifecycle: item adopt gated on its
+    cursor (same refusal rule as ClaimItemGated; Adopt error shapes preserved).
+
+func (s *Store) AdoptTickGated(ctx context.Context, key idempotency.Key, ctl minirun.TickControlKey, ttl time.Duration) (idempotency.Outcome, error)
+    AdoptTickGated implements minirun.AtomicLifecycle: adopt gated on lifecycle
+    (cancel states refuse before any K6 touch; completed/ failed replay via K6
+    truth with Adopt's already-decided shape).
+
+func (s *Store) CancelBatch(ctx context.Context, pol authz.TxPolicy, req minirun.BatchCancelRequest) error
+    CancelBatch implements minirun.AtomicLifecycle: grant check + cursor
+    transition as one transaction (item K6 rows deliberately untouched —
+    unaddressable without item IDs; they go inert by gate). Denials roll back
+    and audit post-tx.
+
+func (s *Store) ClaimItemGated(ctx context.Context, ck minirun.CursorKey, item idempotency.Key, ttl time.Duration) (bool, idempotency.Outcome, error)
+    ClaimItemGated implements minirun.AtomicLifecycle: item claim gated on its
+    cursor. Absent cursor proceeds ungated WITHOUT creating it (first-item
+    fast path — Memory parity: the cursor is created by first record;
+    a racing pre-emptive cancel wins cleanly, our K6 claim goes inert-by-gate
+    and our first record refuses terminal). This is the ratified Decision 10(h)
+    equivalent for items: absent rows cannot be locked on either backend,
+    so both backends converge via the record gate (not via cursor creation —
+    creating running rows here would fork version chains against the runner's
+    local version tracking).
+
+func (s *Store) ClaimTickGated(ctx context.Context, key idempotency.Key, ctl minirun.TickControlKey, ttl time.Duration) (bool, idempotency.Outcome, error)
+    ClaimTickGated implements minirun.AtomicLifecycle: first-claim gated on tick
+    lifecycle in one transaction (control lock held across the K6 claim — cancel
+    cannot slip between check and claim). Absent control + absent K6 creates
+    running and claims; terminal control refuses with zero K6 writes.
+
+func (s *Store) Close()
+    Close releases the pool.
+
+func (s *Store) Cursors() *CursorStore
+    Cursors returns the cursor store over this handle.
+
+func (s *Store) DecideAtomic(ctx context.Context, d minirun.AtomicDecision) error
+    DecideAtomic implements minirun.AtomicEffectDecider: fenced decide + receipt
+    + audit as ONE transaction (the closure-1 K6↔K5 binding). Lock order is
+    fixed K6→K5 (documented deadlock-freedom: every tx in the adapter takes
+    K6 before K5, never the reverse). Verify-then-decide is one atomic step,
+    never two checks: an adopter either blocks on the K6 lock (old worker
+    commits first) or commits first (the old worker's in-tx re-read mismatches →
+    ErrFenced, zero writes). Attempt-number fencing stays beneath as defense in
+    depth.
+
+func (s *Store) Idempotency() *IdempotencyStore
+    Idempotency returns the K6 store over this handle.
+
+func (s *Store) Journal() *JournalStore
+    Journal returns the K5 store over this handle.
+
+func (s *Store) Migrate(ctx context.Context) (err error)
+    Migrate applies pending Kernel migrations in filename order, tracked in
+    kernel_schema_migrations. Idempotent; Miniapps run it at boot before opening
+    domain stores.
+
+    Boot contract: safe for concurrent boot. The whole run holds one session
+    advisory lock on a dedicated connection (single-flight across processes);
+    a lock failure is an error, never a silent skip. The lock releases before
+    return — pooled connections never retain it.
+
+func (s *Store) Receipts() *ReceiptStore
+    Receipts returns the K8 store over this handle.
+
+func (s *Store) RecordItemStep(ctx context.Context, rec minirun.ItemStepRecord) error
+    RecordItemStep implements minirun.AtomicLifecycle: K6 decision + cursor
+    advance as one bundle (cancel landing between the two is impossible —
+    rollback-atomic, so PG never produces decided-ahead for new writes; legacy
+    tolerance stays via the decided-skip path). Refuses (zero writes) unless the
+    cursor is running at the expected version.
+
+func (s *Store) RecordTickOutcome(ctx context.Context, rec minirun.TickOutcomeRecord) error
+    RecordTickOutcome implements minirun.AtomicLifecycle: lifecycle-terminal +
+    K6 decision + terminal audit as one bundle. Refuses (zero writes) unless the
+    lifecycle is running: canceled/ requested returns the recorded cancellation,
+    completed/failed returns ErrFenced (lost race — same vocabulary K6 races
+    use).
+
+func (s *Store) RequestTickCancel(ctx context.Context, pol authz.TxPolicy, req minirun.TickCancelRequest) error
+    RequestTickCancel implements minirun.AtomicLifecycle: grant check (policy
+    locks its rows first, inside this tx) + lifecycle transition as one
+    transaction. Denials roll back and audit post-tx; infra failures roll back
+    raw.
+
+func (s *Store) SettleBatchCancel(ctx context.Context, req minirun.BatchCancelRequest) error
+    SettleBatchCancel implements minirun.AtomicLifecycle: complete a recorded
+    request. No policy (janitorial convergence). Item K6 rows stay untouched
+    (inert-by-gate, pinned by conformance).
+
+func (s *Store) SettleTickCancel(ctx context.Context, req minirun.TickCancelRequest) error
+    SettleTickCancel implements minirun.AtomicLifecycle: converge a recorded
+    request (control lock held across the K6 close — completion cannot
+    interleave between the request check and the close). No policy (janitorial
+    convergence, never initiation).
+
+func (s *Store) Sink() *AuditSink
+    Sink returns the K4 sink over this store.
+
+func (s *Store) TickControls() *TickControlStore
+    TickControls returns the tick-control store over this handle.
+
+type TickControlStore struct {
+	// Has unexported fields.
+}
+    TickControlStore is the Class B lifecycle implementation over the canonical
+    adapter (same pool, same migrations as everything else). Load-only by
+    design: all writes go through the bundle.
+
+func (st *TickControlStore) Load(ctx context.Context, k minirun.TickControlKey) (minirun.TickControl, error)
+    Load implements minirun.TickControlStore.
+
+===== PACKAGE ./receipts =====
+package receipts // import "github.com/PithomLabs/miniapp-studio/kernel/receipts"
+
+Package receipts implements Kernel K8: durable evidence of each effect attempt.
+A receipt is the immutable record that attempt N of an operation ran and
+produced an outcome with provider references; the journal (K5) owns lifecycle
+transitions, receipts own the per-attempt paper trail. Write-once per
+(operation, attempt): replays read, never rewrite.
+
+CONSTANTS
+
+const MaxKeyLen = 256
+    Limits (engineering bounds).
+
+
+VARIABLES
+
+var ErrDuplicateReceipt = fmt.Errorf("kernel: receipt already recorded")
+    ErrDuplicateReceipt reports a second append for one attempt.
+
+
+TYPES
+
+type Key struct {
+	Tenant    string
+	Namespace string
+	Op        string
+	Attempt   int
+}
+    Key identifies one attempt's receipt slot: the journaled operation plus the
+    1-based attempt number.
+
+func (k Key) Validate() error
+    Validate rejects malformed keys (attempt numbering starts at 1).
+
+type Memory struct {
+	// Has unexported fields.
+}
+    Memory is a concurrency-safe in-memory Store for tests.
+
+func NewMemory() *Memory
+    NewMemory returns an empty Store.
+
+func (m *Memory) Append(_ context.Context, k Key, r Receipt) error
+
+func (m *Memory) List(_ context.Context, tenant, namespace, op string) ([]Receipt, error)
+
+func (m *Memory) Snapshot() []SnapshotEntry
+    Snapshot returns every receipt (dev/dry-run observability; not part of the
+    Store contract).
+
+type Receipt struct {
+	Outcome  string
+	Evidence map[string]string
+	At       time.Time
+	Actor    string
+	Digest   string
+}
+    Receipt is one immutable attempt record: Actor attributes the decision;
+    Digest is the canonical content digest (op→attempt→outcome→evidence) the
+    audit cross-links.
+
+func (r Receipt) Validate() error
+    Validate rejects malformed receipts. Outcome is required; evidence carries
+    provider references and outcome data only; actor and digest validate by
+    shape when present.
+
+type SnapshotEntry struct {
+	Key     Key
+	Receipt Receipt
+}
+    SnapshotEntry is one recorded receipt with its slot.
+
+type Store interface {
+	// Append records one attempt's receipt. Write-once: a second
+	// append for the same key fails (replays must read, and
+	// divergent rewrites indicate a fencing bug upstream).
+	Append(ctx context.Context, k Key, r Receipt) error
+	// List returns an operation's receipts in attempt order.
+	List(ctx context.Context, tenant, namespace, op string) ([]Receipt, error)
+}
+    Store is the K8 contract. Implementations: the canonical Postgres store
+    (pgstore, same adapter as K4/K5/K6) for production; Memory for tests.
+
+===== PACKAGE ./retry =====
+package retry // import "github.com/PithomLabs/miniapp-studio/kernel/retry"
+
+Package retry implements Kernel K7: typed retry/backoff as a pure library.
+No store, no clock authority, no goroutines: it computes WHEN to retry and FOR
+HOW LONG, while the caller owns WHAT runs, result classification, and journaling
+(K5). Jitter, when wanted, takes an explicit caller-supplied source so tests
+stay deterministic and durable-workflow bodies can seed it from persisted state.
+
+FUNCTIONS
+
+func OutcomeForClass(c Class) (outcome string, retryable bool)
+    OutcomeForClass pins the class→K5-outcome mapping for failed attempts:
+    Retryable failures are FAILED outcomes the caller may Retry after asserting
+    no-effect; Terminal failures are plain FAILED; Ambiguous failures are
+    UNKNOWN. Call only for failed attempts (a Terminal success has no K5 outcome
+    to record).
+
+func Runner(ctx context.Context, p Policy, now Clock, sleep Sleeper, fn func(attempt int) (Class, time.Duration, error)) (attempts int, err error)
+    Runner executes fn under p until success, terminal failure, ambiguity,
+    attempts exhaustion, cap refusal, deadline, or context cancellation.
+    fn returns (class, retryAfter, err): class is the typed verdict, retryAfter
+    the server's minimum wait before any further attempt (honored fully — never
+    jittered down, never skipped), err the attempt error.
+
+    The returned attempt count starts at 1. Classification stays with the caller
+    (provider retry rules are userland, never Kernel).
+
+func Sleep(ctx context.Context, d time.Duration) error
+    Sleep is the production Sleeper.
+
+
+TYPES
+
+type AmbiguousError struct {
+	Attempt int
+	Err     error
+}
+    AmbiguousError reports an attempt whose outcome is unknown. The caller maps
+    it to UNKNOWN (quarantine + reconcile), never to a blind retry: the Runner
+    never retries an ambiguous attempt.
+
+func (e *AmbiguousError) Error() string
+
+func (e *AmbiguousError) Unwrap() error
+
+type Class int
+    Class is one attempt's typed outcome: the caller's verdict on what happened,
+    distinct from the error value.
+
+const (
+	// Retryable: the attempt failed and another bounded attempt is
+	// warranted (requires a non-nil error — retry-without-error is
+	// a caller bug and fails loudly).
+	Retryable Class = iota
+	// Terminal: stop the loop and return the error (nil error =
+	// success).
+	Terminal
+	// Ambiguous: the outcome is unknown (e.g. timeout after send).
+	// The loop stops with a typed error the caller maps to UNKNOWN;
+	// an ambiguous attempt is NEVER retried by this loop.
+	Ambiguous
+)
+type Clock func() time.Time
+    Clock reads time (time.Now in production; a manual clock in tests and in
+    durable workflow bodies, where the value must come from persisted state
+    rather than the wall).
+
+type ErrRetryAfterExceedsCap struct {
+	Attempt int
+	Delay   time.Duration
+	Cap     time.Duration
+}
+    ErrRetryAfterExceedsCap reports a loop stopped because the effective wait
+    (policy delay or server Retry-After, whichever is larger) exceeded the local
+    MaxBackoff bound. The caller escalates: extend the cap, abort, or reconcile.
+    Never an early retry in violation of the server minimum, never a silent
+    over-sleep past the local bound.
+
+func (e *ErrRetryAfterExceedsCap) Error() string
+
+type Policy struct {
+	// MaxAttempts caps total executions (initial try + retries).
+	// Must be >= 1. attempt numbering starts at 1.
+	MaxAttempts int
+	// InitialBackoff is the wait before the first retry.
+	InitialBackoff time.Duration
+	// Multiplier scales each successive wait (>= 1). 1 = fixed.
+	Multiplier float64
+	// MaxBackoff caps any single wait (0 = uncapped). In the Runner
+	// the cap is a STOP condition, not a silent clamp: an effective
+	// delay (policy wait or server Retry-After, whichever is larger)
+	// exceeding the cap ends the loop with ErrRetryAfterExceedsCap
+	// so the caller escalates explicitly.
+	MaxBackoff time.Duration
+	// Deadline caps total elapsed loop time from loop start
+	// (0 = no deadline). Checked before each attempt.
+	Deadline time.Duration
+	// JitterFraction randomizes each policy wait in
+	// [base*(1-fraction), base). 0 = deterministic. Must be in
+	// [0, 1]; when > 0, Rand is required. Jitter applies to the
+	// policy component ONLY: the server Retry-After minimum is
+	// never jittered below the server's stated wait.
+	JitterFraction float64
+	// Rand supplies jitter draws in [0, 1). Required iff
+	// JitterFraction > 0. Tests seed it; durable-workflow bodies
+	// derive it from persisted state — never math/rand directly.
+	Rand func() float64
+}
+    Policy bounds one retry loop.
+
+func (p Policy) Delay(n int) time.Duration
+    Delay returns the wait before attempt n (n >= 2; attempt 1 runs immediately,
+    so Delay(1) is 0). Pure and deterministic given a seeded Rand: identical
+    inputs yield identical waits, which is what makes recorded retry schedules
+    replayable and testable. The MaxBackoff clamp applies here for schedule
+    introspection; the Runner instead STOPS when the effective delay exceeds the
+    cap.
+
+func (p Policy) Delays() []time.Duration
+    Delays returns the full wait schedule for attempts 2..MaxAttempts. Tests pin
+    exact sequences through this, never through wall clocks.
+
+func (p Policy) Validate() error
+    Validate rejects unbounded, negative, or unseeded policies. A zero Policy is
+    invalid: callers state bounds explicitly, never inherit silent ones.
+
+type Sleeper func(ctx context.Context, d time.Duration) error
+    Sleeper waits d or until ctx cancels, whichever first (a timer + select in
+    production; a recorder in tests).
+
+===== PACKAGE ./tenant =====
+package tenant // import "github.com/PithomLabs/miniapp-studio/kernel/tenant"
+
+Package tenant implements Kernel K2: typed tenant identity propagation through
+Miniapp request and data-access paths.
+
+Tenant context is NOT an authorization boundary: trusted Miniapp code and
+database policy (including RLS where used) enforce isolation. User-supplied
+tenant identifiers are never trusted without binding to authenticated identity —
+see Require.
+
+CONSTANTS
+
+const MaxIDLen = 128
+    Limits (engineering bounds).
+
+
+FUNCTIONS
+
+func WithContext(ctx context.Context, t Tenant) context.Context
+    WithContext attaches the tenant to ctx. The caller must have bound this
+    value to authenticated identity already; this helper only propagates.
+
+
+TYPES
+
+type Tenant struct {
+	ID string
+}
+    Tenant is one Miniapp tenant handle: an opaque operator-assigned ID.
+    The Kernel attaches no meaning to its format beyond shape safety.
+
+func FromContext(ctx context.Context) (Tenant, bool)
+    FromContext returns the attached tenant and whether one was present.
+
+func Require(ctx context.Context) (Tenant, error)
+    Require returns the attached tenant or fails closed. Data-access paths call
+    this instead of defaulting to an ambient tenant.
+
+func (t Tenant) Validate() error
+    Validate rejects empty, overlong, or NUL-bearing tenant IDs.
+

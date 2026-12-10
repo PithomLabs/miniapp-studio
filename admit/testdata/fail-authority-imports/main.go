@@ -8,7 +8,9 @@ import (
 	_ "github.com/PithomLabs/miniapp-studio/fly"
 	_ "github.com/PithomLabs/miniapp-studio/gateway"
 	_ "github.com/PithomLabs/miniapp-studio/hostexec"
+	_ "github.com/PithomLabs/miniapp-studio/internal/schemaeval"
 	_ "github.com/PithomLabs/miniapp-studio/runner"
+	_ "github.com/PithomLabs/miniapp-studio/runtime/internal/ids"
 	_ "github.com/PithomLabs/miniapp-studio/secrets"
 )
 

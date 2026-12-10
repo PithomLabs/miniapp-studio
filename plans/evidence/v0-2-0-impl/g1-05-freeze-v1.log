@@ -1,0 +1,93 @@
+# G1-05 — package freeze (B2 map as spec)
+
+Date: 2026-12-11. Branch: vision/v02-impl.
+Card: V0-G1-05 (plan §19): export lists, internal/ map, admit
+rules live, double-import scan green. Runs AFTER G1-11 (contract
+ratified) per V3 direction — the freeze includes the ratified
+Capability surface. Live-creds: no.
+
+## 1. Export freeze (per-module goldens + package-set pins)
+
+Mechanism (identical in all five modules): `go doc -all` per
+frozen package diffed against a checked-in golden (API shape AND
+public docs), plus a `go list ./...` completeness leg (new/
+renamed/removed packages fail closed). All subprocesses run with
+GOPROXY=off (hermetic; t1's pre-G7 root pin otherwise drags a
+phantom miniapp-kernel edge into graph loads — 20s stalls).
+Amend deliberately: change, regenerate via the failure message,
+REVIEW every hunk, commit golden + code together.
+
+Frozen sets:
+- sdk: `.`, `./policy` (golden 960 lines).
+- kernel: 12 API pkgs (golden 2800 lines; doc-only root out).
+- t1: locked 14-pkg catalogue (golden 1740 lines; root out).
+- runtime: acc/execa/execb/fx/ingress/migrate/operator
+  (golden 1364 lines; internal/*, cmd/*, test-only root out
+  by documented rule).
+- root (policy/ test): spec + connector (golden 1007 lines).
+  Framework-internal root packages stay Miniapp-denied via M13
+  (no freeze — internal evolution).
+Pins (all deliberate, verified exact): kernel 201/53/7, sdk
+28/0/0, t1 179/22/0, runtime 51/241/6.
+
+## 2. internal/ map (recorded + enforced)
+
+Two trees, seven packages: internal/{schemaeval,testlifecycle},
+runtime/internal/{agglock,ids,mtest,pgxadapt,tenantctx}. No
+kernel/sdk/t1 internal trees. Enforcement: (a) admit fixture
+extended — Miniapp imports of root AND nested internal/ deny
+(11/11, was 9/9); (b) TestInternalInventory pins the dir list
+(new internal packages fail closed with justification).
+
+## 3. Admit rules live + repo guards
+
+- Deploy-importer seam (EX-09 sub-rule): Miniapp side already
+  denied (fixture covers deploy/); NEW repo guard pins
+  cmd/studio-only production importers (sole: devsmoke.go).
+- Testonly completion: testlifecycle (2 approved dev commands +
+  tests) + kerneltest (tests only, zero exceptions) guards join
+  the migrated testdb guard. Census: zero offenders.
+- Straggler scan: M13 unlisted-area fail-closed (admit suite) +
+  module allowlist (TestAdmitModulesDenied) — both live,
+  verified green, no new code.
+
+## 4. Double-import scan (cross-t1 census + allowlist)
+
+Production cross-tier edges: exactly 2 (approvals→evalkit:
+shared evaluator; river→durable: turn drivers). NEW t1/
+crosstier_test.go: forbid-default allowlist with per-edge
+reasons + stale-edge control. Test files exempt (fixtures).
+
+## Files
+
+- sdk|kernel|t1|runtime export_freeze_test.go + testdata/
+  exports.txt (NEW goldens).
+- policy/export_freeze_test.go + testdata/exports.txt (NEW).
+- policy/provision_guards_test.go (+4 guards).
+- admit/testdata/fail-authority-imports/main.go + admit_test.go
+  (9→11 denial pins).
+- t1/crosstier_test.go (NEW).
+- Taskfile.{kernel,sdk,t1,runtime}.yml pins.
+- runtime/fx/capability_thread_test.go (gofmt; G1-11 hole:
+  pin-verify bypassed the task's fmt leg — process note).
+
+## Gates (observed)
+
+- Freeze tests (5 modules): green, exit 0.
+- kernel 201/53/7, sdk 28/0/0, t1 180/22/0, runtime 51/241/6:
+  all clean (pins updated deliberately; t1 needed a second
+  bump 179→180 for the crosstier test — first pin missed it,
+  caught by the gate itself).
+- Admit suite: green (incl. 11/11 authority).
+- policy:check + dev:check: green.
+- Root P7: pass=242 fail=0 skip=3, exit 0 (proof
+  localgate-20261210T225058Z-p1488522, committed).
+- Root hermetic: clean (49 classified, 0 failures), exit 0.
+- runtime:test:db full suite: exit 0, all packages ok.
+
+## Residuals
+
+- t1's pre-G7 root pin keeps the phantom edge in graph loads
+  (freeze tests run GOPROXY=off; recorded t1 pin-advance
+  resolves it properly).
+- G1-05 closes G1's structural spine; G1-06/07/08/09/10 follow.
