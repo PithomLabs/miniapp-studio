@@ -24,6 +24,12 @@
     "sha256": "80470cd76894db53febdadfafc64bf9857fbcb537953f3e63d64b0349b989a4e"
   },
   {
+    "module": "fx",
+    "version": 5,
+    "name": "dispatch",
+    "sha256": "ce2a4529a370d71a238d029f0c5535823d923d59914572374032b318e9891303"
+  },
+  {
     "module": "execa",
     "version": 1,
     "name": "command_results",

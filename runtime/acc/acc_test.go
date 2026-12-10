@@ -84,7 +84,7 @@ func newAccWorld(t *testing.T) *accWorld {
 	for _, tbl := range []string{"miniapp_command_results", "miniapp_job_intake", "miniapp_start_attribution",
 		"miniapp_exec_refs", "miniapp_delivery_identities", "miniapp_approval_bindings",
 		"miniapp_version_adoptions", "miniapp_wait_expiries", "miniapp_step_markers",
-		"miniapp_fx_rate", "miniapp_fx_conc", "miniapp_fx_slots",
+		"miniapp_fx_rate", "miniapp_fx_conc", "miniapp_fx_slots", "miniapp_fx_dispatch",
 		"river_job", "kernel_audit_events", "kernel_idempotency", "kernel_effects", "kernel_attempts",
 		"kernel_receipts", "miniapp_effect_attempt_authz", "miniapp_effect_grants",
 		"durable_workflows", "durable_steps", "durable_signals", "acc_probe"} {

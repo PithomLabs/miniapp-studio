@@ -107,7 +107,7 @@ func newDrvWorld(t *testing.T) *drvWorld {
 	}
 	for _, tbl := range []string{"miniapp_effect_attempt_authz", "miniapp_effect_grants",
 		"kernel_audit_events", "kernel_idempotency", "kernel_effects", "kernel_attempts", "kernel_receipts",
-		"miniapp_fx_rate", "miniapp_fx_conc", "miniapp_fx_slots"} {
+		"miniapp_fx_rate", "miniapp_fx_conc", "miniapp_fx_slots", "miniapp_fx_dispatch"} {
 		if _, err := pool.Exec(ctx, `TRUNCATE `+tbl); err != nil {
 			t.Fatalf("truncate %s: %v", tbl, err)
 		}

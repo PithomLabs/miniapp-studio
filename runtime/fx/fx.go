@@ -204,11 +204,25 @@ func Execute[Req, Resp any](ctx context.Context, d *Driver, conn *Conn, call Cal
 		}
 		return zero, rerr
 	}
+	// Dispatch gate (G1-01): only a NotDispatched identity claims
+	// the handoff; Dispatched replays without re-dispatching;
+	// Dispatching/Unknown hold for reconcile-first. The gate sits
+	// after all pre-handoff checks (identity/uses/decl/limits/
+	// restore) and immediately before the engine invocation, so
+	// the Dispatching claim brackets exactly the handoff attempt.
+	if gerr := dispatchGate(ctx, d.Pool, call.Tenant, call.Op, call.Key, call.Actor); gerr != nil {
+		return zero, gerr
+	}
 	attempt := func(minirun.AttemptCtx) (string, string, error) {
 		_, outcome, evidence, err := d.runAttemptLoop(ctx, conn, call, op)
 		return outcome, evidence, err
 	}
-	switch derr := minirun.DoEffect(ctx, d.Stores, spec, attempt); {
+	derr := minirun.DoEffect(ctx, d.Stores, spec, attempt)
+	// The attempt reached the engine (any outcome, including held
+	// and failed): record the handoff. Best-effort — marking never
+	// overrides the execution outcome (see finishDispatch).
+	finishDispatch(ctx, d.Pool, call.Tenant, call.Op, call.Key, call.Actor, doEffectReceipt(derr))
+	switch {
 	case derr == nil:
 		return d.recordedResponse[Resp](ctx, op) // fresh confirm or replay, uniform
 	default:
@@ -225,6 +239,30 @@ func Execute[Req, Resp any](ctx context.Context, d *Driver, conn *Conn, call Cal
 		}
 		return zero, d.mapDoEffectError(derr)
 	}
+}
+
+// doEffectReceipt renders the handoff outcome class for dispatch
+// evidence (classes only — never request/response bytes).
+func doEffectReceipt(derr error) string {
+	if derr == nil {
+		return "doeffect-ok"
+	}
+	var unknown *minirun.EffectUnknownError
+	if errors.As(derr, &unknown) {
+		return "doeffect-unknown"
+	}
+	var failed *minirun.EffectFailedError
+	if errors.As(derr, &failed) {
+		return "doeffect-failed"
+	}
+	if errors.Is(derr, authz.ErrDenied) {
+		return "doeffect-denied"
+	}
+	var inprog *minirun.EffectInProgressError
+	if errors.As(derr, &inprog) {
+		return "doeffect-inprogress"
+	}
+	return "doeffect-error"
 }
 
 // mapDoEffectError classifies non-unknown DoEffect outcomes:
