@@ -815,6 +815,7 @@ var dbTestPackages = []string{
 	"./tools/...",
 	"./testdb/...",
 	"./runner/...",
+	"./pgutil/...",
 	"./cmd/studio/...",
 	"./broker/...",
 	"./invite/...",

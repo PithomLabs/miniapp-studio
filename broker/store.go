@@ -12,8 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/receipts"
-	"github.com/PithomLabs/miniapp-studio/store"
 )
 
 // MaxLeaseTTL caps execution grants at one hour: leases are short
@@ -105,7 +105,7 @@ func (b *Broker) Enroll(ctx context.Context, tenant, provider string, refresh []
 	if err != nil {
 		return err
 	}
-	return store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	return pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
 INSERT INTO studio.broker_credentials (tenant_id, provider, refresh_ct, kek_id, updated_at, revoked_at)
 VALUES ($1, $2, $3, $4, now(), NULL)
@@ -169,7 +169,7 @@ func (b *Broker) Mint(ctx context.Context, tenant, provider, capability, intentH
 	if err != nil {
 		return "", "", time.Time{}, err
 	}
-	err = store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	err = pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		var version int64
 		var revoked bool
 		if err := tx.QueryRow(ctx, `
@@ -216,7 +216,7 @@ func (b *Broker) Consume(ctx context.Context, tenant, leaseID, capability, inten
 		return fmt.Errorf("broker: consume requires tenant and lease id")
 	}
 	var consumed bool
-	err := store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	err := pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		cmd, err := tx.Exec(ctx, `
 UPDATE studio.broker_leases AS l
 SET used_at = now()
@@ -262,7 +262,7 @@ func (b *Broker) Revoke(ctx context.Context, tenant, provider string) error {
 		return fmt.Errorf("broker: revoke requires tenant and provider")
 	}
 	var found bool
-	err := store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	err := pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		var revoked bool
 		err := tx.QueryRow(ctx, `
 SELECT revoked_at IS NOT NULL FROM studio.broker_credentials
@@ -302,7 +302,7 @@ func (b *Broker) CredentialState(ctx context.Context, tenant, provider string) (
 	if tenant == "" || provider == "" {
 		return false, false, fmt.Errorf("broker: credential state requires tenant and provider")
 	}
-	err = store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	err = pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		qerr := tx.QueryRow(ctx, `
 SELECT revoked_at IS NOT NULL FROM studio.broker_credentials
 WHERE tenant_id = $1 AND provider = $2`, tenant, provider).Scan(&revoked)
@@ -328,7 +328,7 @@ func (b *Broker) Leases(ctx context.Context, tenant, provider string) ([]Lease, 
 		return nil, fmt.Errorf("broker: leases requires tenant")
 	}
 	var out []Lease
-	err := store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	err := pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 SELECT id, tenant_id, provider, capability, intent_hash, single_use,
        issued_at, expires_at, used_at, credential_version
@@ -367,7 +367,7 @@ type credRead struct {
 func (b *Broker) refreshFor(ctx context.Context, tenant, provider string) (credRead, error) {
 	var out credRead
 	var revoked bool
-	err := store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	err := pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `
 SELECT refresh_ct, version, revoked_at IS NOT NULL
 FROM studio.broker_credentials
@@ -396,7 +396,7 @@ WHERE tenant_id = $1 AND provider = $2`, tenant, provider).Scan(&out.ct, &out.ve
 // failure. Reports whether it revoked.
 func (b *Broker) markRevoked(ctx context.Context, tenant, provider string, ct []byte, version int64) (bool, error) {
 	var revoked bool
-	err := store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	err := pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		cmd, err := tx.Exec(ctx, `
 UPDATE studio.broker_credentials
 SET revoked_at = now(), version = version + 1
@@ -419,7 +419,7 @@ WHERE tenant_id = $1 AND provider = $2 AND revoked_at IS NULL
 // reads rows to label the outcome.
 func (b *Broker) classifyRefusal(ctx context.Context, tenant, leaseID, capability, intentHash string) error {
 	var l Lease
-	err := store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	err := pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `
 SELECT provider, capability, intent_hash, single_use, expires_at, used_at, credential_version
 FROM studio.broker_leases WHERE tenant_id = $1 AND id = $2`,
@@ -442,7 +442,7 @@ FROM studio.broker_leases WHERE tenant_id = $1 AND id = $2`,
 	// Lease-side checks pass, so the gate refused on credential
 	// generation: revoked or re-enrolled under this lease.
 	var superseded bool
-	err = store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	err = pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `
 SELECT revoked_at IS NOT NULL OR version <> $3
 FROM studio.broker_credentials WHERE tenant_id = $1 AND provider = $2`,

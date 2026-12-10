@@ -21,8 +21,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PithomLabs/miniapp-studio/orch"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/receipts"
-	"github.com/PithomLabs/miniapp-studio/store"
 )
 
 // Lifecycle states. Only StateActive authorizes.
@@ -117,7 +117,7 @@ func RegisterCeremony(ctx context.Context, owner *pgxpool.Pool, tenant, grantID,
 	if len(approvalRef) > maxRefLen {
 		return "", fmt.Errorf("grants: bad approval ref")
 	}
-	id, err := store.RandomHex(16)
+	id, err := pgutil.RandomHex(16)
 	if err != nil {
 		return "", err
 	}
@@ -238,12 +238,12 @@ func (s *Store) Request(ctx context.Context, tenant, subjectType, subjectID, obj
 	if err := checkRef("created_by", createdBy); err != nil {
 		return zero, err
 	}
-	id, err := store.RandomHex(16)
+	id, err := pgutil.RandomHex(16)
 	if err != nil {
 		return zero, err
 	}
 	var out Grant
-	err = store.InTenantTx(ctx, s.pool, tenant, func(tx pgx.Tx) error {
+	err = pgutil.InTenantTx(ctx, s.pool, tenant, func(tx pgx.Tx) error {
 		var ok bool
 		if err := tx.QueryRow(ctx, `SELECT studio.grant_subject_check($1, $2, $3)`,
 			subjectType, tenant, subjectID).Scan(&ok); err != nil {
@@ -292,7 +292,7 @@ func (s *Store) Activate(ctx context.Context, tenant, id, ceremonyRef, actor str
 		return zero, err
 	}
 	var out Grant
-	err := store.InTenantTx(ctx, s.pool, tenant, func(tx pgx.Tx) error {
+	err := pgutil.InTenantTx(ctx, s.pool, tenant, func(tx pgx.Tx) error {
 		var g Grant
 		var expired bool
 		if err := tx.QueryRow(ctx, `
@@ -371,7 +371,7 @@ func (s *Store) Revoke(ctx context.Context, tenant, id, actor string) (Grant, er
 		return zero, err
 	}
 	var out Grant
-	err := store.InTenantTx(ctx, s.pool, tenant, func(tx pgx.Tx) error {
+	err := pgutil.InTenantTx(ctx, s.pool, tenant, func(tx pgx.Tx) error {
 		var g Grant
 		if err := tx.QueryRow(ctx, `
 SELECT subject_type, subject_id, object, operations, state, expires_at, version
@@ -420,7 +420,7 @@ func (s *Store) Settle(ctx context.Context, tenant, id, actor string) (Grant, er
 		return zero, err
 	}
 	var out Grant
-	err := store.InTenantTx(ctx, s.pool, tenant, func(tx pgx.Tx) error {
+	err := pgutil.InTenantTx(ctx, s.pool, tenant, func(tx pgx.Tx) error {
 		var g Grant
 		if err := tx.QueryRow(ctx, `
 SELECT subject_type, subject_id, object, operations, state, expires_at, version
@@ -516,7 +516,7 @@ LIMIT 1`,
 		return id, "", nil
 	}
 	var reason string
-	err := store.InTenantTx(ctx, s.pool, tenant, func(tx pgx.Tx) error {
+	err := pgutil.InTenantTx(ctx, s.pool, tenant, func(tx pgx.Tx) error {
 		id, r, err := decide(tx)
 		if err != nil {
 			return err

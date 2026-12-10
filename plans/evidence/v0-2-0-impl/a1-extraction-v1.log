@@ -1,0 +1,75 @@
+# A1 — framework-store extraction (pgutil + grants/broker chains)
+
+Date: 2026-12-10. Branch: vision/v02-impl. Parent: 9b64dcb (G0-02).
+Rule: ADDITIVE ONLY — no deletions, no behavior changes to existing paths.
+All new code exercised (golden test) or wired (prod helper swaps) before A2.
+
+## What (files)
+
+- pgutil/ (NEW): doc/tx/rand/pool/migrate/versions/diag — InTenantTx (+TenantOf,
+  doctrine comment), RandomHex, NewPool(+Checked)+TenantResetHook, MigrateFS/
+  MigrateOnceFS/MigrateToFS + diagnoseMigrateErr (store/migrate.go generalized
+  over caller FS+dir+table; per-(DSN,chain) once-cache), Latest/Current/
+  FrameworkVersion (Current takes table + identifier-shape guard).
+- grants/migrations/000001_grants.{up,down} + broker/migrations/000001_broker.
+  {up,down} + grants/migrate.go + broker/migrate.go (embed FS + Table const +
+  Migrate/Latest/Current wrappers; MigrateOnce wrappers deferred to A2/YAGNI).
+- grants/grant.go + broker/store.go: store.InTenantTx/RandomHex → pgutil.*
+  (import + call swap, zero logic change; gofmt-clean).
+- pgutil tests: hermetic unit (hex shape, empty-tenant refusal, table guard,
+  fixture versions) + DB-gated TestGoldenSchemaEquivalence + testdata/
+  golden-schema.json (2866 lines, captured from v65 template).
+- Lists: deniedTop += pgutil; dbTestPackages += pgutil; skip-allowlist +=
+  pgutil golden identity (CLASS 410; header note updated).
+- store/provision_guard_test.go: allowlist + symbol-restriction entries for
+  the 4 new dbenv-touching files (file's own convention; G0-05 dispositions
+  the guards themselves when store/ dies in A2).
+
+## Transcription proof (owner check #1)
+
+- Source: pg_dump --schema-only (in-container PG18 binaries; host pg_dump
+  too old) + information_schema/pg_catalog queries against a v65-migrated
+  P7 template DB: 6 tables (broker_credentials, broker_leases,
+  capability_grants, grant_ceremonies, operators, workload_bindings) +
+  3 functions (grant_subject_check, ceremony_register, ceremony_consume)
+  + policies + RLS/FORCE flags + table/column/function ACLs + schema ACL
+  + indexes + constraints. No FKs anywhere (verified) — clean cut.
+- Golden test compares live catalog of fresh-chain DB vs committed JSON
+  byte-exact (prosrc included), modulo exactly: (a) migrator name
+  (Docker-vs-Neon, normalized), (b) owners (deployment detail, excluded),
+  (c) ACL entry order (sets, sorted), (d) TWO documented exclusions
+  asserted ABSENT: operators_reactivation_revoke trigger +
+  invitation_reactivation_revoke function (invitation lifecycle died with
+  invite/; zero grants/broker references, verified by grep).
+- Also deliberately NOT transcribed (recorded, reversible via history):
+  workload identity issuance functions + workload_identities table
+  (session/token machinery died with store/sessions); workload_binding_
+  upsert + operator_offboard (operator-verb paths died); sessions,
+  invitations, and all other control-plane tables.
+- Failure-driven finds during A1 (all fixed + tested): fresh-schema
+  PUBLIC-has-nothing semantics (000002/000003 usage grants transplanted);
+  prosrc leading-newline fidelity (generator bug fixed, not test-weakened);
+  catalog char-type rendering (casts); ACL set-ordering.
+
+## Verification (all GREEN)
+
+- `go build ./...`, `go vet ./...`, `gofmt -l` clean.
+- Targeted guards (TestNoProdDbenvImport, TestMigrateOnceTestOnly + both
+  symbol-restriction tests): PASS post-curation.
+- Focused lane pgutil: golden PASS (schema equivalence proven in code).
+- FULL `task dev:test`: pass=1178 fail=0 skip=11 pkgs=19 (base 1173/0/11/18;
+  +5 = pgutil suite; zero regressions).
+- `./scripts/ci/hermetic-gate.sh`: clean (434 classified skips, 0 failures).
+
+## Handoff to A2
+
+- Still on store/: grants//broker/ TEST setups (MigrateOnce/NewPool),
+  devtestlocal template (130-chain + v65 checks), dev.go init/doctor/
+  migrate paths, dbenv.GrantTestPrivileges (full-surface mirror).
+- A2 switches all of the above to new chains, rewrites the mirror to the
+  transcribed surface, then deletes (evidence split per card G0-03/G0-04).
+- G0-05 queue additions from A1: provision-guard migration (this file's
+  rules must land somewhere surviving: policy/ vs pgutil-adjacent vs drop
+  with reason); deploy/ file split; webauth + t1/approvals coupling.
+- No live resources touched (local Docker lane only); no credentials
+  issued/rotated; canonical checkout untouched.

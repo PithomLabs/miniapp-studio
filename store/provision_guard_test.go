@@ -199,6 +199,29 @@ func TestNoProdDbenvImport(t *testing.T) {
 		if rel == filepath.Join("cmd", "studio", "mcp.go") {
 			return
 		}
+		// pgutil/migrate.go + pgutil/pool.go (v0.2.0 G0/A1): the
+		// store/migrate.go + store/pool.go successors. Endpoint
+		// policy + pinned pools only (PoolConfig, CheckEndpoint),
+		// enforced below; same justification as the store/ entries
+		// they replace. This guard dies with store/ in A2; G0-05
+		// dispositions the rule itself (migrate vs retire).
+		if rel == filepath.Join("pgutil", "migrate.go") {
+			return
+		}
+		if rel == filepath.Join("pgutil", "pool.go") {
+			return
+		}
+		// grants/migrate.go + broker/migrate.go (v0.2.0 G0/A1):
+		// per-chain migration owners. dbenv.EndpointPolicy type
+		// only (policy-typed Migrate signatures); no credential,
+		// provisioning, or run-database reach. Same bracket as
+		// the pgutil entries above.
+		if rel == filepath.Join("grants", "migrate.go") {
+			return
+		}
+		if rel == filepath.Join("broker", "migrate.go") {
+			return
+		}
 		offenders = append(offenders, rel)
 	})
 	if len(offenders) > 0 {
@@ -242,6 +265,10 @@ func TestPolicyOnlyDbenvSymbolRestriction(t *testing.T) {
 		filepath.Join("cmd", "studio", "configcred.go"),
 		filepath.Join("cmd", "studio", "mcp.go"),
 		filepath.Join("cmd", "studio", "devseedui.go"),
+		filepath.Join("pgutil", "migrate.go"),
+		filepath.Join("pgutil", "pool.go"),
+		filepath.Join("grants", "migrate.go"),
+		filepath.Join("broker", "migrate.go"),
 	}
 	banned := []string{
 		"TestRoleName", "TestRolePassword", "EnsureClusterRoles",
