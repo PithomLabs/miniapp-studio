@@ -79,17 +79,6 @@ func TestF0VerbsNoPanicOnPolicyFailure(t *testing.T) {
 		"broker-enroll": func(a []string, b *bytes.Buffer) error { return runDevBrokerEnroll(a, b) },
 		"broker-revoke": func(a []string, b *bytes.Buffer) error { return runDevBrokerRevoke(a, b) },
 		"broker-leases": func(a []string, b *bytes.Buffer) error { return runDevBrokerLeases(a, b) },
-		"invite-create": func(a []string, b *bytes.Buffer) error { return runDevInviteCreate(a, b) },
-		"invite-accept": func(a []string, b *bytes.Buffer) error { return runDevInviteAccept(a, b) },
-		"invite-revoke": func(a []string, b *bytes.Buffer) error { return runDevInviteRevoke(a, b) },
-		"invite-resend": func(a []string, b *bytes.Buffer) error { return runDevInviteResend(a, b) },
-		"invite-list":   func(a []string, b *bytes.Buffer) error { return runDevInviteList(a, b) },
-		"capability-refresh": func(a []string, b *bytes.Buffer) error {
-			return runDevCapabilityRefresh(a, b)
-		},
-		"operator-offboard": func(a []string, b *bytes.Buffer) error {
-			return runDevOperatorOffboard(a, b)
-		},
 	}
 	kek := filepath.Join(t.TempDir(), "kek")
 	tok := filepath.Join(t.TempDir(), "tok")
@@ -129,8 +118,8 @@ func TestF0VerbsNoPanicOnPolicyFailure(t *testing.T) {
 			}
 		}()
 	}
-	if len(cases) != 10 {
-		t.Fatalf("verb cases = %d, want 10 (a verb escaped the audit)", len(cases))
+	if len(cases) != 3 {
+		t.Fatalf("verb cases = %d, want 3 (a verb escaped the audit)", len(cases))
 	}
 }
 

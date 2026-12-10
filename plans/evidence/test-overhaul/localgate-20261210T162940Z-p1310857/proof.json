@@ -1,0 +1,116 @@
+{
+  "at_utc": "2026-12-10T16:29:40Z",
+  "git_head": "5335058831be7e16b1fb3d787a27fd7272a4f96a",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "033805d73190f1feb0400671361ef7cb0d8c4bf24e76a0670e674a48655c1fe5",
+  "pg_image": "postgres@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71",
+  "pg_image_id": "sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "template_db": "studio_test_run_1310857_1796920124_5a979ce2",
+  "template_fp": "d8296c2775b747abe710590bbd11ea94b3d396924be23cb67e5074e4260d218f:fc7e83e234eadd422f2a77c72067a36ef310de42f6fa9b0d6195717a7ca4273a:cd7a25e6eadcbd83c6af2645566579ab62ceaed11e462c4d09e038d890cc6792",
+  "template_extensions": [
+    "plpgsql"
+  ],
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "40687",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 -timeout 30m ./testdb/... ./pgutil/... ./cmd/studio/... ./broker/... ./grants/..."
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "pass": true,
+      "duration_s": 0.992,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/pgutil",
+      "pass": true,
+      "duration_s": 0.628,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "pass": true,
+      "duration_s": 48.674,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/broker",
+      "pass": true,
+      "duration_s": 0.68,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/grants",
+      "pass": true,
+      "duration_s": 1.264,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 238,
+    "fail": 0,
+    "skip": 3
+  },
+  "skips": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "test": "TestLiveTLSVerifiedConnectionDB",
+      "reason": "T2: live hosted proof needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "test": "TestLiveBranchBindingDB",
+      "reason": "T2: live hosted proof needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "test": "TestLiveSuspendScopeDocuments",
+      "reason": "T2: live hosted proof needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    }
+  ],
+  "slowest_tests": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestDevTestKeepSurvivesSafeReconciliation",
+      "duration_s": 9.98
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestDevTestRepeatedKillsDoNotAccumulate",
+      "duration_s": 8.77
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestDevTestConcurrentRunsIsolated",
+      "duration_s": 5.95
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestDevTestGreenRunLeavesNothing",
+      "duration_s": 5.35
+    }
+  ],
+  "first_error": "",
+  "exit_code": 0,
+  "started_utc": "2026-12-10T16:28:41Z",
+  "ended_utc": "2026-12-10T16:29:40Z",
+  "duration_s": 59.046791133
+}

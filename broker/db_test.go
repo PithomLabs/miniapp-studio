@@ -14,8 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PithomLabs/miniapp-studio/dbenv"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/receipts"
-	"github.com/PithomLabs/miniapp-studio/store"
 	"github.com/PithomLabs/miniapp-studio/testdb"
 )
 
@@ -66,18 +66,18 @@ func testBroker(t *testing.T, ex Exchanger) (*Broker, *pgxpool.Pool) {
 	t.Helper()
 	ctx := context.Background()
 	dsn := testdb.RunDSN(t)
-	owner, err := store.NewPool(ctx, dsn, 0)
+	owner, err := pgutil.NewPool(ctx, dsn, 0)
 	if err != nil {
 		t.Fatalf("owner pool: %v", err)
 	}
 	t.Cleanup(owner.Close)
-	if err := store.MigrateOnce(ctx, dsn, testdb.Policy(t)); err != nil {
+	if err := MigrateOnce(ctx, dsn, testdb.Policy(t)); err != nil {
 		t.Fatalf("Migrate: %v", err)
 	}
 	if err := dbenv.GrantTestPrivileges(ctx, owner); err != nil {
 		t.Fatalf("GrantTestPrivileges: %v", err)
 	}
-	app, err := store.NewPool(ctx, testdb.AppDSN(t, dsn), 0)
+	app, err := pgutil.NewPool(ctx, testdb.AppDSN(t, dsn), 0)
 	if err != nil {
 		t.Fatalf("app pool: %v", err)
 	}

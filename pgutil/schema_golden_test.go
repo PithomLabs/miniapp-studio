@@ -144,9 +144,10 @@ func normalizeMigrator(s, migrator string) string {
 func TestGoldenSchemaEquivalence(t *testing.T) {
 	ctx := context.Background()
 	pol := testdb.Policy(t) // skips hermetically with the standard token
-	// Bare scratch DB (NOT the template clone: the template still carries
-	// the legacy store/ chain in A1, and these tables must not pre-exist).
+	// Bare scratch DB (NOT the template clone: the template carries the
+	// migrated grants/broker chains, and these tables must not pre-exist).
 	dsn := testdb.ScratchDSN(t)
+	testdb.FrameworkBaseline(t, dsn)
 	if err := dbenv.EnsureClusterRoles(ctx, dsn, pol); err != nil {
 		t.Fatalf("roles: %v", err)
 	}

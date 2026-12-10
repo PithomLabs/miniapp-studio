@@ -248,7 +248,7 @@ func TestHermeticGateScript(t *testing.T) {
 			n++
 		}
 	}
-	if n < 400 {
-		t.Fatalf("allowlist entries = %d (want the curated ~439)", n)
+	if n < 40 {
+		t.Fatalf("allowlist entries = %d (want the curated ~47)", n)
 	}
 }

@@ -122,7 +122,7 @@ func runDevBind(args []string) error {
 		return err
 	}
 	reportRebind(*metaFile, binding)
-	if err := os.MkdirAll(dirOf(*metaFile), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(*metaFile), 0o700); err != nil {
 		return fmt.Errorf("dev bind: mkdir for binding: %v", err)
 	}
 	if err := os.WriteFile(*metaFile, append(raw, '\n'), 0o600); err != nil {

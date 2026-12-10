@@ -1,1 +1,1 @@
-/home/chaschel/Documents/go/miniapp-studio/plans/evidence/test-overhaul/localgate-20261208T024408Z-p1959501/proof.json
+/home/chaschel/Documents/go/worktrees/studio-v02-impl/plans/evidence/test-overhaul/localgate-20261210T162940Z-p1310857/proof.json

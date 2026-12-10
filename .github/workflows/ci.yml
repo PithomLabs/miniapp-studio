@@ -79,7 +79,6 @@ jobs:
           ref: ${{ steps.pin.outputs.sha }}
           path: miniapps
       - run: task --dir miniapps mompop:test
-      - run: task mcp:test
       - run: task runtime:test
       - run: task sdk:test
       - run: task sdk:offline

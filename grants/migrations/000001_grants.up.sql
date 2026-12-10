@@ -18,22 +18,13 @@
 
 CREATE SCHEMA IF NOT EXISTS studio;
 
--- Schema privileges (from 000002/000003): table/function privileges are
--- useless without USAGE on the containing schema (000003 fixed exactly
--- this 42501). lookup needs UC (function owner + SECURITY DEFINER name
--- resolution); app needs U (runtime access). No PUBLIC grants, ever.
-GRANT USAGE ON SCHEMA studio TO studio_app, studio_lookup;
-GRANT CREATE ON SCHEMA studio TO studio_lookup;
-DO $$ BEGIN
-  IF NOT has_schema_privilege('studio_lookup', 'studio', 'CREATE') THEN
-    RAISE EXCEPTION 'precondition failed: studio_lookup lacks CREATE on schema studio';
-  END IF;
-END $$;
-
 -- Lookup role (from 000001): owns SECURITY DEFINER functions, cannot log
 -- in, cannot bypass RLS. studio_app is provisioned out of band by the
 -- harness/operator BEFORE this chain runs (same order as provisionRunDB +
 -- template setup); the GRANTs below fail loudly if it is missing.
+-- (v0.2.0 G0/A2: creation moved ahead of the first GRANT naming the
+-- role — the merged file is self-contained now that no earlier chain
+-- pre-creates the cluster-global role.)
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'studio_lookup') THEN
     CREATE ROLE studio_lookup WITH NOLOGIN NOBYPASSRLS;
@@ -49,6 +40,18 @@ GRANT studio_lookup TO SESSION_USER
 DO $$ BEGIN
   IF NOT pg_has_role(session_user, 'studio_lookup', 'SET') THEN
     RAISE EXCEPTION 'postcondition failed: migration principal cannot SET ROLE studio_lookup';
+  END IF;
+END $$;
+
+-- Schema privileges (from 000002/000003): table/function privileges are
+-- useless without USAGE on the containing schema (000003 fixed exactly
+-- this 42501). lookup needs UC (function owner + SECURITY DEFINER name
+-- resolution); app needs U (runtime access). No PUBLIC grants, ever.
+GRANT USAGE ON SCHEMA studio TO studio_app, studio_lookup;
+GRANT CREATE ON SCHEMA studio TO studio_lookup;
+DO $$ BEGIN
+  IF NOT has_schema_privilege('studio_lookup', 'studio', 'CREATE') THEN
+    RAISE EXCEPTION 'precondition failed: studio_lookup lacks CREATE on schema studio';
   END IF;
 END $$;
 

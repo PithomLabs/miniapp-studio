@@ -20,7 +20,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/PithomLabs/miniapp-studio/orch"
 	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/receipts"
 )
@@ -180,8 +179,13 @@ func checkRef(field, v string) error {
 	return nil
 }
 
+// reservedNamespace is the non-tenant scope marker. Tenant IDs must be
+// non-empty and never collide with it. (v0.2.0 G0: inlined from the
+// removed orch.ValidTenantID; same semantics, grants-local rule.)
+const reservedNamespace = "global"
+
 func checkTenant(tenant string) error {
-	if !orch.ValidTenantID(tenant) {
+	if tenant == "" || tenant == reservedNamespace {
 		return fmt.Errorf("grants: invalid tenant")
 	}
 	return nil

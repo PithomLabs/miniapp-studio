@@ -197,8 +197,7 @@ func ScanDir(root string) ([]PoolSite, error) {
 func DefaultEndpointConfig() EndpointConfig {
 	return EndpointConfig{Audited: map[string]string{
 		"dbenv/neon.go":             "blessed contract-path constructor (policy-enforced, TLS-pinned)",
-		"store/pool.go":             "audited base constructor (tenant hook) + NewPoolChecked policy path",
-		"server/server.go":          "audited: DSNs validated at CLI boundary before server.New (TB7)",
+		"pgutil/pool.go":            "audited base constructor (tenant hook) + NewPoolChecked policy path (A1 relocation of store/pool.go; store/ + server/ retired in A2)",
 		"kernel/pgstore/pgstore.go": "by design caller-validates: kernel cannot import dbenv (stdlib+pgx-only); Studio callers validate; Miniapp boot must validate (template rule)",
 		"migratedb/driver.go":       "takes validated ConnConfig; callers store/migrate.go + dbenv/provision.go route via PoolConfig",
 		// prompt8 audited 2026-12-05: reconcile-only one-shot pools

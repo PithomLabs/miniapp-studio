@@ -50,6 +50,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PithomLabs/miniapp-studio/dbenv"
@@ -351,4 +352,50 @@ func pgxCollectStrings(rows pgx.Rows) ([]string, error) {
 		out = append(out, s)
 	}
 	return out, rows.Err()
+}
+
+// Execer is the query surface of *pgxpool.Pool (and pgx.Tx).
+type Execer interface {
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// verifyClosure fails if any table outside tables holds a foreign
+// key into a table inside it. Pure catalog read (pg_constraint);
+// catches FKs added by dynamic SQL or ALTER forms that a text
+// scanner could miss. (Relocated from truncate.go in v0.2.0 G0/A2
+// when the conversation subgraph it truncated was removed with
+// store/; the generic probe stays for future suites.)
+func verifyClosure(ctx context.Context, db Execer, tables []string) error {
+	rows, err := db.Query(ctx, `
+SELECT DISTINCT c.relname
+FROM pg_constraint k
+JOIN pg_class c ON c.oid = k.conrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_class t ON t.oid = k.confrelid
+JOIN pg_namespace tn ON tn.oid = t.relnamespace
+WHERE k.contype = 'f'
+  AND tn.nspname = 'studio'
+  AND ('studio.' || t.relname) = ANY($1)
+  AND NOT (('studio.' || c.relname) = ANY($1))`, tables)
+	if err != nil {
+		return fmt.Errorf("testdb: closure probe: %w", err)
+	}
+	defer rows.Close()
+	var escapees []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return fmt.Errorf("testdb: closure probe: %w", err)
+		}
+		escapees = append(escapees, "studio."+name)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("testdb: closure probe: %w", err)
+	}
+	if len(escapees) > 0 {
+		return fmt.Errorf("testdb: table set not FK-closed: %s reference it from outside (add to the set)",
+			strings.Join(escapees, ", "))
+	}
+	return nil
 }

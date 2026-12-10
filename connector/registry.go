@@ -7,7 +7,7 @@ import (
 
 // Connection is a resolved connector reference. It carries identity and
 // provider metadata only — never credentials, tokens, or secret-bearing
-// URLs. Credentials stay in the server-side secret store the P3
+// URLs. Credentials stay in the Studio secret store the real
 // implementation integrates with.
 type Connection struct {
 	// ID is the opaque logical identifier from the spec.

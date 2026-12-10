@@ -11,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PithomLabs/miniapp-studio/dbenv"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/receipts"
-	"github.com/PithomLabs/miniapp-studio/store"
 	"github.com/PithomLabs/miniapp-studio/testdb"
 )
 
@@ -25,18 +25,18 @@ func setup(t *testing.T) testPools {
 	t.Helper()
 	ctx := context.Background()
 	dsn := testdb.RunDSN(t)
-	owner, err := store.NewPool(ctx, dsn, 0)
+	owner, err := pgutil.NewPool(ctx, dsn, 0)
 	if err != nil {
 		t.Fatalf("owner pool: %v", err)
 	}
 	t.Cleanup(owner.Close)
-	if err := store.MigrateOnce(ctx, dsn, testdb.Policy(t)); err != nil {
+	if err := MigrateOnce(ctx, dsn, testdb.Policy(t)); err != nil {
 		t.Fatalf("Migrate: %v", err)
 	}
 	if err := dbenv.GrantTestPrivileges(ctx, owner); err != nil {
 		t.Fatalf("GrantTestPrivileges: %v", err)
 	}
-	app, err := store.NewPool(ctx, testdb.AppDSN(t, dsn), 0)
+	app, err := pgutil.NewPool(ctx, testdb.AppDSN(t, dsn), 0)
 	if err != nil {
 		t.Fatalf("app pool: %v", err)
 	}
@@ -46,17 +46,28 @@ func setup(t *testing.T) testPools {
 
 // workload provisions an active binding and returns it. Grant
 // subjects are stable bindings (like operators), NOT ephemeral
-// identity instances: issuance here only proves the binding is live.
+// identity instances: this helper proves the binding row is live
+// (exists + active) via direct SQL. (v0.2.0 G0: replaces the removed
+// store.UpsertWorkloadBinding helper and the sessions-backed
+// IssueWorkload call, whose token output no caller observed.)
 func workload(t *testing.T, p testPools, tenant, binding string) string {
 	t.Helper()
+	setBinding(t, p, tenant, binding, true)
+	return binding
+}
+
+// setBinding writes one workload_bindings row (owner pool) and proves it
+// reads back with the requested active flag.
+func setBinding(t *testing.T, p testPools, tenant, binding string, active bool) {
+	t.Helper()
 	ctx := context.Background()
-	if err := store.UpsertWorkloadBinding(ctx, p.owner, tenant, binding, true); err != nil {
+	if _, err := p.owner.Exec(ctx, `INSERT INTO studio.workload_bindings AS b (tenant_id, binding_id, active) VALUES ($1, $2, $3) ON CONFLICT (tenant_id, binding_id) DO UPDATE SET active = $3`, tenant, binding, active); err != nil {
 		t.Fatalf("binding: %v", err)
 	}
-	if _, _, err := store.New(p.app).IssueWorkload(ctx, tenant, binding, time.Hour); err != nil {
-		t.Fatalf("issue: %v", err)
+	var live bool
+	if err := p.owner.QueryRow(ctx, `SELECT active FROM studio.workload_bindings WHERE tenant_id = $1 AND binding_id = $2`, tenant, binding).Scan(&live); err != nil || live != active {
+		t.Fatalf("binding not live: live=%v err=%v", live, err)
 	}
-	return binding
 }
 
 func testStore(p testPools) *Store {
@@ -468,9 +479,7 @@ func TestGrantRefusedDB(t *testing.T) {
 	if err := s.Evaluate(ctx, tn, SubjectWorkload, sub, "box:file:8", "read"); err != nil {
 		t.Fatalf("active grant denied before deactivation: %v", err)
 	}
-	if err := store.UpsertWorkloadBinding(ctx, p.owner, tn, sub, false); err != nil {
-		t.Fatal(err)
-	}
+	setBinding(t, p, tn, sub, false)
 	var denied *DeniedError
 	if err := s.Evaluate(ctx, tn, SubjectWorkload, sub, "box:file:8", "read"); !errors.As(err, &denied) {
 		t.Fatalf("deactivated subject = %v, want DeniedError", err)
@@ -485,7 +494,7 @@ func TestGrantRefusedDB(t *testing.T) {
 // still denies (non-nil error, never allow).
 func TestGrantErrorClassificationDBFree(t *testing.T) {
 	ctx := context.Background()
-	pool, err := store.NewPool(ctx, "postgres://u:p@127.0.0.1:1/x?sslmode=disable", 1)
+	pool, err := pgutil.NewPool(ctx, "postgres://u:p@127.0.0.1:1/x?sslmode=disable", 1)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -24,7 +24,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,14 +33,13 @@ import (
 	"time"
 
 	"github.com/PithomLabs/miniapp-studio/dbenv"
-	"github.com/PithomLabs/miniapp-studio/models"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/secrets"
-	"github.com/PithomLabs/miniapp-studio/store"
 )
 
 func runDev(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: studio dev <bind|setup|doctor|init|reset|test|fingerprint|diag-roles|serve-init|serve|seed-ui|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|invite-create|invite-accept|invite-revoke|invite-resend|invite-list|operator-offboard|capability-refresh|attest-record|attest-revoke|attest-list|sprite-smoke> [flags]")
+		return fmt.Errorf("usage: studio dev <bind|setup|doctor|reset|test|fingerprint|diag-roles|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|sprite-smoke> [flags]")
 	}
 	switch args[0] {
 	case "bind":
@@ -52,8 +50,6 @@ func runDev(args []string) error {
 		return runDevSetup(args[1:])
 	case "doctor":
 		return runDevDoctor(args[1:])
-	case "init":
-		return runDevInit(args[1:])
 	case "reset":
 		return runDevReset(args[1:])
 	case "test":
@@ -62,12 +58,6 @@ func runDev(args []string) error {
 		return runDevTestNeon(args[1:])
 	case "fingerprint":
 		return runDevFingerprint(args[1:])
-	case "serve-init":
-		return runDevServeInit(args[1:])
-	case "serve":
-		return runDevServe(args[1:])
-	case "seed-ui":
-		return runDevSeedUI(args[1:])
 	case "secrets-validate":
 		return runDevSecretsValidate(args[1:], os.Stdout)
 	case "secrets-plan":
@@ -84,30 +74,10 @@ func runDev(args []string) error {
 		return runDevBrokerRevoke(args[1:], os.Stdout)
 	case "broker-leases":
 		return runDevBrokerLeases(args[1:], os.Stdout)
-	case "invite-create":
-		return runDevInviteCreate(args[1:], os.Stdout)
-	case "invite-accept":
-		return runDevInviteAccept(args[1:], os.Stdout)
-	case "invite-revoke":
-		return runDevInviteRevoke(args[1:], os.Stdout)
-	case "invite-resend":
-		return runDevInviteResend(args[1:], os.Stdout)
-	case "invite-list":
-		return runDevInviteList(args[1:], os.Stdout)
-	case "operator-offboard":
-		return runDevOperatorOffboard(args[1:], os.Stdout)
-	case "capability-refresh":
-		return runDevCapabilityRefresh(args[1:], os.Stdout)
-	case "attest-record":
-		return runDevAttestRecord(args[1:], os.Stdout)
-	case "attest-revoke":
-		return runDevAttestRevoke(args[1:], os.Stdout)
-	case "attest-list":
-		return runDevAttestList(args[1:], os.Stdout)
 	case "sprite-smoke":
 		return runDevSpriteSmoke(args[1:], os.Stdout)
 	default:
-		return fmt.Errorf("unknown dev command %q (want bind|setup|doctor|init|reset|test|fingerprint|diag-roles|serve-init|serve|seed-ui|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|invite-create|invite-accept|invite-revoke|invite-resend|invite-list|operator-offboard|capability-refresh|attest-record|attest-revoke|attest-list|sprite-smoke)", args[0])
+		return fmt.Errorf("unknown dev command %q (want bind|setup|doctor|reset|test|fingerprint|diag-roles|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|sprite-smoke)", args[0])
 	}
 }
 
@@ -137,132 +107,6 @@ func devPolicy(metadataFile string) (dbenv.EndpointPolicy, error) {
 // databases, so review data is never force-cleaned; per-process test
 // isolation still uses fresh run databases via testdb (untouched).
 const devDatabaseName = "studio_dev_ui"
-
-// resolveInitDB maps --db-name to (name, stable): empty means the
-// shared dev database (idempotent); an explicit name must match the
-// run pattern and provisions scratch (refusing existing names).
-func resolveInitDB(explicit string) (name string, stable bool, err error) {
-	if explicit == "" {
-		return devDatabaseName, true, nil
-	}
-	if !dbenv.IsRunDB(explicit) {
-		return "", false, fmt.Errorf("dev init: refusing non-run database name %q (explicit names are scratch run databases; omit --db-name for the shared dev database)", explicit)
-	}
-	return explicit, false, nil
-}
-
-// resolveTargetDSN rewrites base's database path to dbName. Secrets stay
-// in-process; callers must never print the result, only the dbName.
-func resolveTargetDSN(baseDSN, dbName string) (string, error) {
-	parsed, err := url.Parse(baseDSN)
-	if err != nil {
-		return "", fmt.Errorf("resolve database %q: %w", dbName, err)
-	}
-	if dbName == "" {
-		return "", fmt.Errorf("resolve database: empty name refused")
-	}
-	parsed.Path = "/" + dbName
-	return parsed.String(), nil
-}
-
-// ensureDevDatabase provisions a dev database, then baselines, migrates,
-// and version-verifies it. Stable mode (the shared dev database) reuses
-// an existing database and skips test grants; scratch mode (explicit
-// run-pattern names) refuses existing names and mirrors test grants,
-// preserving the legacy init behavior exactly.
-func ensureDevDatabase(ctx context.Context, base string, pol dbenv.EndpointPolicy, dbName string, stable bool) (string, error) {
-	// Defense in depth: both callers guard first, but this helper
-	// performs every mutation, so it refuses production itself.
-	if err := dbenv.RefuseProductionBranch(pol); err != nil {
-		return "", fmt.Errorf("dev init: %w", err)
-	}
-	// Owner-terminal init never runs under a test-local policy.
-	if err := pol.RequireNeon(); err != nil {
-		return "", fmt.Errorf("dev init: %w", err)
-	}
-	maint, err := dbenv.Pool(ctx, base, pol)
-	if err != nil {
-		return "", redactDSN(fmt.Errorf("dev init: %w", err), base)
-	}
-	defer maint.Close()
-	if err := dbenv.CheckPGMajor(ctx, maint); err != nil {
-		return "", err
-	}
-	var exists bool
-	if err := maint.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, dbName).Scan(&exists); err != nil {
-		return "", fmt.Errorf("dev init: existence check: %w", err)
-	}
-	if exists && !stable {
-		return "", fmt.Errorf("dev init: database %q already exists; pick another name or reset it first", dbName)
-	}
-	parsed, _ := url.Parse(base)
-	parsed.Path = "/" + dbName
-	dsn := parsed.String()
-	if !exists {
-		if _, err := maint.Exec(ctx, `CREATE DATABASE `+dbenv.QuoteIdent(dbName)); err != nil {
-			return "", fmt.Errorf("dev init: create database: %w", err)
-		}
-		fmt.Printf("dev init: created database %s\n", dbName)
-	}
-	root, err := repoRoot()
-	if err != nil {
-		return "", err
-	}
-	modDir, err := dbenv.FrameworkModuleDir(ctx, root)
-	if err != nil {
-		return "", err
-	}
-	if err := dbenv.ApplyFrameworkBaseline(ctx, dsn, modDir, pol); err != nil {
-		return "", redactDSN(err, dsn)
-	}
-	if stable {
-		// Live-role existence only: no run gate (non-run database
-		// by design), no fixed test credential on a persistent DB.
-		pool, err := dbenv.Pool(ctx, base, pol)
-		if err != nil {
-			return "", redactDSN(fmt.Errorf("dev init: %w", err), base)
-		}
-		roleErr := dbenv.EnsureLiveRole(ctx, pool)
-		pool.Close()
-		if roleErr != nil {
-			return "", redactDSN(fmt.Errorf("dev init: %w", roleErr), base)
-		}
-	} else if err := dbenv.EnsureClusterRoles(ctx, dsn, pol); err != nil {
-		return "", redactDSN(fmt.Errorf("dev init: %w", err), dsn)
-	}
-	if err := store.Migrate(ctx, dsn, pol); err != nil {
-		return "", redactDSN(err, dsn)
-	}
-	owner, err := dbenv.Pool(ctx, dsn, pol)
-	if err != nil {
-		return "", redactDSN(fmt.Errorf("dev init: %w", err), dsn)
-	}
-	defer owner.Close()
-	if !stable {
-		if err := dbenv.GrantTestPrivileges(ctx, owner); err != nil {
-			return "", redactDSN(err, dsn)
-		}
-	}
-	applied, dirty, err := store.CurrentVersion(ctx, owner)
-	if err != nil {
-		return "", redactDSN(err, dsn)
-	}
-	latest, err := store.LatestVersion()
-	if err != nil {
-		return "", err
-	}
-	if dirty || applied != latest {
-		return "", fmt.Errorf("dev init: studio schema at v%d/%d dirty=%v, want clean v%d", applied, latest, dirty, latest)
-	}
-	if exists {
-		fmt.Printf("dev init: reusing database %s (re-verified clean: studio v%d)\n", dbName, applied)
-	} else if stable {
-		fmt.Printf("dev init: initialized %s (studio v%d, framework baseline applied, roles ensured)\n", dbName, applied)
-	} else {
-		fmt.Printf("dev init: initialized %s (studio v%d, framework baseline applied, roles + grants ensured)\n", dbName, applied)
-	}
-	return dsn, nil
-}
 
 // repoRoot resolves the checkout root. Dev verbs run from anywhere
 // inside the checkout; anything else fails with instructions.
@@ -307,7 +151,6 @@ type Fingerprint struct {
 	GoModFloor string             `json:"go_mod_floor"`
 	Endpoint   NeonEndpoint       `json:"endpoint"`
 	Server     dbenv.ServerInfo   `json:"server"`
-	Studio     MigrationState     `json:"studio_migrations"`
 	Framework  MigrationState     `json:"framework_migrations"`
 	Env        map[string]string  `json:"env"`
 	Checks     []FingerprintCheck `json:"checks"`
@@ -434,15 +277,15 @@ func runDevDoctor(args []string) error {
 	fs := flag.NewFlagSet("dev doctor", flag.ContinueOnError)
 	dsnFile := fs.String("dsn-file", "", "file holding TEST_DATABASE_URL (or set the env var)")
 	metadataFile := fs.String("metadata-file", "", "branch binding JSON from dev bind (or NEON_* env)")
-	surface := fs.String("surface", "db", "surface to check: db, llm, sprite, all")
+	surface := fs.String("surface", "db", "surface to check: db, sprite, all")
 	dotenvPath := fs.String("dotenv", "", "dotenv file consulted as a config source")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	switch *surface {
-	case "db", "llm", "sprite", "all":
+	case "db", "sprite", "all":
 	default:
-		return fmt.Errorf("dev doctor: unknown surface %q (db|llm|sprite|all)", *surface)
+		return fmt.Errorf("dev doctor: unknown surface %q (db|sprite|all)", *surface)
 	}
 	var fp Fingerprint
 	fp.At = time.Now().UTC().Format(time.RFC3339)
@@ -464,10 +307,7 @@ func runDevDoctor(args []string) error {
 		}
 		// Preserve fingerprint identity fields when db ran.
 		fp.GitCommit, fp.GoVersion, fp.GoModFloor = dbfp.GitCommit, dbfp.GoVersion, dbfp.GoModFloor
-		fp.Endpoint, fp.Server, fp.Studio, fp.Framework, fp.Env = dbfp.Endpoint, dbfp.Server, dbfp.Studio, dbfp.Framework, dbfp.Env
-	}
-	if want("llm") {
-		collectLLMChecks(&fp, dotenv)
+		fp.Endpoint, fp.Server, fp.Framework, fp.Env = dbfp.Endpoint, dbfp.Server, dbfp.Framework, dbfp.Env
 	}
 	if want("sprite") {
 		collectSpriteChecks(&fp, dotenv)
@@ -486,44 +326,6 @@ func runDevDoctor(args []string) error {
 	}
 	fmt.Println("dev doctor: all checks pass")
 	return nil
-}
-
-// collectLLMChecks verifies model resolution and credential presence
-// through the canonical loader, so doctor cannot diverge from what
-// consumers actually resolve. Missing credentials fail the llm
-// surface only — never db or sprite.
-func collectLLMChecks(fp *Fingerprint, dotenv map[string]string) {
-	check := func(name, status, detail string) {
-		fp.Checks = append(fp.Checks, FingerprintCheck{Name: name, Status: status, Detail: detail})
-	}
-	reg := secrets.StudioRegistry()
-	model, err := models.Resolve("", dotenv)
-	if err != nil {
-		check("llm-model", "fail", fmt.Sprintf("%v (fix %s)", err, models.EnvVar))
-	} else {
-		src, _ := reg.Provenance(models.EnvVar, secrets.LoadOpts{DotEnv: dotenv})
-		check("llm-model", "pass", "default resolves to "+model+" (via "+src+")")
-	}
-	key, err := reg.Load("OPENROUTER_API_KEY", secrets.LoadOpts{DotEnv: dotenv})
-	if err != nil {
-		check("llm-credentials", "fail", doctorKeyRemediation(err))
-		return
-	}
-	if key == "" {
-		check("llm-credentials", "fail", doctorKeyRemediation(nil))
-		return
-	}
-	src, _ := reg.Provenance("OPENROUTER_API_KEY", secrets.LoadOpts{DotEnv: dotenv})
-	check("llm-credentials", "pass", "configured via "+src+" (value never shown)")
-}
-
-// doctorKeyRemediation turns a Load failure into an actionable,
-// value-free remediation line.
-func doctorKeyRemediation(err error) string {
-	if err != nil && strings.Contains(err.Error(), "multiple sources") {
-		return err.Error()
-	}
-	return "set OPENROUTER_API_KEY, OPENROUTER_API_KEY_FILE (0600), or --dotenv for LLM operations"
 }
 
 // collectSpriteChecks verifies Fly org + token-file presence through
@@ -649,58 +451,17 @@ func collectFingerprint(dsnFile, metadataFile string) (Fingerprint, error) {
 	fp.Server = info
 	check("postgres-major", "pass", fmt.Sprintf("major %d (%s)", info.VersionNum/10000, info.Version))
 
-	studioApplied, studioDirty, err := store.CurrentVersion(ctx, pool)
-	if err != nil {
-		return fp, redactDSN(err, dsn)
-	}
-	studioLatest, err := store.LatestVersion()
-	if err != nil {
-		return fp, err
-	}
-	fp.Studio = MigrationState{Applied: studioApplied, Latest: studioLatest, Dirty: studioDirty}
-	fwApplied, fwDirty, err := store.FrameworkVersion(ctx, pool)
+	fwApplied, fwDirty, err := pgutil.FrameworkVersion(ctx, pool)
 	if err != nil {
 		return fp, redactDSN(err, dsn)
 	}
 	fp.Framework = MigrationState{Applied: fwApplied, Latest: 0, Dirty: fwDirty}
-	if studioDirty || fwDirty {
+	if fwDirty {
 		check("migrations-clean", "fail", "dirty migration state on bootstrap database")
 		return fp, fmt.Errorf("dirty migration state")
 	}
-	check("migrations-clean", "pass", fmt.Sprintf("studio v%d/%d, framework v%d", studioApplied, studioLatest, fwApplied))
+	check("migrations-clean", "pass", fmt.Sprintf("framework v%d", fwApplied))
 	return fp, nil
-}
-
-func runDevInit(args []string) error {
-	fs := flag.NewFlagSet("dev init", flag.ContinueOnError)
-	dsnFile := fs.String("dsn-file", "", "file holding TEST_DATABASE_URL (or set the env var)")
-	metadataFile := fs.String("metadata-file", "", "branch binding JSON from dev bind (or NEON_* env)")
-	dbName := fs.String("db-name", "", "explicit scratch run database name (must match the run pattern; default ensures the shared dev database)")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	base, err := devDSN(*dsnFile)
-	if err != nil {
-		return err
-	}
-	pol, err := devPolicy(*metadataFile)
-	if err != nil {
-		return err
-	}
-	if _, err := dbenv.CheckEndpoint(base, pol); err != nil {
-		return err
-	}
-	if err := dbenv.RefuseProductionBranch(pol); err != nil {
-		return fmt.Errorf("dev init: %w", err)
-	}
-	name, stable, err := resolveInitDB(*dbName)
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	_, err = ensureDevDatabase(ctx, base, pol, name, stable)
-	return err
 }
 
 func runDevReset(args []string) error {
@@ -801,34 +562,16 @@ func devTestArgv(runPattern, count string, verbose bool, timeout string, pkgs, e
 }
 
 // dbTestPackages pins the packages whose tests touch the database,
-// determined by testdb imports. e2e/... is deliberately excluded:
-// Boundary B acceptance runs owner-terminal/manual only, per the
-// runbook in e2e/boundary_b/doc.go (BOUNDARY_DSN_FILE +
-// BOUNDARY_DIR); no automated lane executes it. The
-// unit test below asserts every entry exists AND that no
-// testdb-importing package is missing — the list rotted silently
-// once (broker/invite/capability added without it, so their live
+// determined by testdb imports. The unit test below asserts every
+// entry exists AND that no testdb-importing package is missing — the
+// list rotted silently once (packages added without it, so their live
 // gates matched zero tests), which the completeness half forbids.
 var dbTestPackages = []string{
-	"./store/...",
-	"./server/...",
-	"./tools/...",
 	"./testdb/...",
-	"./runner/...",
 	"./pgutil/...",
 	"./cmd/studio/...",
 	"./broker/...",
-	"./invite/...",
-	"./capability/...",
-	"./attest/...",
-	"./automation/...",
-	"./availability/...",
-	"./w1pilot/...",
-	"./orch/...",
-	"./intake/...",
-	"./mcp/...",
 	"./grants/...",
-	"./pr/...",
 }
 
 func runDevTest(args []string) error {

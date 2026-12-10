@@ -32,9 +32,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/PithomLabs/miniapp-studio/broker"
 	"github.com/PithomLabs/miniapp-studio/dbenv"
+	"github.com/PithomLabs/miniapp-studio/grants"
 	"github.com/PithomLabs/miniapp-studio/internal/testlifecycle"
-	"github.com/PithomLabs/miniapp-studio/store"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
+	"github.com/PithomLabs/miniapp-studio/receipts"
 )
 
 const (
@@ -550,19 +553,30 @@ type templateInfo struct {
 }
 
 // buildTemplate provisions the migrated template database through
-// the REAL migration path (framework baseline + Studio migrate +
-// cluster roles on a fresh database), then verifies it: PG major,
-// both migration versions at their file-derived maxima, required
+// the REAL migration path (framework baseline + grants/broker/receipts
+// chains + cluster roles on a fresh database), then verifies it: PG
+// major, every chain version at its file-derived maximum, required
 // roles present, extensions recorded. It is a provisioning
 // optimization, not a migration substitute — dedicated migration
 // tests still run from empty databases (scratchDB path untouched).
 func buildTemplate(ctx context.Context, root, bootstrap string) (*templateInfo, error) {
 	t0 := time.Now()
-	migDir := filepath.Join(root, "store", "migrations")
-	fp, err := dbenv.MigrationFingerprint(migDir)
+	fpGrants, err := dbenv.MigrationFingerprint(filepath.Join(root, "grants", "migrations"))
 	if err != nil {
 		return nil, err
 	}
+	fpBroker, err := dbenv.MigrationFingerprint(filepath.Join(root, "broker", "migrations"))
+	if err != nil {
+		return nil, err
+	}
+	fpReceipts, err := dbenv.MigrationFingerprint(filepath.Join(root, "receipts", "migrations"))
+	if err != nil {
+		return nil, err
+	}
+	// Colon-joined: the FP crosses the process boundary as
+	// STUDIO_TEST_TEMPLATE_FP, and env values cannot contain NUL.
+	// Unambiguous — all thirds are fixed 64-hex.
+	fp := fpGrants + ":" + fpBroker + ":" + fpReceipts
 	pol, err := dbenv.LocalTestPolicy("127.0.0.1")
 	if err != nil {
 		return nil, err
@@ -592,13 +606,21 @@ func buildTemplate(ctx context.Context, root, bootstrap string) (*templateInfo, 
 	if err := dbenv.ApplyFrameworkBaseline(ctx, tplDSN, modDir, pol); err != nil {
 		return nil, fmt.Errorf("dev test: template framework baseline: %w", err)
 	}
-	// Roles before Studio migrate: the migrate gate requires the
+	// Roles before chain migrate: the migrate gate requires the
 	// live role to exist (same order as provisionRunDB+MigrateOnce).
 	if err := dbenv.EnsureClusterRoles(ctx, tplDSN, pol); err != nil {
 		return nil, fmt.Errorf("dev test: template roles: %w", err)
 	}
-	if err := store.Migrate(ctx, tplDSN, pol); err != nil {
-		return nil, fmt.Errorf("dev test: template studio migrate: %w", err)
+	// Receipts first: both chains converge it as a prerequisite, and the
+	// explicit call documents the template's three-chain shape.
+	if err := receipts.Migrate(ctx, tplDSN, pol); err != nil {
+		return nil, fmt.Errorf("dev test: template receipts migrate: %w", err)
+	}
+	if err := grants.Migrate(ctx, tplDSN, pol); err != nil {
+		return nil, fmt.Errorf("dev test: template grants migrate: %w", err)
+	}
+	if err := broker.Migrate(ctx, tplDSN, pol); err != nil {
+		return nil, fmt.Errorf("dev test: template broker migrate: %w", err)
 	}
 	tpl, err := dbenv.Pool(ctx, tplDSN, pol)
 	if err != nil {
@@ -608,7 +630,11 @@ func buildTemplate(ctx context.Context, root, bootstrap string) (*templateInfo, 
 	if err := dbenv.CheckPGMajor(ctx, tpl); err != nil {
 		return nil, err
 	}
-	wantStudio, err := store.LatestVersion()
+	wantGrants, err := grants.LatestVersion()
+	if err != nil {
+		return nil, err
+	}
+	wantBroker, err := broker.LatestVersion()
 	if err != nil {
 		return nil, err
 	}
@@ -616,20 +642,37 @@ func buildTemplate(ctx context.Context, root, bootstrap string) (*templateInfo, 
 	if err != nil {
 		return nil, err
 	}
-	gotFW, dirty, err := store.FrameworkVersion(ctx, tpl)
+	gotFW, dirty, err := pgutil.FrameworkVersion(ctx, tpl)
 	if err != nil {
 		return nil, fmt.Errorf("dev test: template framework version: %w", err)
 	}
 	if dirty || gotFW != wantFW {
 		return nil, fmt.Errorf("dev test: template framework v%d dirty=%v, want v%d clean", gotFW, dirty, wantFW)
 	}
-	var gotStudio uint
-	var studioDirty bool
-	if err := tpl.QueryRow(ctx, `SELECT version, dirty FROM public.studio_schema_migrations`).Scan(&gotStudio, &studioDirty); err != nil {
-		return nil, fmt.Errorf("dev test: template studio version: %w", err)
+	gotGrants, grantsDirty, err := grants.CurrentVersion(ctx, tpl)
+	if err != nil {
+		return nil, fmt.Errorf("dev test: template grants version: %w", err)
 	}
-	if studioDirty || gotStudio != wantStudio {
-		return nil, fmt.Errorf("dev test: template studio v%d dirty=%v, want v%d clean", gotStudio, studioDirty, wantStudio)
+	if grantsDirty || gotGrants != wantGrants {
+		return nil, fmt.Errorf("dev test: template grants v%d dirty=%v, want v%d clean", gotGrants, grantsDirty, wantGrants)
+	}
+	gotBroker, brokerDirty, err := broker.CurrentVersion(ctx, tpl)
+	if err != nil {
+		return nil, fmt.Errorf("dev test: template broker version: %w", err)
+	}
+	if brokerDirty || gotBroker != wantBroker {
+		return nil, fmt.Errorf("dev test: template broker v%d dirty=%v, want v%d clean", gotBroker, brokerDirty, wantBroker)
+	}
+	wantReceipts, err := receipts.LatestVersion()
+	if err != nil {
+		return nil, err
+	}
+	gotReceipts, receiptsDirty, err := receipts.CurrentVersion(ctx, tpl)
+	if err != nil {
+		return nil, fmt.Errorf("dev test: template receipts version: %w", err)
+	}
+	if receiptsDirty || gotReceipts != wantReceipts {
+		return nil, fmt.Errorf("dev test: template receipts v%d dirty=%v, want v%d clean", gotReceipts, receiptsDirty, wantReceipts)
 	}
 	// "studio_app" mirrors unexported dbenv.liveRoleName (the only
 	// other spelling lives in EnsureLiveRole's tests; a rename
@@ -658,8 +701,8 @@ func buildTemplate(ctx context.Context, root, bootstrap string) (*templateInfo, 
 	// No sessions may remain: cloning refuses connected templates.
 	// Pools above are closed; terminate stragglers defensively.
 	_, _ = maint.Exec(ctx, `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`, name)
-	fmt.Printf("dev test: template %s built+verified in %.1fs (studio v%d, framework v%d, ext %s)\n",
-		name, time.Since(t0).Seconds(), gotStudio, gotFW, strings.Join(exts, ","))
+	fmt.Printf("dev test: template %s built+verified in %.1fs (grants v%d, broker v%d, framework v%d, ext %s)\n",
+		name, time.Since(t0).Seconds(), gotGrants, gotBroker, gotFW, strings.Join(exts, ","))
 	return &templateInfo{Name: name, FP: fp, Extensions: exts}, nil
 }
 

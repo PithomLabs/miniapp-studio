@@ -8,21 +8,12 @@ import (
 	"testing"
 )
 
-// TestSecretPromptCentralized pins the echo-discipline fix: no inline
-// secret reads in bootstrap.sh (all secret entry goes through
-// secret_prompt), and prompt.sh disables echo BEFORE printing any
-// prompt bytes (no scheduler interleaving can echo a secret).
-// Deterministic RED on the pre-fix shape (inline `read -rs`).
+// TestSecretPromptCentralized pins the echo-discipline fix:
+// prompt.sh disables echo BEFORE printing any prompt bytes (no
+// scheduler interleaving can echo a secret). (The legacy
+// bootstrap.sh half retired with the script in A2.)
 func TestSecretPromptCentralized(t *testing.T) {
 	root := repoRoot(t)
-	raw, err := os.ReadFile(filepath.Join(root, "scripts", "bootstrap.sh"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := string(raw)
-	if strings.Contains(body, "read -rs") {
-		t.Fatal("bootstrap.sh has inline secret reads (must use secret_prompt)")
-	}
 	lib, err := os.ReadFile(filepath.Join(root, "scripts", "lib", "prompt.sh"))
 	if err != nil {
 		t.Fatal(err)

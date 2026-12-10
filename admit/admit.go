@@ -127,8 +127,7 @@ const studioModule = "github.com/PithomLabs/miniapp-studio"
 // fencing rides RTD4 if live evidence demands it. Kernel paths
 // are carved out the same way (judged by kernel rules).
 var studioContractPkgs = map[string]bool{
-	studioModule + "/spec":     true,
-	studioModule + "/genbuild": true,
+	studioModule + "/spec": true,
 	// The v3 authoring SDK is Miniapp-facing by design
 	// (plan2 V2P2-06): generated code MUST import it to
 	// declare operations. It is stdlib-only and holds no
@@ -507,7 +506,8 @@ func parseOne(fset *token.FileSet, path string) (*ast.File, error) {
 
 // checkImports denies handoff-boundary imports in non-test files,
 // minus justified escapes: non-contract Studio packages (pinned
-// allow — spec/genbuild only) plus manifest-denied substrings.
+// allow — spec only; genbuild removed in v0.2.0 G0) plus
+// manifest-denied substrings.
 func checkImports(m Manifest, srcDir string, files []string) []Finding {
 	var out []Finding
 	fset := token.NewFileSet()

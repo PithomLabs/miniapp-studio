@@ -461,7 +461,6 @@ func TestAdmitSymlinkEscape(t *testing.T) {
 func TestStudioImportAllowed(t *testing.T) {
 	for path, want := range map[string]bool{
 		"github.com/PithomLabs/miniapp-studio/spec":          true,
-		"github.com/PithomLabs/miniapp-studio/genbuild":      true,
 		"github.com/PithomLabs/miniapp-studio":               false,
 		"github.com/PithomLabs/miniapp-studio/spec/sub":      false,
 		"github.com/PithomLabs/miniapp-studio/spec-evil":     false,
@@ -532,7 +531,7 @@ func TestAdmitAuthorityImports(t *testing.T) {
 
 // TestM13Completeness pins default-deny for new packages: every
 // root-module package must classify — contract-pinned (exact) or
-// denied-by-segment. A new top-level area, or a new spec/genbuild
+// denied-by-segment. A new top-level area, or a new spec/sdk
 // subpackage, fails this suite until explicitly classified.
 // (Nested modules kernel/ and t1/ are invisible to root `go list`
 // and gated separately: kernel by its own suite, t1 by the
@@ -549,24 +548,26 @@ func TestM13Completeness(t *testing.T) {
 		t.Fatalf("go list ./...: %v (toolchain required for the completeness gate)", err)
 	}
 	// Known-denied top-level areas (everything except the contract
-	// triple: spec, genbuild, sdk). A package here must be denied;
+	// pair: spec, sdk — genbuild removed in v0.2.0 G0). A package here
+	// must be denied;
 	// anything unlisted fails. (river/ and durable/ left the root
 	// module with WU-RIVER-MOVE; they now live under t1/.)
+	// v0.2.0 G0/A2: 33 control-plane/agent-product areas removed with
+	// their packages (server, store, gateway agent paths, mcp/tools,
+	// generate/*, intake, wizard, agentlaunch, control, orch, models,
+	// invite, automation, r0, availability, runner, preflight, capability,
+	// envelope, artifact, clicontract, pr, testrun(ner), apps, e2e,
+	// approve, attest, proxy). What remains denied is framework-
+	// internal surface Miniapps must never import. gateway/ keeps its
+	// supervisor proc/Runner remnant (denied: Studio-internal).
 	deniedTop := map[string]bool{
-		"admit": true, "agentenv": true, "agentlaunch": true, "approve": true,
-		"apps": true, "artifact": true, "attest": true, "automation": true,
-		"availability": true, "broker": true, "capability": true, "clicontract": true,
-		"cmd": true, "connector": true, "control": true, "dbenv": true,
-		"deploy": true, "e2e": true, "envelope": true, "fly": true,
-		"flowtranslate": true,
-		"gateway":       true, "generate": true, "geninput": true, "grants": true,
-		"intake": true, "internal": true, "invite": true,
-		"mcp": true, "migratedb": true, "models": true, "orch": true, "pr": true, "preflight": true,
-		"proxy": true, "pgutil": true, "r0": true, "receipts": true, "runner": true,
+		"admit": true, "agentenv": true, "broker": true,
+		"cmd": true, "connector": true, "dbenv": true,
+		"deploy": true, "fly": true, "flowtranslate": true,
+		"gateway": true, "grants": true, "internal": true,
+		"migratedb": true, "pgutil": true, "receipts": true,
 		"scripts": true, "secrets": true, "secretspan": true,
-		"server": true, "store": true, "testdb": true, "policy": true,
-		"testrun": true, "testrunner": true, "tools": true, "w1pilot": true,
-		"wireschema": true, "wizard": true,
+		"testdb": true, "policy": true, "wireschema": true,
 	}
 	seen := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
@@ -590,7 +591,7 @@ func TestM13Completeness(t *testing.T) {
 		}
 		seen[top] = true
 		switch top {
-		case "spec", "genbuild", "sdk":
+		case "spec", "sdk":
 			if !studioContractPkgs[p] {
 				t.Fatalf("unpinned %s subpackage %q (classify explicitly)", top, p)
 			}

@@ -16,15 +16,6 @@ vars:
   DSN_FILE: $HOME/.config/miniapp-studio/dev.dsn
   NEON_PROJECT: miniapp-studio-dev
   NEON_BRANCH: dev
-  # Local UI serving (all overridable per run). Secrets are never defaulted:
-  # serve-init generates random values into these 0600 files on first run.
-  SERVE_LISTEN: 127.0.0.1:8080
-  SERVE_OPERATORS_FILE: $HOME/.config/miniapp-studio/operators.json
-  SERVE_KEYS_FILE: $HOME/.config/miniapp-studio/miniapp-keys.json
-  SERVE_GRANTS_FILE: $HOME/.config/miniapp-studio/miniapp-grants.json
-  SERVE_APP_PASSWORD_FILE: $HOME/.config/miniapp-studio/app-role.pw
-  SERVE_TOKEN_FILE: $HOME/.config/miniapp-studio/dev-login-token.txt
-  SERVE_MARKER_FILE: $HOME/.config/miniapp-studio/dev-serve.json
   # Broker KEK (all overridable per run). TENANT/PROVIDER/REFRESH_FILE
   # have no defaults: broker verbs refuse to guess them.
   KEK_FILE: $HOME/.config/miniapp-studio/broker-kek
@@ -113,150 +104,6 @@ tasks:
     cmds:
       - "{{.STUDIO}} dev broker-leases --tenant {{.TENANT}} --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} {{.CLI_ARGS}}"
 
-  invite-create:
-    desc: Create a tenant invitation (token to TOKEN_FILE 0600, never printed; TENANT/BINDING/INVITED_BY/TOKEN_FILE overridable)
-    preconditions:
-      - sh: test -f "{{.METADATA_FILE}}"
-        msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
-      - sh: test -f "{{.DSN_FILE}}"
-        msg: "Run task dev:bind first (missing {{.DSN_FILE}})"
-      - sh: test -n "{{.TENANT}}"
-        msg: "Pass TENANT=<id> (no default)"
-      - sh: test -n "{{.BINDING}}"
-        msg: "Pass BINDING=<id> (no default)"
-      - sh: test -n "{{.INVITED_BY}}"
-        msg: "Pass INVITED_BY=<binding> (no default)"
-      - sh: test -n "{{.TOKEN_FILE}}"
-        msg: "Pass TOKEN_FILE=<new 0600 path> (no default)"
-    cmds:
-      - "{{.STUDIO}} dev invite-create --tenant {{.TENANT}} --binding {{.BINDING}} --invited-by {{.INVITED_BY}} --token-file {{.TOKEN_FILE}} --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} {{.CLI_ARGS}}"
-
-  invite-accept:
-    desc: Accept an invitation token into a session (TOKEN_FILE in, SESSION_TOKEN_FILE out, both 0600; overridable)
-    preconditions:
-      - sh: test -f "{{.METADATA_FILE}}"
-        msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
-      - sh: test -f "{{.DSN_FILE}}"
-        msg: "Run task dev:bind first (missing {{.DSN_FILE}})"
-      - sh: test -f "{{.TOKEN_FILE}}"
-        msg: "Pass TOKEN_FILE=<0600 path holding the invitation token>"
-      - sh: test -n "{{.SESSION_TOKEN_FILE}}"
-        msg: "Pass SESSION_TOKEN_FILE=<new 0600 path> (no default)"
-    cmds:
-      - "{{.STUDIO}} dev invite-accept --token-file {{.TOKEN_FILE}} --session-token-file {{.SESSION_TOKEN_FILE}} --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}}"
-
-  invite-revoke:
-    desc: Revoke an invitation (TENANT/INVITE_ID overridable)
-    preconditions:
-      - sh: test -f "{{.METADATA_FILE}}"
-        msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
-      - sh: test -f "{{.DSN_FILE}}"
-        msg: "Run task dev:bind first (missing {{.DSN_FILE}})"
-      - sh: test -n "{{.TENANT}}"
-        msg: "Pass TENANT=<id> (no default)"
-      - sh: test -n "{{.INVITE_ID}}"
-        msg: "Pass INVITE_ID=<id> (no default)"
-    cmds:
-      - "{{.STUDIO}} dev invite-revoke --tenant {{.TENANT}} --id {{.INVITE_ID}} --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}}"
-
-  invite-resend:
-    desc: Rotate an invitation token (new token to TOKEN_FILE 0600; TENANT/INVITE_ID/TOKEN_FILE overridable)
-    preconditions:
-      - sh: test -f "{{.METADATA_FILE}}"
-        msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
-      - sh: test -f "{{.DSN_FILE}}"
-        msg: "Run task dev:bind first (missing {{.DSN_FILE}})"
-      - sh: test -n "{{.TENANT}}"
-        msg: "Pass TENANT=<id> (no default)"
-      - sh: test -n "{{.INVITE_ID}}"
-        msg: "Pass INVITE_ID=<id> (no default)"
-      - sh: test -n "{{.TOKEN_FILE}}"
-        msg: "Pass TOKEN_FILE=<new 0600 path> (no default)"
-    cmds:
-      - "{{.STUDIO}} dev invite-resend --tenant {{.TENANT}} --id {{.INVITE_ID}} --token-file {{.TOKEN_FILE}} --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} {{.CLI_ARGS}}"
-
-  invite-list:
-    desc: List invitation metadata for a tenant (TENANT overridable)
-    preconditions:
-      - sh: test -f "{{.METADATA_FILE}}"
-        msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
-      - sh: test -f "{{.DSN_FILE}}"
-        msg: "Run task dev:bind first (missing {{.DSN_FILE}})"
-      - sh: test -n "{{.TENANT}}"
-        msg: "Pass TENANT=<id> (no default)"
-    cmds:
-      - "{{.STUDIO}} dev invite-list --tenant {{.TENANT}} --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}}"
-
-  operator-offboard:
-    desc: Deactivate an operator and revoke its outstanding invitations (TENANT/BINDING overridable)
-    preconditions:
-      - sh: test -f "{{.METADATA_FILE}}"
-        msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
-      - sh: test -f "{{.DSN_FILE}}"
-        msg: "Run task dev:bind first (missing {{.DSN_FILE}})"
-      - sh: test -n "{{.TENANT}}"
-        msg: "Pass TENANT=<id> (no default)"
-      - sh: test -n "{{.BINDING}}"
-        msg: "Pass BINDING=<id> (no default)"
-    cmds:
-      - "{{.STUDIO}} dev operator-offboard --tenant {{.TENANT}} --binding {{.BINDING}} --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}}"
-
-  attest-record:
-    desc: Record a connection attestation (TENANT/PROVIDER/REF/BY overridable; EVIDENCE/TTL via --)
-    preconditions:
-      - sh: test -f "{{.METADATA_FILE}}"
-        msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
-      - sh: test -f "{{.DSN_FILE}}"
-        msg: "Run task dev:bind first (missing {{.DSN_FILE}})"
-      - sh: test -n "{{.TENANT}}"
-        msg: "Pass TENANT=<id> (no default)"
-      - sh: test -n "{{.PROVIDER}}"
-        msg: "Pass PROVIDER=<id> (no default)"
-      - sh: test -n "{{.REF}}"
-        msg: "Pass REF=<connection id> (no default)"
-      - sh: test -n "{{.BY}}"
-        msg: "Pass BY=<attester binding> (no default)"
-    cmds:
-      - "{{.STUDIO}} dev attest-record --tenant {{.TENANT}} --provider {{.PROVIDER}} --ref {{.REF}} --by {{.BY}} --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} {{.CLI_ARGS}}"
-
-  attest-revoke:
-    desc: Revoke an attestation (TENANT/ATTEST_ID overridable)
-    preconditions:
-      - sh: test -f "{{.METADATA_FILE}}"
-        msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
-      - sh: test -f "{{.DSN_FILE}}"
-        msg: "Run task dev:bind first (missing {{.DSN_FILE}})"
-      - sh: test -n "{{.TENANT}}"
-        msg: "Pass TENANT=<id> (no default)"
-      - sh: test -n "{{.ATTEST_ID}}"
-        msg: "Pass ATTEST_ID=<id> (no default)"
-    cmds:
-      - "{{.STUDIO}} dev attest-revoke --tenant {{.TENANT}} --id {{.ATTEST_ID}} --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}}"
-
-  attest-list:
-    desc: List attestations for a tenant (TENANT overridable)
-    preconditions:
-      - sh: test -f "{{.METADATA_FILE}}"
-        msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
-      - sh: test -f "{{.DSN_FILE}}"
-        msg: "Run task dev:bind first (missing {{.DSN_FILE}})"
-      - sh: test -n "{{.TENANT}}"
-        msg: "Pass TENANT=<id> (no default)"
-    cmds:
-      - "{{.STUDIO}} dev attest-list --tenant {{.TENANT}} --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}}"
-
-  capability-refresh:
-    desc: Refresh a tenant capability snapshot and print the summary (TENANT overridable)
-    preconditions:
-      - sh: test -f "{{.METADATA_FILE}}"
-        msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
-      - sh: test -f "{{.DSN_FILE}}"
-        msg: "Run task dev:bind first (missing {{.DSN_FILE}})"
-      - sh: test -n "{{.TENANT}}"
-        msg: "Pass TENANT=<id> (no default)"
-    cmds:
-      - "{{.STUDIO}} dev capability-refresh --tenant {{.TENANT}} --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} {{.CLI_ARGS}}"
-
   setup:
     desc: Neon preflight for the dev branch (metadata, endpoint binding, TLS, live version; provisions nothing)
     preconditions:
@@ -312,26 +159,6 @@ tasks:
     cmds:
       - "mkdir -p $HOME/.config/miniapp-studio && {{.STUDIO}} dev fingerprint --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} > $HOME/.config/miniapp-studio/dev-parity.local.json"
 
-  init:
-    desc: Ensure the shared dev database (idempotent; explicit --db-name provisions scratch instead)
-    preconditions:
-      - sh: test -f "{{.METADATA_FILE}}"
-        msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
-      - sh: test -f "{{.DSN_FILE}}"
-        msg: "Run task dev:bind first (missing {{.DSN_FILE}})"
-    cmds:
-      - "{{.STUDIO}} dev init --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} {{.CLI_ARGS}}"
-
-  migrate:
-    desc: Run pending Studio migrations on the bound branch (binding required so the production guard engages; run dev:init first on a fresh database)
-    preconditions:
-      - sh: test -f "{{.METADATA_FILE}}"
-        msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
-      - sh: test -f "{{.DSN_FILE}}"
-        msg: "Run task dev:bind first (missing {{.DSN_FILE}})"
-    cmds:
-      - "{{.STUDIO}} migrate --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} {{.CLI_ARGS}}"
-
   check:
     desc: Fast static gate — gofmt, vet, build (no database; always safe)
     cmds:
@@ -345,7 +172,7 @@ tasks:
       - ./scripts/miniapps/sync.sh
 
   test:
-    desc: "Complete LOCAL gate on Docker PG18 (no Neon; self-capturing proof). Flags pass through: -- --db-only, -- --pkgs ./store/..., -- -run NAME. MINIAPPS_DIR auto-resolved (explicit env wins, else verified cache, else honest skip)."
+    desc: "Complete LOCAL gate on Docker PG18 (no Neon; self-capturing proof). Flags pass through: -- --db-only, -- --pkgs ./grants/..., -- -run NAME. MINIAPPS_DIR auto-resolved (explicit env wins, else verified cache, else honest skip)."
     vars:
       MINIAPPS_RESOLVED:
         sh: ./scripts/miniapps/resolve.sh
@@ -355,7 +182,7 @@ tasks:
       - "{{.STUDIO}} dev test --db-only {{.CLI_ARGS}}"
 
   test:focused:
-    desc: "Fast feedback on selected packages (local Docker; PKGS='./store/...' or -- --pkgs ...; empty selects the full gate). MINIAPPS_DIR auto-resolved (see test)."
+    desc: "Fast feedback on selected packages (local Docker; PKGS='./grants/...' or -- --pkgs ...; empty selects the full gate). MINIAPPS_DIR auto-resolved (see test)."
     vars:
       MINIAPPS_RESOLVED:
         sh: ./scripts/miniapps/resolve.sh
@@ -384,7 +211,6 @@ tasks:
     cmds:
       - task: test
       - task: test:neon
-      - task: mcp:t2
 
   reset:
     desc: "Drop stale run databases. Preview: task dev:reset -- --dry-run. Execute: task dev:reset -- --yes"
@@ -397,35 +223,9 @@ tasks:
       - "{{.STUDIO}} dev reset --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} {{.CLI_ARGS}}"
 
   bootstrap:
-    desc: "Full clean setup chain for a fresh environment: setup preflight, doctor, init, tests"
+    desc: "Full clean setup chain for a fresh environment: setup preflight, doctor, tests"
     cmds:
       - task: setup
       - task: doctor
-      - task: init
       - task: test
 
-  serve-init:
-    desc: "One-time local API server setup: serve database, app role, operator, keys/grants (generates 0600 secret files on first run; never overwrites; rotates only with -- --rotate-app-password)"
-    preconditions:
-      - sh: test -f "{{.METADATA_FILE}}"
-        msg: "Run task dev:bind first (missing {{.METADATA_FILE}})"
-      - sh: test -f "{{.DSN_FILE}}"
-        msg: "Run task dev:bind first (missing {{.DSN_FILE}})"
-    cmds:
-      - "{{.STUDIO}} dev serve-init --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} --operators-file {{.SERVE_OPERATORS_FILE}} --keys-file {{.SERVE_KEYS_FILE}} --grants-file {{.SERVE_GRANTS_FILE}} --app-password-file {{.SERVE_APP_PASSWORD_FILE}} --token-file {{.SERVE_TOKEN_FILE}} --marker-file {{.SERVE_MARKER_FILE}} {{.CLI_ARGS}}"
-
-  serve:
-    desc: "Serve the Studio API locally (requires serve-init; loopback only; stop with Ctrl-C)"
-    preconditions:
-      - sh: test -f "{{.SERVE_MARKER_FILE}}"
-        msg: "Run task dev:serve-init first (missing {{.SERVE_MARKER_FILE}})"
-    cmds:
-      - "{{.STUDIO}} dev serve --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} --operators-file {{.SERVE_OPERATORS_FILE}} --keys-file {{.SERVE_KEYS_FILE}} --grants-file {{.SERVE_GRANTS_FILE}} --app-password-file {{.SERVE_APP_PASSWORD_FILE}} --token-file {{.SERVE_TOKEN_FILE}} --marker-file {{.SERVE_MARKER_FILE}} --listen {{.SERVE_LISTEN}}"
-
-  seed-ui:
-    desc: "Seed minimal UI-integration SOS rows in the serve database (dev only; refuses production; idempotent; owner terminal)"
-    preconditions:
-      - sh: test -f "{{.SERVE_MARKER_FILE}}"
-        msg: "Run task dev:serve-init first (missing {{.SERVE_MARKER_FILE}})"
-    cmds:
-      - "{{.STUDIO}} dev seed-ui --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}} --marker-file {{.SERVE_MARKER_FILE}} --app-password-file {{.SERVE_APP_PASSWORD_FILE}} {{.CLI_ARGS}}"

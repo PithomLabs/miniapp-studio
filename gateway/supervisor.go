@@ -17,6 +17,36 @@ import (
 // launch-failure reports; the rest is discarded as it streams.
 const maxStderrTail = 32 * 1024
 
+// Proc is one supervised child process, real or scripted. The
+// supervisor's *Process satisfies this; scripted doubles drive
+// supervisor tests.
+// (v0.2.0 G0: relocated verbatim from the removed adapter.go — the
+// supervision contract stays with the supervisor. Agent-specific
+// wording is historical; G1-06 reshapes this file role-aware.)
+type Proc interface {
+	// Stdout streams the child's standard output; EOF arrives on
+	// child exit. The supervisor NEVER closes it (an eager close
+	// destroys buffered output for readers starting after exit);
+	// the caller MUST Close when done (HTTP-body pattern).
+	Stdout() io.ReadCloser
+	Stderr() io.Reader
+	Wait() (exitCode int, err error)
+	Signal(sig os.Signal) error
+	Kill() error
+	Pid() int
+}
+
+// Runner starts supervised processes. *Supervisor is the production
+// implementation; scripted doubles feed canned transcripts in tests.
+// Contract: a Start error means no child exists (the supervisor's
+// cmd.Start guarantee; doubles return no proc on error), so the caller
+// may treat Start failure as dispatch-never-began. Anything failing
+// after a successful Start is ambiguous by definition.
+// (v0.2.0 G0: relocated verbatim from the removed adapter.go.)
+type Runner interface {
+	Start(ctx context.Context, id, dir, name string, args []string, env []string) (Proc, error)
+}
+
 // AgentCredential is the OS identity the agent runs as. Every spawn drops
 // to it via SysProcAttr.Credential — there is no code path that launches
 // the agent as the gateway user. The zero value is invalid: spawning

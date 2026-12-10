@@ -38,16 +38,17 @@ func TestProvisionFromTemplate_RefusesFPMismatch(t *testing.T) {
 	}
 }
 
-func TestStoreMigrationFingerprint_Stable(t *testing.T) {
-	a, err := storeMigrationFingerprint()
+func TestFrameworkMigrationFingerprint_Stable(t *testing.T) {
+	a, err := frameworkMigrationFingerprint()
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := storeMigrationFingerprint()
+	b, err := frameworkMigrationFingerprint()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a != b || len(a) != 64 {
+	// Three 64-hex chain fingerprints, colon-joined (mirrors buildTemplate).
+	if a != b || len(a) != 194 {
 		t.Fatalf("unstable: %q vs %q", a, b)
 	}
 }
@@ -56,7 +57,7 @@ func TestProvisionFromTemplate_RefusesMissingTemplate(t *testing.T) {
 	if !dockerAvailable() {
 		t.Skip("needs Docker (template-existence refusal proof)")
 	}
-	fp, err := storeMigrationFingerprint()
+	fp, err := frameworkMigrationFingerprint()
 	if err != nil {
 		t.Fatal(err)
 	}

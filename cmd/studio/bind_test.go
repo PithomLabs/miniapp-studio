@@ -203,6 +203,17 @@ func TestDevBindEndToEnd(t *testing.T) {
 	}
 }
 
+// redactForTest masks a DSN password for failure output.
+// (v0.2.0 G0: relocated from the removed devserve_test.go.)
+func redactForTest(dsn string) string {
+	if i := strings.Index(dsn, "@"); i >= 0 {
+		if j := strings.LastIndex(dsn[:i], ":"); j >= 0 {
+			return dsn[:j] + ":***" + dsn[i:]
+		}
+	}
+	return dsn
+}
+
 // TestNormalizeDSNFile uses a placeholder password; the test asserts
 // behavior, never logs the value.
 func TestNormalizeDSNFile(t *testing.T) {
