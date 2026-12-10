@@ -18,13 +18,15 @@
 # CI semantics: URL set, no binding. Verified equivalent against
 # CI's exact pinned postgres service image.)
 # Generated 2026-12-07: 436 skips + 3 whole-package skips (no test
-# files), all binding/env/tool-gated (verified).
+# files), all binding/env/tool-gated (verified). Curated 2026-12-10
+# (G0-02): 427 skips + 2 whole-package skips (hostexec/sandbox/spike
+# removals; toolchain-image CLASS retired with its last entries; 7
+# pre-existing prompt80 DB-gated skips classified per g7_imp.md record).
 #
-# CLASS (3): whole-package skip — package ships no test files. A new
+# CLASS (2): whole-package skip — package ships no test files. A new
 # entry here means new untested code (acknowledge explicitly); if the
 # package gains tests, its line goes stale and fails until removed.
 github.com/PithomLabs/miniapp-studio
-github.com/PithomLabs/miniapp-studio/cmd/hostexec
 github.com/PithomLabs/miniapp-studio/internal/schemaeval
 
 # CLASS (1): SIGKILL-orphan regression — local-gate-only by design
@@ -83,7 +85,7 @@ github.com/PithomLabs/miniapp-studio/testdb TestProvisionFromTemplate_RefusesMis
 # CLASS (1) [expect: needs root to prove a real uid transition]
 github.com/PithomLabs/miniapp-studio/cmd/gateway TestCheckAgentSpawnRealDrop
 
-# CLASS (407) [expect: no database binding (need local Docker gate or Neon binding)]
+# CLASS (409) [expect: no database binding (need local Docker gate or Neon binding)]
 github.com/PithomLabs/miniapp-studio/attest TestAttestEvidenceHygiene
 github.com/PithomLabs/miniapp-studio/attest TestAttestExpiryAndIsolation
 github.com/PithomLabs/miniapp-studio/attest TestAttestLifecycle
@@ -118,6 +120,7 @@ github.com/PithomLabs/miniapp-studio/capability TestCapabilityFailureRetainsSnap
 github.com/PithomLabs/miniapp-studio/capability TestCapabilityRoundTrip
 github.com/PithomLabs/miniapp-studio/capability TestCapabilityTenantIsolationAndStale
 github.com/PithomLabs/miniapp-studio/capability TestCapabilityUnconfiguredManager
+github.com/PithomLabs/miniapp-studio/cmd/studio TestSeedUICrossDateConverges
 github.com/PithomLabs/miniapp-studio/cmd/studio TestServeHappyPath
 github.com/PithomLabs/miniapp-studio/grants TestGrantActorAuditDB
 github.com/PithomLabs/miniapp-studio/grants TestGrantAuditCleanDB
@@ -209,8 +212,6 @@ github.com/PithomLabs/miniapp-studio/pr TestStoreReader
 github.com/PithomLabs/miniapp-studio/runner TestRunnerInvokeEndToEnd
 github.com/PithomLabs/miniapp-studio/runner TestRunnerRejectsInvalidSpec
 github.com/PithomLabs/miniapp-studio/runner TestRunnerRejectsTenantMismatch
-github.com/PithomLabs/miniapp-studio/sandbox TestClaimRunLifecycle
-github.com/PithomLabs/miniapp-studio/sandbox TestClaimRunReconcilesStale
 github.com/PithomLabs/miniapp-studio/server TestApprovalComplete
 github.com/PithomLabs/miniapp-studio/server TestApprovalInvalidationOnChange
 github.com/PithomLabs/miniapp-studio/server TestApprovalRedTeamBattery/RT1_no_direct_recording_path
@@ -241,6 +242,12 @@ github.com/PithomLabs/miniapp-studio/server TestGoldenTenantIsolation
 github.com/PithomLabs/miniapp-studio/server TestHealthzReadyz
 github.com/PithomLabs/miniapp-studio/server TestIntakeFetchRoundTrip
 github.com/PithomLabs/miniapp-studio/server TestIntakeFetchUnconfigured
+github.com/PithomLabs/miniapp-studio/server TestIntakeSubmitAcceptsAndConverges
+github.com/PithomLabs/miniapp-studio/server TestIntakeSubmitConvergesConcurrently
+github.com/PithomLabs/miniapp-studio/server TestIntakeSubmitIsTenantScoped
+github.com/PithomLabs/miniapp-studio/server TestIntakeSubmitRefusesWithoutBudget
+github.com/PithomLabs/miniapp-studio/server TestIntakeSubmitRejectsBadToken
+github.com/PithomLabs/miniapp-studio/server TestIntakeSubmitValidatesBody
 github.com/PithomLabs/miniapp-studio/server TestKeptRoutesLive
 github.com/PithomLabs/miniapp-studio/server TestNewRefusesUnmigratedDatabase
 github.com/PithomLabs/miniapp-studio/server TestProjectStateCrossTenantExplicit
@@ -300,9 +307,6 @@ github.com/PithomLabs/miniapp-studio/server TestValidateParityStaticSubset/pass
 github.com/PithomLabs/miniapp-studio/server TestValidateRunDefault
 github.com/PithomLabs/miniapp-studio/server TestValidateRunFullBackend
 github.com/PithomLabs/miniapp-studio/server TestValidateRunJoin
-github.com/PithomLabs/miniapp-studio/spike TestApprovalDenySettlesTerminal
-github.com/PithomLabs/miniapp-studio/spike TestApprovalParkDecideResume
-github.com/PithomLabs/miniapp-studio/spike TestImportClassAInvoke
 github.com/PithomLabs/miniapp-studio/store TestApprovalPartialUnique
 github.com/PithomLabs/miniapp-studio/store TestArtifactBlobs
 github.com/PithomLabs/miniapp-studio/store TestArtifactEvidenceTablesReachAppRole
@@ -491,17 +495,4 @@ github.com/PithomLabs/miniapp-studio/w1pilot TestPilotTenantIsolation
 github.com/PithomLabs/miniapp-studio/w1pilot TestPilotThreeWaits
 github.com/PithomLabs/miniapp-studio/w1pilot TestPilotTimeoutAndCancel
 github.com/PithomLabs/miniapp-studio/w1pilot TestPilotVersionDraining
-
-# CLASS (11) [expect: toolchain image miniapp-phase-d-toolchain:local absent]
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonCanary
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonConformance
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonConformanceMissingExport
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonEnvScrub
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonFSConfinement
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonFailingRun
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonPidsCap
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonSecretRedaction
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonTimeoutCleanup
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonValidRun
-github.com/PithomLabs/miniapp-studio/sandbox TestToolchainImageContent
 

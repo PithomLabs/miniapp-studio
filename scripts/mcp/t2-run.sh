@@ -98,7 +98,7 @@ export TEST_DATABASE_URL="$DSN"
 _meta_env=""
 
 # Pre-cutover hosted package set (dbTestPackages, cmd/studio/dev.go).
-T2_PKGS=(./store/... ./server/... ./tools/... ./testdb/... ./runner/... ./spike/... ./sandbox/... ./cmd/studio/... ./broker/... ./invite/... ./capability/... ./attest/... ./automation/... ./availability/... ./w1pilot/... ./orch/... ./intake/... ./mcp/... ./grants/...)
+T2_PKGS=(./store/... ./server/... ./tools/... ./testdb/... ./runner/... ./cmd/studio/... ./broker/... ./invite/... ./capability/... ./attest/... ./automation/... ./availability/... ./w1pilot/... ./orch/... ./intake/... ./mcp/... ./grants/...)
 
 run_leg() {
   _stem="$1" _pattern="$2"

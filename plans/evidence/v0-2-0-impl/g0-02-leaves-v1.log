@@ -1,0 +1,49 @@
+# V0-G0-02 — leaf removals (hostexec, sandbox, spike, api-docs)
+
+Date: 2026-12-10. Branch: vision/v02-impl. Parent: 99f15ab (G0-01).
+
+## Removed (git rm)
+
+- hostexec/ + cmd/hostexec/ (host execution broker daemon; 0 importers,
+  0 Taskfile refs; 1 whole-package allowlist identity).
+- sandbox/ (dead Phase-D artifact runner; 0 importers; 13 test identities;
+  miniapps_test.go "sandbox" hits are an unrelated local helper).
+- spike/ (doc.go + spike_test.go only; 0 importers; 3 test identities;
+  vision o1/o2-spike shell probes are unrelated, handled in G0-03).
+- api/ (IMPLEMENTATION_PLAN.md + README.md, docs only; referenced only by
+  frozen plans/ tracks — links intentionally orphaned, history preserved).
+
+## Scope adjustment (ordinary drift, within G0)
+
+- r0/ MOVED to G0-03: chain r0 ← automation ← availability, all REMOVE,
+  zero RETAIN callers — removed together in one G0-03 commit.
+
+## Curations (same commit)
+
+- skip-allowlist.txt: removed 17 identities (1 hostexec pkg + 16 tests);
+  retired the now-empty toolchain-image CLASS(11); CLASS (3)→(2),
+  (407)→(402); header note updated.
+- T2_PKGS (scripts/mcp/t2-run.sh + scripts/hosted-runner/remote-run-t2.sh):
+  dropped ./spike/... ./sandbox/... (later cards drop their own).
+- dbTestPackages (cmd/studio/dev.go): dropped ./spike/..., ./sandbox/...
+  (TestDbTestPackagesExist failed until curated — removal fallout, fixed).
+- deniedTop (admit/admit_test.go): dropped hostexec/sandbox/spike pins
+  (TestM13Completeness failed until curated — removal fallout, fixed).
+- 7 pre-existing unclassified skips CLASSIFIED (6 server TestIntakeSubmit*,
+  1 cmd/studio TestSeedUICrossDateConverges; standard no-database-binding
+  token; proven pre-existing per plans/prompt_g7/g7_imp.md on-disk record).
+  CLASS (402)→(409); header 420→427. The 6 server/ entries evaporate with
+  server/ in G0-04 (noted for that card).
+
+## Verification (all GREEN)
+
+- `go build ./...` OK; `go vet ./...` clean; `gofmt -l .` clean.
+- TestM13Completeness + TestDbTestPackagesExist: PASS (post-curation).
+- `./scripts/ci/hermetic-gate.sh`: clean (433 classified skips, 0 failures).
+- Zero-reference proof: no `miniapp-studio/{hostexec,sandbox,spike,r0}`
+  imports remain outside their own (deleted) trees; no Taskfile/CI refs
+  except curated lists above.
+
+## Rollback
+
+Single commit revert. No live resources, credentials, or data touched.

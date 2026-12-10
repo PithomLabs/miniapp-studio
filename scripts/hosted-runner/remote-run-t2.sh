@@ -95,7 +95,7 @@ fi
 # Package set COPIED from scripts/mcp/t2-run.sh (T2_PKGS): same 19 pkgs.
 # If the source list changes, mirror it here (same discipline as the
 # source file's own header). Pattern comes from T2_PATTERN (dispatch).
-T2_PKGS=(./store/... ./server/... ./tools/... ./testdb/... ./runner/... ./spike/... ./sandbox/... ./cmd/studio/... ./broker/... ./invite/... ./capability/... ./attest/... ./automation/... ./availability/... ./w1pilot/... ./orch/... ./intake/... ./mcp/... ./grants/...)
+T2_PKGS=(./store/... ./server/... ./tools/... ./testdb/... ./runner/... ./cmd/studio/... ./broker/... ./invite/... ./capability/... ./attest/... ./automation/... ./availability/... ./w1pilot/... ./orch/... ./intake/... ./mcp/... ./grants/...)
 echo "runner: leg pattern $T2_PATTERN (argv mirrors t2-run.sh: -p 1 -count 1 -race -timeout 30m -v)"
 code=0
 (set -o pipefail; go test -p 1 -count 1 -race -timeout 30m -run "$T2_PATTERN" -v "${T2_PKGS[@]}" 2>&1 | tee /tmp/t2raw.log | redact) || code=$?
