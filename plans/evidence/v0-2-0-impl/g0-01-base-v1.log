@@ -1,0 +1,65 @@
+# V0-G0-01 — base freeze + identity + inventory re-verify
+
+Date: 2026-12-10. Worktree: /home/chaschel/Documents/go/worktrees/studio-v02-impl
+Branch: vision/v02-impl (local only). Base: b50ae1650fd5989e7ea39fe2fbf1263d934e8b7c
+(origin/main tip, verified via read-only ls-remote; G7 approval OD-G0-4 satisfied).
+
+## Identity proofs (all PASS)
+
+- G7 ancestry: `git merge-base --is-ancestor 2b1b3c79... HEAD` → YES.
+- Tags: kernel/v0.1.4 + t1/v0.1.4 → 2b1b3c79ad4628c3babcce2d14cc200654f04b58. ✓
+- A-29 pin: .miniapps-pin sha=fed0cc0cf85b747060ff91eca3329cdfb2b00642. ✓
+- P1-rewire: HEAD = PR #13 merge; golden-summarizer ABSENT; miniapps/ dir
+  ABSENT (migrated downstream); Taskfile.mompop.yml ABSENT (moved per
+  Taskfile.yml comment). ✓
+- Post-G7 module identities: miniapp-studio/kernel, miniapp-studio/t1,
+  miniapp-studio/runtime, miniapp-studio/sdk. ✓
+
+## Base drift vs prompt4 baseline 87aa301 (documented, handled in scope)
+
+- D1: miniapps/ tree gone (P1/P2 migration). B1 "miniapps/ RETAIN as
+  examples" is MOOT at base — examples live downstream; no action.
+  Taskfile.mompop.yml gone with it (expected).
+- D2: pin advanced 69ea3160 → fed0cc0 (P1-rewire). G0-07 verifies.
+- D3: kernel/t1 module paths renamed (G7). Import facts re-verified below.
+- D4: Taskfile.miniapp1.yml STILL present (leadestimate lane) though its
+  miniapps/ tree is gone — likely broken; G0-03 removes the lane
+  (B1 already slated it, incl. its blind pre-remove violation).
+
+## sdk go-directive skew: FIXED
+
+- sdk/go.mod: `go 1.24` → `go 1.27.3` (1-line diff). sdk `go build ./...`,
+  `go vet ./...`, `go test ./...` all green (sdk, sdk/policy ok).
+
+## Version-const audit
+
+- kernel/doc.go `const Version = "v0.1.0"` is STALE (tag is v0.1.4).
+  Decision: audit-only here; version-stamping fix belongs to G6 release
+  mechanics (V0-G6-01 compat statement). No other tracked version consts
+  (v0.1.x hits elsewhere are historical comments).
+
+## B1 presence re-verify at base (REMOVE set)
+
+All 22 audited packages PRESENT: server, store, gateway, mcp, tools, orch,
+control, hostexec, sandbox, generate, intake, wizard, agentlaunch, models,
+invite, r0, automation, approve, pr, testrun, spike, w1pilot. G0-02/03/04
+proceed as planned. (Full per-package importer re-counts ride with each
+removal card — reverse-dep order enforced per cut.)
+
+## internal/ enumeration (all trees)
+
+- ./internal: schemaeval, testlifecycle
+- ./runtime/internal: agglock, ids, mtest, pgxadapt, tenantctx
+- kernel, t1, sdk: no internal/ trees. (G1-05 consumes this map.)
+
+## Static baseline (pre-removal, all GREEN)
+
+- `gofmt -l .` → clean. `go build ./...` → OK. `go vet ./...` → clean.
+- sdk module: build + vet + full unit tests green (post-bump).
+- No pre-existing reds at base. Any red appearing during G0 removals is a
+  removal defect until proven otherwise.
+
+## Canonical checkout
+
+Untouched throughout (87aa301 + all dirt preserved; verified: no cd-write
+outside the worktree; this log + branch live in the worktree only).
