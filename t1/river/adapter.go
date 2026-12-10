@@ -4,6 +4,25 @@
 // scheduling, and queue retries; minirun/K5–K8 own execution safety; this
 // package is the seam between them. Business logic never imports engine
 // SDKs directly (policy boundary: engine-direct).
+//
+// G1-02 seam ruling (documented split, structurally enforced — see
+// runtime/riverseam_test.go, the single enforcement point):
+//   - t1/river is the SOLE executing-client constructor (NewRunner:
+//     fencing middleware + attempt budget) and owns the tenant-auth'd
+//     free enqueue functions, the resume/sweep workers, and the arg
+//     types. No production worker wiring exists yet (test-only);
+//     when it lands it MUST build clients via NewRunner.
+//   - runtime/ never constructs executing clients: engine code holds
+//     or receives injected clients, defines workers/args, declares
+//     periodic schedules, and inserts at exactly five justified
+//     sites (each anchors tenant WITHOUT prepareEnqueue —
+//     intake-trust, in-tx validation chain, row check (×2),
+//     operator role-auth; see the allowlist test). The sole runtime
+//     construction is operator's stub-worker client (kind
+//     validation; never executes).
+//   - Stamp topology: FlowArgs/ResumeArgs embed TenantArgs (fenced
+//     D/resumes queues cancel unstamped jobs); JobArgs/BatchArgs
+//     stay unstamped on unfenced B/C clients. Pinned both ways.
 package river
 
 import (

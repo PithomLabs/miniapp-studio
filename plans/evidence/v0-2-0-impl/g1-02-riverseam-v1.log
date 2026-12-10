@@ -1,0 +1,86 @@
+# G1-02 — River seam ruling + enforcement (G1-2)
+
+Date: 2026-12-11. Branch: vision/v02-impl.
+Card: V0-G1-02 (plan §19): single-seam proof (import graph) or
+documented split + tests. Live-creds: no.
+
+## Investigation (all 9 direct-river files classified)
+
+t1/river owns: NewRunner (sole executing-client constructor:
+fencing middleware + attempt budget), Enqueue/EnqueueTx
+(tenant-verify + stamp), MigrateUp, Resume/Sweep workers,
+TenantArgs/ResumeArgs/SweepArgs. Its package contract already
+states the split ("insert-only callers build a bare client and
+use the free Enqueue functions") — but nothing enforced it, and
+no production worker wiring exists yet (test-only).
+
+runtime/ usage audit:
+- execa/start.go InsertTx — intake path; trusted-engine tenant
+  (StartHook) + intake PK/fingerprint convergence; D-kind stamped.
+- execb/deliver.go InsertTx — full in-tx validation chain
+  (permission/expiry/identity/policy/approval) + stamp.
+- execb/flow.go EnqueueResumeFor Insert — row-anchored check
+  (wf.Tenant == caller) + stamp.
+- execb/sweep.go Insert — row-anchored sweep (tenant from stored
+  rows) + stamp + version-servability gate. (Found by the new
+  enforcement test — the D1 "8 files" count missed it.)
+- operator/redrive.go Insert — operator role-auth + verified rows
+  + audit, on the stub-worker client.
+- operator.go NewClient — the SOLE runtime construction:
+  stub workers only (kind validation; never executes).
+- execa/execa.go, execb/execb.go, signals.go — hold/receive
+  injected clients; worker definitions; JobCancel/JobSnooze verbs.
+- triggers.go, sweep.go (periodic part), batch.go — periodic
+  declarations + worker definitions. No construction, no inserts.
+- deliver.go/enqueue sites stamp TenantArgs (fenced queues);
+  FlowArgs embeds TenantArgs; JobArgs/BatchArgs stay unstamped
+  (unfenced B/C posture per the D-04 topology comment).
+
+## Ruling: DOCUMENTED SPLIT, structurally enforced (not unified)
+
+Unification would be wrong: the two sides own different concerns
+(lifecycle/middleware/tenancy vs engine workers/inserts), and the
+direct inserts each carry a non-bypassable tenant anchor that
+prepareEnqueue's operators-table check cannot replace (intake-PK,
+in-tx chain, row equality, operator role-auth). The ruling is
+recorded in t1/river/adapter.go's package doc; enforcement lives
+in runtime/riverseam_test.go (single point; runtime sees both
+modules — t1 cannot, dependency direction forbids it).
+
+## Enforcement (all hermetic, all green)
+
+- TestRiverClientConstructionSeam: NewClient in non-test code
+  exactly at t1/river/adapter.go + operator.go; operator's
+  workers asserted ALL stubWorker (positive control included).
+- TestRiverDirectInsertAllowlist: five justified sites pinned
+  with per-site anchors; new sites fail closed. Needle scoped to
+  files importing riverqueue (bare `.Insert(` matches journal/
+  audit services — found live: receipts.go false positive).
+- TestRiverStampTopology: compile-time embed assertions (Flow/
+  Resume/Sweep) + reflect absence pins (Job/Batch).
+- Pre-existing pins reused (not duplicated): middleware wiring,
+  MaxAttempts budget, missing/forged-tenant cancels.
+
+## Files
+
+- t1/river/adapter.go (ruling record, comment-only).
+- runtime/riverseam_test.go (NEW: 3 enforcement tests).
+- Taskfile.runtime.yml pins 47/235/6 → 50/235/6 (+3 pass =
+  exactly the new tests; verified, no drift).
+
+## Gates (observed)
+
+- Seam tests: 3/3 PASS (exit 0).
+- runtime:test hermetic: 50/235/6 clean, exit 0.
+- t1:test: 178/22/1 clean, exit 0 (unchanged).
+- runtime:test:db NOT rerun (no production-code change: one
+  comment + hermetic tests + pins only).
+
+## Residuals
+
+- Production worker wiring (NewRunner + fenced queues) lands
+  with the G4/production surface — the construction test will
+  force it through the seam when it does.
+- prepareEnqueue's VerifyTenant vs per-site anchors: the split
+  is deliberate (different trust roots); any NEW insert site
+  must justify its anchor in the allowlist test.
