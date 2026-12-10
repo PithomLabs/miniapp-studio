@@ -5,13 +5,11 @@ package main
 //	studio dev diag-roles  # role-capability booleans for studio_lookup (secret-free diagnostic)
 //	studio dev setup       # Neon preflight: metadata, endpoint binding, TLS, live version
 //	studio dev doctor      # diagnose toolchain, endpoint, database, migrations
-//	studio dev init        # ensure the shared dev database (idempotent;
-//	                         explicit --db-name provisions scratch instead)
 //	studio dev reset       # drop stale run databases (scoped, explicit)
 //	studio dev test        # run the test suite through one entry point
 //	studio dev fingerprint # machine-readable environment record
 //
-// Every verb reuses the dbenv + store packages shared with the test
+// Every verb reuses the dbenv + pgutil packages shared with the test
 // harness — the CLI never reimplements endpoint policy, provisioning,
 // grants, or migration logic. DSNs arrive via TEST_DATABASE_URL or
 // --dsn-file and are never printed; errors pass through redactDSN.
@@ -228,7 +226,7 @@ func runDevSetup(args []string) error {
 		return redactDSN(fmt.Errorf("dev setup: %w", err), dsn)
 	}
 	fmt.Printf("server:   %s (num %d, %d extensions)\n", info.Version, info.VersionNum, len(info.Extensions))
-	fmt.Println("dev setup: preflight passes — next: studio dev doctor, then studio dev init")
+	fmt.Println("dev setup: preflight passes — next: studio dev doctor, then task dev:test")
 	return nil
 }
 

@@ -127,7 +127,6 @@ task --list            # every documented entry point
 
 go build ./...         # root module
 task kernel:test       # kernel T1: format + vet + full -race suite (no DB)
-task mcp:test          # MCP/tool unit suites (live legs skip without a DB binding)
 # Reference Miniapp suites moved to PithomLabs/miniapps (P1-later):
 #   task --dir <miniapps-checkout> mompop:test       # format + vet + full -race suite (DB legs skip)
 #   task --dir <miniapps-checkout> mompop:host:test  # Docker-backed host suite
@@ -136,7 +135,6 @@ task mcp:test          # MCP/tool unit suites (live legs skip without a DB bindi
 # Database-backed work (needs the owner-provisioned Neon binding):
 task dev:setup         # preflight: metadata, endpoint, TLS, live version
 task dev:doctor        # diagnose toolchain, endpoint, database, migrations
-task dev:init          # ensure the shared dev database (idempotent)
 ```
 Testing is local-first: `task dev:test` runs the complete gate on
 disposable Docker PG18 (no Neon); `task dev:test:neon` runs the
@@ -151,19 +149,25 @@ Run `task policy:check` before adding or changing any dependency.
 
 | Path | Contents |
 |---|---|
-| `cmd/studio/` | The `studio` CLI (`serve`, `migrate`, `gateway`, `dev`, `app`, `mcp`, …) |
+| `cmd/studio/` | The `studio` CLI (`dev`, `config`, `contract`, `flow`) |
 | `kernel/` | Separate Go module: K1–K8 execution kernel + canonical Postgres adapter (`pgstore/`) + conformance suites (`kerneltest/`) |
 | `t1/` | Separate Go module: Miniapp application-support catalogue (15 packages, locked) |
-| `miniapps/mom_n_pop/estimator/` | Reference Miniapp (own module): Classes A–D, UI, workers, independence battery |
-| `mcp/`, `tools/` | Studio MCP server and agent tool implementations |
-| `gateway/` | Agent Gateway (Sprite-side command handling, supervision, outbox) |
-| `server/`, `store/` | Control-plane services and persistence |
-| `admit/`, `approve/`, `grants/` | Admission, approvals, authorization |
-| `dbenv/`, `secrets/`, `broker/` | Environment binding, credential registry, lease broker |
+| `sdk/`, `runtime/` | Separate Go modules: v3 authoring SDK + execution runtime |
+| `gateway/` | Supervisor process/Runner remnant (Studio-internal) |
+| `grants/`, `broker/`, `receipts/` | Authorization, lease broker, audit ledger (per-package migration chains) |
+| `pgutil/`, `dbenv/`, `testdb/` | Pool/migrate primitives, environment binding, test provisioning |
+| `admit/`, `connector/`, `deploy/` | Admission, connection/capability contracts, trusted releaser |
+| `secrets/`, `secretspan/` | Credential registry + span redaction |
+| `spec/`, `flowtranslate/`, `wireschema/` | Intent record, flow translation, wire shapes |
+| `fly/` | Fly/Sprites placement surface |
 | `scripts/` | Executable operations (each area pairs scripts with Taskfile targets) |
-| `e2e/` | End-to-end suites |
 | `docs/` | Architecture, ADRs, contracts, evidence records |
 | `plans/` | Work plans, trackers, and versioned evidence bundles |
+
+Reference Miniapps live in `PithomLabs/miniapps` (P1-later; pinned via
+`.miniapps-pin`). The v1 control plane (`server/`, `store/`), agent
+surface (`mcp/`, `tools/`, Gateway command handling), and `e2e/` suites
+were retired in v0.2.0 G0.
 
 ## Docs index
 

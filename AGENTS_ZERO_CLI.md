@@ -83,7 +83,7 @@ plus the single next owner action.
 ## 4. Execution and verification
 
 - Prefer repository-provided workflows: `task --list` first, then
-  the narrowest target that fits (`kernel:test`, `mcp:test`,
+  the narrowest target that fits (`kernel:test`, `dev:check`,
   `dev:test`, area gates). Ad-hoc shell is for probing, not for
   procedures anyone must repeat.
 - Verify your own work by executing it: build, run the affected

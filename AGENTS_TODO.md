@@ -76,7 +76,7 @@ is covered twice; none is covered zero times.
   skip identity + reason enforced by
   `scripts/ci/skip-allowlist.txt` (both directions).
 - Root DB lane (`task release:gates:db` → `dev test
-  --db-only`, local PG18, never CI): the 20
+  --db-only`, local PG18, never CI): the 5
   `dbTestPackages`; completeness test forbids unlisted
   testdb importers.
 - Nested hermetic legs (`task kernel:test`, `t1:test`,
@@ -84,16 +84,13 @@ is covered twice; none is covered zero times.
   job + release hermetic umbrella): exact pass/skip/
   pkskip pins via `scripts/ci/countcheck.py` (drift
   either direction fails; curate pins with reason).
-  `mcp:test` is root-module and additionally covered by
-  the root allowlist identities.
 - Nested self-provisioning DB legs (`task runtime:test:db`,
   `task mompop:host:test`; CI nested-db job): Docker
   PG, no credentials needed; run automatically.
 - Owner-terminal DB legs (NEVER automated, NEVER in CI,
   transcript-per-release required):
   `kernel:test:db`, `t1:test:db`, `mompop:test:db`
-  (Neon/owner-held bindings); `e2e/boundary_b`
-  (BOUNDARY_* env, runbook in its doc.go); Neon T2 legs.
+  (Neon/owner-held bindings); Neon T2 legs.
   Their PASS may only be claimed from a filed,
   endpoint-attributed transcript of an explicit run —
   never inherited from hermetic green.

@@ -87,8 +87,8 @@ general secret detection.
 `rotating` marks values with a defined rotation path (gateway org
 secret, Sprites token); `session` is reserved for broker-issued
 tenant credentials. Rotation procedures live with their owners
-(`docs/dev-serve.md` for the app role); this registry only declares
-which keys rotate.
+(owner-terminal app-role rotation is a G1 item post-G0); this
+registry only declares which keys rotate.
 
 ## Fly destinations
 
