@@ -41,8 +41,9 @@ func waitLeaseExpired(t *testing.T, st idempotency.Store, k idempotency.Key) {
 
 // CheckFencedLeases pins K6 fenced leases over any Store:
 // generations, expiry-gated single-winner adoption, renewal
-// matching, decided refusal, fence checks, TTL validation, and
-// unknown-key behavior.
+// matching, decided refusal, terminal-write refusal
+// (result-after-cancel: first outcome stands), fence checks, TTL
+// validation, and unknown-key behavior.
 func CheckFencedLeases(t *testing.T, name string, newStore func() idempotency.Store) {
 	t.Helper()
 	ctx := context.Background()
@@ -114,6 +115,35 @@ func CheckFencedLeases(t *testing.T, name string, newStore func() idempotency.St
 	decOut, err := st.Adopt(ctx, key("dec"), time.Minute)
 	if !errors.Is(err, idempotency.ErrAlreadyDecided) || !decOut.Completed || string(decOut.Result) != "done" {
 		t.Fatalf("%s: decided adopt = %+v %v", name, decOut, err)
+	}
+	// Terminal writes refuse with ErrAlreadyRecorded (result-after-
+	// cancel: first outcome stands; late writers read instead).
+	// Complete-twice, either cross-direction, and Fail-twice.
+	if err := st.Complete(ctx, key("dec"), []byte("late")); !errors.Is(err, idempotency.ErrAlreadyRecorded) {
+		t.Fatalf("%s: complete-twice = %v", name, err)
+	}
+	if err := st.Fail(ctx, key("dec"), "late"); !errors.Is(err, idempotency.ErrAlreadyRecorded) {
+		t.Fatalf("%s: fail-after-complete = %v", name, err)
+	}
+	heldF, _, err := st.Claim(ctx, key("fin"), time.Minute)
+	if err != nil || !heldF {
+		t.Fatal(err)
+	}
+	if err := st.Fail(ctx, key("fin"), "nope"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Complete(ctx, key("fin"), []byte("late")); !errors.Is(err, idempotency.ErrAlreadyRecorded) {
+		t.Fatalf("%s: complete-after-fail = %v", name, err)
+	}
+	if err := st.Fail(ctx, key("fin"), "again"); !errors.Is(err, idempotency.ErrAlreadyRecorded) {
+		t.Fatalf("%s: fail-twice = %v", name, err)
+	}
+	// Terminal writes on unknown keys report NoClaim (both Stores).
+	if err := st.Complete(ctx, key("ghost"), []byte("x")); !errors.Is(err, idempotency.ErrNoClaim) {
+		t.Fatalf("%s: ghost complete = %v", name, err)
+	}
+	if err := st.Fail(ctx, key("ghost"), "x"); !errors.Is(err, idempotency.ErrNoClaim) {
+		t.Fatalf("%s: ghost fail = %v", name, err)
 	}
 	// Renewal extends on generation match, fences otherwise.
 	heldR, rout, err := st.Claim(ctx, key("ren"), 200*time.Millisecond)

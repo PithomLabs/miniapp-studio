@@ -294,11 +294,13 @@ func TestGoldenSchemaEquivalence(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='studio' AND p.proname='invitation_reactivation_revoke'`).Scan(&n); err != nil || n != 0 {
 		t.Errorf("excluded function present: n=%d err=%v", n, err)
 	}
-	// Chain versions pinned.
+	// Chain versions pinned (deliberate: the golden JSON proves the
+	// v1-transcribed surface byte-exact; broker v2 adds budgets, a new
+	// table outside the pinned transcription — re-pin, don't weaken).
 	if v, _, err := grants.CurrentVersion(ctx, pool); err != nil || v != 1 {
 		t.Errorf("grants version = %d, %v; want 1", v, err)
 	}
-	if v, _, err := broker.CurrentVersion(ctx, pool); err != nil || v != 1 {
-		t.Errorf("broker version = %d, %v; want 1", v, err)
+	if v, _, err := broker.CurrentVersion(ctx, pool); err != nil || v != 2 {
+		t.Errorf("broker version = %d, %v; want 2", v, err)
 	}
 }

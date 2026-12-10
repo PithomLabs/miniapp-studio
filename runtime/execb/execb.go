@@ -159,6 +159,14 @@ func (h *Host) BindRiverClient(c *river.Client[pgx.Tx]) {
 	h.river = c
 }
 
+// BindBudgets arms the effect-time hard-budget gate: every fx
+// provider send checks (tenant, capability) against the broker
+// budget rows on pool (absent row = unbounded; spent >= cap =
+// hold, never send). Unbound Hosts skip the gate (nil checker).
+func (h *Host) BindBudgets(pool *pgxpool.Pool) {
+	h.fx.Budgets = fx.BrokerBudgets(pool)
+}
+
 // BindCapability registers a capability implementation with its
 // declaration (fail-fast on declaration violations).
 func BindCapability[Req, Resp any](h *Host, cap sdk.Capability[Req, Resp], decl sdk.CapabilityDeclaration, conn *fx.Conn) error {

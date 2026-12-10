@@ -196,7 +196,7 @@ func ensureRoleWithPassword(ctx context.Context, owner *pgxpool.Pool, role, pass
 // workload bindings + ceremonies carry no application grant by design
 // (lookup-owned or function-mediated), so they are deliberately absent.
 var fwNoDeleteTables = []string{
-	"broker_credentials", "broker_leases",
+	"broker_credentials", "broker_leases", "broker_budgets",
 	"capability_grants",
 }
 

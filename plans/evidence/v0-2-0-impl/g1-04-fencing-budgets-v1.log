@@ -1,0 +1,98 @@
+# G1-04 — fencing primitives + hard-budget wiring (G1-5)
+
+Date: 2026-12-11. Branch: vision/v02-impl.
+Card: V0-G1-04 (plan §19): primitive contract + line + conformance;
+hard budgets pause new cost-bearing work. Live-creds: no.
+
+## Part A — fencing contract (mechanics owned, policy downstream)
+
+Found: K6 Store (Claim/Complete/Fail/Lookup/Adopt/Renew + Fence)
+complete + conformance-batteried on BOTH Stores — except terminal
+writes, where the two Builds DIVERGED (Memory: untyped error;
+pgstore: untyped error via reconcileMiss). Result-after-cancel had
+no typed contract.
+
+Implemented:
+- ErrAlreadyRecorded sentinel: terminal-is-terminal on every
+  Store (first outcome stands; late writers read instead).
+  Memory + pgstore return it (op-wrapped); fence conformance
+  extended (complete-twice, both cross-directions, fail-twice,
+  ghost writes → ErrNoClaim).
+- G1-04 line recorded in the idempotency package doc: framework
+  owns mechanics (claim/lease/generation/fence/renew/adopt/
+  terminality + minirun renewal/cancel helpers); Role 2b
+  takeover/hand-back POLICY is downstream Miniapp logic on these
+  primitives exclusively (no raw kernel SQL, no wall-clock
+  ownership, no second lease scheme).
+- Verified already-pinned (untouched): expiry/adopt/renew/ghost/
+  race conformance, fencing middleware wiring + budget + missing/
+  forged-tenant cancels.
+
+## Part B — hard budgets (broker store + fx gate + host bind)
+
+- broker/migrations/000002_budgets: broker_budgets(tenant, scope,
+  cap/spent minor units) + tenant RLS (ENABLE+FORCE) + app grants
+  (no DELETE — matches the fw mirror, extended).
+- broker/budget.go (pool funcs, no KEK): Get/Set/RecordSpend/Check
+  + BudgetExhaustedError. Absent row = unbounded (explicit
+  adoption); spent >= cap = hard pause. All ops via InTenantTx
+  (inviolable rule). RecordSpend is the tested G2-Mint hook.
+- runtime/fx/budget.go: BudgetChecker interface (capability-keyed)
+  + broker-backed impl (fx→broker edge; runtime→root direction
+  preserved). Driver.Budgets field (nil = unchecked, existing
+  flows byte-identical).
+- fx wiring (oneProviderTry, after authz, before EVERY send):
+  exhaustion → tryUnknown with cause + noSendMarker (NOT terminal
+  — funding unpauses; NOT retryable-now — never hammer a pause;
+  K7 holds via Ambiguous; redelivery re-checks).
+- execb.BindBudgets(pool): one-line host injection.
+- runtime/go.mod +tidy: +2 indirect (miniapp, migrate via the new
+  broker edge). NOTE: plain `go mod tidy` in runtime/ ALSO trips
+  the pre-existing t1-pin residual (t1/river tests import deleted
+  store/ under the ../ replace); used -e, adds verified clean.
+  Resolves with the recorded t1 pin-advance.
+
+## Tests (all green)
+
+- Fence conformance extensions: memory (kernel:test) + pg
+  (TestK6FencesPostgres on disposable Docker PG18) PASS.
+- broker/budget_test.go (4 DB tests): absent-unbounded (+
+  spend-tracks-nothing), cap-pauses (+raise-unpauses),
+  tenant separation, negative/zero refusals. PASS in P7.
+- fx budget legs (4 DB tests): exhausted holds zero-send with
+  cause+marker evidence, checker-error holds, nil sends,
+  full-stack composed (baseline+roles+broker.Migrate in-module:
+  unbounded sends → exhausted holds → funded sends). PASS live.
+- execb BindBudgets pin (hermetic). PASS.
+- Golden re-pin: broker v1→v2 (deliberate; golden still proves
+  the v1 transcription byte-exact; budgets additive outside it).
+
+## Files
+
+- kernel/idempotency/idempotency.go (sentinel + line doc).
+- kernel/kerneltest/fences.go (terminal-write conformance).
+- kernel/pgstore/pgstore.go (sentinel via reconcileMiss).
+- broker/migrations/000002_budgets.{up,down}.sql (NEW).
+- broker/budget.go + budget_test.go (NEW).
+- dbenv/provision.go (mirror += broker_budgets).
+- pgutil/schema_golden_test.go (broker v2 re-pin).
+- runtime/fx/budget.go + budget_test.go (NEW), fx.go (gate).
+- runtime/execb/execb.go (BindBudgets) + budget_bind_test.go.
+- runtime/go.mod/go.sum (2 indirect), Taskfile.runtime.yml
+  pins 49/236/6 → 50/240/6 (+1 pass/+4 skip, verified).
+
+## Gates (observed)
+
+- kernel:test: 200/53/8 clean (memory conformance + pins).
+- TestK6FencesPostgres (Docker PG18): PASS, reaped.
+- Root P7: pass=242 fail=0 skip=3 (238 + 4 budget), exit 0.
+- runtime:test hermetic: 50/240/6 clean (pins updated).
+- policy:check + dev:check: green.
+- runtime:test:db full suite: exit 0, all packages ok
+  (fencing + budget + bind + pin churn regression-clean).
+
+## Residuals
+
+- Spend RECORDING wires in G2 Mint (RecordSpend ready + tested).
+- Capability→provider rollups (G2) reuse the scope seam as-is.
+- t1 pin-advance resolves the runtime-tidy -e wart (recorded G0).

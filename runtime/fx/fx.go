@@ -85,6 +85,8 @@ type Driver struct {
 	Clock  retry.Clock
 	Sleep  retry.Sleeper
 	Lease  time.Duration
+	// Budgets gates cost-bearing sends (nil = unchecked).
+	Budgets BudgetChecker
 	// capResp maps capability ID → deployed Resp wireschema
 	// (F-04: bind-time truth for erased replay comparisons;
 	// wire-up only — reads are turn-concurrent, writes never).
@@ -596,6 +598,19 @@ func (d *Driver) oneProviderTry[Req, Resp any](ctx context.Context, conn *Conn, 
 			return nil, tryTerminal, fmt.Sprintf("denied: %v; %s", aerr, noSendMarker)
 		}
 		return nil, tryUnknown, fmt.Sprintf("authz infra: %v; %s", aerr, noSendMarker)
+	}
+	// Hard-budget gate (G1-04): after authz (denied calls never
+	// spend), before EVERY send (retries included). Exhaustion
+	// maps to tryUnknown — NOT terminal (funding unpauses) and
+	// NOT retryable-now (never hammer a paused budget): the K7
+	// loop holds via Ambiguous and redelivery re-checks. The
+	// noSendMarker proves zero provider contact (this is a
+	// pause, not an ambiguous send — forensics distinguish by
+	// the marker + reason).
+	if d.Budgets != nil {
+		if berr := d.Budgets.CheckBudget(ctx, call.Tenant, call.Cap.Ref().ID); berr != nil {
+			return nil, tryUnknown, fmt.Sprintf("budget exhausted: %v; %s", berr, noSendMarker)
+		}
 	}
 	eid := sdk.EffectID(call.Key)
 	got, cerr := call.Cap.Call(ctx, conn, call.Req, eid)

@@ -379,5 +379,5 @@ func (st *IdempotencyStore) reconcileMiss(ctx context.Context, k idempotency.Key
 	if n == 0 {
 		return idempotency.ErrNoClaim
 	}
-	return fmt.Errorf("kernel: idempotency result already recorded (%s refused)", op)
+	return fmt.Errorf("kernel: idempotency %s refused: %w", op, idempotency.ErrAlreadyRecorded)
 }
