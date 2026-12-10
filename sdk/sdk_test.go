@@ -182,3 +182,48 @@ func TestSiteFor(t *testing.T) {
 		}()
 	}
 }
+
+func TestAsyncVersionFloor(t *testing.T) {
+	// G1-10: async operations (Job/Batch/Flow) require
+	// Spec.Version >= 1; sync operations accept Version 0.
+	key := func(in In) string { return in.ID }
+	cases := map[string]func(*App){
+		"job": func(a *App) {
+			Job[In](a, "j", Spec[In]{Permission: "j", LogicalKey: key}, nil)
+		},
+		"batch": func(a *App) {
+			Batch[In](a, "b", Spec[In]{Permission: "b", LogicalKey: key}, nil)
+		},
+		"flow": func(a *App) {
+			Flow[In, string](a, "f", Spec[In]{Permission: "f", LogicalKey: key}, nil)
+		},
+	}
+	for name, fn := range cases {
+		func() {
+			defer func() {
+				r := recover()
+				if r == nil {
+					t.Fatalf("%s: no panic", name)
+				}
+				msg, _ := r.(string)
+				if !strings.Contains(msg, "Version >= 1") {
+					t.Fatalf("%s: wrong panic %q", name, r)
+				}
+			}()
+			fn(New("demo"))
+		}()
+	}
+	// Sync operations accept a zero Version.
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Fatalf("sync zero version panicked: %v", r)
+			}
+		}()
+		a := New("demo")
+		Query[In, string](a, "q", Spec[In]{Permission: "q"}, Unkeyed(),
+			func(ctx Reader, q In) (string, error) { return "", nil })
+		Command[In, string](a, "c", Spec[In]{Permission: "c", LogicalKey: key},
+			func(ctx Writer, in In) (string, error) { return "", nil })
+	}()
+}

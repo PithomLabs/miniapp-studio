@@ -1,0 +1,83 @@
+# V0-G1-10 API versioning scheme — evidence v1
+
+Target SHA: 5550494 (base) → G1-10 commit (this work)
+Module: sdk, t1, runtime (nested modules; root + kernel untouched)
+
+## Scheme
+
+Module-level contract generation consts (new):
+
+- `sdk.APIVersion = 3` (sdk/sdk.go)
+- `t1.APIVersion = 3` (t1/api.go, NEW — t1 root gains its first export)
+- `runtime.APIVersion = 3` (runtime/api.go, NEW — runtime root gains
+  its first export + first package doc)
+
+3 = API v3 (interface_consolidated_v3.md). The three framework
+modules evolve the contract in lockstep; a generation bump is an
+owner-approved breaking change with compat analysis, never a
+silent edit. Naming aligns with the existing precedent
+`connector.Descriptor.APIVersion` ("api_version" contract-compat
+version); the connector domain stays at its own generation 1 —
+no coupling, deliberate name consistency only.
+
+Two version layers, explicitly separated:
+
+- Generation (module consts): WHICH contract. Cross-checked equal.
+- Per-operation Version (Spec.Version, execb bound flows,
+  adoption pins): async routing WITHIN a generation. Servability
+  is per-operation (versionServable); skew parks with
+  VersionHoldSnooze — no global >max refusal exists or is wanted
+  at the module layer (a runtime serves the versions it bound,
+  not a global ceiling).
+
+## Compat tests (new)
+
+1. `TestContractVersionAgreement` (runtime/api_test.go):
+   sdk == t1 == runtime == 3; fails on generation skew.
+2. `TestAsyncVersionFloor` (sdk/sdk_test.go): Job/Batch/Flow with
+   Version 0 panic with "Version >= 1" (message-asserted, not
+   just any panic); sync Query/Command accept Version 0.
+   (Batch/Flow floor was untested; Job floor already covered by
+   TestRegisterFailFast "async no version".)
+3. Identity Rule 5 (version MUST NOT scope digests): NO new test
+   needed — pinned structurally by ids.TestGoldenVectors, whose
+   EffectID/StepID vectors are byte-exact for fixed inputs and
+   whose derivation takes no version parameter. Verified the
+   golden assertions exist and pass.
+
+## Freeze impact (deliberate, reviewed)
+
+- sdk golden: +doc paragraph + `const APIVersion = 3` (pure addition).
+- t1 golden: new "PACKAGE ." section (root doc + const).
+- runtime golden: new "PACKAGE ." section (root doc + const).
+- t1/runtime frozen sets gain "."; the completeness leg's
+  root-skip becomes root-list (was "no exports", now exports
+  APIVersion). All golden diffs insertions-only (62+/0-),
+  every hunk intended.
+- Root-cause note: `const` before the import block is a Go
+  syntax error — consts live below imports (sdk fix during
+  implementation).
+
+## Gates (this session, worktree)
+
+- sdk: `go vet` clean; `go test ./...` ok (sdk, sdk/policy).
+- t1: `go vet ./...` clean; `go test ./...` all 16 packages ok.
+- runtime: `go vet ./...` clean; `go test ./...` all ok
+  (incl. TestExportFreeze, TestContractVersionAgreement,
+  ids golden vectors).
+- gofmt: clean.
+
+## Carried (unchanged code paths)
+
+- runtime DB leg: green at 5550494 (G1-09); G1-10 touches no
+  DB code path (root const + hermetic tests only).
+- Root module `task dev:test`, hermetic gate, kernel: untouched
+  by this card; greens carried from 5550494.
+- Kernel deliberately excluded from the const scheme (K1–K8
+  primitives evolve independently; V3 card names sdk/runtime/t1).
+
+## Residuals
+
+- Generation-bump procedure (compat analysis template) is a G6
+  release concern, not this card.
+- No PG19 lane/digest/CI work (PG18-only per V3).

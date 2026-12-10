@@ -8,10 +8,11 @@ package runtime
 // diff (every hunk intended + compat-analyzed), then commit golden
 // + code together. Never regenerate blindly to silence red.
 //
-// Frozen set: the 7 API packages. Deliberately excluded:
-// internal/* (non-public by construction — G1-05 internal map),
-// cmd/* (operator CLIs, not importable APIs), and the test-only
-// module root (seam tests, no exports). Toolchain note: `go doc`
+// Frozen set: the 7 API packages plus the module root, which
+// exports the G1-10 contract-generation const (APIVersion).
+// Deliberately excluded: internal/* (non-public by
+// construction — G1-05 internal map) and cmd/* (operator CLIs,
+// not importable APIs). Toolchain note: `go doc`
 // rendering can shift across Go releases (floor go 1.27); a
 // toolchain bump that re-renders needs one reviewed regeneration,
 // same as any amend.
@@ -30,6 +31,7 @@ import (
 // module, in golden order. A package missing here fails the
 // completeness leg (add it deliberately with its golden).
 var frozenExportPackages = []string{
+	".",
 	"./acc",
 	"./execa",
 	"./execb",
@@ -59,7 +61,8 @@ func TestExportFreeze(t *testing.T) {
 		rel := strings.TrimPrefix(line, modPath)
 		rel = strings.TrimPrefix(rel, "/")
 		if rel == "" {
-			continue // test-only module root (no exports)
+			listed = append(listed, ".") // module root exports APIVersion (G1-10)
+			continue
 		}
 		if strings.HasPrefix(rel, "internal/") || strings.HasPrefix(rel, "cmd/") {
 			continue // deliberately unfrozen (see header)

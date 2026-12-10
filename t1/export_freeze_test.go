@@ -8,8 +8,9 @@ package t1
 // diff (every hunk intended + compat-analyzed), then commit golden
 // + code together. Never regenerate blindly to silence red.
 //
-// Frozen set: the locked catalogue (14 API packages; doc-only
-// module root excluded — no exports). Toolchain note: `go doc`
+// Frozen set: the locked catalogue (14 API packages) plus the
+// module root, which exports the G1-10 contract-generation
+// const (APIVersion). Toolchain note: `go doc`
 // rendering can shift across Go releases (floor go 1.27); a
 // toolchain bump that re-renders needs one reviewed regeneration,
 // same as any amend.
@@ -28,6 +29,7 @@ import (
 // module, in golden order. A package missing here fails the
 // completeness leg (add it deliberately with its golden).
 var frozenExportPackages = []string{
+	".",
 	"./approvals",
 	"./config",
 	"./durable",
@@ -65,7 +67,8 @@ func TestExportFreeze(t *testing.T) {
 		rel := strings.TrimPrefix(line, modPath)
 		rel = strings.TrimPrefix(rel, "/")
 		if rel == "" {
-			continue // doc-only module root (no exports)
+			listed = append(listed, ".") // module root exports APIVersion (G1-10)
+			continue
 		}
 		listed = append(listed, "./"+rel)
 	}

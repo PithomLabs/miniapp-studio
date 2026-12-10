@@ -1,3 +1,31 @@
+===== PACKAGE . =====
+package t1 // import "github.com/PithomLabs/miniapp-studio/t1"
+
+Package t1 is the reusable Miniapp application mechanics layer (Tier 1):
+narrow, app-meaning-free packages that generated Miniapps import
+directly. Locked catalogue (12 core + 4 capability for v0.1.0); see
+plans/prompt77/v0-1-plan-v1.md §4.
+
+Slot map: every catalogue package lives here EXCEPT minirun, whose slot is
+satisfied directly by frozen kernel/minirun (no wrapper, no duplicate authority
+— documented, not reimplemented).
+
+Rules: no app meaning, no second authority (auth/scheduler/ retry/workflow
+belong to K3/K7/River/Durable), no Studio imports (compiler-enforced: separate
+module), versioned as one module via tags. Catalogue changes need explicit ADR +
+need + cross-Miniapp reuse justification.
+
+CONSTANTS
+
+const APIVersion = 3
+    APIVersion is the implemented API contract generation (3 = API v3,
+    interface_consolidated_v3.md). Framework modules (sdk, t1, runtime) evolve
+    the contract in lockstep; any generation bump is an owner-approved breaking
+    change recorded with a compat analysis, never a silent edit.
+
+    Per-operation versions (bound flows, adoption pins) route compatibility
+    WITHIN a generation; see sdk.APIVersion and Identity Rule 5.
+
 ===== PACKAGE ./approvals =====
 package approvals // import "github.com/PithomLabs/miniapp-studio/t1/approvals"
 
