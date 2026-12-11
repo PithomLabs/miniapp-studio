@@ -1,0 +1,61 @@
+# Prompt31 bounded remediation (R-1/R-2) — evidence v1
+
+Base: f9726e3 (pre-G6 stop). Authority: prompt31.md (owner
+downgrades Prompt30 APPROVE to PASS WITH REMEDIATIONS on
+exactly two findings; G5-02/03/05/06 + G4 assessment accepted
+and untouched).
+
+## R-2 — duplicate check: rejection (commit e0f3d48)
+
+Root cause: parseTaskfileCmds broke out of the scan at the
+first cmds dedent (or at leaving the first check task), so a
+second `check:` definition was never observed — while the
+installed `task` executes the LAST definition. Validator could
+vouch for a first-complete block that never runs (reviewer's
+executed reproduction, adv_review_prompt30.md).
+Fix: parser scans the whole file counting `check:` keys at
+task indent; duplicateCheck is reported and
+ValidateFrameworkComposition fails with an explicit
+duplicate-definition error regardless of either block's
+completeness. Collection still comes from the first check
+block (moot once duplicates are rejected).
+Executed tests (TestFrameworkCompositionDuplicateCheckRejected):
+first-complete/second-incomplete REJECTED (the reproduced
+evasion), first-incomplete/second-complete REJECTED,
+duplicate-complete REJECTED, single-check still clean.
+Pre-existing E-1 decoy/foreign/flow protections unchanged
+(full policy suite PASS).
+
+## R-1 — charter amendment completeness (this commit)
+
+Root cause: enumeration grep was `PG19` only; charter line 236
+spells "PostgreSQL 19" in the §4.5 topology sentence, so the
+draft missed the 14th site and its zero-hit criterion could
+not detect it. Broad pattern
+(PG19|PostgreSQL 19|postgres:19|19-alpine, case-insensitive)
+counted independently this session: 14 lines (37, 236, 246,
+248, 250, 265, 286, 292, 331, 337, 468, 486, 488, 508).
+Fix: clause 14 inserted for line 236 (items renumbered in
+charter order); zero-hit criterion replaced with the broad
+pattern; tracker count 13->14; correction appended to
+g507-charter-v1.log (history preserved, not rewritten).
+Charter file untouched (git diff on charter empty across this
+remediation); approval block remains blank.
+
+## Gates (observed this session)
+
+- go test ./policy/ -run TestFramework: PASS (incl. shipped
+  manifest validation through hardened parser).
+- Full task framework:check at final remediation HEAD:
+  see acceptance run recorded in this commit's companion
+  evidence update / session log (EXIT 0 required; counts
+  unchanged: kernel 203/54/7, sdk 29/0/0, runtime 63/262/6,
+  t1 217/22/0, P7 249/0/3).
+- Container inventory empty after composed runs.
+
+## Status
+
+R-1/R-2 remediated at code+doc level; pending narrow
+independent re-review (prompt32). Verdict remains
+PASS WITH REMEDIATIONS until that APPROVE. No push/PR/merge/
+G6/hosted ops; charter/TB approvals remain owner's.

@@ -40,3 +40,16 @@ recorded in charter draft clause 3 and tracker).
 G5-07 COMPLETE as preparation: amendment draft ready for owner
 signature; manifest final regen at acceptance. G5-04 recorded
 as separately owner-authorized (not executed).
+
+## Correction (Prompt31 R-1, appended post-Prompt30 review)
+
+The "13 PG19 clause sites" count above is WRONG by one: line 236
+("Docker PostgreSQL 18 + Docker PostgreSQL 19") spells the
+version out, so the PG19-only grep used for enumeration missed
+it. Broad pattern (PG19|PostgreSQL 19|postgres:19|19-alpine,
+case-insensitive) finds 14 charter lines: 37, 236, 246, 248,
+250, 265, 286, 292, 331, 337, 468, 486, 488, 508. The draft now
+carries clause 14 for line 236 (renumbered in charter order)
+and its zero-hit criterion uses the broad pattern. Tracker
+count corrected likewise. Charter untouched; approval block
+still blank.

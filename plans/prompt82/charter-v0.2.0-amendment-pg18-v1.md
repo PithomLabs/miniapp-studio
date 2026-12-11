@@ -24,49 +24,60 @@ the charter file itself is never edited in place.
 1. **Charter line 37** (scope bullet): "Docker PG18/PG19 local
    compatibility" → "Docker PG18 local compatibility (PG19
    deferred post-v0.2.0; no lane, digest, or claim)".
-2. **Line 246** (dual mandatory lanes): both lanes mandatory →
+2. **Line 236** (§4.5 topology): "Local development/test:
+     Docker PostgreSQL 18 + Docker PostgreSQL 19 → deployed
+     Miniapps: Neon PostgreSQL." → "Local development/test:
+     Docker PostgreSQL 18 → deployed Miniapps: Neon PostgreSQL.
+     (PG19 deferred post-v0.2.0: no local PG19 lane, digest, or
+     claim.)" (Prompt30 R-1: this site spells "PostgreSQL 19",
+     missed by the original PG19-only enumeration.)
+3. **Line 246** (dual mandatory lanes): both lanes mandatory →
    "Docker PG18 is the sole required local lane. PG19 is
    deferred post-v0.2.0: no v0.2.0 lane, digest, CI job, or
    compatibility claim. A hermetic Go test run does not
    establish DB-backed test success."
-3. **Line 248** (downstream alignment gap): framework target was
+4. **Line 248** (downstream alignment gap): framework target was
    PG18/PG19 dual → "The framework target is PG18-only for
    v0.2.0, matching the downstream PG18 Docker harness; no
    downstream PG19 conformance is required or claimed. Any
    future downstream PG19 adoption is a separately
    owner-authorized change (V5-04 scope), never a silent edit."
-4. **Line 250** (container contract scope): "All PG18/PG19
+5. **Line 250** (container contract scope): "All PG18/PG19
    containers" → "All PG18 containers (the only local lane);
    PG19 containers are not provisioned in v0.2.0."
-5. **Line 265** (state management row): "Local PG18/PG19" →
+6. **Line 265** (state management row): "Local PG18/PG19" →
    "Local Docker PG18".
-6. **Line 286** (Factor IV row): "PG18/PG19 local tests" →
+7. **Line 286** (Factor IV row): "PG18/PG19 local tests" →
    "PG18 local tests".
-7. **Line 292** (Factor X row): "PG18/PG19 local plus Neon" →
+8. **Line 292** (Factor X row): "PG18/PG19 local plus Neon" →
    "PG18 local plus Neon deployment contract tests".
-8. **Line 331** (typed schema contexts): remove "local Docker
+9. **Line 331** (typed schema contexts): remove "local Docker
    PG19" from the context list; PG18 local, Neon 2b, Sprite 2a,
    and isolated contexts remain. No-fallback rule unchanged.
-9. **Line 337** (credential categories): "local Docker PG18/PG19
+10. **Line 337** (credential categories): "local Docker PG18/PG19
    test credentials" → "local Docker PG18 test credentials".
-10. **Line 468** (deliverables): "independent local Docker PG18
+11. **Line 468** (deliverables): "independent local Docker PG18
     and PG19 DB-backed test evidence" → "independent local
     Docker PG18 DB-backed test evidence (PG19 evidence is
     post-v0.2.0 work, not a v0.2.0 deliverable)".
-11. **Line 486** (container lifecycle): "PG18 and PG19 must
+12. **Line 486** (container lifecycle): "PG18 and PG19 must
     share…" → "PG18 (the sole local lane) follows the common
     owner/reconciliation mechanism".
-12. **Line 488** (evidence honesty): "Local Docker PG18/PG19
+13. **Line 488** (evidence honesty): "Local Docker PG18/PG19
     proof is distinct…" → "Local Docker PG18 proof is distinct
     from owner-authorized Neon/Fly proof".
-13. **Line 508** (closing summary): "Local database development
+14. **Line 508** (closing summary): "Local database development
     and conformance run against Docker PG18 and PG19" →
     "…run against Docker PG18 (PG19 deferred post-v0.2.0)".
 
 (Line numbers refer to the charter as of this draft's
 preparation; if the charter moved since, the quoted phrases —
-not the numbers — identify the clauses. `grep -n PG19
-charter-v0.2.0.md` must return zero hits in the amended reading.)
+not the numbers — identify the clauses. The amended reading
+must return zero hits for the BROAD pattern
+`grep -inE 'PG19|PostgreSQL 19|postgres:19|19-alpine'
+charter-v0.2.0.md` (Prompt30 R-1 correction: the original
+PG19-only criterion missed line 236's "PostgreSQL 19"
+spelling; 14 sites total by the broad pattern).)
 
 ## Capability/freeze insertions (completing G0-09's intended scope)
 
