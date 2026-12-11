@@ -117,9 +117,12 @@ things; never blur them:
 - **Human-owned (explicit approval or owner terminal required):**
   live Neon/Fly mutations, provisioning, credential issuance/
   rotation/revocation, model-spend runs, dashboard-only
-  configuration, MFA-bound steps, commits, pushes, tags, deploys,
+  configuration, MFA-bound steps, pushes, tags, deploys,
   worktree/container teardown, and any ratification gate
   ("I'll check before you continue" defers everything past it).
+  (Commits exception, owner-approved 2026-12-11: focused
+  per-card commits are agent-autonomous under the AGENTS.md
+  standing mandate §6; all other items above unchanged.)
 - Never bypass an authorization or security boundary to keep
   moving: no synthesized credentials, no privilege escalation, no
   re-running a refused action under different flags, no silent

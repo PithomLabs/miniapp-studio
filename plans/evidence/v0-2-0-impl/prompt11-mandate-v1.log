@@ -1,0 +1,56 @@
+# Standing mandate adoption (prompt11 Phase 0) — evidence v1
+
+Base: e9b013b (vision/v02-impl)
+Authority: owner approval 2026-12-11 ("I approve this execution
+sequence" + prompt11 Q&A decisions recorded in session)
+
+## Changes
+
+- AGENTS.md §6 replaced: standing execution mandate.
+  6.1 continuous execution (V3+ADRs+tracker = standing
+  authorization; per-card loop implement/test/evidence/
+  tracker/commit/advance; no per-card approval).
+  6.2 autonomous remediation (root cause, smallest sound
+  fix, red-then-green, continue).
+  6.3 mandatory independent review checkpoints only
+  (G2-02 Mint/Effect focused, integrated G2, post-G3,
+  pre-G6); PASS auto-continues; bounded findings fixed +
+  focused re-review; structural blocker escalates.
+  6.4 stop conditions only: structural blocker /
+  owner-reserved decision / privileged-live operation /
+  mandatory checkpoint unresolved.
+  6.5 complete V3 G0-G6 is the assignment incl. ALL
+  non-owner-controlled G6 work (RC verification, freeze
+  checks, acceptance evidence, release readiness); scope
+  completion criteria; preserve completed work; no scope
+  reduction; Growth Gate for missing generic capability.
+  6.6 milestone communication only; default continue.
+- AGENTS.md §7 commits bullet amended: per-card commits
+  authorized under mandate; push/tag/merge/release/deploy/
+  branch/history still owner-only. All other prohibitions
+  unchanged (live ops, frozen docs, primitives, secrets,
+  test weakening).
+- AGENTS_ZERO_CLI.md §5: single reconciling edit (commits
+  exception cross-ref AGENTS.md §6); every other
+  human-authority boundary unchanged. No other companion
+  edits needed (GUIDELINES/TODO already mandate-consistent;
+  mandate states it is the explicit authorization they
+  refer to).
+
+## Invariants preserved (spot-check)
+
+§§1-5 untouched: Miniapp/Go exclusivity, K1-K8, two-role
+architecture, trust boundaries, F1/G-01 open decisions,
+ADR-0017 filter, technology boundaries, Taskfile-first,
+evidence, testing discipline.
+
+## Gates
+
+Docs-only change: no code tests apply. Verified by diff
+inspection (this commit). kernel/sdk/t1/runtime suites:
+NOT RUN (unchanged code; carried greens stand).
+
+## Status
+
+Mandate adopted in governing instructions. Next: Phase 1
+design amendment, then STOP at independent-review checkpoint.
