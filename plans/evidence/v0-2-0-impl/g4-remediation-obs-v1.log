@@ -1,0 +1,65 @@
+# Prompt26 bounded G4 remediation (OBS-A/OBS-B/symlink) — evidence v1
+
+Base: fd40d0c (post-G4 checkpoint). Authority: prompt26.md (owner
+downgrades Prompt25 APPROVE to PASS WITH REMEDIATIONS pending
+these fixes; G5 held). Root-cause fixes, no band-aids.
+
+## OBS-B — failed-turn residue (commit 12a8f82)
+
+Root cause: residue inspection lived inside `fnErr == nil`
+branch — a turn that wrote residue then errored/cancelled
+skipped inspection, and the residue became the next turn's
+baseline (trust-boundary breach between turns).
+Fix: inspection is unconditional in RunTurn (inspection and
+cleanup run under context.WithoutCancel so cancellation cannot
+skip them); residue fences+replaces regardless of fn outcome;
+execution, residue, replacement, and disconnect failures are
+preserved independently via errors.Join.
+Tests: residue+error (sentinel preserved + generation bumped),
+residue+cancel (context.Canceled preserved + residue detected),
+replacement failure (sentinel + residue + destroy error all
+present), clean error turn unaffected.
+
+## OBS-A — orphan ownership (commit d33a6cb)
+
+Root cause: SweepOrphanMachines fell through to deletion when
+deployment-id was empty — absence of ownership metadata was
+treated as proof of orphanhood.
+Fix: deletion requires POSITIVE identification: non-empty
+deployment-id AND studio-role=2b marker (written by
+MachineRuntime at provision) AND not in keep set. Missing,
+malformed, or unmarked metadata is UNKNOWN and preserved.
+Tests: marked-stale deleted; marked-kept preserved; unmarked
+foreign deployment-id preserved; bare machine preserved;
+teardown fixtures updated to marked shapes with unmarked-
+survivor assertion.
+
+## Symlink confinement (commit 78c8fd8)
+
+Root cause: cache confinement was lexical path.Clean prefix
+matching — a symlink inside the cache dir pointing outside
+passed inspection while writes landed outside.
+Fix: LinkResolver resolves new paths (ExecLinkResolver via
+fixed-argv `readlink -f`); every NEW path must satisfy BOTH
+lexical cache membership AND resolved cache membership when a
+resolver is configured; resolver error fails closed as residue.
+Nil resolver = documented lexical-only weaker mode.
+Tests: cache symlink -> /etc escape detected + replaced;
+inside-cache resolution allowed; unresolvable new path fails
+closed; ExecLinkResolver parsing incl. empty-output refusal.
+
+## Gates (observed this session)
+
+- Focused suites per phase: fly PASS (all new legs), deploy PASS,
+  admit PASS ( earlier phases).
+- task framework:check (once, final HEAD 78c8fd8): EXIT 0 —
+  framework:manifest OK; policy gates passed; kernel 203/54/7;
+  sdk 29/0/0; runtime 63/262/6; t1 217/22/0; P7 249/0/3
+  (transcript localgate-20261211T161628Z-p2420491); runtime PG18
+  -race lane green in composed run; container inventory empty.
+
+## Status
+
+OBS-A/OBS-B/symlink remediated at code+test level; pending
+narrow independent re-review (prompt27). G4 verdict remains
+PASS WITH REMEDIATIONS until that APPROVE. No push/PR/merge/G5.
