@@ -1,1 +1,1 @@
-{"id":"fail-sdk-default","owner":"t","workflows":[{"id":"tick","class":"A","substrate":"go","database":"neon","files":["*.go"]}],"allow_modules":["fixture.local/stubsdk"]}
+{"id":"fail-sdk-default","owner":"t","workflows":[{"id":"tick","class":"A","substrate":"go","database":"neon","files":["*.go"],"role":"2b","target":"machine"}],"allow_modules":["fixture.local/stubsdk"]}

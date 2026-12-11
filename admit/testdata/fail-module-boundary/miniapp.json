@@ -1,1 +1,1 @@
-{"id":"fail-module-boundary","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}],"allow_modules":["fixture.local/mod"]}
+{"id":"fail-module-boundary","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"],"role":"2b","target":"machine"}],"allow_modules":["fixture.local/mod"]}

@@ -1,48 +1,50 @@
 {
- "allow_modules": [
-  "github.com/PithomLabs/miniapp-studio/sdk"
- ],
- "contract": {
-  "fingerprint": "sha256:7ac00b135fd90dae991577dc6d4eceebaebcecaf839083ee1851cfcb72436205",
-  "operations": [
-   {
-    "class": "A",
-    "input_type": "In",
-    "logical_key": false,
-    "name": "lead.get",
-    "permission": "lead.read",
-    "result_type": "string",
-    "sites": [],
-    "uses": [],
-    "version": 0
-   },
-   {
-    "class": "A",
-    "input_type": "In",
-    "key_fingerprint": "sha256:93e19218eaf7a9b940a2c7ad8f612421604bf4c7cc87ae5dfb1f4e98c6cb5860",
-    "logical_key": true,
-    "name": "estimate.create",
-    "permission": "estimate.create",
-    "result_type": "string",
-    "sites": [],
-    "uses": [],
-    "version": 0
-   }
+  "allow_modules": [
+    "github.com/PithomLabs/miniapp-studio/sdk"
   ],
-  "serialization": "json/v1",
-  "signals": []
- },
- "id": "pass-v3",
- "owner": "t",
- "workflows": [
-  {
-   "class": "A",
-   "database": "neon",
-   "files": [
-    "*.go"
-   ],
-   "id": "main",
-   "substrate": "go"
-  }
- ]
+  "contract": {
+    "fingerprint": "sha256:7ac00b135fd90dae991577dc6d4eceebaebcecaf839083ee1851cfcb72436205",
+    "operations": [
+      {
+        "class": "A",
+        "input_type": "In",
+        "logical_key": false,
+        "name": "lead.get",
+        "permission": "lead.read",
+        "result_type": "string",
+        "sites": [],
+        "uses": [],
+        "version": 0
+      },
+      {
+        "class": "A",
+        "input_type": "In",
+        "key_fingerprint": "sha256:93e19218eaf7a9b940a2c7ad8f612421604bf4c7cc87ae5dfb1f4e98c6cb5860",
+        "logical_key": true,
+        "name": "estimate.create",
+        "permission": "estimate.create",
+        "result_type": "string",
+        "sites": [],
+        "uses": [],
+        "version": 0
+      }
+    ],
+    "serialization": "json/v1",
+    "signals": []
+  },
+  "id": "pass-v3",
+  "owner": "t",
+  "workflows": [
+    {
+      "class": "A",
+      "database": "neon",
+      "files": [
+        "*.go"
+      ],
+      "id": "main",
+      "substrate": "go",
+      "role": "2b",
+      "target": "machine"
+    }
+  ]
 }

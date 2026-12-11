@@ -1,1 +1,1 @@
-{"id":"fail-transport-resty","owner":"t","workflows":[{"id":"tick","class":"A","substrate":"go","database":"neon","files":["*.go"]}],"allow_modules":["github.com/go-resty/resty"]}
+{"id":"fail-transport-resty","owner":"t","workflows":[{"id":"tick","class":"A","substrate":"go","database":"neon","files":["*.go"],"role":"2b","target":"machine"}],"allow_modules":["github.com/go-resty/resty"]}

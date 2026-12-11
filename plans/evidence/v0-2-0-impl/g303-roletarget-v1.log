@@ -1,0 +1,55 @@
+# G3-03 manifest role/target + EX-08 — evidence v1
+
+Base: 500d8bc (G3-01). Plan: prompt20_plan_g3.md (DAG step 2).
+
+## Delivered
+
+- admit.WorkflowDecl += Role (2a|2b|ui-edge), Target
+  (sprite|machine|local), IsolatedTask. Canonical home is the
+  application manifest (admit), NOT spec: spec.Role is a business
+  role (named actions) and spec.Target is a UI component path —
+  overloading either would corrupt G1 contracts.
+- admit/roletarget.go: RoleTargetAllowed matrix (2a->sprite,
+  2b->machine, ui-edge->machine, isolated tasks->sprite under
+  2a/2b, local dev-only any role), vocabularies, checkRoleTarget
+  wired into CheckEx before substrate.
+- Admission fail-closed on: missing role/target (classified
+  workflows), unknown role (incl. no third numbered role), unknown
+  target, matrix violations, isolated-under-ui-edge.
+- EX-13 authority components at admission: 2a declaring a database
+  substrate rejected; ui-edge declaring database or dbos substrate
+  rejected; substrate missing-database requirement exempted for
+  2a/ui-edge (they must declare none).
+- Post-admission mutation: role/target live in miniapp.json bytes,
+  covered by closure ManifestSHA (pinned by
+  TestRoleTargetPostAdmissionMutationDigest).
+- Fixtures migrated: 60 manifests (admit/testdata + templates
+  class-a/class-b) gained role 2b/target machine; inline test
+  manifests updated likewise. Templates remain valid.
+
+## Registry flips (same commit series)
+
+- EX-08: bounded-gap -> enforced=true, guarantee detected, binding
+  admit/roletarget.go#checkRoleTarget, 3 negative tests.
+- EX-13: bounded-gap -> enforced=true, guarantee detected, same
+  binding, 2 negative tests.
+- EX-05: gap updated (target axis exists post-G3-03; egress
+  enforcement point still absent) -> follow_up G4-07. Still NOT
+  enforced. EX-11 unchanged bounded-gap -> G4-05.
+- Matrices regenerated; drift test green.
+
+## Tests (observed PASS)
+
+- admit/roletarget_test.go: TestRoleTargetMatrix (15 combos),
+  TestCheckRoleTargetFindings (10 negative rules + 6 positive
+  workflows + substrate exemption), mutation-digest leg.
+- go test ./admit/: ok (11.1s, full suite after fixture migration).
+- go test ./policy/: ok; task policy:check PASS.
+- go test ./cmd/studio/: ok; sdk module tests: ok.
+- go vet admit/policy clean; gofmt clean.
+
+## Status
+
+G3-03 COMPLETE. Remaining role/target depths owned downstream:
+Fly target binding audit + first-boot verify = G4-04; egress
+resolution = G4-07 (EX-05 follow_up).

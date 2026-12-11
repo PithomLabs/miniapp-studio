@@ -1,1 +1,1 @@
-{"id":"pass-crashproof","owner":"t","workflows":[{"id":"flow","class":"D","substrate":"pgnative","database":"neon","files":["flow.go"],"crash_tests":["crash_test.go"]}],"allow_modules":["github.com/PithomLabs/miniapp-studio","github.com/PithomLabs/miniapp-studio/t1"]}
+{"id":"pass-crashproof","owner":"t","workflows":[{"id":"flow","class":"D","substrate":"pgnative","database":"neon","files":["flow.go"],"crash_tests":["crash_test.go"],"role":"2b","target":"machine"}],"allow_modules":["github.com/PithomLabs/miniapp-studio","github.com/PithomLabs/miniapp-studio/t1"]}
