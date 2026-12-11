@@ -172,3 +172,34 @@ func TestFrameworkCompositionDecoyAndForeignCmdsRejected(t *testing.T) {
 		t.Fatalf("valid composition rejected after parser hardening: %v", errs)
 	}
 }
+
+// R-2 executed mutations (Prompt30): a duplicated `check:` task
+// definition is rejected in every completeness combination —
+// `task` executes the last definition, so validating only the
+// first would vouch for a command list that never runs.
+func TestFrameworkCompositionDuplicateCheckRejected(t *testing.T) {
+	valid := validTaskfileText()
+	checkBlock := "  check:\n    desc: composed gate\n    cmds:\n"
+	// Variant A: first complete, second incomplete (the reviewer's
+	// reproduced evasion — previously ACCEPTED).
+	a := valid + "  check:\n    cmds:\n      - task dev:check\n"
+	if errs := ValidateFrameworkComposition([]byte(a)); !strings.Contains(strings.Join(errs, "\n"), "duplicate check:") {
+		t.Fatalf("first-complete/second-incomplete duplicate accepted: %v", errs)
+	}
+	// Variant B: first incomplete, second complete.
+	head := valid[:strings.Index(valid, checkBlock)]
+	incompleteFirst := head + "  check:\n    cmds:\n      - task dev:check\n" + valid[strings.Index(valid, checkBlock):]
+	if errs := ValidateFrameworkComposition([]byte(incompleteFirst)); !strings.Contains(strings.Join(errs, "\n"), "duplicate check:") {
+		t.Fatalf("first-incomplete/second-complete duplicate accepted: %v", errs)
+	}
+	// Variant C: both complete (duplicate-complete).
+	c := valid + valid[strings.Index(valid, checkBlock):]
+	if errs := ValidateFrameworkComposition([]byte(c)); !strings.Contains(strings.Join(errs, "\n"), "duplicate check:") {
+		t.Fatalf("duplicate-complete accepted: %v", errs)
+	}
+	// Sanity: single check still validates clean.
+	if errs := ValidateFrameworkComposition([]byte(valid)); len(errs) != 0 {
+		t.Fatalf("single check rejected after dup hardening: %v", errs)
+	}
+	_ = checkBlock
+}

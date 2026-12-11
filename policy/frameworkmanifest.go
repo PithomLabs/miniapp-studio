@@ -332,9 +332,19 @@ func ContentSHA256Hex(data []byte) string { return contentSHA256(data) }
 // unknown entries all fail closed.
 func ValidateFrameworkComposition(taskfile []byte) []string {
 	var errs []string
-	entries := parseTaskfileCmds(taskfile)
+	entries, duplicateCheck := parseTaskfileCmds(taskfile)
+	if duplicateCheck {
+		// R-2 (Prompt30): `task` executes the LAST definition of a
+		// duplicated key (verified against the installed Task), so
+		// validating only the first would vouch for a command list
+		// that never runs. Ambiguity is rejected outright.
+		errs = append(errs, "duplicate check: task definition in Taskfile.framework.yml (ambiguous composition: task executes the last definition, validator must not guess)")
+	}
 	if entries == nil {
-		return []string{"no cmds: list found in Taskfile.framework.yml (composition unparsable)"}
+		if duplicateCheck {
+			return errs
+		}
+		return []string{"no cmds: list found under tasks.check in Taskfile.framework.yml (composition unparsable)"}
 	}
 	composed := map[string]int{}
 	for _, e := range entries {
@@ -387,23 +397,29 @@ func normalizeCompositionEntry(e string) string {
 
 // parseTaskfileCmds extracts the raw list items under the
 // `cmds:` key of the task named `check` ONLY (E-1/E-2 hardening,
-// Prompt22 observations): indentation is structural, so
+// Prompt22 observations; R-2 duplicate rejection, Prompt30):
+// indentation is structural, so
 //   - list items at or below the cmds key's indentation are NOT
 //     composition entries (a dedented decoy cannot compensate
-//     for a removed real line), and
+//     for a removed real line),
 //   - a `cmds:` block belonging to any other task is ignored
 //     (validation inspects the named check task, never the
-//     first cmds block in the file).
+//     first cmds block in the file), and
+//   - a DUPLICATE `check:` task definition is reported via the
+//     second return value: the whole file is always scanned for
+//     further task keys, because `task` executes the last
+//     definition — validating only the first would vouch for a
+//     command list that never runs.
 //
-// Returns nil when tasks.check.cmds does not exist.
-func parseTaskfileCmds(taskfile []byte) []string {
-	var out []string
+// Returns nil entries when tasks.check.cmds does not exist.
+func parseTaskfileCmds(taskfile []byte) (entries []string, duplicateCheck bool) {
 	tasksIndent := -1 // indent of the top-level `tasks:` key
 	childIndent := -1 // indent of task keys under tasks:
-	inCheck := false  // inside the `check:` task
+	checkCount := 0   // `check:` task-key occurrences seen
+	inCheck := false  // inside a `check:` task
 	inCmds := false   // inside check's cmds list
 	cmdsIndent := 0   // indent of the cmds: key
-	found := false    // check's cmds: seen
+	found := false    // first check's cmds: seen
 	for _, line := range strings.Split(string(taskfile), "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
@@ -421,14 +437,17 @@ func parseTaskfileCmds(taskfile []byte) []string {
 		}
 		if childIndent >= 0 && indent == childIndent {
 			// A task-key line: entering `check:` starts scope;
-			// any other task key ends it (and collection).
+			// any other task key ends it (and collection). The
+			// scan never breaks early: a later duplicate `check:`
+			// must be observed (R-2).
 			if trimmed == "check:" {
+				checkCount++
 				inCheck = true
+				inCmds = false
 				continue
 			}
-			if inCheck {
-				break // left the check task
-			}
+			inCheck = false
+			inCmds = false
 			continue
 		}
 		if !inCheck {
@@ -444,17 +463,17 @@ func parseTaskfileCmds(taskfile []byte) []string {
 		}
 		// Inside check's cmds: only deeper-indented list items count.
 		if indent > cmdsIndent && (strings.HasPrefix(trimmed, "- ") || trimmed == "-") {
-			out = append(out, strings.TrimSpace(strings.TrimPrefix(trimmed, "-")))
+			entries = append(entries, strings.TrimSpace(strings.TrimPrefix(trimmed, "-")))
 			continue
 		}
 		if indent <= cmdsIndent {
-			break // dedent ends the list (and the check task parse)
+			inCmds = false // dedent ends the list; keep scanning for duplicates
 		}
 	}
 	if !found {
-		return nil
+		return nil, checkCount > 1
 	}
-	return out
+	return entries, checkCount > 1
 }
 
 // LoadFrameworkManifest parses a manifest file.
