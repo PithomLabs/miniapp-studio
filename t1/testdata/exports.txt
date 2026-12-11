@@ -81,15 +81,15 @@ type Memory struct {
 func NewMemory(clock evalkit.Clock) *Memory
     NewMemory returns an empty store on clock (nil clock = system).
 
-func (m *Memory) Cancel(ctx context.Context, id, by string) (Request, error)
+func (m *Memory) Cancel(ctx context.Context, tenant, id, by string) (Request, error)
 
-func (m *Memory) Decide(ctx context.Context, id, by string, approved bool, note string) (Request, error)
+func (m *Memory) Decide(ctx context.Context, tenant, id, by string, approved bool, note string) (Request, error)
 
-func (m *Memory) Get(ctx context.Context, id string) (Request, error)
+func (m *Memory) Get(ctx context.Context, tenant, id string) (Request, error)
 
 func (m *Memory) Submit(ctx context.Context, in NewRequest) (Request, error)
 
-func (m *Memory) Wait(ctx context.Context, id string) (Request, error)
+func (m *Memory) Wait(ctx context.Context, tenant, id string) (Request, error)
     Wait blocks until the request reaches a terminal state, expiry is observed,
     or ctx ends. No background sweeper: expiry while waiting is observed only
     via the caller's own deadline — document, don't hide: pass a ctx deadline
@@ -117,15 +117,15 @@ type PGStore struct {
 func NewPGStore(pool *pgxpool.Pool) (*PGStore, error)
     NewPGStore opens the durable store over pool.
 
-func (s *PGStore) Cancel(ctx context.Context, id, by string) (Request, error)
+func (s *PGStore) Cancel(ctx context.Context, tenant, id, by string) (Request, error)
 
-func (s *PGStore) Decide(ctx context.Context, id, by string, approved bool, note string) (Request, error)
+func (s *PGStore) Decide(ctx context.Context, tenant, id, by string, approved bool, note string) (Request, error)
 
-func (s *PGStore) Get(ctx context.Context, id string) (Request, error)
+func (s *PGStore) Get(ctx context.Context, tenant, id string) (Request, error)
 
 func (s *PGStore) Submit(ctx context.Context, in NewRequest) (Request, error)
 
-func (s *PGStore) Wait(ctx context.Context, id string) (Request, error)
+func (s *PGStore) Wait(ctx context.Context, tenant, id string) (Request, error)
     Wait polls until the request leaves pending or ctx ends. Terminal states
     return immediately (no polling past a decision).
 
@@ -145,7 +145,7 @@ type Request struct {
 }
     Request is one approval ask.
 
-func DecideTx(ctx context.Context, tx pgx.Tx, id, by string, approved bool, note string) (Request, error)
+func DecideTx(ctx context.Context, tx pgx.Tx, tenant, id, by string, approved bool, note string) (Request, error)
     DecideTx runs Decide inside an existing transaction (atomic composition,
     e.g. decision + durable signal in one commit). The caller owns
     begin/commit/rollback.
@@ -162,10 +162,10 @@ const (
 )
 type Store interface {
 	Submit(ctx context.Context, in NewRequest) (Request, error)
-	Decide(ctx context.Context, id, by string, approved bool, note string) (Request, error)
-	Cancel(ctx context.Context, id, by string) (Request, error)
-	Get(ctx context.Context, id string) (Request, error)
-	Wait(ctx context.Context, id string) (Request, error)
+	Decide(ctx context.Context, tenant, id, by string, approved bool, note string) (Request, error)
+	Cancel(ctx context.Context, tenant, id, by string) (Request, error)
+	Get(ctx context.Context, tenant, id string) (Request, error)
+	Wait(ctx context.Context, tenant, id string) (Request, error)
 }
     Store persists approval requests. Apps implement this over their own
     database; Memory is the reference + dev backend.
@@ -655,9 +655,13 @@ type PGStore struct {
 }
     PGStore is the Neon/Postgres Store: the SAME conformance suite runs it
     owner-terminal (no fork, no weakened assertions). Every id-scoped statement
-    carries its tenant predicate; cross-tenant reads fail ErrNotFound, never
-    leak. Single-app databases carry no RLS — the predicate is the isolation
-    boundary, proven by TenantIsolation.
+    carries its tenant predicate; cross-tenant reads fail ErrNotFound,
+    never leak. G2-06 forced RLS (000004) is the database boundary underneath
+    the predicates: ENABLE+FORCE + tenant_isolation on all durable tables,
+    every statement inside a tenant-armed tx (InTenantTx / explicit set_config);
+    predicates retained as defense-in-depth, proven by TenantIsolation.
+    Systemics sweeps run through SECURITY DEFINER candidate functions owned by
+    the dedicated miniapp_sweep_owner role (migration 000004).
 
     Lock order is fixed workflows → signals: ParkWait is the only method
     touching both, and it always locks the workflow row first. Signal consume

@@ -63,10 +63,10 @@ var ErrTerminal = errors.New("approvals: already terminal")
 // their own database; Memory is the reference + dev backend.
 type Store interface {
 	Submit(ctx context.Context, in NewRequest) (Request, error)
-	Decide(ctx context.Context, id, by string, approved bool, note string) (Request, error)
-	Cancel(ctx context.Context, id, by string) (Request, error)
-	Get(ctx context.Context, id string) (Request, error)
-	Wait(ctx context.Context, id string) (Request, error)
+	Decide(ctx context.Context, tenant, id, by string, approved bool, note string) (Request, error)
+	Cancel(ctx context.Context, tenant, id, by string) (Request, error)
+	Get(ctx context.Context, tenant, id string) (Request, error)
+	Wait(ctx context.Context, tenant, id string) (Request, error)
 }
 
 // Conformance proves a Store behaves like the reference:
@@ -93,10 +93,10 @@ func Conformance(t interface {
 	}
 	mustNotExist := func(id string) {
 		t.Helper()
-		if _, err := st.Get(ctx, id); !errors.Is(err, ErrNotFound) {
+		if _, err := st.Get(ctx, "c", id); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("get %q = %v, want ErrNotFound", id, err)
 		}
-		if _, err := st.Decide(ctx, id, "x", true, ""); !errors.Is(err, ErrNotFound) {
+		if _, err := st.Decide(ctx, "c", id, "x", true, ""); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("decide %q = %v, want ErrNotFound", id, err)
 		}
 	}
@@ -135,7 +135,7 @@ func Conformance(t interface {
 	if r.State != StatePending || r.ExpiresAt.IsZero() {
 		t.Fatalf("submit state/expiry = %+v", r)
 	}
-	got, err := st.Get(ctx, r.ID)
+	got, err := st.Get(ctx, "c", r.ID)
 	must(err, "get")
 	// Timestamps compare at millisecond precision in UTC:
 	// PostgreSQL timestamptz rounds sub-microseconds and may
@@ -152,19 +152,19 @@ func Conformance(t interface {
 	}
 
 	// Approve path: terminal, attributed, then refused.
-	dec, err := st.Decide(ctx, r.ID, "mom", true, "ok")
+	dec, err := st.Decide(ctx, "c", r.ID, "mom", true, "ok")
 	must(err, "decide approve")
 	if dec.State != StateApproved || dec.DecidedBy != "mom" ||
 		dec.Note != "ok" || dec.DecidedAt.IsZero() {
 		t.Fatalf("decided = %+v", dec)
 	}
-	if _, err := st.Decide(ctx, r.ID, "dad", false, "no"); !errors.Is(err, ErrTerminal) {
+	if _, err := st.Decide(ctx, "c", r.ID, "dad", false, "no"); !errors.Is(err, ErrTerminal) {
 		t.Fatalf("re-decide = %v, want ErrTerminal", err)
 	}
-	if _, err := st.Cancel(ctx, r.ID, "mom"); !errors.Is(err, ErrTerminal) {
+	if _, err := st.Cancel(ctx, "c", r.ID, "mom"); !errors.Is(err, ErrTerminal) {
 		t.Fatalf("cancel decided = %v, want ErrTerminal", err)
 	}
-	still, err := st.Get(ctx, r.ID)
+	still, err := st.Get(ctx, "c", r.ID)
 	must(err, "get after refuses")
 	if still.State != StateApproved || still.DecidedBy != "mom" {
 		t.Fatalf("refusals disturbed state: %+v", still)
@@ -172,7 +172,7 @@ func Conformance(t interface {
 
 	// Deny path.
 	d := sub(NewRequest{Tenant: "c", SubjectKind: "estimate", SubjectID: "e2", AskedBy: "ana"})
-	denied, err := st.Decide(ctx, d.ID, "mom", false, "too much")
+	denied, err := st.Decide(ctx, "c", d.ID, "mom", false, "too much")
 	must(err, "decide deny")
 	if denied.State != StateDenied {
 		t.Fatalf("denied = %+v", denied)
@@ -180,32 +180,54 @@ func Conformance(t interface {
 
 	// Cancel path.
 	c := sub(NewRequest{Tenant: "c", SubjectKind: "k", SubjectID: "s", AskedBy: "a"})
-	canceled, err := st.Cancel(ctx, c.ID, "ana")
+	canceled, err := st.Cancel(ctx, "c", c.ID, "ana")
 	must(err, "cancel")
 	if canceled.State != StateCanceled || canceled.DecidedBy != "ana" {
 		t.Fatalf("canceled = %+v", canceled)
 	}
-	if _, err := st.Decide(ctx, c.ID, "mom", true, ""); !errors.Is(err, ErrTerminal) {
+	if _, err := st.Decide(ctx, "c", c.ID, "mom", true, ""); !errors.Is(err, ErrTerminal) {
 		t.Fatalf("decide canceled = %v, want ErrTerminal", err)
 	}
 
 	// Decider/canceller required even on pending requests.
 	p := sub(NewRequest{Tenant: "c", SubjectKind: "k", SubjectID: "s2", AskedBy: "a"})
-	if _, err := st.Decide(ctx, p.ID, "", true, ""); err == nil {
+	if _, err := st.Decide(ctx, "c", p.ID, "", true, ""); err == nil {
 		t.Fatalf("anonymous decide accepted")
 	}
-	if _, err := st.Cancel(ctx, p.ID, ""); err == nil {
+	if _, err := st.Cancel(ctx, "c", p.ID, ""); err == nil {
 		t.Fatalf("anonymous cancel accepted")
 	}
 
 	// Wait returns the current state without blocking past decision.
-	w, err := st.Wait(ctx, r.ID)
+	w, err := st.Wait(ctx, "c", r.ID)
 	must(err, "wait decided")
 	if w.State != StateApproved {
 		t.Fatalf("wait = %+v", w)
 	}
-	if _, err := st.Wait(ctx, "no-such-id"); !errors.Is(err, ErrNotFound) {
+	if _, err := st.Wait(ctx, "c", "no-such-id"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("wait unknown = %v, want ErrNotFound", err)
+	}
+
+	// G2-06 tenant threading: another tenant cannot see, decide,
+	// cancel, or wait on this request (ErrNotFound, no leak),
+	// and its state is untouched.
+	xt := sub(NewRequest{Tenant: "c", SubjectKind: "k", SubjectID: "sx", AskedBy: "a"})
+	if _, err := st.Get(ctx, "other", xt.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-tenant get = %v, want ErrNotFound", err)
+	}
+	if _, err := st.Decide(ctx, "other", xt.ID, "mallory", true, ""); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-tenant decide = %v, want ErrNotFound", err)
+	}
+	if _, err := st.Cancel(ctx, "other", xt.ID, "mallory"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-tenant cancel = %v, want ErrNotFound", err)
+	}
+	if _, err := st.Wait(ctx, "other", xt.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-tenant wait = %v, want ErrNotFound", err)
+	}
+	stillX, err := st.Get(ctx, "c", xt.ID)
+	must(err, "get after cross-tenant attempts")
+	if stillX.State != StatePending {
+		t.Fatalf("cross-tenant attempts disturbed state: %+v", stillX)
 	}
 }
 
@@ -280,29 +302,31 @@ func (m *Memory) settleLocked(e *entry) {
 	}
 }
 
-func (m *Memory) getLocked(id string) (*entry, error) {
+func (m *Memory) getLocked(tenant, id string) (*entry, error) {
 	e, ok := m.rows[id]
-	if !ok {
+	if !ok || e.req.Tenant != tenant {
+		// Wrong-tenant reads are indistinguishable from absent
+		// (no existence leak across tenants).
 		return nil, ErrNotFound
 	}
 	m.settleLocked(e)
 	return e, nil
 }
 
-func (m *Memory) Get(ctx context.Context, id string) (Request, error) {
+func (m *Memory) Get(ctx context.Context, tenant, id string) (Request, error) {
 	if err := ctx.Err(); err != nil {
 		return Request{}, err
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	e, err := m.getLocked(id)
+	e, err := m.getLocked(tenant, id)
 	if err != nil {
 		return Request{}, err
 	}
 	return e.req, nil
 }
 
-func (m *Memory) Decide(ctx context.Context, id, by string, approved bool, note string) (Request, error) {
+func (m *Memory) Decide(ctx context.Context, tenant, id, by string, approved bool, note string) (Request, error) {
 	if err := ctx.Err(); err != nil {
 		return Request{}, err
 	}
@@ -311,7 +335,7 @@ func (m *Memory) Decide(ctx context.Context, id, by string, approved bool, note 
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	e, err := m.getLocked(id)
+	e, err := m.getLocked(tenant, id)
 	if err != nil {
 		return Request{}, err
 	}
@@ -334,7 +358,7 @@ func (m *Memory) Decide(ctx context.Context, id, by string, approved bool, note 
 	}
 }
 
-func (m *Memory) Cancel(ctx context.Context, id, by string) (Request, error) {
+func (m *Memory) Cancel(ctx context.Context, tenant, id, by string) (Request, error) {
 	if err := ctx.Err(); err != nil {
 		return Request{}, err
 	}
@@ -343,7 +367,7 @@ func (m *Memory) Cancel(ctx context.Context, id, by string) (Request, error) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	e, err := m.getLocked(id)
+	e, err := m.getLocked(tenant, id)
 	if err != nil {
 		return Request{}, err
 	}
@@ -365,9 +389,9 @@ func (m *Memory) Cancel(ctx context.Context, id, by string) (Request, error) {
 // waiting is observed only via the caller's own deadline —
 // document, don't hide: pass a ctx deadline matching business
 // patience, and re-Get after wake for the authoritative state.
-func (m *Memory) Wait(ctx context.Context, id string) (Request, error) {
+func (m *Memory) Wait(ctx context.Context, tenant, id string) (Request, error) {
 	m.mu.Lock()
-	e, err := m.getLocked(id)
+	e, err := m.getLocked(tenant, id)
 	if err != nil {
 		m.mu.Unlock()
 		return Request{}, err
@@ -380,7 +404,7 @@ func (m *Memory) Wait(ctx context.Context, id string) (Request, error) {
 	m.mu.Unlock()
 	select {
 	case <-done:
-		return m.Get(ctx, id)
+		return m.Get(ctx, tenant, id)
 	case <-ctx.Done():
 		return Request{}, ctx.Err()
 	}

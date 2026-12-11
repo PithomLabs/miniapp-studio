@@ -87,7 +87,7 @@ func TestMigrate_UpDownUpCycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("down: %v", err)
 	}
-	if len(down) != 3 || down[0] != "000003_fence_gen.up.sql" || down[2] != "000001_durable_core.up.sql" {
+	if len(down) != 4 || down[0] != "000004_rls.up.sql" || down[3] != "000001_durable_core.up.sql" {
 		t.Fatalf("must roll back newest-first, got %v", down)
 	}
 	for _, table := range []string{"durable_workflows", "durable_steps", "durable_signals"} {
@@ -108,8 +108,8 @@ func TestMigrate_UpDownUpCycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("re-up: %v", err)
 	}
-	if len(up) != 3 {
-		t.Fatalf("re-up must reapply all three, got %v", up)
+	if len(up) != 4 {
+		t.Fatalf("re-up must reapply all four, got %v", up)
 	}
 	for _, table := range []string{"durable_workflows", "durable_steps", "durable_signals"} {
 		if !tableExists(table) {

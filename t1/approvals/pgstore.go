@@ -29,6 +29,25 @@ func NewPGStore(pool *pgxpool.Pool) (*PGStore, error) {
 	return &PGStore{pool: pool}, nil
 }
 
+// beginTenantTx begins a tx armed with the transaction-local
+// tenant GUC (G2-06 forced RLS). Local equivalent of
+// pgutil.InTenantTx (t1 cannot import the pinned root
+// snapshot's pgutil — see durable/pgstore.go note).
+func beginTenantTx(ctx context.Context, pool *pgxpool.Pool, tenant string) (pgx.Tx, error) {
+	if tenant == "" {
+		return nil, fmt.Errorf("approvals: tenant required for RLS tx (fail-closed)")
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", tenant); err != nil {
+		_ = tx.Rollback(ctx)
+		return nil, fmt.Errorf("approvals: arm tenant tx: %w", err)
+	}
+	return tx, nil
+}
+
 // querier is the minimal surface shared by *pgxpool.Pool and pgx.Tx,
 // so pool operations and tx-scoped compositions run identical SQL.
 type querier interface {
@@ -92,7 +111,12 @@ func (s *PGStore) Submit(ctx context.Context, in NewRequest) (Request, error) {
 		expiresExpr = `NULL`
 		args = []any{id, in.Tenant, in.SubjectKind, in.SubjectID, in.AskedBy, in.Reason}
 	}
-	row := s.pool.QueryRow(ctx, `
+	tx, err := beginTenantTx(ctx, s.pool, in.Tenant)
+	if err != nil {
+		return Request{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	row := tx.QueryRow(ctx, `
 INSERT INTO approvals_requests (id, tenant, subject_kind, subject_id, asked_by, reason, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, `+expiresExpr+`)
 RETURNING `+requestColumns, args...)
@@ -100,25 +124,28 @@ RETURNING `+requestColumns, args...)
 	if err != nil {
 		return Request{}, fmt.Errorf("approvals: pg submit: %w", err)
 	}
+	if err := tx.Commit(ctx); err != nil {
+		return Request{}, err
+	}
 	return r, nil
 }
 
 // settle transitions a lapsed pending row to expired. Idempotent and
 // monotonic: concurrent settlers converge on the same terminal state.
-func settle(ctx context.Context, q querier, id string) error {
+func settle(ctx context.Context, q querier, tenant, id string) error {
 	_, err := q.Exec(ctx, `
 UPDATE approvals_requests SET state = 'expired'
-WHERE id = $1 AND state = 'pending'
-  AND expires_at IS NOT NULL AND expires_at <= now()`, id)
+WHERE tenant = $1 AND id = $2 AND state = 'pending'
+  AND expires_at IS NOT NULL AND expires_at <= now()`, tenant, id)
 	return err
 }
 
-func getSettled(ctx context.Context, q querier, id string) (Request, error) {
-	if err := settle(ctx, q, id); err != nil {
+func getSettled(ctx context.Context, q querier, tenant, id string) (Request, error) {
+	if err := settle(ctx, q, tenant, id); err != nil {
 		return Request{}, fmt.Errorf("approvals: pg settle: %w", err)
 	}
 	r, err := scanRequest(q.QueryRow(ctx,
-		`SELECT `+requestColumns+` FROM approvals_requests WHERE id = $1`, id))
+		`SELECT `+requestColumns+` FROM approvals_requests WHERE tenant = $1 AND id = $2`, tenant, id))
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return Request{}, ErrNotFound
@@ -128,16 +155,21 @@ func getSettled(ctx context.Context, q querier, id string) (Request, error) {
 	return r, nil
 }
 
-func (s *PGStore) Get(ctx context.Context, id string) (Request, error) {
+func (s *PGStore) Get(ctx context.Context, tenant, id string) (Request, error) {
 	if err := ctx.Err(); err != nil {
 		return Request{}, err
 	}
-	return getSettled(ctx, s.pool, id)
+	tx, err := beginTenantTx(ctx, s.pool, tenant)
+	if err != nil {
+		return Request{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	return getSettled(ctx, tx, tenant, id)
 }
 
 // decideLocked transitions one pending row. Single statement: exactly
 // one concurrent decider wins; losers observe the terminal state.
-func decideLocked(ctx context.Context, q querier, id, by string, approved bool, note string) (Request, error) {
+func decideLocked(ctx context.Context, q querier, tenant, id, by string, approved bool, note string) (Request, error) {
 	if by == "" {
 		return Request{}, errors.New("approvals: decider required")
 	}
@@ -147,10 +179,10 @@ func decideLocked(ctx context.Context, q querier, id, by string, approved bool, 
 	}
 	r, err := scanRequest(q.QueryRow(ctx, `
 UPDATE approvals_requests
-SET state = $2, decided_by = $3, note = $4, decided_at = now()
-WHERE id = $1 AND state = 'pending'
+SET state = $3, decided_by = $4, note = $5, decided_at = now()
+WHERE tenant = $1 AND id = $2 AND state = 'pending'
   AND (expires_at IS NULL OR expires_at > now())
-RETURNING `+requestColumns, id, string(state), by, note))
+RETURNING `+requestColumns, tenant, id, string(state), by, note))
 	if err == nil {
 		return r, nil
 	}
@@ -158,7 +190,7 @@ RETURNING `+requestColumns, id, string(state), by, note))
 		return Request{}, fmt.Errorf("approvals: pg decide: %w", err)
 	}
 	// Lost race or terminal: report the authoritative reason.
-	cur, gerr := getSettled(ctx, q, id)
+	cur, gerr := getSettled(ctx, q, tenant, id)
 	if gerr != nil {
 		return Request{}, gerr // ErrNotFound propagates
 	}
@@ -168,46 +200,75 @@ RETURNING `+requestColumns, id, string(state), by, note))
 	return Request{}, ErrTerminal
 }
 
-func (s *PGStore) Decide(ctx context.Context, id, by string, approved bool, note string) (Request, error) {
+func (s *PGStore) Decide(ctx context.Context, tenant, id, by string, approved bool, note string) (Request, error) {
 	if err := ctx.Err(); err != nil {
 		return Request{}, err
 	}
-	return decideLocked(ctx, s.pool, id, by, approved, note)
+	tx, err := beginTenantTx(ctx, s.pool, tenant)
+	if err != nil {
+		return Request{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	r, err := decideLocked(ctx, tx, tenant, id, by, approved, note)
+	if err != nil {
+		return Request{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Request{}, err
+	}
+	return r, nil
 }
 
 // DecideTx runs Decide inside an existing transaction (atomic
 // composition, e.g. decision + durable signal in one commit).
 // The caller owns begin/commit/rollback.
-func DecideTx(ctx context.Context, tx pgx.Tx, id, by string, approved bool, note string) (Request, error) {
+func DecideTx(ctx context.Context, tx pgx.Tx, tenant, id, by string, approved bool, note string) (Request, error) {
 	if tx == nil {
 		return Request{}, errors.New("approvals: tx required")
 	}
 	if err := ctx.Err(); err != nil {
 		return Request{}, err
 	}
-	return decideLocked(ctx, tx, id, by, approved, note)
+	// G2-06: caller tx must already be tenant-armed for THIS
+	// tenant (fail-closed on mismatch/unarmed).
+	var armed string
+	if err := tx.QueryRow(ctx, `SELECT current_setting('app.tenant_id', true)`).Scan(&armed); err != nil {
+		return Request{}, fmt.Errorf("approvals: pg decide: tenant arm check: %w", err)
+	}
+	if armed != tenant {
+		return Request{}, fmt.Errorf("approvals: pg decide: tx armed for %q, want %q (fail-closed)", armed, tenant)
+	}
+	return decideLocked(ctx, tx, tenant, id, by, approved, note)
 }
 
-func (s *PGStore) Cancel(ctx context.Context, id, by string) (Request, error) {
+func (s *PGStore) Cancel(ctx context.Context, tenant, id, by string) (Request, error) {
 	if err := ctx.Err(); err != nil {
 		return Request{}, err
 	}
 	if by == "" {
 		return Request{}, errors.New("approvals: canceller required")
 	}
-	r, err := scanRequest(s.pool.QueryRow(ctx, `
+	tx, err := beginTenantTx(ctx, s.pool, tenant)
+	if err != nil {
+		return Request{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	r, err := scanRequest(tx.QueryRow(ctx, `
 UPDATE approvals_requests
-SET state = 'canceled', decided_by = $2, decided_at = now()
-WHERE id = $1 AND state = 'pending'
+SET state = 'canceled', decided_by = $3, decided_at = now()
+WHERE tenant = $1 AND id = $2 AND state = 'pending'
   AND (expires_at IS NULL OR expires_at > now())
-RETURNING `+requestColumns, id, by))
+RETURNING `+requestColumns, tenant, id, by))
 	if err == nil {
+		if err := tx.Commit(ctx); err != nil {
+			return Request{}, err
+		}
 		return r, nil
 	}
 	if !errors.Is(err, ErrNotFound) {
 		return Request{}, fmt.Errorf("approvals: pg cancel: %w", err)
 	}
-	cur, gerr := getSettled(ctx, s.pool, id)
+	cur, gerr := getSettled(ctx, tx, tenant, id)
 	if gerr != nil {
 		return Request{}, gerr
 	}
@@ -224,9 +285,16 @@ const waitPollInterval = 100 * time.Millisecond
 
 // Wait polls until the request leaves pending or ctx ends. Terminal
 // states return immediately (no polling past a decision).
-func (s *PGStore) Wait(ctx context.Context, id string) (Request, error) {
+func (s *PGStore) Wait(ctx context.Context, tenant, id string) (Request, error) {
 	for {
-		r, err := getSettled(ctx, s.pool, id)
+		// G2-06: each poll is its own tenant-armed tx (reads
+		// under RLS; settle writes commit per poll).
+		tx, err := beginTenantTx(ctx, s.pool, tenant)
+		if err != nil {
+			return Request{}, err
+		}
+		r, err := getSettled(ctx, tx, tenant, id)
+		_ = tx.Rollback(ctx)
 		if err != nil {
 			return Request{}, err
 		}

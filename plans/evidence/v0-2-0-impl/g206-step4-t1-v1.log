@@ -1,0 +1,66 @@
+# G2-06 Step 4: t1 forced RLS (durable/approvals/evidence) — evidence v1
+
+Base: 43a8c95 (vision/v02-impl, after execa/execb step 3)
+Design: plans/prompt82/g206-forced-rls-design.md §4.4
+
+## Migrations
+
+- durable 000004_rls: ENABLE+FORCE+tenant_isolation on
+  durable_workflows/steps/signals (tenant_id); dedicated
+  miniapp_sweep_owner role (NOLOGIN NOSUPERUSER NOBYPASSRLS,
+  SELECT grants, sweep_select role-scoped policies);
+  SECURITY DEFINER sweeps in own schema miniapp_sweep
+  (fixed search_path miniapp_sweep,public; explicit column
+  lists matching workflowColumns order; due_expiries plpgsql
+  for cross-chain table existence): due_wakeups,
+  stuck_workflows, due_expiries. EXECUTE to studio_app (+
+  studio_app_test when present).
+- approvals 000002_rls, evidence 000002_rls: ENABLE+FORCE+
+  tenant_isolation (tenant column).
+
+## Rewiring
+
+- durable pgstore: local beginTenantTx (t1 cannot import
+  pinned root pgutil snapshot — same pattern as kernel);
+  Create/Get/classifyTx/InstallFence/CAS (classify merged
+  into CAS tx)/IncrementAttempts/LastConsumed/AdoptVersion/
+  ListSteps tenant-tx wrapped; Checkpoint+ParkWait armed;
+  InsertSignal tenant tx; InsertSignalTx verifies caller tx
+  armed for the same tenant (fail-closed); DueWakeups/
+  StuckWorkflows call definer functions (no GUC, EXECUTE-governed).
+- approvals: tenant THREADED through Store interface
+  (Get/Decide/Cancel/Wait take tenant) per owner preference
+  — Memory enforces tenant equality (ErrNotFound cross-tenant,
+  no existence leak); PG arms GUC + tenant predicates in
+  settle/get/decide/cancel; DecideTx verifies caller tx arm;
+  Wait polls per-poll armed txs. Conformance gains
+  cross-tenant legs (all four ops ErrNotFound + state
+  untouched). No definer lookup needed.
+- evidence: Append/Query in tenant txs.
+- execb sweep dueExpiries now calls miniapp_sweep.due_expiries.
+
+## Tests
+
+- TestT1RLSAppRoleIsolation PASS PG18 (runtime lane):
+  durable cross-tenant Get invisible / own ok; approvals
+  cross-tenant Get+Decide ErrNotFound, own Decide ok;
+  evidence cross-tenant query empty / own 1 row; DueWakeups
+  via definer surfaces waiting ten1 workflow under app role.
+- TestRLSCatalogPins PASS with t1 flips (25/25 tenant tables
+  now true/true incl. studio schema via golden lane).
+- t1:test clean 215/22/0 (migrate shape pins updated:
+  versions list +4, anti-RLS assertion reversed to=v4 shape
+  assertions; live-test counts 3->4; approvals live seed
+  wrapped in armed tx). t1 exports golden regenerated for
+  approvals interface (reviewed diff).
+- runtime:test clean 61/254/6 (pin curated +1 PG18 skip).
+- dev:test P7 PASS 246/0/3 (template grants v2; t1 live
+  suites are owner-terminal lane — NOT RUN here, labeled).
+- Durable live suite (owner-terminal lane) NOT RUN;
+  runtime-lane app-role legs above are the local proof.
+
+## Status
+
+Step 4 LANDED. Next: step 5 role hardening + prompt14
+checkpoint prompt (stop after step 5 per execution sequence:
+steps 0-5 then forced-RLS review).

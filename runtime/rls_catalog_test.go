@@ -15,6 +15,7 @@ package runtime_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -59,14 +60,15 @@ var rlsExpectedTables = map[string]rlsWant{
 	"miniapp_wait_expiries":       {true, true},
 	"miniapp_approval_accepts":    {true, true},
 	// t1 (step 4).
-	"durable_workflows":  {false, false},
-	"durable_steps":      {false, false},
-	"durable_signals":    {false, false},
-	"approvals_requests": {false, false},
-	"evidence_records":   {false, false},
+	"durable_workflows":  {true, true},
+	"durable_steps":      {true, true},
+	"durable_signals":    {true, true},
+	"approvals_requests": {true, true},
+	"evidence_records":   {true, true},
 }
 
-func TestRLSCatalogPins(t *testing.T) {
+func setupRLSCatalog(t *testing.T) *pgxpool.Pool {
+	t.Helper()
 	ctx := context.Background()
 	dsn := mtest.DSN(t, "TEST_MINIAPP_DATABASE_URL")
 	pol, err := dbenv.LocalTestPolicy("127.0.0.1")
@@ -124,6 +126,12 @@ func TestRLSCatalogPins(t *testing.T) {
 		t.Fatalf("evidence migrate: %v", err)
 	}
 
+	return owner
+}
+
+func TestRLSCatalogPins(t *testing.T) {
+	ctx := context.Background()
+	owner := setupRLSCatalog(t)
 	for table, want := range rlsExpectedTables {
 		var enable, force bool
 		err := owner.QueryRow(ctx, `
@@ -160,5 +168,125 @@ WHERE rolname IN ('studio_app','studio_app_test','studio_lookup')`)
 	}
 	if !seen[dbenv.TestRoleName] {
 		t.Errorf("test role %s not provisioned (harness foundation missing)", dbenv.TestRoleName)
+	}
+}
+
+// TestT1RLSAppRoleIsolation proves step-4 t1 isolation under
+// the restricted app role: durable workflow invisibility
+// cross-tenant, approvals tenant threading (Get/Decide
+// cross-tenant ErrNotFound), evidence append/query scoping,
+// and sweep candidate visibility through the definer
+// functions (EXECUTE-only for the app role).
+func TestT1RLSAppRoleIsolation(t *testing.T) {
+	ctx := context.Background()
+	owner := setupRLSCatalog(t)
+	dsn := mtest.DSN(t, "TEST_MINIAPP_DATABASE_URL")
+	if err := mtest.EnsureAppTestRole(ctx, owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := mtest.GrantAppTestDML(ctx, owner,
+		"durable_workflows", "durable_steps", "durable_signals",
+		"approvals_requests", "evidence_records"); err != nil {
+		t.Fatal(err)
+	}
+	appPool, err := pgxpool.New(ctx, mtest.AppDSN(t, "TEST_MINIAPP_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(appPool.Close)
+	_ = dsn
+
+	ownerDurable, err := tdurable.NewPGStore(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	appDurable, err := tdurable.NewPGStore(appPool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf := tdurable.Workflow{Tenant: "ten1", ID: "wf1", Kind: "k", Version: "v1", Status: tdurable.StatusPending}
+	if err := ownerDurable.CreateWorkflow(ctx, wf); err != nil {
+		t.Fatal(err)
+	}
+	// Park as waiting with a future timer; the sweep below
+	// queries from after the deadline so the row is due.
+	dueAt := time.Now().Add(time.Hour)
+	if _, _, err := ownerDurable.ParkWait(ctx, "ten1", "wf1", 0, "", &dueAt); err != nil {
+		t.Fatalf("park: %v", err)
+	}
+	if _, err := appDurable.GetWorkflow(ctx, "ten2", "wf1"); err == nil {
+		t.Fatal("cross-tenant GetWorkflow succeeded (RLS leak)")
+	}
+	got, err := appDurable.GetWorkflow(ctx, "ten1", "wf1")
+	if err != nil || got.ID != "wf1" {
+		t.Fatalf("own-tenant GetWorkflow = %+v,%v", got, err)
+	}
+
+	ownerAppr, err := tapprovals.NewPGStore(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	appAppr, err := tapprovals.NewPGStore(appPool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub, err := ownerAppr.Submit(ctx, tapprovals.NewRequest{Tenant: "ten1", SubjectKind: "k", SubjectID: "s", AskedBy: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := appAppr.Get(ctx, "ten2", sub.ID); err == nil {
+		t.Fatal("cross-tenant approvals Get succeeded")
+	}
+	if _, err := appAppr.Decide(ctx, "ten2", sub.ID, "mallory", true, ""); err == nil {
+		t.Fatal("cross-tenant approvals Decide succeeded")
+	}
+	dec, err := appAppr.Decide(ctx, "ten1", sub.ID, "mom", true, "ok")
+	if err != nil || dec.State != tapprovals.StateApproved {
+		t.Fatalf("own-tenant decide = %+v,%v", dec, err)
+	}
+
+	ownerEv, err := tevidence.NewPGStore(owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	appEv, err := tevidence.NewPGStore(appPool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := tevidence.Record{Tenant: "ten1", Key: "k1", Layer: tevidence.LayerAudit, Decision: "d", Reason: "r"}
+	if err := ownerEv.Append(ctx, rec); err != nil {
+		t.Fatal(err)
+	}
+	rows2, err := appEv.Query(ctx, tevidence.Filter{Tenant: "ten2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows2) != 0 {
+		t.Fatalf("cross-tenant evidence query = %v, want empty", rows2)
+	}
+	rows1, err := appEv.Query(ctx, tevidence.Filter{Tenant: "ten1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows1) != 1 {
+		t.Fatalf("own-tenant evidence query = %v, want 1 row", rows1)
+	}
+
+	// Sweep definer: app role sees ten1's waiting workflow via
+	// EXECUTE only (no direct cross-tenant table read above
+	// already proved invisibility; candidate list includes it
+	// because the sweep owner policy is role-scoped).
+	due, err := appDurable.DueWakeups(ctx, dueAt.Add(time.Hour), time.Minute, 10)
+	if err != nil {
+		t.Fatalf("DueWakeups via definer: %v", err)
+	}
+	found := false
+	for _, w := range due {
+		if w.ID == "wf1" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("DueWakeups did not surface ten1 pending workflow via definer: %v", due)
 	}
 }

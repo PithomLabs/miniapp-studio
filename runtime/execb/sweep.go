@@ -203,19 +203,14 @@ type expiryCand struct{ tenant, op, id string }
 
 // dueExpiries lists due business deadlines over waiting rows.
 //
-// G2-06 note: this system-wide sweep scan remains bare-pool
-// until step 4 lands the SECURITY DEFINER candidate function
-// (dedicated NOLOGIN owner, EXECUTE-only to the app role) —
-// under forced RLS with an app-role pool it returns zero rows
-// (fail-closed: deadlines hold rather than leaking), so the
-// interim state is safe-direction. Do not "fix" by adding
-// BYPASSRLS or an unarmed scan with tenant predicates faked.
+// G2-06 step 4: system-wide scan via the SECURITY DEFINER
+// candidate function due_expiries (durable migration 000004;
+// dedicated miniapp_sweep_owner role, EXECUTE-only to app
+// roles). No BYPASSRLS and no unarmed scan: the function is
+// the only path, and its sweep_select policies are scoped to
+// the sweep-owner role alone.
 func (w *SweepWorker) dueExpiries(ctx context.Context, now time.Time) ([]expiryCand, error) {
-	rows, err := w.host.pool.Query(ctx, `SELECT e.tenant_id, e.operation, e.flow_key
-FROM miniapp_wait_expiries e
-JOIN durable_workflows w ON w.tenant_id = e.tenant_id AND w.id = e.flow_key
-WHERE e.due <= $1 AND w.status = 'waiting'
-LIMIT $2`, now, SweepBatchLimit)
+	rows, err := w.host.pool.Query(ctx, `SELECT tenant_id, operation, flow_key FROM miniapp_sweep.due_expiries($1, $2)`, now, SweepBatchLimit)
 	if err != nil {
 		return nil, err
 	}
