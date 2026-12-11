@@ -17,12 +17,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"testing"
 )
 
 // frozenExportPackages lists the frozen public surface of this
-// module, in golden order.
+// module, in golden order. A package missing here fails the
+// completeness leg (add it deliberately with its golden).
 var frozenExportPackages = []string{".", "./policy"}
 
 func TestExportFreeze(t *testing.T) {
@@ -34,6 +36,30 @@ func TestExportFreeze(t *testing.T) {
 	goBin, err := exec.LookPath("go")
 	if err != nil {
 		t.Skip("go toolchain required for the export-freeze gate")
+	}
+	// Completeness (F7): the module's package set must equal the
+	// frozen set exactly — a new sdk subpackage used to escape
+	// silently (sdk is invisible to root M13).
+	modPath := strings.TrimSpace(string(mustOutputMod(t, goBin, dir)))
+	var listed []string
+	for _, line := range strings.Split(strings.TrimSpace(string(mustOutput(t, goBin, dir, "list"))), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		rel := strings.TrimPrefix(line, modPath)
+		rel = strings.TrimPrefix(rel, "/")
+		if rel == "" {
+			listed = append(listed, ".")
+			continue
+		}
+		listed = append(listed, "./"+rel)
+	}
+	sort.Strings(listed)
+	want := append([]string(nil), frozenExportPackages...)
+	sort.Strings(want)
+	if strings.Join(listed, ",") != strings.Join(want, ",") {
+		t.Fatalf("package set drifted:\n got:  %s\n want: %s\n(add/remove deliberately with golden regen)", strings.Join(listed, ","), strings.Join(want, ","))
 	}
 	var sb strings.Builder
 	for _, pkg := range frozenExportPackages {
@@ -62,8 +88,32 @@ func TestExportFreeze(t *testing.T) {
 	}
 }
 
+func mustOutputMod(t *testing.T, goBin, dir string) []byte {
+	t.Helper()
+	cmd := exec.Command(goBin, "list", "-m")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOPROXY=off")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list -m: %v", err)
+	}
+	return out
+}
+
+func mustOutput(t *testing.T, goBin, dir, sub string) []byte {
+	t.Helper()
+	cmd := exec.Command(goBin, sub, "./...")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOPROXY=off")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go %s: %v", sub, err)
+	}
+	return out
+}
+
 func regenHint() string {
-	return "export GOPROXY=off; cd sdk && for p in . ./policy; do echo \"===== PACKAGE $p =====\"; go doc -all $p; done > testdata/exports.txt"
+	return "export GOPROXY=off; cd sdk && (go list ./... check vs frozenExportPackages) && for p in . ./policy; do echo \"===== PACKAGE $p =====\"; go doc -all $p; done > testdata/exports.txt"
 }
 
 // diffHint renders a compact first-divergence report (stdlib-only;

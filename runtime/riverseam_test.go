@@ -38,9 +38,10 @@ func seamRepoRoot(t *testing.T) string {
 }
 
 // TestRiverClientConstructionSeam pins the sole-constructor rule:
-// river.NewClient appears in non-test code exactly twice — the t1
-// seam itself and operator's stub-worker client (kind validation;
-// never executes — every registered worker must be a stub).
+// a River client construction (NewClient under any import alias)
+// appears in non-test code exactly twice — the t1 seam itself
+// and operator's stub-worker client (kind validation; never
+// executes — every registered worker must be a stub).
 func TestRiverClientConstructionSeam(t *testing.T) {
 	root := seamRepoRoot(t)
 	allowed := map[string]bool{
@@ -52,7 +53,14 @@ func TestRiverClientConstructionSeam(t *testing.T) {
 		if isTest {
 			return
 		}
-		if !strings.Contains(body, "river.NewClient(") && !strings.Contains(body, "riverqueue.NewClient(") {
+		// River construction only: the file must import the engine
+		// (F4: the old literal `river.NewClient(` needle was
+		// evaded by aliased imports — scope by import path like
+		// the insert test, matching NewClient( under any alias).
+		if !strings.Contains(body, "riverqueue/river\"") {
+			return
+		}
+		if !strings.Contains(body, "NewClient(") {
 			return
 		}
 		rel, err := filepath.Rel(root, path)

@@ -8,9 +8,10 @@ package kernel
 // diff (every hunk intended + compat-analyzed), then commit golden
 // + code together. Never regenerate blindly to silence red.
 //
-// Frozen set: every API-bearing package. Deliberately excluded:
-// the doc-only module root (no exports) — internal/ trees do not
-// exist in this module. Toolchain note: `go doc` rendering can
+// Frozen set: every API-bearing package INCLUDING the module
+// root, which exports the Version const (F6: the old "doc-only"
+// skip comment was false). internal/ trees do not exist in this
+// module. Toolchain note: `go doc` rendering can
 // shift across Go releases (floor go 1.27); a toolchain bump that
 // re-renders needs one reviewed regeneration, same as any amend.
 
@@ -28,6 +29,7 @@ import (
 // module, in golden order. A package missing here fails the
 // completeness leg (add it deliberately with its golden).
 var frozenExportPackages = []string{
+	".",
 	"./audit",
 	"./authz",
 	"./dryrun",
@@ -65,7 +67,8 @@ func TestExportFreeze(t *testing.T) {
 		rel := strings.TrimPrefix(line, modPath)
 		rel = strings.TrimPrefix(rel, "/")
 		if rel == "" {
-			continue // doc-only module root (no exports)
+			listed = append(listed, ".") // module root exports Version (F6)
+			continue
 		}
 		listed = append(listed, "./"+rel)
 	}

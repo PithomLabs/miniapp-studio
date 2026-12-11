@@ -1,0 +1,57 @@
+# F6/F7/F4/F9 gate-integrity remediations — evidence v1
+
+Base: b521485 (F5/F10). Review: plans/prompt82/adv_review.md §E.
+
+## F6 — kernel.Version frozen
+
+- kernel root exports `Version` but the freeze excluded "."
+  with a false "doc-only (no exports)" comment. Fixed: "."
+  joins the frozen set, completeness leg lists the root,
+  header corrected, golden regenned (+29 insertions-only:
+  root doc + `const Version = "v0.1.0"`).
+
+## F7 — sdk package-enumeration leg
+
+- sdk freeze was golden-only: grafted the t1-style go-list
+  completeness leg (helpers + sorted set-equality + regen
+  hint update). Current 2/2 verified complete (leg green
+  on the unmodified tree).
+- Mutation-proven: temp zzprobe subpackage → FAIL naming
+  the drift; removed → green.
+
+## F4 — constructor-needle alias evasion
+
+- TestRiverClientConstructionSeam matched literal
+  `river.NewClient(` (+ one alternate spelling). Mirrored
+  the insert test's import-path-scoped pattern: river
+  engine import + `NewClient(` under any alias. Doc
+  updated (sole-constructor rule restated alias-free).
+- Green on the unmodified tree (no false positives from
+  the broader needle — only the 2 allowlisted files match).
+- Mutation-proven: temp file with `rq.NewClient(` call →
+  FAIL naming it; removed → green. (First probe attempt
+  used a bare reference without parens and correctly did
+  NOT trip the call-scoped needle — re-probed properly.)
+
+## F9 — catalogue-lock.sh testdata false positive
+
+- Reproduced (exit 1 on t1/testdata). Fixed: dirs without
+  Go sources are not catalogue members (testdata holds
+  only exports.txt). Script stays (cheap shell gate with
+  a distinct directory-level purpose; the Go freeze test
+  covers package sets).
+- Proven: 15/15 green; temp package dir → UNLOCKED + exit
+  1; removed → green. `bash -n` clean.
+
+## Gates (this session, worktree)
+
+- kernel full suite: ok (incl. amended freeze).
+- sdk full suite: ok (incl. enumeration leg).
+- runtime seam tests: green (incl. re-scoped needle).
+- catalogue-lock.sh: green + probe-verified.
+- gofmt/vet clean on touched modules.
+
+## Remaining
+
+- F3 (split disposition, due before G4) + F8 (CI wiring /
+  G3 framework:check follow-up).

@@ -12,6 +12,9 @@ for p in $LOCKED; do
 done
 for d in t1/*/; do
   name="$(basename "$d")"
+  # Non-package dirs (testdata goldens, fixtures) are not
+  # catalogue members — only dirs with Go sources count (F9).
+  if ! ls "$d"*.go >/dev/null 2>&1; then continue; fi
   case " $LOCKED " in
     *" $name "*) ;;
     *) echo "UNLOCKED package t1/$name (needs ADR to join the catalogue)"; fail=1 ;;
