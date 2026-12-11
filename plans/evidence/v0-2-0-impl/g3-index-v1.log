@@ -1,0 +1,67 @@
+# G3 acceptance index — evidence v1
+
+Base (G2 reviewed): 6406f4d (= parent of origin/main merge 0fef066, PR #14)
+G3 head at acceptance: 5d8ea0c (manifest regen) on 5acab07
+Range: 6406f4d..5d8ea0c (12 commits incl. plan + regen)
+
+## Per-card disposition
+
+| Card | Commit | Evidence |
+|---|---|---|
+| G3-01 EX registry | 500d8bc | g301-exregistry-v1.log; design plans/prompt82/g3-01-exregistry-design.md |
+| G3-03 role/target + EX-08 | f7105f2 | g303-roletarget-v1.log |
+| G3-07 API v3 authoring | 466cdf5 | g307-authoring-v1.log; docs/architecture/api-v3-authoring.md |
+| G3-08 Capability catalog | 6923b76 | g308-catalog-v1.log |
+| G3-02 Skill generation | f305ef0 | g302-skillsgen-v1.log |
+| G3-05 provenance/tightening | 25f8728 | g305-provenance-v1.log |
+| G3-04 meta-tests | e852bcc | g304-metatests-v1.log |
+| G3-06 conformance registry | 602b377 | g306-conformance-v1.log |
+| G3-09 manifest + framework:check | d437e5d (+pin curation) | g309-framework-v1.log |
+| G3-10 Growth Gate | 5acab07 | g310-growthgate-v1.log |
+
+Plan commit f418470 (prompt20_plan_g3.md). Execution order followed
+Prompt20 §5 DAG with no scope changes; G3-04's composed-gate mutation
+landed with G3-09 by dependency (recorded in both evidences).
+
+## Acceptance gates (observed, final HEAD 5d8ea0c)
+
+task framework:check EXIT 0 (full run, this session):
+- framework:manifest OK (candidate matches canonical sources)
+- dev:check clean; policy:check PASS (deps+boundary+endpoint+EX registry)
+- kernel:check MODULE-BOUNDARY-OK; kernel:test 203/54/7
+- sdk:offline clean; sdk:test 29/0/0
+- skills:check no drift
+- runtime:test 63/262/6 (pin curated 261->262 in d437e5d:
+  PG18-gated TestConsumeReevaluateDenies added post-curation)
+- t1:test 217/22/0
+- dev:test (P7 local PG18) 249/0/3, transcript
+  localgate-20261211T133945Z-p2256286
+- runtime:test:db all packages ok under -race (execb 181s)
+- Managed-container inventory after gates: EMPTY.
+
+Earlier full framework:check also EXIT 0 at d437e5d (g309 evidence).
+
+## Honest residuals carried into checkpoint
+
+- EX-05 egress: bounded-gap (no enforceable point; G4-07). Admission
+  boundary only; provider egress NOT RUN.
+- EX-11 rolling update/rollback mechanics: G4-05 (compat verdicts exist).
+- EX-10 teardown/decommission proof: G4-06 (bounded drain exists).
+- Zero production Layer-2 Capability implementations (O-05): catalog
+  deferred row; representative Miniapp = G6.
+- Hosted Neon/Fly acceptance: NOT RUN (owner-terminal G6-02/G6-03).
+- Final v0.2.0 freeze: NOT claimed; manifest is a candidate (G6).
+- Two skills (skills-author, studio-agent-worker) retain stale MCP
+  prose in hand-authored bodies; generated bindings current (g302).
+- TB policy v2 + charter PG18 amendment: G5/owner (O-04).
+- O-01 broker RotateKEK commit-window observation; O-02 receipt
+  authority taxonomy — carried from Prompt18, unchanged.
+- O-06 conversation transcript excluded from history; not reintroduced.
+- Preserved worktree dirt untouched throughout: AGENTS_CONTAINER.md
+  (M), CONTAINERS.md (??), prompt19_post.md (??), prompt20.md (??),
+  localgate artifacts (excluded).
+
+## Status
+
+All ten G3 cards COMPLETE. Post-G3 checkpoint packet = prompt21.md;
+execution stops there for independent review (no G4 start).
