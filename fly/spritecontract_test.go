@@ -1,0 +1,182 @@
+package fly
+
+// G4-02 Sprite contract tests (fakes): trust-boundary naming,
+// cold/warm turn lifecycle, statelessness residue detection with
+// cache allowance, replacement fencing, idle sleep/wake, and the
+// Exec-based file lister.
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+)
+
+func testSpriteRuntime(lister FileLister) (*SpriteRuntime, *Lifecycle) {
+	lc := NewLifecycle(NewFakeLifecycleProvider(), DecisionAuthorizer{}, &MemoryRecorder{}, SystemClock{})
+	return NewSpriteRuntime(lc, lister), lc
+}
+
+func testTurnAuth() TurnAuth {
+	return TurnAuth{Approver: "tester", Reference: "ref-1", ExpiresAt: time.Now().Add(time.Hour)}
+}
+
+func TestSpriteSpecValidationAndBoundary(t *testing.T) {
+	spec := SpriteSpec{App: "demo", Tenant: "tenant-a"}
+	if err := spec.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	a := SpriteSpec{App: "demo", Tenant: "a"}
+	b := SpriteSpec{App: "demo", Tenant: "b"}
+	if a.SpriteName() == b.SpriteName() {
+		t.Fatal("distinct tenants collide to one sprite (trust boundary broken)")
+	}
+	if a.SpriteName() != a.SpriteName() {
+		t.Fatal("sprite name unstable")
+	}
+	bad := []SpriteSpec{
+		{Tenant: "t"},
+		{App: "x"},
+		{App: "x", Tenant: "t", CacheDir: "relative/cache"},
+		{App: "x", Tenant: "t", Labels: map[string]string{"api_token": "v"}},
+	}
+	for i, s := range bad {
+		if err := s.Validate(); err == nil {
+			t.Fatalf("case %d accepted, want rejection", i)
+		}
+	}
+}
+
+type memLister struct{ files map[string]bool }
+
+func (m *memLister) list(_ context.Context, _ string) ([]string, error) {
+	out := make([]string, 0, len(m.files))
+	for f := range m.files {
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+func TestRunTurnColdWarmStatelessAndCache(t *testing.T) {
+	ml := &memLister{files: map[string]bool{"/home/a.txt": true}}
+	rt, lc := testSpriteRuntime(ml.list)
+	spec := SpriteSpec{App: "demo", Tenant: "tenant-a"}
+	auth := testTurnAuth()
+	ctx := context.Background()
+	var sawState LifecycleState
+	err := rt.RunTurn(ctx, spec, auth, func(_ context.Context, sprite string, gen uint64) error {
+		sawState = lc.State(sprite)
+		if gen == 0 {
+			t.Error("generation 0 inside turn")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sawState != StateConnected {
+		t.Fatalf("state during turn = %s, want connected", sawState)
+	}
+	if st := lc.State(spec.SpriteName()); st != StateAwake {
+		t.Fatalf("state after turn = %s, want awake (disconnected)", st)
+	}
+	// Warm turn + cache-dir write is allowed residue.
+	err = rt.RunTurn(ctx, spec, auth, func(_ context.Context, sprite string, gen uint64) error {
+		ml.files["/tmp/studio-cache/blob"] = true
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("cache-dir residue rejected: %v", err)
+	}
+}
+
+func TestRunTurnResidueFailsAndReplaces(t *testing.T) {
+	ml := &memLister{files: map[string]bool{}}
+	rt, lc := testSpriteRuntime(ml.list)
+	spec := SpriteSpec{App: "demo", Tenant: "tenant-a"}
+	auth := testTurnAuth()
+	ctx := context.Background()
+	var genBefore uint64
+	_ = rt.RunTurn(ctx, spec, auth, func(_ context.Context, _ string, gen uint64) error {
+		genBefore = gen
+		return nil
+	})
+	err := rt.RunTurn(ctx, spec, auth, func(_ context.Context, _ string, _ uint64) error {
+		ml.files["/home/evil.txt"] = true
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "residue") {
+		t.Fatalf("residue turn err = %v, want residue failure", err)
+	}
+	// Replacement bumped generation and reprovisions awake.
+	sprite := spec.SpriteName()
+	if st := lc.State(sprite); st != StateAwake {
+		t.Fatalf("state after residue replacement = %s, want awake", st)
+	}
+	var genAfter uint64
+	if err := rt.RunTurn(ctx, spec, auth, func(_ context.Context, _ string, gen uint64) error {
+		genAfter = gen
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if genAfter <= genBefore {
+		t.Fatalf("generation not bumped by replacement: before=%d after=%d", genBefore, genAfter)
+	}
+}
+
+func TestRunTurnFencedByReplace(t *testing.T) {
+	rt, _ := testSpriteRuntime(nil)
+	spec := SpriteSpec{App: "demo", Tenant: "tenant-a"}
+	auth := testTurnAuth()
+	ctx := context.Background()
+	err := rt.RunTurn(ctx, spec, auth, func(_ context.Context, _ string, _ uint64) error {
+		return rt.Replace(ctx, spec, auth)
+	})
+	if err == nil || !strings.Contains(err.Error(), "fenced") {
+		t.Fatalf("mid-turn replace err = %v, want stale-generation fence", err)
+	}
+}
+
+func TestSweepIdleSleepsAndWakeOnTurn(t *testing.T) {
+	rt, lc := testSpriteRuntime(nil)
+	spec := SpriteSpec{App: "demo", Tenant: "tenant-a", IdleTimeout: time.Nanosecond}
+	auth := testTurnAuth()
+	ctx := context.Background()
+	if err := rt.RunTurn(ctx, spec, auth, func(_ context.Context, _ string, _ uint64) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := rt.SweepIdle(ctx, []SpriteSpec{spec}, auth); err != nil {
+		t.Fatal(err)
+	}
+	if st := lc.State(spec.SpriteName()); st != StateAsleep {
+		t.Fatalf("state after idle sweep = %s, want asleep", st)
+	}
+	var sawState LifecycleState
+	if err := rt.RunTurn(ctx, spec, auth, func(_ context.Context, sprite string, _ uint64) error {
+		sawState = lc.State(sprite)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if sawState != StateConnected {
+		t.Fatalf("wake-on-turn state = %s, want connected", sawState)
+	}
+}
+
+func TestExecFileListerParsesOutput(t *testing.T) {
+	mgr := &FakeSpriteManager{
+		Sprites:     map[string]Sprite{"spr-x": {ID: "spr-x"}},
+		ExecOutputs: map[string]ExecResult{},
+	}
+	key := "spr-x\x00ls\x00-1R\x00/home"
+	mgr.ExecOutputs[key] = ExecResult{Stdout: "/home:\na.txt\n\n/home/sub:\nb.txt\n"}
+	list := ExecFileLister(mgr)
+	files, err := list(context.Background(), "spr-x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 2 || files[0] != "a.txt" || files[1] != "b.txt" {
+		t.Fatalf("files = %v, want [a.txt b.txt]", files)
+	}
+}

@@ -1,0 +1,355 @@
+package fly
+
+// G4-02 2a Sprite contract (V3 §10, §12 principal rows 3/7):
+// one-per-(app,tenant) trust boundary by construction (dedicated
+// sprite per app+tenant; cross-tenant sharing has no API),
+// per-turn statelessness enforced by pre/post file-set diff with
+// cache-dir allowance (residue outside the cache dir fails the
+// turn and forces controlled replacement), warm/cold lifecycle
+// over the existing fly.Lifecycle state machine, and generation
+// fencing against stale turn tokens after replacement. Role 2a
+// holds no database authority and no provider credentials: the
+// spec carries no credential fields, secret-shaped labels are
+// refused, and turns run only through Lifecycle-authorized
+// connect/disconnect. Hosted Sprite proof is G6 (fakes here).
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"path"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// DefaultSpriteCacheDir is the only path allowed to retain files
+// across turns.
+const DefaultSpriteCacheDir = "/tmp/studio-cache"
+
+// SpriteSpec is the validated 2a Sprite intent for one
+// (app, tenant) trust boundary.
+type SpriteSpec struct {
+	App         string
+	Tenant      string
+	Region      string
+	Labels      map[string]string
+	CacheDir    string        // default DefaultSpriteCacheDir when empty
+	IdleTimeout time.Duration // 0 = never sleep (warm forever)
+}
+
+// Validate fail-closes on incomplete specs and secret-shaped
+// labels (credential boundary).
+func (s SpriteSpec) Validate() error {
+	if s.App == "" || s.Tenant == "" {
+		return fmt.Errorf("sprite contract: app and tenant are required (per-(app,tenant) trust boundary)")
+	}
+	if s.CacheDir != "" && !path.IsAbs(s.CacheDir) {
+		return fmt.Errorf("sprite contract: cache dir %q must be absolute", s.CacheDir)
+	}
+	if s.IdleTimeout < 0 {
+		return fmt.Errorf("sprite contract: idle timeout must be >= 0")
+	}
+	for k := range s.Labels {
+		if isSecretShapedKey(k) {
+			return fmt.Errorf("sprite contract: label %q is secret-shaped; labels never carry credentials (credential boundary)", k)
+		}
+	}
+	return nil
+}
+
+func (s SpriteSpec) cacheDir() string {
+	if s.CacheDir == "" {
+		return DefaultSpriteCacheDir
+	}
+	return s.CacheDir
+}
+
+// SpriteName derives the deterministic dedicated sprite name for
+// the (app, tenant) boundary. Distinct tenants never collide by
+// construction (hashed key); sharing across tenants has no API.
+func (s SpriteSpec) SpriteName() string {
+	sum := sha256.Sum256([]byte(s.App + "\x00" + s.Tenant))
+	return "spr2a-" + hex.EncodeToString(sum[:])[:16]
+}
+
+// TurnAuth carries the attributable approval identity for turn
+// lifecycle transitions (scope/expiry completed per transition).
+type TurnAuth struct {
+	Approver  string
+	Reference string
+	ExpiresAt time.Time
+}
+
+func (a TurnAuth) decision(tr Transition, sprite string) *AuthDecision {
+	return &AuthDecision{
+		Approver:   a.Approver,
+		Reference:  a.Reference,
+		Transition: tr,
+		Sprite:     sprite,
+		ExpiresAt:  a.ExpiresAt,
+	}
+}
+
+// FileLister lists a sprite's files (paths, any order). The
+// statelessness check diffs pre/post sets; nil lister disables
+// residue detection (documented: connect/disconnect discipline
+// still applies).
+type FileLister func(ctx context.Context, sprite string) ([]string, error)
+
+// ExecFileLister builds a FileLister over SpriteManager.Exec
+// (`ls -1R /home` fixed argv; output capped by the owned layer).
+func ExecFileLister(mgr SpriteManager) FileLister {
+	return func(ctx context.Context, sprite string) ([]string, error) {
+		res, err := mgr.Exec(ctx, sprite, []string{"ls", "-1R", "/home"})
+		if err != nil {
+			return nil, err
+		}
+		var out []string
+		for _, line := range strings.Split(string(res.Stdout), "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" || strings.HasSuffix(line, ":") {
+				continue
+			}
+			out = append(out, line)
+		}
+		sort.Strings(out)
+		return out, nil
+	}
+}
+
+// SpriteRuntime wraps a fly.Lifecycle with the 2a turn contract.
+type SpriteRuntime struct {
+	lc     *Lifecycle
+	lister FileLister
+	clock  Clock
+
+	mu       sync.Mutex
+	gens     map[string]uint64
+	lastUsed map[string]time.Time
+	seqs     map[string]uint64
+}
+
+// NewSpriteRuntime binds a Lifecycle (provider+authorizer+recorder
+// already configured) and an optional file lister.
+func NewSpriteRuntime(lc *Lifecycle, lister FileLister) *SpriteRuntime {
+	if lc == nil {
+		return nil
+	}
+	return &SpriteRuntime{
+		lc:       lc,
+		lister:   lister,
+		clock:    SystemClock{},
+		gens:     map[string]uint64{},
+		lastUsed: map[string]time.Time{},
+		seqs:     map[string]uint64{},
+	}
+}
+
+func (r *SpriteRuntime) generation(key string) uint64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.gens[key]
+}
+
+// nextKey mints a fresh idempotency key per transition intention
+// (Lifecycle replay semantics refuse reused keys whose recorded
+// state no longer matches — every turn is a new intention).
+func (r *SpriteRuntime) nextKey(base, transition string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.seqs[base+"/"+transition]++
+	return fmt.Sprintf("%s/%s#%d", base, transition, r.seqs[base+"/"+transition])
+}
+
+func (r *SpriteRuntime) bumpGeneration(key string) uint64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.gens[key]++
+	return r.gens[key]
+}
+
+// ensureAwake provisions (cold) or wakes (warm) the sprite.
+// Returns the current generation for fencing.
+func (r *SpriteRuntime) ensureAwake(ctx context.Context, spec SpriteSpec, auth TurnAuth) (string, uint64, error) {
+	sprite := spec.SpriteName()
+	key := spec.App + "/" + spec.Tenant
+	switch r.lc.State(sprite) {
+	case StateAbsent:
+		opts := SpriteOptions{Region: spec.Region}
+		for k, v := range spec.Labels {
+			opts.Labels = append(opts.Labels, k+"="+v)
+		}
+		sort.Strings(opts.Labels)
+		if _, err := r.lc.Provision(ctx, sprite, r.nextKey(key, "provision"), auth.decision(TransitionProvision, sprite), opts); err != nil {
+			return "", 0, err
+		}
+		r.bumpGeneration(key)
+	case StateAsleep:
+		if _, err := r.lc.Wake(ctx, sprite, r.nextKey(key, "wake"), auth.decision(TransitionWake, sprite)); err != nil {
+			return "", 0, err
+		}
+	case StateAwake, StateConnected:
+		// warm reuse
+	default:
+		return "", 0, fmt.Errorf("sprite contract: unknown lifecycle state for %s", sprite)
+	}
+	r.mu.Lock()
+	r.lastUsed[key] = r.clock.Now()
+	r.mu.Unlock()
+	return sprite, r.generation(key), nil
+}
+
+// RunTurn executes one stateless 2a turn: provision/wake (cold/
+// warm), connect, run fn, verify no file residue outside the
+// cache dir, disconnect. Residue outside cache fails the turn
+// AND forces controlled replacement (destroy+provision, next
+// turn starts clean). A generation change mid-turn (Replace)
+// fences the turn: its result is rejected as stale.
+func (r *SpriteRuntime) RunTurn(ctx context.Context, spec SpriteSpec, auth TurnAuth, fn func(ctx context.Context, sprite string, generation uint64) error) error {
+	if err := spec.Validate(); err != nil {
+		return err
+	}
+	if fn == nil {
+		return fmt.Errorf("sprite contract: turn function is required")
+	}
+	sprite, gen, err := r.ensureAwake(ctx, spec, auth)
+	if err != nil {
+		return err
+	}
+	key := spec.App + "/" + spec.Tenant
+	if _, err := r.lc.Connect(ctx, sprite, r.nextKey(key, "connect"), auth.decision(TransitionConnect, sprite)); err != nil {
+		return err
+	}
+	var before map[string]bool
+	if r.lister != nil {
+		files, err := r.lister(ctx, sprite)
+		if err != nil {
+			r.disconnectQuiet(ctx, sprite, key, auth)
+			return fmt.Errorf("sprite contract: pre-turn listing: %w", err)
+		}
+		before = stringSet(files)
+	}
+	fnErr := fn(ctx, sprite, gen)
+	// Fencing: replacement during the turn invalidates its result.
+	if r.generation(key) != gen {
+		r.disconnectQuiet(ctx, sprite, key, auth)
+		return fmt.Errorf("sprite contract: turn fenced by replacement (stale generation %d)", gen)
+	}
+	if r.lister != nil && fnErr == nil {
+		after, err := r.lister(ctx, sprite)
+		if err != nil {
+			r.disconnectQuiet(ctx, sprite, key, auth)
+			return fmt.Errorf("sprite contract: post-turn listing: %w", err)
+		}
+		var residue []string
+		for f := range stringSet(after) {
+			if !before[f] && !isCachePath(f, spec.cacheDir()) {
+				residue = append(residue, f)
+			}
+		}
+		if len(residue) > 0 {
+			sort.Strings(residue)
+			r.disconnectQuiet(ctx, sprite, key, auth)
+			if rerr := r.replaceLocked(ctx, spec, auth); rerr != nil {
+				return fmt.Errorf("sprite contract: residue %v outside cache dir (turn FAILED) + replacement failed: %v", residue, rerr)
+			}
+			return fmt.Errorf("sprite contract: turn left residue outside cache dir: %v (turn FAILED, sprite replaced)", residue)
+		}
+	}
+	if err := r.disconnect(ctx, sprite, key, auth); err != nil && fnErr == nil {
+		return err
+	}
+	r.mu.Lock()
+	r.lastUsed[key] = r.clock.Now()
+	r.mu.Unlock()
+	return fnErr
+}
+
+func (r *SpriteRuntime) disconnect(ctx context.Context, sprite, key string, auth TurnAuth) error {
+	_, err := r.lc.Disconnect(ctx, sprite, r.nextKey(key, "disconnect"), auth.decision(TransitionDisconnect, sprite))
+	return err
+}
+
+func (r *SpriteRuntime) disconnectQuiet(ctx context.Context, sprite, key string, auth TurnAuth) {
+	_ = r.disconnect(ctx, sprite, key, auth)
+}
+
+// Replace destroys and re-provisions the sprite (controlled
+// replacement), bumping the fencing generation.
+func (r *SpriteRuntime) Replace(ctx context.Context, spec SpriteSpec, auth TurnAuth) error {
+	if err := spec.Validate(); err != nil {
+		return err
+	}
+	return r.replaceLocked(ctx, spec, auth)
+}
+
+func (r *SpriteRuntime) replaceLocked(ctx context.Context, spec SpriteSpec, auth TurnAuth) error {
+	sprite := spec.SpriteName()
+	key := spec.App + "/" + spec.Tenant
+	if r.lc.State(sprite) != StateAbsent {
+		if _, err := r.lc.Destroy(ctx, sprite, r.nextKey(key, "destroy"), auth.decision(TransitionDestroy, sprite)); err != nil {
+			return err
+		}
+	}
+	opts := SpriteOptions{Region: spec.Region}
+	for k, v := range spec.Labels {
+		opts.Labels = append(opts.Labels, k+"="+v)
+	}
+	sort.Strings(opts.Labels)
+	if _, err := r.lc.Provision(ctx, sprite, r.nextKey(key, "provision"), auth.decision(TransitionProvision, sprite), opts); err != nil {
+		return err
+	}
+	r.bumpGeneration(key)
+	r.mu.Lock()
+	r.lastUsed[key] = r.clock.Now()
+	r.mu.Unlock()
+	return nil
+}
+
+// SweepIdle sleeps sprites idle longer than their IdleTimeout
+// (warm->cold). Specs are the caller-known set (runtime holds no
+// registry of its own beyond usage stamps). UnsupportedError from
+// the provider propagates honestly (real adapter has no power API).
+func (r *SpriteRuntime) SweepIdle(ctx context.Context, specs []SpriteSpec, auth TurnAuth) error {
+	now := r.clock.Now()
+	for _, spec := range specs {
+		if spec.IdleTimeout <= 0 {
+			continue
+		}
+		key := spec.App + "/" + spec.Tenant
+		r.mu.Lock()
+		last, ok := r.lastUsed[key]
+		r.mu.Unlock()
+		if !ok {
+			continue
+		}
+		if now.Sub(last) < spec.IdleTimeout {
+			continue
+		}
+		sprite := spec.SpriteName()
+		if r.lc.State(sprite) != StateAwake {
+			continue
+		}
+		if _, err := r.lc.Sleep(ctx, sprite, r.nextKey(key, "sleep"), auth.decision(TransitionSleep, sprite)); err != nil {
+			return fmt.Errorf("sprite contract: idle sweep %s: %w", sprite, err)
+		}
+	}
+	return nil
+}
+
+func stringSet(xs []string) map[string]bool {
+	m := make(map[string]bool, len(xs))
+	for _, x := range xs {
+		m[x] = true
+	}
+	return m
+}
+
+func isCachePath(f, cacheDir string) bool {
+	f = path.Clean("/" + f)
+	c := path.Clean("/" + cacheDir)
+	return f == c || strings.HasPrefix(f, c+"/")
+}
