@@ -5,6 +5,7 @@ package observe
 import (
 	"context"
 	"io"
+	"regexp"
 	"strings"
 	"sync/atomic"
 
@@ -136,10 +137,41 @@ var sensitiveKeys = map[string]bool{
 	"token": true, "secret": true, "password": true, "passwd": true,
 	"authorization": true, "cookie": true, "sessionid": true,
 	"session_id": true, "credential": true, "private_key": true,
+	"api_key": true, "apikey": true, "api-key": true,
 }
 
 // maxValueLen truncates string values (cardinality guard).
 const maxValueLen = 256
+
+// Credential-shaped value patterns scrubbed from every string
+// attribute before emission (G2-07 Factor XI redaction
+// conformance): the key denylist alone cannot catch secrets
+// riding inside benign-keyed values (error text, DSNs,
+// echoed headers). Patterns are deliberately narrow —
+// known credential shapes only, benign text passes through.
+var (
+	rxBearer    = regexp.MustCompile(`(?i)(Bearer\s+)[^\s,;]+`)
+	rxDSNPass   = regexp.MustCompile(`(postgres(?:ql)?://[^:\s/@]+:)[^@\s]+@`)
+	rxAssignSec = regexp.MustCompile(`(?i)\b(password|passwd|secret|token|credential|authorization|api[_-]?key)(\s*[:=]\s*)([^\s,;]+)`)
+)
+
+// scrubValue redacts credential-shaped substrings in v.
+// Idempotent; safe on benign text (returns it unchanged).
+func scrubValue(v string) string {
+	v = rxBearer.ReplaceAllString(v, "${1}<redacted>")
+	v = rxDSNPass.ReplaceAllString(v, "${1}<redacted>@")
+	// Bearer scrub ran first: an assignment whose value is the
+	// word "Bearer" itself (Authorization: Bearer <redacted>)
+	// must not be re-redacted into double markers.
+	v = rxAssignSec.ReplaceAllStringFunc(v, func(m string) string {
+		parts := rxAssignSec.FindStringSubmatch(m)
+		if len(parts) == 4 && strings.EqualFold(parts[3], "bearer") {
+			return m
+		}
+		return parts[1] + parts[2] + "<redacted>"
+	})
+	return v
+}
 
 func sanitize(attrs []Attr) []attribute.KeyValue {
 	out := make([]attribute.KeyValue, 0, len(attrs))
@@ -151,7 +183,7 @@ func sanitize(attrs []Attr) []attribute.KeyValue {
 			out = append(out, attribute.Int64(a.Key, a.Num))
 			continue
 		}
-		v := a.Value
+		v := scrubValue(a.Value)
 		if len(v) > maxValueLen {
 			v = v[:maxValueLen]
 		}

@@ -1,0 +1,42 @@
+# G2-07 Factor XI: observe value scrubbing + doctrine — evidence v1
+
+Base: 954cb3e (vision/v02-impl, after Factor IV slice)
+Matrix: plans/evidence/v0-2-0-impl/c1-twelvefactor-v1.log
+Factor XI gap: "redaction conformance (secret-leak tests
+per app) + retention/cardinality doctrine"
+
+## Change (t1/observe)
+
+- scrubValue applied in sanitize() before truncation:
+  Bearer tokens, DSN passwords (postgres://user:<redacted>@),
+  and key=value credential assignments
+  (password/passwd/secret/token/credential/authorization/
+  api[_-]?key) redacted. Bearer-first ordering preserved by
+  an assignment guard (Authorization: Bearer <redacted>
+  stays single-marker).
+- Denylist extended: api_key/apikey/api-key exact keys
+  (found by the new test: bare api_key values previously
+  emitted under a benign-looking key).
+- doc.go doctrine: logs as event streams (retention =
+  collector's job, package stores nothing), cardinality
+  bounds (denylist + 256-char truncation + correlation_id
+  only implicit label), two-layer redaction with honest
+  backstop limits.
+
+## Tests
+
+TestObserve_ScrubsCredentialValues PASS: sentinel Bearer/
+DSN-password/assignment values absent from emitted stream;
+scrubbed forms present; benign text untouched; scrubValue
+unit table + idempotence. Existing observe tests PASS.
+task t1:test clean 216/22/0 (pin curated +1; golden
+regenerated doc-only +17).
+
+## Status
+
+Factor XI framework slice LANDED. Per-app secret-leak
+conformance beyond the framework scrubber remains app-side
+guidance (doc.go states callers must not attach raw
+credentials). G2-07 continues: remaining factors per matrix
+ownership (VIII doctrine note in closeout; others later
+workstreams).

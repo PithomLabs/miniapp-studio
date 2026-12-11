@@ -123,3 +123,54 @@ func (e testErr) Error() string { return string(e) }
 const errTestFail = testErr("test: writer always fails")
 
 func businessAdd(a, b int) int { return a + b }
+
+// TestObserve_ScrubsCredentialValues pins G2-07 Factor XI
+// value-pattern redaction: credential shapes riding inside
+// benign-keyed values never emit, benign text passes.
+func TestObserve_ScrubsCredentialValues(t *testing.T) {
+	var buf bytes.Buffer
+	shutdown, err := Setup(context.Background(), Config{Service: "scrub", Stdout: &buf})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = shutdown(context.Background()) })
+	ctx := context.Background()
+	_, sp := Start(ctx, "op.scrub",
+		S("detail", "upstream replied: Authorization: Bearer SENTINELTOK123 end"),
+		S("conn", "postgres://user:SENTINELPW@ep.aws.neon.tech/db?sslmode=verify-full"),
+		S("note", "login failed password=SENTINELPW2 for user bob"),
+		S("msg", "all systems normal"),
+	)
+	sp.End()
+	Emit(ctx, "evt", S("api_key", "SENTINELPW3"))
+	if err := shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	// OTel JSON escapes < > as \u003c/\u003e — normalize for assertions.
+	out = strings.NewReplacer("\\u003c", "<", "\\u003e", ">").Replace(out)
+	for _, leak := range []string{"SENTINELTOK123", "SENTINELPW"} {
+		if strings.Contains(out, leak) {
+			t.Fatalf("credential value leaked into telemetry:\n%s", out)
+		}
+	}
+	for _, want := range []string{"Bearer <redacted>", "postgres://user:<redacted>@ep.aws.neon.tech", "password=<redacted>", "all systems normal"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("scrubbed stream missing %q:\n%s", want, out)
+		}
+	}
+	// Direct unit pins for the shape table (incl. idempotence).
+	for in, wantSub := range map[string]string{
+		"token=abc123 rest":                   "token=<redacted> rest",
+		"API_KEY: xyz.509":                    "API_KEY: <redacted>",
+		"nothing sensitive here":              "nothing sensitive here",
+		"postgres://u:p@h/db then Bearer tok": "postgres://u:<redacted>@h/db then Bearer <redacted>",
+	} {
+		if got := scrubValue(in); !strings.Contains(got, wantSub) {
+			t.Errorf("scrubValue(%q) = %q, want containing %q", in, got, wantSub)
+		}
+		if got2 := scrubValue(scrubValue(in)); got2 != scrubValue(in) {
+			t.Errorf("scrubValue not idempotent on %q: %q vs %q", in, got2, scrubValue(in))
+		}
+	}
+}
