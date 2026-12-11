@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -248,4 +250,133 @@ func TestConnectorClientCustody(t *testing.T) {
 	if strings.Contains(err.Error(), "tok en") || strings.Contains(err.Error(), "tok%20en") {
 		t.Fatalf("escaped token leaked into APIError: %v", err)
 	}
+}
+
+// TestConnectorClientMinimization pins G2-04: default-deny
+// policy synthesis + allow_all refusal, TestCustomAPI message
+// redaction (incl. supplied access token), ClearAccessToken
+// wiring, and per-call token-provider rotation.
+func TestConnectorClientMinimization(t *testing.T) {
+	var mu sync.Mutex
+	var auths []string
+	var bodies []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		auths = append(auths, r.Header.Get("Authorization"))
+		mu.Unlock()
+		switch r.URL.Path {
+		case "/v1/oauth/connections/custom_api":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			mu.Lock()
+			bodies = append(bodies, body)
+			mu.Unlock()
+			_, _ = w.Write([]byte(`{"connection":{"id":"c1","provider":"box","connection_type":"custom_api","access_policy":{"allow_all":false}}}`))
+		case "/v1/oauth/connections/custom_api/test":
+			_, _ = w.Write([]byte(`{"status":"error","message":"bad credential SENTINELACCESSTOK rejected"}`))
+		case "/v1/oauth/connections":
+			_, _ = w.Write([]byte(`{"connections":[]}`))
+		default: // update PUT /v1/oauth/connections/custom_api/{id}
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			mu.Lock()
+			bodies = append(bodies, body)
+			mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+
+	client, err := NewConnectorClient("mgmt-tok", srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Nil policy -> synthesized default-deny on the wire.
+	if _, err := client.CreateCustomAPI(ctx, CustomAPIRequest{Name: "x", BaseAPIURL: "https://api.example.com"}); err != nil {
+		t.Fatalf("create nil-policy: %v", err)
+	}
+	mu.Lock()
+	lastBody := bodies[len(bodies)-1]
+	mu.Unlock()
+	pol, _ := lastBody["access_policy"].(map[string]any)
+	if pol == nil || pol["allow_all"] != false {
+		t.Fatalf("nil policy did not synthesize default-deny: %v", lastBody["access_policy"])
+	}
+	// Explicit allow_all refused, no request made.
+	hitsBefore := len(auths)
+	if _, err := client.CreateCustomAPI(ctx, CustomAPIRequest{Name: "x", BaseAPIURL: "https://api.example.com",
+		AccessPolicy: &AccessPolicy{AllowAll: true}}); err == nil {
+		t.Fatal("allow_all=true accepted")
+	}
+	mu.Lock()
+	if len(auths) != hitsBefore {
+		t.Fatalf("allow_all refusal still called provider (%d new hits)", len(auths)-hitsBefore)
+	}
+	mu.Unlock()
+
+	// TestCustomAPI message redacts supplied access token.
+	res, err := client.TestCustomAPI(ctx, CustomAPITestRequest{AccessToken: "SENTINELACCESSTOK", BaseAPIURL: "https://api.example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(res.Message, "SENTINELACCESSTOK") {
+		t.Fatalf("access token leaked in test message: %q", res.Message)
+	}
+
+	// ClearAccessToken wiring + contradiction refusal.
+	if err := client.UpdateCustomAPI(ctx, "c1", CustomAPIUpdateRequest{ClearAccessToken: true}); err != nil {
+		t.Fatalf("update clear: %v", err)
+	}
+	mu.Lock()
+	clearBody := bodies[len(bodies)-1]
+	mu.Unlock()
+	if clearBody["clear_access_token"] != true {
+		t.Fatalf("clear_access_token not sent: %v", clearBody)
+	}
+	if err := client.UpdateCustomAPI(ctx, "c1", CustomAPIUpdateRequest{ClearAccessToken: true, AccessToken: "x"}); err == nil {
+		t.Fatal("clear+set token accepted (contradictory)")
+	}
+
+	// Token provider rotation: per-call resolution.
+	var n atomic.Int32
+	rot, err := NewConnectorClientWithTokenProvider(func() string {
+		if n.Add(1) == 1 {
+			return "tok-one"
+		}
+		return "tok-two"
+	}, srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rot.ListConnections(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rot.ListConnections(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	gotAuths := append([]string(nil), auths...)
+	mu.Unlock()
+	found := map[string]bool{}
+	for _, a := range gotAuths {
+		found[a] = true
+	}
+	if !found["Bearer tok-one"] || !found["Bearer tok-two"] {
+		t.Fatalf("rotation headers missing: %v", gotAuths)
+	}
+	// Empty provider resolution fails closed without a hit.
+	empty, err := NewConnectorClientWithTokenProvider(func() string { return "" }, srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hitsBefore = len(auths)
+	if _, err := empty.ListConnections(ctx, ""); err == nil {
+		t.Fatal("empty token provider accepted")
+	}
+	mu.Lock()
+	if len(auths) != hitsBefore {
+		t.Fatal("empty-token call reached provider")
+	}
+	mu.Unlock()
 }

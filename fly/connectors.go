@@ -21,8 +21,21 @@ const SpritesAPIBase = "https://api.sprites.dev"
 // carry credentials and responses must be treated as sensitive.
 type ConnectorClient struct {
 	baseURL string
-	token   string
+	// tokenFn supplies the CURRENT management token per call
+	// (G2-04 rotation seam): the client never retains a
+	// long-lived credential copy beyond the provider's own
+	// storage; rotation is a provider-side swap, no rebuild.
+	tokenFn func() string
 	http    *http.Client
+}
+
+// currentToken resolves the per-call management token ("" when
+// unconfigured/empty — callers fail closed on empty).
+func (c *ConnectorClient) currentToken() string {
+	if c == nil || c.tokenFn == nil {
+		return ""
+	}
+	return c.tokenFn()
 }
 
 // NewConnectorClient returns a client authenticated with token. An empty
@@ -55,7 +68,35 @@ func NewConnectorClient(token, baseURL string) (*ConnectorClient, error) {
 	default:
 		return nil, fmt.Errorf("fly: connectors: base URL scheme must be https (got %q)", u.Scheme)
 	}
-	return &ConnectorClient{baseURL: baseURL, token: token,
+	return NewConnectorClientWithTokenProvider(func() string { return token }, baseURL)
+}
+
+// NewConnectorClientWithTokenProvider builds a client whose
+// management token is resolved per call (rotation without
+// rebuild). fn must be non-nil; an empty resolution fails
+// closed at call time.
+func NewConnectorClientWithTokenProvider(fn func() string, baseURL string) (*ConnectorClient, error) {
+	if fn == nil {
+		return nil, fmt.Errorf("fly: connectors: token provider required (fail-closed)")
+	}
+	if baseURL == "" {
+		baseURL = SpritesAPIBase
+	}
+	baseURL = strings.TrimSuffix(baseURL, "/")
+	u, err := url.Parse(baseURL)
+	if err != nil || u.Host == "" {
+		return nil, fmt.Errorf("fly: connectors: invalid base URL %q", baseURL)
+	}
+	switch u.Scheme {
+	case "https":
+	case "http":
+		if !isLoopbackHost(u.Hostname()) {
+			return nil, fmt.Errorf("fly: connectors: http base URL only for loopback (token custody): %q", baseURL)
+		}
+	default:
+		return nil, fmt.Errorf("fly: connectors: base URL scheme must be https (got %q)", u.Scheme)
+	}
+	return &ConnectorClient{baseURL: baseURL, tokenFn: fn,
 		http: &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			return fmt.Errorf("fly: connectors: redirects rejected (token custody)")
 		}}}, nil
@@ -82,7 +123,8 @@ func (e *APIError) Error() string {
 }
 
 func (c *ConnectorClient) do(ctx context.Context, op, method, path string, query url.Values, body any, out any) error {
-	if c == nil || strings.TrimSpace(c.token) == "" {
+	tok := c.currentToken()
+	if strings.TrimSpace(tok) == "" {
 		return fmt.Errorf("fly: connectors %s: management token required (fail-closed)", op)
 	}
 	var reader io.Reader
@@ -101,7 +143,7 @@ func (c *ConnectorClient) do(ctx context.Context, op, method, path string, query
 	if err != nil {
 		return fmt.Errorf("fly: connectors %s: %w", op, err)
 	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Authorization", "Bearer "+tok)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -115,7 +157,7 @@ func (c *ConnectorClient) do(ctx context.Context, op, method, path string, query
 		return fmt.Errorf("fly: connectors %s: read: %w", op, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return &APIError{Status: resp.StatusCode, Op: op, Message: c.redact(shortError(payload))}
+		return &APIError{Status: resp.StatusCode, Op: op, Message: c.redact(shortError(payload), tok)}
 	}
 	if out != nil {
 		if err := json.Unmarshal(payload, out); err != nil {
@@ -125,23 +167,25 @@ func (c *ConnectorClient) do(ctx context.Context, op, method, path string, query
 	return nil
 }
 
-// redact scrubs the management token from any server-echoed
-// text (G2-04 custody): error payloads must never carry the
-// credential back into logs, evidence, or caller error chains.
-// The URL-escaped form is scrubbed too (P13-05 ride-along:
-// an echo of the query-escaped token must not evade).
-func (c *ConnectorClient) redact(text string) string {
-	if c == nil || c.token == "" {
-		return text
-	}
-	text = strings.ReplaceAll(text, c.token, "<redacted>")
-	// Query-escaped form (+ for space) and path-escaped form
-	// (%20) must not evade either.
-	escQ := url.QueryEscape(c.token)
-	escP := strings.ReplaceAll(escQ, "+", "%20")
-	for _, esc := range []string{escQ, escP} {
-		if esc != c.token && esc != "" {
-			text = strings.ReplaceAll(text, esc, "<redacted>")
+// redact scrubs credential material from any server-echoed
+// text (G2-04 custody): error payloads must never carry a
+// token back into logs, evidence, or caller error chains.
+// Scrubs the current management token plus caller-supplied
+// extras (e.g. a test request's AccessToken), each in raw,
+// query-escaped (+), and path-escaped (%20) forms (P13-05).
+func (c *ConnectorClient) redact(text string, extra ...string) string {
+	toks := append([]string{c.currentToken()}, extra...)
+	for _, tok := range toks {
+		if tok == "" {
+			continue
+		}
+		text = strings.ReplaceAll(text, tok, "<redacted>")
+		escQ := url.QueryEscape(tok)
+		escP := strings.ReplaceAll(escQ, "+", "%20")
+		for _, esc := range []string{escQ, escP} {
+			if esc != tok && esc != "" {
+				text = strings.ReplaceAll(text, esc, "<redacted>")
+			}
 		}
 	}
 	return text
@@ -241,7 +285,17 @@ type wireCustomAPICreate struct {
 }
 
 // CreateCustomAPI implements ConnectorManager.
+// G2-04 minimization: a nil AccessPolicy synthesizes an
+// explicit default-deny policy on the wire (allow_all is
+// always serialized — never inferred from an absent field);
+// an explicit AllowAll:true is refused fail-closed.
 func (c *ConnectorClient) CreateCustomAPI(ctx context.Context, req CustomAPIRequest) (Connection, error) {
+	if req.AccessPolicy != nil && req.AccessPolicy.AllowAll {
+		return Connection{}, fmt.Errorf("fly: connectors create-custom-api: allow_all refused (default-deny required)")
+	}
+	if req.AccessPolicy == nil {
+		req.AccessPolicy = &AccessPolicy{}
+	}
 	var decoded struct {
 		Connection wireConnection `json:"connection"`
 	}
@@ -296,7 +350,9 @@ func (c *ConnectorClient) TestCustomAPI(ctx context.Context, req CustomAPITestRe
 	}
 	for _, key := range []string{"message", "error", "detail"} {
 		if s, _ := decoded[key].(string); s != "" {
-			out.Message = s
+			// G2-04: server text may echo the supplied access
+			// token — scrub mgmt + supplied credentials.
+			out.Message = c.redact(s, req.AccessToken)
 			break
 		}
 	}
@@ -320,10 +376,22 @@ func (c *ConnectorClient) UpdateCustomAPI(ctx context.Context, id string, req Cu
 	if req.TestURL != "" {
 		body["test_url"] = req.TestURL
 	}
+	if req.ClearAccessToken && req.AccessToken != "" {
+		return fmt.Errorf("fly: connectors update-custom-api: ClearAccessToken with AccessToken is contradictory (fail-closed)")
+	}
+	if req.ClearAccessToken {
+		// Wire key unverified against live endpoint (update
+		// shape is docs-derived, live verification pending —
+		// see UpdateCustomAPI doc). Sent only on explicit flag.
+		body["clear_access_token"] = true
+	}
 	if req.AccessToken != "" {
 		body["access_token"] = req.AccessToken
 	}
 	if req.AccessPolicy != nil {
+		if req.AccessPolicy.AllowAll {
+			return fmt.Errorf("fly: connectors update-custom-api: allow_all refused (default-deny required)")
+		}
 		body["access_policy"] = toWirePolicy(req.AccessPolicy)
 	}
 	return c.do(ctx, "update-custom-api", http.MethodPut,

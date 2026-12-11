@@ -237,3 +237,4 @@ Verdict: P6 COMPLETE (A/B/C/D/E all PASS; addendum written; A2 unblocked).
 - 2026-12-11: G2-09c landed (fx Execute observability wrapper; policy:check PASS with otel deps). Next: G2-09d lifecycle composition + readiness probe.
 - 2026-12-11: G2-09d landed (httpbound /readyz + Manager/Runner/pool composition order proven PG18). Next: G2-03 reals Registry slice.
 - 2026-12-11: G2-03 slice 2 landed (MapRegistry + fx cross-check; PG18 denials PASS). Next: G2-04 hardening slice.
+- 2026-12-11: G2-04 slice landed (token-provider seam, default-deny synthesis + allow_all refusal, TestCustomAPI redaction, ClearAccessToken; fly suite PASS). Live Fly verification owner-terminal NOT RUN; card stays open.
