@@ -976,6 +976,22 @@ func NewFakeRegistry(conns ...Connection) *FakeRegistry
 func (f *FakeRegistry) Resolve(_ context.Context, id string) (Connection, error)
     Resolve returns the recorded connection or an *ErrUnknownConnection.
 
+type MapRegistry struct {
+	// Has unexported fields.
+}
+    MapRegistry is the production static Registry (G2-03): host-populated at
+    composition time from approved connection records, thereafter immutable
+    and fail-closed on unknown IDs. It is NOT a catalog or runtime registry
+    — no discovery, no mutation after construction; hosts that need dynamic
+    resolution implement Registry themselves.
+
+func NewMapRegistry(conns map[string]Connection) (*MapRegistry, error)
+    NewMapRegistry validates and copies the connection set: keys must equal
+    connection IDs, IDs and providers non-empty.
+
+func (r *MapRegistry) Resolve(_ context.Context, id string) (Connection, error)
+    Resolve returns the recorded connection or an *ErrUnknownConnection.
+
 type Registry interface {
 	Resolve(ctx context.Context, id string) (Connection, error)
 }
