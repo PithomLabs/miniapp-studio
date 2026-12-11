@@ -1,0 +1,57 @@
+# G3-06 conformance suites — evidence v1
+
+Base: e852bcc (G3-04). Plan: prompt20_plan_g3.md (DAG step 8).
+
+## Approach
+
+No new harness, container manager, or DB lane (Prompt20 §3 G3-06
+prohibition). Existing canonical suites already cover the
+families; G3-06 makes coverage machine-checked rather than
+asserted: policy/conformance.json registers all ten families
+(restart-recovery, fencing, lease-concurrency, residue-cleanup,
+egress, credential-rotation, upgrade-compat, capability-pos-neg,
+apiv3-admission-derived, runtime-policy), each with proves /
+cannot_prove / lane / ≥1 resolvable executable test / ≥1 canonical
+EX binding. policy/conformance.go ValidateConformanceSuites
+fail-closes on missing/dropped families, dangling test refs,
+missing cannot_prove, unknown lanes or EX IDs (repo-root mode);
+G3-09 framework:check composes the underlying package lanes.
+
+## Family mapping (verified resolvable this session)
+
+- restart-recovery: t1/durable recovery trio (pg18)
+- fencing: kerneltest memory + pgstore K6 fences + zombie lease +
+  concurrent-resume-once (mixed)
+- lease-concurrency: pending live lease, broker concurrent
+  mint/revoke typed outcomes, resilience bulkhead (mixed)
+- residue-cleanup: execb lifecycle composition order + bounded
+  drain (mixed); teardown proof explicitly cannot_prove (G4-06)
+- egress: admission-boundary only (roletarget matrix/missing/
+  unknown); cannot_prove states provider egress does not exist
+  (EX-05, G4-07), hosted NOT RUN
+- credential-rotation: broker CAS race, KEK dual-read, receipt
+  attribution/failures (pg18)
+- upgrade-compat: config Compatible, migration versions,
+  tightening classifier (mixed)
+- capability-pos-neg: fx credentialed happy path, forged identity,
+  Consume re-evaluate, registry cross-check denials (pg18);
+  cannot_prove records zero prod Layer-2 impls (O-05)
+- apiv3-admission-derived: v3 fixtures, derived comparison,
+  dot-import + dynamic-site denial legs (hermetic)
+- runtime-policy: CheckRuntimePolicy shipped-profile + matrix
+  (hermetic)
+
+## Tests (observed PASS)
+
+- TestConformanceShippedValid, TestConformanceMutationsFailClosed
+  (family dropped, dangling test, missing cannot_prove, unknown
+  EX — all rejected).
+- Referenced suites themselves are the canonical lanes' existing
+  tests (run in their own package gates; not re-run wholesale
+  here per narrow-testing discipline — composition into
+  framework:check at G3-09 runs them at acceptance).
+
+## Status
+
+G3-06 COMPLETE as a machine-checked suite registry over existing
+canonical harnesses, with honest cannot_prove limits per family.
