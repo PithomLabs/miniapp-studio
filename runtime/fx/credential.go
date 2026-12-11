@@ -1,0 +1,307 @@
+package fx
+
+// G2-02 credentialed dispatch seam (amended design §§B–D,
+// plans/prompt82/g2-02-design.md). The Role 2b Effect boundary
+// obtains broker-managed credentials per provider send:
+//
+//   - Binding derivation is fx-internal, from the bound Call
+//     (capability := Cap.Ref().ID canonical, operation :=
+//     Decl.Name, tenant/principal := tenantctx/Perm) plus the
+//     host-registered CredentialBinding (provider/target
+//     labels recorded at bind time). Request payloads never
+//     supply a security dimension.
+//   - Mint+Consume happen inside oneProviderTry, once per
+//     send, after AuthorizeAttempt + budget (commit wiring
+//     in fx.go). Consume proves authorization-to-send only —
+//     never journal evidence of provider contact.
+//   - Fail-closed credential-required semantics: when a
+//     minter is configured (host opted into credentialed
+//     mode), every capability must carry an explicit binding
+//     — Credentialed or explicitly Uncredentialed. Omission
+//     denies before send. With no minter configured the
+//     legacy unauthenticated path remains the documented
+//     compatibility contract for not-yet-migrated hosts.
+//   - Raw tokens never leave this package: MintedLease.token
+//     is unexported, set only by the fx-internal adapter,
+//     consumed only by the Conn injection carrier (conn.go).
+//     No exported API returns token material.
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/PithomLabs/miniapp-studio/broker"
+	"github.com/PithomLabs/miniapp-studio/grants"
+	"github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx"
+)
+
+// BindingKind classifies a capability's credential requirement.
+// The classification is explicit host registration data (2b
+// binary wiring), never request data.
+type BindingKind string
+
+const (
+	// BindingCredentialed: sends require grant evaluation,
+	// Mint, and Consume before provider contact.
+	BindingCredentialed BindingKind = "credentialed"
+	// BindingUncredentialed: host explicitly attests this
+	// capability's provider needs no credential (the only
+	// legitimate bypass of the mint path in credentialed mode).
+	BindingUncredentialed BindingKind = "uncredentialed"
+)
+
+// DefaultMintTTL bounds a minted lease when binding.TTL is 0.
+const DefaultMintTTL = 5 * time.Minute
+
+// CredentialBinding is the host-registered, per-capability
+// credential contract (approved engine-side binding, P12-O1:
+// recorded at BindCapability-equivalent wiring time; never
+// derived from origins, payloads, or runtime strings).
+type CredentialBinding struct {
+	Kind BindingKind
+	// Provider is the broker provider identity (required for
+	// credentialed bindings). It is a label resolved by the
+	// host's broker enrollment, recorded at bind time.
+	Provider string
+	// Target optionally names the authorized target identity;
+	// empty means origin-bound (target identity := Provider).
+	Target string
+	// ConnectionID is an opaque audit identifier (the spec
+	// connection ID); never a secret, never authorization.
+	ConnectionID string
+	// HeaderName/Scheme select the injected auth header
+	// (defaults: "Authorization" / "Bearer").
+	HeaderName string
+	Scheme     string
+	// TTL bounds the lease (0 = DefaultMintTTL; broker caps
+	// at its MaxLeaseTTL regardless).
+	TTL time.Duration
+	// Metered marks spend-tracked credentialed sends:
+	// Metered=true requires SpendMinor > 0 (validated at bind
+	// time); Metered=false is the EXPLICIT unmetered
+	// classification — zero is never an accidental default
+	// for a metered capability.
+	Metered    bool
+	SpendMinor int64
+}
+
+func (b CredentialBinding) validate(capID string) error {
+	switch b.Kind {
+	case BindingCredentialed:
+		if strings.TrimSpace(b.Provider) == "" {
+			return fmt.Errorf("fx: credential binding for %q requires Provider (fail-closed)", capID)
+		}
+		if b.Metered && b.SpendMinor <= 0 {
+			return fmt.Errorf("fx: metered credential binding for %q requires SpendMinor > 0 (fail-closed: zero is unmetered-only when Metered=false)", capID)
+		}
+		if !b.Metered && b.SpendMinor != 0 {
+			return fmt.Errorf("fx: unmetered credential binding for %q must not carry SpendMinor", capID)
+		}
+		return nil
+	case BindingUncredentialed:
+		if b.Provider != "" || b.Metered || b.SpendMinor != 0 {
+			return fmt.Errorf("fx: uncredentialed binding for %q must not carry Provider/metering", capID)
+		}
+		return nil
+	default:
+		return fmt.Errorf("fx: credential binding for %q has unknown kind %q (want credentialed|uncredentialed)", capID, b.Kind)
+	}
+}
+
+// MintRequest is assembled inside fx (oneProviderTry) from the
+// bound Call. Tenant/principal are deliberately absent: they
+// are read from tenantctx/Perm by the adapter, never carried
+// as settable fields.
+type MintRequest struct {
+	EffectID     string // call.Key (ids.EffectID)
+	Seq          int    // per-try attempt sequence (nextAttemptSeq)
+	IntentHash   string // mintIntentHash output (fx-computed)
+	Provider     string // binding.Provider
+	CapabilityID string // call.Cap.Ref().ID (canonical)
+	Operation    string // call.Decl.Name
+	Target       string // binding.Target, or Provider when origin-bound
+	ConnectionID string // binding.ConnectionID (audit identifier only)
+	SubjectID    string // trusted identity: Perm.Subject else Actor (fx-filled)
+	TTL          time.Duration
+}
+
+// MintedLease is the recordable result of a Mint. The access
+// token field is unexported: only the fx-internal adapter can
+// set it, and only the Conn injection carrier reads it.
+type MintedLease struct {
+	LeaseID   string
+	ExpiresAt time.Time
+	// CredentialVersion is informational only: broker.Mint
+	// does not return the credential generation; enforcement
+	// happens server-side at Consume. Zero = not reported.
+	CredentialVersion int64
+	token             string
+}
+
+func (l MintedLease) hasToken() bool { return l.token != "" }
+
+// CredentialMinter mints (and consumes) per-send credentials
+// for the Role 2b Effect boundary. Implementations must be
+// safe for concurrent use (Execute sends may race across
+// Effects; per-Effect serialization is the dispatch gate's).
+type CredentialMinter interface {
+	MintForEffect(ctx context.Context, req MintRequest) (MintedLease, error)
+	ConsumeLease(ctx context.Context, req MintRequest, lease MintedLease) error
+}
+
+// GrantEvaluator is the fx-local seam over grants.Store
+// (satisfied directly by *grants.Store).
+type GrantEvaluator interface {
+	Evaluate(ctx context.Context, tenant, subjectType, subjectID, object, operation string) error
+}
+
+// brokerMinter is the canonical CredentialMinter: grants
+// evaluation (subject-type resolved by the grants oracle,
+// see resolveGrant) followed by broker Mint/Consume.
+type brokerMinter struct {
+	broker *broker.Broker
+	grants GrantEvaluator
+}
+
+// NewBrokerMinter builds the canonical minter. Nil inputs
+// yield nil (host then runs uncredentialed-legacy mode only
+// if it never binds credentialed capabilities; a credentialed
+// binding without a minter is refused at BindCredentials).
+func NewBrokerMinter(b *broker.Broker, g GrantEvaluator) CredentialMinter {
+	if b == nil || g == nil {
+		return nil
+	}
+	return &brokerMinter{broker: b, grants: g}
+}
+
+// MintForEffect evaluates the canonical grant, then mints a
+// single-use lease. Grant revocation semantics: evaluation
+// runs immediately before Mint inside this call, minimizing
+// the check-to-send window to this try; a revocation landing
+// after evaluation but before Consume/send completes this
+// try (documented in-flight residual, design §E.10/§F) and
+// binds from the next try/redelivery. Credential revocation
+// is enforced server-side at Consume via credential version.
+func (m *brokerMinter) MintForEffect(ctx context.Context, req MintRequest) (MintedLease, error) {
+	tenant, ok := tenantctx.Resolve(ctx)
+	if !ok {
+		return MintedLease{}, fmt.Errorf("fx: mint requires installed tenantctx identity (fail-closed)")
+	}
+	if req.SubjectID == "" {
+		return MintedLease{}, fmt.Errorf("fx: mint requires trusted subject identity (fail-closed)")
+	}
+	if err := m.resolveGrant(ctx, tenant, req); err != nil {
+		return MintedLease{}, err
+	}
+	ttl := req.TTL
+	if ttl == 0 {
+		ttl = DefaultMintTTL
+	}
+	leaseID, access, expires, err := m.broker.Mint(ctx, tenant, req.Provider, req.CapabilityID, req.IntentHash, ttl, true)
+	if err != nil {
+		return MintedLease{}, fmt.Errorf("fx: mint: %w", err)
+	}
+	if access == "" {
+		return MintedLease{}, fmt.Errorf("fx: broker returned empty access token (fail-closed)")
+	}
+	return MintedLease{LeaseID: leaseID, ExpiresAt: expires, token: access}, nil
+}
+
+// ConsumeLease consumes a minted single-use lease for this send.
+func (m *brokerMinter) ConsumeLease(ctx context.Context, req MintRequest, lease MintedLease) error {
+	tenant, ok := tenantctx.Resolve(ctx)
+	if !ok {
+		return fmt.Errorf("fx: consume requires installed tenantctx identity (fail-closed)")
+	}
+	if err := m.broker.Consume(ctx, tenant, lease.LeaseID, req.CapabilityID, req.IntentHash); err != nil {
+		return fmt.Errorf("fx: consume: %w", err)
+	}
+	return nil
+}
+
+// resolveGrant evaluates the canonical capability grant. The
+// subject TYPE is not host-classified (owner constraint): the
+// trusted subject ID (Perm.Subject / Actor, fx-filled) is
+// resolved against the grants registries by the oracle —
+// workload first (job principals), then operator — falling
+// back only on a subject denial. Any other denial (no-grant,
+// expired, revoked state) is terminal for this try. A subject
+// in neither registry (including unsupported kinds such as
+// service identities, whose oracle branch denies by
+// construction) fails closed.
+func (m *brokerMinter) resolveGrant(ctx context.Context, tenant string, req MintRequest) error {
+	var lastErr error
+	for _, subjectType := range []string{"workload", "operator"} {
+		err := m.grants.Evaluate(ctx, tenant, subjectType, req.SubjectID, req.CapabilityID, req.Operation)
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		var de *grants.DeniedError
+		if errors.As(err, &de) && de.Reason == grants.DeniedSubject {
+			continue // subject not in this registry; try next trusted registry
+		}
+		return fmt.Errorf("fx: grant denied: %w", err)
+	}
+	return fmt.Errorf("fx: grant denied (subject unresolved in workload/operator registries): %w", lastErr)
+}
+
+// mintIntentHash binds a lease to exactly one send: framed
+// SHA-256 over the domain separator and every authorization
+// dimension of this try (design §C.3 as amended). Seq is the
+// per-try attempt sequence from nextAttemptSeq — constant
+// across in-loop retries of one journal attempt, advancing
+// only via journal growth (decided attempts), which is what
+// makes per-send intent unique under dispatchGate/K6
+// serialization (P12-M1).
+func mintIntentHash(effectID string, seq int, tenant, principal, provider, capabilityID, target string, grantVersion int64) string {
+	h := sha256.New()
+	h.Write([]byte("miniapp.mint.v1"))
+	for _, part := range []string{effectID, fmt.Sprint(seq), tenant, principal, provider, capabilityID, target, fmt.Sprint(grantVersion)} {
+		fmt.Fprintf(h, "\x00%d:%s", len(part), part)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// BindCredentials registers the host's credential bindings and
+// (optionally) the minter on the driver. Validation is
+// fail-fast: malformed bindings, or a credentialed binding
+// without a minter, refuse registration. Re-binding an ID
+// replaces its entry (host wiring is constructor-time only;
+// concurrent Execute reads after bind are safe).
+func (d *Driver) BindCredentials(minter CredentialMinter, bindings map[string]CredentialBinding) error {
+	if d == nil {
+		return fmt.Errorf("fx: BindCredentials on nil driver")
+	}
+	cp := make(map[string]CredentialBinding, len(bindings))
+	for capID, b := range bindings {
+		if capID == "" {
+			return fmt.Errorf("fx: credential binding with empty capability ID")
+		}
+		if err := b.validate(capID); err != nil {
+			return err
+		}
+		if b.Kind == BindingCredentialed && minter == nil {
+			return fmt.Errorf("fx: credentialed binding for %q requires a CredentialMinter (fail-closed)", capID)
+		}
+		cp[capID] = b
+	}
+	d.Minter = minter
+	d.credBindings = cp
+	return nil
+}
+
+// credentialBinding looks up the registered binding for a
+// capability by its canonical Ref ID.
+func (d *Driver) credentialBinding(capabilityID string) (CredentialBinding, bool) {
+	if d == nil || d.credBindings == nil {
+		return CredentialBinding{}, false
+	}
+	b, ok := d.credBindings[capabilityID]
+	return b, ok
+}

@@ -87,6 +87,14 @@ type Driver struct {
 	Lease  time.Duration
 	// Budgets gates cost-bearing sends (nil = unchecked).
 	Budgets BudgetChecker
+	// Minter mints per-send credentials when bound (nil =
+	// legacy unauthenticated compatibility mode; a configured
+	// minter makes binding omission fail closed — see
+	// credential.go). Registered via BindCredentials.
+	Minter CredentialMinter
+	// credBindings maps canonical capability ID to its
+	// registered CredentialBinding (nil = none registered).
+	credBindings map[string]CredentialBinding
 	// capResp maps capability ID → deployed Resp wireschema
 	// (F-04: bind-time truth for erased replay comparisons;
 	// wire-up only — reads are turn-concurrent, writes never).

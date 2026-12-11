@@ -1,0 +1,65 @@
+# G2-02 CredentialMinter seam + adapter — evidence v1
+
+Base: aff0632 (vision/v02-impl, after P12-M2 commit)
+Design: plans/prompt82/g2-02-design.md §§B-D (as amended)
+Owner constraints applied (2026-12-11 execution approval)
+
+## Added (runtime/fx/credential.go)
+
+- CredentialBinding{Kind(credentialed|uncredentialed),
+  Provider, Target, ConnectionID, HeaderName, Scheme, TTL,
+  Metered, SpendMinor} + fail-fast validate(). Metered
+  requires SpendMinor>0; unmetered is explicit (Metered=false
+  + SpendMinor=0) — zero cannot be accidental for a metered
+  capability (owner restriction).
+- MintRequest fx-assembled (no tenant/principal fields);
+  MintedLease with unexported token field (only fx adapter
+  sets it; no exported API returns token material).
+- CredentialMinter interface (MintForEffect + ConsumeLease),
+  GrantEvaluator seam (satisfied by *grants.Store),
+  NewBrokerMinter adapter:
+  - subjectType NOT host-classified (owner modification):
+    subjectID from trusted Perm.Subject/Actor (fx-filled);
+    type resolved by grants oracle — workload, then operator
+    ONLY on DeniedSubject; other denials terminal; neither
+    registry -> fail closed. Unsupported kinds (service —
+    oracle denies by construction) never succeed.
+  - tenant from tenantctx.Resolve (fail closed absent).
+  - broker.Mint(..., singleUse=true) existing signature;
+    wraps typed broker errors with %w (classification in
+    integration commit). Empty access token refused.
+  - grant revocation semantics documented on MintForEffect:
+    evaluation runs immediately pre-Mint in-try; revocation
+    after evaluation binds from next try/redelivery
+    (in-flight residual, design §E.10); credential revoke
+    enforced server-side at Consume (version check).
+- mintIntentHash: framed SHA-256 over domain + (effectID,
+  seq, tenant, principal, provider, capabilityID, target,
+  grantVersion), length-prefixed parts.
+- Driver.Minter + credBindings fields; BindCredentials
+  (fail-fast validation; credentialed binding without
+  minter refused; copy-on-bind).
+- runtime export golden regenerated (+110: new fx API only).
+
+## Receipts condition (owner: evidence must not disappear)
+
+Existing collectively-preserved evidence, no second K8
+receipt (write-once per attempt, consumed by DecideAtomic):
+grants.Evaluate emits grant.evaluated via root ledger when
+emitter attached (denials recorded by fx try-evidence when
+not); broker_leases rows record every successful Mint/
+Consume (incl credential_version); fx attempt/dispatch
+evidence strings carry every Mint/Consume/grant outcome
+class from the integration commit. Broker success-receipt
+attribution hardening remains G2-05-owned (design §H).
+
+## Gates
+
+- gofmt clean; go vet ./fx clean; go build ./... (runtime) ok
+- task runtime:test: clean pass=55 skip=243 pkskip=6
+  (counts unchanged — seam lands before integration tests)
+
+## Status
+
+Seam + adapter LANDED (unused until Commit 4 wiring).
+Next: per-send oneProviderTry integration + Conn injection.

@@ -756,6 +756,9 @@ const DefaultLeaseTTL = 5 * time.Second
     ttl/3 covers genuine attempts; redrives adopt past expiry). execb's snooze
     MUST exceed it (guard-tested coupling).
 
+const DefaultMintTTL = 5 * time.Minute
+    DefaultMintTTL bounds a minted lease when binding.TTL is 0.
+
 
 VARIABLES
 
@@ -872,6 +875,20 @@ func AuthorizeAttempt(ctx context.Context, pool *pgxpool.Pool, store *GrantStore
     (UNIQUE + re-read): crash retry re-authorizes the same sequence without
     forking.
 
+type BindingKind string
+    BindingKind classifies a capability's credential requirement. The
+    classification is explicit host registration data (2b binary wiring),
+    never request data.
+
+const (
+	// BindingCredentialed: sends require grant evaluation,
+	// Mint, and Consume before provider contact.
+	BindingCredentialed BindingKind = "credentialed"
+	// BindingUncredentialed: host explicitly attests this
+	// capability's provider needs no credential (the only
+	// legitimate bypass of the mint path in credentialed mode).
+	BindingUncredentialed BindingKind = "uncredentialed"
+)
 type BudgetChecker interface {
 	CheckBudget(ctx context.Context, tenant, scope string) error
 }
@@ -913,6 +930,52 @@ func NewConn(client *http.Client, origin string, maxBody int64) (*Conn, error)
 
 func (c *Conn) Do(ctxAny any, req sdk.ProviderRequest) (sdk.ProviderResponse, error)
     Do issues one constrained provider call.
+
+type CredentialBinding struct {
+	Kind BindingKind
+	// Provider is the broker provider identity (required for
+	// credentialed bindings). It is a label resolved by the
+	// host's broker enrollment, recorded at bind time.
+	Provider string
+	// Target optionally names the authorized target identity;
+	// empty means origin-bound (target identity := Provider).
+	Target string
+	// ConnectionID is an opaque audit identifier (the spec
+	// connection ID); never a secret, never authorization.
+	ConnectionID string
+	// HeaderName/Scheme select the injected auth header
+	// (defaults: "Authorization" / "Bearer").
+	HeaderName string
+	Scheme     string
+	// TTL bounds the lease (0 = DefaultMintTTL; broker caps
+	// at its MaxLeaseTTL regardless).
+	TTL time.Duration
+	// Metered marks spend-tracked credentialed sends:
+	// Metered=true requires SpendMinor > 0 (validated at bind
+	// time); Metered=false is the EXPLICIT unmetered
+	// classification — zero is never an accidental default
+	// for a metered capability.
+	Metered    bool
+	SpendMinor int64
+}
+    CredentialBinding is the host-registered, per-capability credential contract
+    (approved engine-side binding, P12-O1: recorded at BindCapability-equivalent
+    wiring time; never derived from origins, payloads, or runtime strings).
+
+type CredentialMinter interface {
+	MintForEffect(ctx context.Context, req MintRequest) (MintedLease, error)
+	ConsumeLease(ctx context.Context, req MintRequest, lease MintedLease) error
+}
+    CredentialMinter mints (and consumes) per-send credentials for the Role 2b
+    Effect boundary. Implementations must be safe for concurrent use (Execute
+    sends may race across Effects; per-Effect serialization is the dispatch
+    gate's).
+
+func NewBrokerMinter(b *broker.Broker, g GrantEvaluator) CredentialMinter
+    NewBrokerMinter builds the canonical minter. Nil inputs yield nil (host
+    then runs uncredentialed-legacy mode only if it never binds credentialed
+    capabilities; a credentialed binding without a minter is refused at
+    BindCredentials).
 
 type DispatchAction string
     DispatchAction is the machine's instruction to the caller.
@@ -1004,6 +1067,11 @@ type Driver struct {
 	Lease  time.Duration
 	// Budgets gates cost-bearing sends (nil = unchecked).
 	Budgets BudgetChecker
+	// Minter mints per-send credentials when bound (nil =
+	// legacy unauthenticated compatibility mode; a configured
+	// minter makes binding omission fail closed — see
+	// credential.go). Registered via BindCredentials.
+	Minter CredentialMinter
 
 	// Has unexported fields.
 }
@@ -1021,12 +1089,25 @@ func (d *Driver) BindCapResp(id string, shape wireschema.Schema)
     host's BindCapability — the bind-time truth erased Execute calls compare
     replays against).
 
+func (d *Driver) BindCredentials(minter CredentialMinter, bindings map[string]CredentialBinding) error
+    BindCredentials registers the host's credential bindings and (optionally)
+    the minter on the driver. Validation is fail-fast: malformed bindings,
+    or a credentialed binding without a minter, refuse registration. Re-binding
+    an ID replaces its entry (host wiring is constructor-time only; concurrent
+    Execute reads after bind are safe).
+
 type FailedError struct {
 	Evidence string
 }
     FailedError reports a terminal definite failure with evidence.
 
 func (e *FailedError) Error() string
+
+type GrantEvaluator interface {
+	Evaluate(ctx context.Context, tenant, subjectType, subjectID, object, operation string) error
+}
+    GrantEvaluator is the fx-local seam over grants.Store (satisfied directly by
+    *grants.Store).
 
 type GrantStore struct {
 	// Has unexported fields.
@@ -1090,6 +1171,35 @@ type HeldError struct {
     never blind-retry. Evidence explains why.
 
 func (e *HeldError) Error() string
+
+type MintRequest struct {
+	EffectID     string // call.Key (ids.EffectID)
+	Seq          int    // per-try attempt sequence (nextAttemptSeq)
+	IntentHash   string // mintIntentHash output (fx-computed)
+	Provider     string // binding.Provider
+	CapabilityID string // call.Cap.Ref().ID (canonical)
+	Operation    string // call.Decl.Name
+	Target       string // binding.Target, or Provider when origin-bound
+	ConnectionID string // binding.ConnectionID (audit identifier only)
+	SubjectID    string // trusted identity: Perm.Subject else Actor (fx-filled)
+	TTL          time.Duration
+}
+    MintRequest is assembled inside fx (oneProviderTry) from the bound Call.
+    Tenant/principal are deliberately absent: they are read from tenantctx/Perm
+    by the adapter, never carried as settable fields.
+
+type MintedLease struct {
+	LeaseID   string
+	ExpiresAt time.Time
+	// CredentialVersion is informational only: broker.Mint
+	// does not return the credential generation; enforcement
+	// happens server-side at Consume. Zero = not reported.
+	CredentialVersion int64
+	// Has unexported fields.
+}
+    MintedLease is the recordable result of a Mint. The access token field
+    is unexported: only the fx-internal adapter can set it, and only the Conn
+    injection carrier reads it.
 
 type RetryableError struct {
 	Err error
