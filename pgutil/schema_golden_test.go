@@ -295,10 +295,12 @@ func TestGoldenSchemaEquivalence(t *testing.T) {
 		t.Errorf("excluded function present: n=%d err=%v", n, err)
 	}
 	// Chain versions pinned (deliberate: the golden JSON proves the
-	// v1-transcribed surface byte-exact; broker v2 adds budgets, a new
-	// table outside the pinned transcription — re-pin, don't weaken).
-	if v, _, err := grants.CurrentVersion(ctx, pool); err != nil || v != 1 {
-		t.Errorf("grants version = %d, %v; want 1", v, err)
+	// transcribed surface byte-exact; broker v2 adds budgets, a new
+	// table outside the pinned transcription — re-pin, don't weaken.
+	// Grants v2 (G2-06) ENABLEs RLS on workload_bindings +
+	// grant_ceremonies; golden rls rows flipped in the same commit).
+	if v, _, err := grants.CurrentVersion(ctx, pool); err != nil || v != 2 {
+		t.Errorf("grants version = %d, %v; want 2", v, err)
 	}
 	if v, _, err := broker.CurrentVersion(ctx, pool); err != nil || v != 2 {
 		t.Errorf("broker version = %d, %v; want 2", v, err)

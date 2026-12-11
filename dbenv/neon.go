@@ -210,6 +210,15 @@ func CheckEndpoint(raw string, pol EndpointPolicy) (*Endpoint, error) {
 	if isLocalOrPrivate(host) {
 		return nil, fmt.Errorf("dbenv: unapproved endpoint host %q (self-hosted PostgreSQL is prohibited; see ADR-004)", host)
 	}
+	// G2-06 Managed exclusion (defense in depth over exact
+	// binding): Fly Managed Postgres / platform-internal host
+	// shapes are refused BY NAME even if an operator pins
+	// them in policy hosts — Neon is the only deployed PG
+	// (V3 §11; re-evaluation needs a versioned policy
+	// amendment + owner approval).
+	if isManagedPostgresHost(host) {
+		return nil, fmt.Errorf("dbenv: unapproved endpoint host %q (managed/non-Neon PostgreSQL is prohibited; Neon only, see ADR-004)", host)
+	}
 	if len(pol.Hosts) == 0 {
 		return nil, fmt.Errorf("dbenv: unapproved endpoint: policy names no endpoint hosts")
 	}
@@ -332,6 +341,25 @@ func Pool(ctx context.Context, raw string, pol EndpointPolicy) (*pgxpool.Pool, e
 		return nil, fmt.Errorf("dbenv: pool: %w", err)
 	}
 	return pool, nil
+}
+
+// isManagedPostgresHost reports host shapes belonging to
+// non-Neon managed PostgreSQL offerings / platform-internal
+// addressing (Fly Managed Postgres and similar): fly.dev /
+// fly.io suffixes (incl. proxy subdomains), .internal,
+// .local, and Kubernetes service suffixes. Neon branch hosts
+// (neon.tech) never match. This supplements — never replaces —
+// the exact-binding check: exact binding remains primary.
+func isManagedPostgresHost(host string) bool {
+	if host == "fly.dev" || host == "fly.io" {
+		return true
+	}
+	for _, suf := range []string{".fly.dev", ".fly.io", ".internal", ".local", ".svc.cluster.local"} {
+		if strings.HasSuffix(host, suf) {
+			return true
+		}
+	}
+	return false
 }
 
 // isLocalOrPrivate reports loopback, private, link-local, and other
