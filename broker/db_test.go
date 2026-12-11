@@ -399,7 +399,8 @@ func TestBrokerStaleInvalidGrantKeepsReenrollment(t *testing.T) {
 	}
 	// The new generation stands: minting with r2 works.
 	ex2 := &fakeExchanger{wantRefresh: "r2", access: "a", ttl: time.Hour}
-	b2, err := New(b.kek, b.db, ex2)
+	curKey, _ := b.keyByID(b.curID)
+	b2, err := New(curKey, b.db, ex2)
 	if err != nil {
 		t.Fatal(err)
 	}

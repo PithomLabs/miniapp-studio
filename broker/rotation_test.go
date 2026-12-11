@@ -258,3 +258,101 @@ func TestBrokerReceiptAttributionAndFailures(t *testing.T) {
 		}
 	}
 }
+
+// kekRotExchanger returns a rotated refresh on its first
+// exchange and accepts only that rotation afterwards.
+type kekRotExchanger struct {
+	mu      sync.Mutex
+	current string
+	calls   int
+}
+
+func (e *kekRotExchanger) Exchange(_ context.Context, _, refresh string) (string, time.Duration, string, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.calls++
+	if refresh != e.current {
+		return "", 0, "", ErrInvalidGrant
+	}
+	if e.calls == 1 {
+		e.current = "refresh-k2"
+		return "access-k1", time.Hour, "refresh-k2", nil
+	}
+	return "access-k2", time.Hour, "", nil
+}
+
+// TestBrokerKEKRotationDualRead pins G2-05c: dual-read across
+// generations, rotation-persist writes the CURRENT kek_id,
+// RotateKEK re-seals per credential, unknown kek_id fails
+// closed.
+func TestBrokerKEKRotationDualRead(t *testing.T) {
+	k1 := make([]byte, 32)
+	k2 := make([]byte, 32)
+	for i := range k1 {
+		k1[i] = byte(i + 1)
+		k2[i] = byte(200 - i)
+	}
+	id1, id2 := KeyID(k1), KeyID(k2)
+	ctx := context.Background()
+	_, owner := testBroker(t, &kekRotExchanger{current: "refresh-k"})
+	// testBroker already built a broker; rebuild explicit ones
+	// over the same owner pool.
+	ex := &kekRotExchanger{current: "refresh-k"}
+	b1, err := New(k1, owner, ex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b1.Enroll(ctx, "tenant-kek", "prov", []byte("refresh-k")); err != nil {
+		t.Fatal(err)
+	}
+	// Ring broker (current=K2): dual-reads K1 ciphertext; the
+	// mint's rotation persist seals under K2 + writes kek_id.
+	b2, err := NewWithKeyRing(map[string][]byte{id1: k1, id2: k2}, id2, owner, ex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, access, _, err := b2.Mint(ctx, "tenant-kek", "prov", "cap", intentFor("kek1"), time.Minute, true)
+	if err != nil {
+		t.Fatalf("dual-read mint: %v", err)
+	}
+	if access != "access-k1" {
+		t.Fatalf("access = %q", access)
+	}
+	var rowKek string
+	if err := owner.QueryRow(ctx, `SELECT kek_id FROM studio.broker_credentials WHERE tenant_id='tenant-kek' AND provider='prov'`).Scan(&rowKek); err != nil {
+		t.Fatal(err)
+	}
+	if rowKek != id2 {
+		t.Fatalf("rotation persist kek_id = %q, want current %q", rowKek, id2)
+	}
+	if err := b2.Consume(ctx, "tenant-kek", lease, "cap", intentFor("kek1")); err != nil {
+		t.Fatalf("consume after rotation: %v", err)
+	}
+	// RotateKEK on an already-K2 row is idempotent; a K2-only
+	// ring then mints (presented refresh is the rotated one).
+	if err := b2.RotateKEK(ctx, "tenant-kek", "prov", id2, k2); err != nil {
+		t.Fatalf("RotateKEK (already current): %v", err)
+	}
+	b3, err := NewWithKeyRing(map[string][]byte{id2: k2}, id2, owner, ex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := b3.Mint(ctx, "tenant-kek", "prov", "cap", intentFor("kek2"), time.Minute, true); err != nil {
+		t.Fatalf("K2-only ring mint: %v", err)
+	}
+	// Tampered kek_id fails closed.
+	if _, err := owner.Exec(ctx, `UPDATE studio.broker_credentials SET kek_id='deadbeef' WHERE tenant_id='tenant-kek' AND provider='prov'`); err != nil {
+		t.Fatal(err)
+	}
+	// RotateKEK against the tampered row fails without
+	// switching the caller's current key.
+	if err := b1.RotateKEK(ctx, "tenant-kek", "prov", id2, k2); err == nil {
+		t.Fatal("RotateKEK on unknown kek_id accepted")
+	}
+	if b1.curID != id1 {
+		t.Fatalf("failed RotateKEK switched current: %q, want %q", b1.curID, id1)
+	}
+	if _, _, _, err := b3.Mint(ctx, "tenant-kek", "prov", "cap", intentFor("kek3"), time.Minute, true); err == nil {
+		t.Fatal("unknown kek_id mint accepted")
+	}
+}

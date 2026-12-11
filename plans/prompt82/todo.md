@@ -239,3 +239,4 @@ Verdict: P6 COMPLETE (A/B/C/D/E all PASS; addendum written; A2 unblocked).
 - 2026-12-11: G2-03 slice 2 landed (MapRegistry + fx cross-check; PG18 denials PASS). Next: G2-04 hardening slice.
 - 2026-12-11: G2-04 slice landed (token-provider seam, default-deny synthesis + allow_all refusal, TestCustomAPI redaction, ClearAccessToken; fly suite PASS). Live Fly verification owner-terminal NOT RUN; card stays open.
 - 2026-12-11: G2-05a/b landed (rotation CAS + receipt attribution/failure receipts + Consume re-Evaluate; broker focused 31/0 PASS). Next: KEK keyring slice.
+- 2026-12-11: G2-05c landed (KEK keyring dual-read + RotateKEK CAS re-seal; broker focused 32/0 PASS, policy:check PASS after golden chore 818a7af). Residuals: host keyring wiring + bulk sweep verb + live legs. Card stays open pending integrated-G2 checkpoint.
