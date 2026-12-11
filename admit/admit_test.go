@@ -1114,3 +1114,96 @@ func TestIdentityWiredIntoCheck(t *testing.T) {
 		t.Fatalf("no identity finding through Check (got %v)", fs)
 	}
 }
+
+// TestIdentityVerbSites pins F5: sdk verb site args (every verb,
+// every alias form, generic or plain) must be string literals or
+// Site()/SiteFor() calls; computed raw strings fail (they would
+// silently fork the effect's EffectID).
+func TestIdentityVerbSites(t *testing.T) {
+	pkg := "github.com/PithomLabs/miniapp-studio/sdk"
+	cases := map[string]struct {
+		src  string
+		want int
+	}{
+		"start-literal": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Start(w, \"s1\", ref, in)\n",
+			0,
+		},
+		"start-computed": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Start(w, \"s-\"+suffix, ref, in)\n",
+			1,
+		},
+		"start-site-call": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Start(w, miniapp.Site(\"s1\"), ref, in)\n",
+			0,
+		},
+		"start-sitefor-call": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Start(w, miniapp.SiteFor(\"ord\", key), ref, in)\n",
+			0,
+		},
+		"start-nested-computed-site": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Start(w, miniapp.Site(prefix), ref, in)\n",
+			1, // inner Site flagged; outer passes (it IS a Site call)
+		},
+		"start-generic-computed": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Start[In](w, siteVar, ref, in)\n",
+			1,
+		},
+		"deliver-literal": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _ = miniapp.Deliver(w, exec, \"s1\", sig, v)\n",
+			0,
+		},
+		"deliver-computed": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _ = miniapp.Deliver(w, exec, siteVar, sig, v)\n",
+			1,
+		},
+		"deliverevent-computed": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _ = miniapp.DeliverEvent(w, exec, siteVar, sig, eid, v)\n",
+			1,
+		},
+		"effect-computed": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Effect(ctx, siteVar, ref, in)\n",
+			1,
+		},
+		"load-computed": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Load(ctx, siteVar, fn)\n",
+			1,
+		},
+		"tx-computed": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Tx(ctx, siteVar, fn)\n",
+			1,
+		},
+		"wait-computed": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Wait(ctx, siteVar, sig)\n",
+			1,
+		},
+		"sleep-computed": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _ = miniapp.Sleep(ctx, siteVar, d)\n",
+			1,
+		},
+		"dot-import-computed": {
+			"package main\n\nimport . \"" + pkg + "\"\n\nvar _, _ = Effect(ctx, siteVar, ref, in)\n",
+			1,
+		},
+		"dot-import-literal": {
+			"package main\n\nimport . \"" + pkg + "\"\n\nvar _, _ = Effect(ctx, \"s1\", ref, in)\n",
+			0,
+		},
+		"unrelated-method": {
+			"package main\n\nvar _, _ = store.Effect(siteVar, ref, in)\n",
+			0, // not sdk-attributed — not our call
+		},
+		"escape": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Effect(ctx, siteConst, ref, in) // admit:allow const-declared stable site\n",
+			0,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir, files := identityFixture(t, tc.src)
+			if got := identityRules(checkIdentity(dir, files)); len(got) != tc.want {
+				t.Fatalf("findings = %d, want %d", len(got), tc.want)
+			}
+		})
+	}
+}

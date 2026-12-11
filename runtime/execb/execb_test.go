@@ -413,10 +413,19 @@ VALUES ('ten1','t.followup','fol:f9','fp9','u1',1)`); err != nil {
 			Fingerprint: "fp9", Input: []byte(input),
 		}}
 	}
+	// Skew-world app: the v2 binary registers v2 (a real deploy
+	// is self-consistent — registry and bind always agree; skew
+	// is between the pinned intake and the bound worker, never
+	// within one binary). F10 forbids divergent-literal binds,
+	// so the v2 leg binds against its own v2 registry.
+	app2 := sdk.New("b1v2")
+	jobRef2 := sdk.Job[followupIn](app2, "t.followup",
+		sdk.Spec[followupIn]{Permission: "t.followup", LogicalKey: func(in followupIn) string { return "fol:" + in.OrderID }, Version: 2},
+		func(ctx sdk.Task, in followupIn) error { return nil })
 	runs := 0
-	rebind := func(version int) {
+	rebind := func(app *sdk.App, ref sdk.AsyncOperationRef[followupIn], version int) {
 		t.Helper()
-		if err := BindJob(w.host, w.app, JobBinding[followupIn]{Ref: w.jobRef,
+		if err := BindJob(w.host, app, JobBinding[followupIn]{Ref: ref,
 			Spec: sdk.Spec[followupIn]{Permission: "t.followup",
 				LogicalKey: func(in followupIn) string { return "fol:" + in.OrderID },
 				Uses:       []sdk.CapabilityRef{{ID: "test.mailer"}}, Version: version},
@@ -429,7 +438,7 @@ VALUES ('ten1','t.followup','fol:f9','fp9','u1',1)`); err != nil {
 		}
 	}
 	// Skew: worker bound at v2, work pinned at v1 → hold.
-	rebind(2)
+	rebind(app2, jobRef2, 2)
 	err := w.worker.Work(ctx, mkJob(`{"order_id":"f9"}`))
 	var se *river.JobSnoozeError
 	if !errors.As(err, &se) || se.Duration != VersionHoldSnooze {
@@ -439,7 +448,7 @@ VALUES ('ten1','t.followup','fol:f9','fp9','u1',1)`); err != nil {
 		t.Fatalf("skewed work ran: runs=%d calls=%d", runs, w.cap.calls)
 	}
 	// Aligned: rebind v1 → executes and acks.
-	rebind(1)
+	rebind(w.app, w.jobRef, 1)
 	if err := w.worker.Work(ctx, mkJob(`{"order_id":"f9"}`)); err != nil {
 		t.Fatalf("aligned work: %v", err)
 	}
@@ -478,6 +487,16 @@ func TestBindRefusals(t *testing.T) {
 			LogicalKey: func(in followupIn) string { return in.OrderID }},
 		Handler: func(ctx sdk.Task, in followupIn) error { return nil }}); err == nil {
 		t.Error("cross-app bind accepted")
+	}
+	// F10: version mismatch between registry (v1) and bind
+	// literal. (The Version>=1 floor mirrors BindFlow as
+	// defense-in-depth; it is unreachable via sdk
+	// registration, which panics on async Version 0.)
+	if err := BindJob(w.host, w.app, JobBinding[followupIn]{Ref: w.jobRef,
+		Spec: sdk.Spec[followupIn]{Permission: "t.followup",
+			LogicalKey: func(in followupIn) string { return in.OrderID }, Version: 2},
+		Handler: func(ctx sdk.Task, in followupIn) error { return nil }}); err == nil {
+		t.Error("version mismatch accepted")
 	}
 	badDecls := []sdk.CapabilityDeclaration{
 		{},

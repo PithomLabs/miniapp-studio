@@ -138,6 +138,10 @@ func BindBatch[I, Q, T any](h *Host, app *sdk.App, op BatchBinding[I, Q, T]) err
 			if r.Permission != op.Spec.Permission {
 				return fmt.Errorf("execb: permission mismatch for %q", name)
 			}
+			if r.Version != op.Spec.Version {
+				return fmt.Errorf("execb: version mismatch for %q (registry %d, bind %d — bind the same Spec literal)",
+					name, r.Version, op.Spec.Version)
+			}
 		}
 	}
 	if !found {
@@ -145,6 +149,9 @@ func BindBatch[I, Q, T any](h *Host, app *sdk.App, op BatchBinding[I, Q, T]) err
 	}
 	if op.Spec.LogicalKey == nil {
 		return fmt.Errorf("execb: Batch %q without LogicalKey", name)
+	}
+	if op.Spec.Version < 1 {
+		return fmt.Errorf("execb: Batch %q needs Version >= 1 (v3 §14.1 immutable pin)", name)
 	}
 	decl := op.Source.Declaration()
 	if err := admitBatchSource(name, decl); err != nil {

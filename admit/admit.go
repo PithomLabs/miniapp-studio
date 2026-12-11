@@ -816,6 +816,57 @@ func checkIdentitySites(rel string, fset *token.FileSet, f *ast.File, names map[
 		return sel.Sel.Name, true
 	}
 	dotSDK := names["."] == sdkImportPath
+	// verbSiteArg maps sdk verb constructors to their site
+	// argument index (F5: verb hooks take plain site strings,
+	// so a computed raw-string site would compile, run, and
+	// evade the Site()/SiteFor() check — silently splitting one
+	// logical effect into two EffectIDs).
+	verbSiteArg := map[string]int{
+		"Start": 1, "Deliver": 2, "DeliverEvent": 2,
+		"Effect": 1, "Load": 1, "LoadAs": 1,
+		"Tx": 1, "TxAs": 1, "TxApproval": 1, "TxApprovalAs": 1,
+		"Wait": 1, "WaitAs": 1, "Sleep": 1,
+	}
+	// callFunName unwraps (possibly generic-instantiated) call
+	// targets to a bare function name + whether it is
+	// sdk-attributed (any import alias, or dot-imported).
+	callFunName := func(fun ast.Expr) (string, bool) {
+		for {
+			switch f := fun.(type) {
+			case *ast.IndexExpr:
+				fun = f.X // generic instantiation: Start[T](...)
+			case *ast.IndexListExpr:
+				fun = f.X
+			case *ast.SelectorExpr:
+				id, ok := f.X.(*ast.Ident)
+				if !ok {
+					return "", false
+				}
+				if names[id.Name] != sdkImportPath {
+					return "", false
+				}
+				return f.Sel.Name, true
+			case *ast.Ident:
+				if !dotSDK {
+					return "", false
+				}
+				return f.Name, true
+			default:
+				return "", false
+			}
+		}
+	}
+	// isSiteCall reports Site()/SiteFor() targets (nested site
+	// constructors inside verb args are visited by the same
+	// walk, so their fixed parts are checked as usual).
+	isSiteCall := func(arg ast.Expr) bool {
+		call, ok := arg.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		name, ok := callFunName(call.Fun)
+		return ok && (name == "Site" || name == "SiteFor")
+	}
 	// callFuns marks selector exprs consumed as call targets, so
 	// the aliasing check below does not re-flag checked calls.
 	callFuns := map[*ast.SelectorExpr]bool{}
@@ -856,6 +907,23 @@ func checkIdentitySites(rel string, fset *token.FileSet, f *ast.File, names map[
 				flag(call.Pos(),
 					fmt.Sprintf("dot-imported %s fixed part must be a string literal", id.Name),
 					"use a literal; justify indirection with // admit:allow <reason>")
+			}
+		}
+		// F5: verb site args (any alias, generic or plain,
+		// dot-imported or qualified) must be string literals
+		// or Site()/SiteFor() calls — a computed raw string
+		// would silently fork the effect's identity.
+		if name, ok := callFunName(call.Fun); ok {
+			if idx, isVerb := verbSiteArg[name]; isVerb {
+				if idx < len(call.Args) {
+					arg := call.Args[idx]
+					lit, isLit := arg.(*ast.BasicLit)
+					if (!isLit || lit.Kind != token.STRING) && !isSiteCall(arg) {
+						flag(call.Pos(),
+							fmt.Sprintf("%s site argument must be a string literal or Site()/SiteFor() (computed sites fork effect identity)", name),
+							"use a literal site or sdk.Site(\"name\"); justify const indirection with // admit:allow <reason>")
+					}
+				}
 			}
 		}
 		return true

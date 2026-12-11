@@ -142,8 +142,14 @@ func BindJob[I any](e *Executor, ref sdk.AsyncOperationRef[I], spec sdk.Spec[I])
 	if reg.Permission != spec.Permission {
 		return fmt.Errorf("%w: permission mismatch for %q", ErrInternal, ref.Name())
 	}
+	if reg.Version != spec.Version {
+		return fmt.Errorf("%w: version mismatch for %q (registry %d, bind %d — bind the same Spec literal)", ErrInternal, ref.Name(), reg.Version, spec.Version)
+	}
 	if spec.LogicalKey == nil {
 		return fmt.Errorf("%w: Start target %q without LogicalKey", ErrInternal, ref.Name())
+	}
+	if spec.Version < 1 {
+		return fmt.Errorf("%w: Start target %q needs Version >= 1", ErrInternal, ref.Name())
 	}
 	if e.callees == nil {
 		e.callees = map[string]calleeSpec{}
@@ -187,8 +193,14 @@ func BindBatch[I any](e *Executor, ref sdk.AsyncOperationRef[I], spec sdk.Spec[I
 	if reg.Permission != spec.Permission {
 		return fmt.Errorf("%w: permission mismatch for %q", ErrInternal, ref.Name())
 	}
+	if reg.Version != spec.Version {
+		return fmt.Errorf("%w: version mismatch for %q (registry %d, bind %d — bind the same Spec literal)", ErrInternal, ref.Name(), reg.Version, spec.Version)
+	}
 	if spec.LogicalKey == nil {
 		return fmt.Errorf("%w: Start target %q without LogicalKey", ErrInternal, ref.Name())
+	}
+	if spec.Version < 1 {
+		return fmt.Errorf("%w: Start target %q needs Version >= 1", ErrInternal, ref.Name())
 	}
 	if e.callees == nil {
 		e.callees = map[string]calleeSpec{}
@@ -249,8 +261,14 @@ func bindFlowFp[I any](e *Executor, ref sdk.AsyncOperationRef[I], spec sdk.Spec[
 	if reg.Permission != spec.Permission {
 		return fmt.Errorf("%w: permission mismatch for %q", ErrInternal, ref.Name())
 	}
+	if reg.Version != spec.Version {
+		return fmt.Errorf("%w: version mismatch for %q (registry %d, bind %d — bind the same Spec literal)", ErrInternal, ref.Name(), reg.Version, spec.Version)
+	}
 	if spec.LogicalKey == nil {
 		return fmt.Errorf("%w: Start target %q without LogicalKey", ErrInternal, ref.Name())
+	}
+	if spec.Version < 1 {
+		return fmt.Errorf("%w: Start target %q needs Version >= 1", ErrInternal, ref.Name())
 	}
 	if e.callees == nil {
 		e.callees = map[string]calleeSpec{}
