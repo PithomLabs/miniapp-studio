@@ -100,17 +100,23 @@ const (
 )
 
 // CheckRole enforces role-scoped schema rules. Role 2a (agent)
-// Specs MUST NOT declare DB/authority fields: any Authority-marked
-// field fails. Unknown non-empty roles fail closed (typos must
-// not silently widen scope). The admit binding that supplies the
-// role from the manifest lands with the G4 manifest role field;
-// this check is the framework mechanism it will call.
+// and UI/Edge are both NON-authoritative: their Specs MUST NOT
+// declare DB/authority fields — any Authority-marked field fails
+// (R-03: ui-edge previously slipped through, which would have
+// handed a presentation boundary authority declarations it must
+// never hold). Only RoleCore (2b) may declare Authority fields.
+// The empty role skips (legacy/role-unaware loads, documented
+// above). Unknown non-empty roles fail closed (typos must not
+// silently widen scope). The admit binding that supplies the
+// role from the manifest lands with the G4 manifest role field
+// (D-01); this check is the framework mechanism it will call —
+// no admission role signal is fabricated before then.
 func (s Spec) CheckRole(role string) error {
 	switch role {
-	case "", RoleCore, RoleUIEdge:
+	case "", RoleCore:
 		return nil
-	case RoleAgent:
-		// Enforced below.
+	case RoleAgent, RoleUIEdge:
+		// Non-authoritative roles: enforced below.
 	default:
 		return fmt.Errorf("config: unknown role %q (want 2a|2b|ui-edge)", role)
 	}
@@ -121,7 +127,7 @@ func (s Spec) CheckRole(role string) error {
 		}
 	}
 	if len(bad) != 0 {
-		return fmt.Errorf("config: role 2a must not declare DB/authority fields: %s", strings.Join(bad, ", "))
+		return fmt.Errorf("config: role %s must not declare DB/authority fields: %s", role, strings.Join(bad, ", "))
 	}
 	return nil
 }

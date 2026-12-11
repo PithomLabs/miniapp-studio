@@ -133,6 +133,81 @@ func TestConfigNoSecretDefault(t *testing.T) {
 	}
 }
 
+// TestConfigNoLegacyLoad pins rule config/no-legacy-load (R-02
+// disposition): t1/config.Load/LoadEnv calls in Miniapp
+// production code fail; the strict LoadSpec/LoadEnvSpec path,
+// unrelated same-named packages, method calls on other
+// receivers, admit:allow escapes, and _test.go files pass.
+// Framework internals are covered by TestFrameworkDotenvClean,
+// which runs checkConfig (including this rule) over sdk/
+// runtime/t1/kernel production files asserting zero findings.
+func TestConfigNoLegacyLoad(t *testing.T) {
+	cfg := "github.com/PithomLabs/miniapp-studio/t1/config"
+	cases := map[string]struct {
+		src  string
+		want int
+	}{
+		"legacy-load": {
+			"package main\n\nimport cfg \"" + cfg + "\"\n\nvar _, _ = cfg.Load(\"APP_\", nil, nil)\n",
+			1,
+		},
+		"legacy-loadenv": {
+			"package main\n\nimport cfg \"" + cfg + "\"\n\nvar _, _ = cfg.LoadEnv(\"APP_\", nil)\n",
+			1,
+		},
+		"legacy-unaliased": {
+			"package main\n\nimport \"" + cfg + "\"\n\nvar _, _ = config.Load(\"APP_\", nil, nil)\n",
+			1,
+		},
+		"legacy-dot-import": {
+			"package main\n\nimport . \"" + cfg + "\"\n\nvar _, _ = Load(\"APP_\", nil, nil)\n",
+			1,
+		},
+		"strict-loadspec": {
+			"package main\n\nimport cfg \"" + cfg + "\"\n\nvar _, _ = cfg.LoadSpec(cfg.Spec{}, nil, nil, cfg.Source{})\n",
+			0,
+		},
+		"strict-loadenvspec": {
+			"package main\n\nimport cfg \"" + cfg + "\"\n\nvar _, _ = cfg.LoadEnvSpec(cfg.Spec{}, cfg.Source{})\n",
+			0,
+		},
+		"other-package-load": {
+			"package main\n\nimport oth \"example.test/config\"\n\nvar _, _ = oth.Load(\"APP_\", nil, nil)\n",
+			0, // qualifier does not resolve to t1/config
+		},
+		"other-qualifier-named-config": {
+			"package main\n\nimport \"example.test/config\"\n\nvar _, _ = config.Load(\"APP_\", nil, nil)\n",
+			0, // same package NAME, different path: must not fire
+		},
+		"method-call": {
+			"package main\n\nvar _, _ = snap.Load()\n",
+			0, // receiver is not the t1/config qualifier
+		},
+		"escape": {
+			"package main\n\nimport cfg \"" + cfg + "\"\n\nvar _, _ = cfg.Load(\"APP_\", nil, nil) // admit:allow compat fixture\n",
+			0,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir, files := configFixture(t, tc.src)
+			if got := configRules(checkConfig(dir, files), "config/no-legacy-load"); len(got) != tc.want {
+				t.Fatalf("findings = %d, want %d (%v)", len(got), tc.want, got)
+			}
+		})
+	}
+	// Compatibility tests are always permitted: a _test.go file
+	// exercising the legacy loaders produces no finding.
+	dir := t.TempDir()
+	src := "package main\n\nimport cfg \"" + cfg + "\"\n\nvar _, _ = cfg.Load(\"APP_\", nil, nil)\n"
+	if err := os.WriteFile(filepath.Join(dir, "main_test.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := configRules(checkConfig(dir, []string{"main_test.go"}), "config/no-legacy-load"); len(got) != 0 {
+		t.Fatalf("test-file findings = %d, want 0 (%v)", len(got), got)
+	}
+}
+
 // TestFrameworkDotenvClean proves the Factor III item-5 base with
 // the admission rule itself: no dotenv loading in framework
 // modules (sdk/runtime/t1/kernel). Tooling-side dotenv use

@@ -335,11 +335,20 @@ func Load(prefix string, fields []Field, lookup Lookup) (Snapshot, error)
     schema-version checks, and provenance source recording. New code uses
     LoadSpec.
 
+    Deprecated: compatibility shim only (R-02 disposition). The strict
+    contract is LoadSpec/LoadEnvSpec; admission rule config/no-legacy-load
+    forbids Load/LoadEnv in Miniapp production code. Retained for
+    framework-internal/compat-test use until freeze-time removal; do not add new
+    callers.
+
 func LoadEnv(prefix string, fields []Field) (Snapshot, error)
     LoadEnv loads from the process environment (os.LookupEnv). Process env is
     the ONLY source: the app merges nothing (the launcher projects tooling-read
     files into the child env, and the secrets registry fails file-vs-env
     collisions).
+
+    Deprecated: compatibility shim only (R-02 disposition) — use LoadEnvSpec for
+    the strict path. See Load.
 
 func LoadEnvSpec(spec Spec, src Source) (Snapshot, error)
     LoadEnvSpec loads a validated spec from the process environment, with
@@ -443,11 +452,16 @@ type Spec struct {
     Spec is the machine-readable configuration declaration.
 
 func (s Spec) CheckRole(role string) error
-    CheckRole enforces role-scoped schema rules. Role 2a (agent) Specs MUST
-    NOT declare DB/authority fields: any Authority-marked field fails.
+    CheckRole enforces role-scoped schema rules. Role 2a (agent) and UI/Edge are
+    both NON-authoritative: their Specs MUST NOT declare DB/authority fields —
+    any Authority-marked field fails (R-03: ui-edge previously slipped through,
+    which would have handed a presentation boundary authority declarations
+    it must never hold). Only RoleCore (2b) may declare Authority fields.
+    The empty role skips (legacy/role-unaware loads, documented above).
     Unknown non-empty roles fail closed (typos must not silently widen scope).
-    The admit binding that supplies the role from the manifest lands with the G4
-    manifest role field; this check is the framework mechanism it will call.
+    The admit binding that supplies the role from the manifest lands with the
+    G4 manifest role field (D-01); this check is the framework mechanism it will
+    call — no admission role signal is fabricated before then.
 
 func (s Spec) Validate() error
     Validate enforces the Factor III schema rules: version present and

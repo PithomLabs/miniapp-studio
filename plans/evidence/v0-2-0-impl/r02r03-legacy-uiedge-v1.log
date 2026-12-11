@@ -1,0 +1,84 @@
+# R-02 legacy disposition + R-03 ui-edge authority (admit, t1/config) — evidence v1
+
+Base: f5baa7c (vision/v02-impl, after R-05 commit)
+Review: plans/prompt82/adv_review_prompt8.md §F (R-02, R-03)
+Plan: plans/prompt82/prompt9.md §§10,13 + owner safeguards (2026-12-11)
+
+## R-03 — CheckRole UI/Edge authority rejection
+
+- t1/config/spec.go CheckRole: RoleUIEdge joins RoleAgent in
+  the Authority scan; error names the role ("role ui-edge must
+  not declare DB/authority fields: ..."). Empty role (legacy
+  role-unaware skip) and RoleCore unchanged; unknown roles
+  still fail closed. No admission role field invented (D-01
+  G4 manifest dependency intact, stated in code doc).
+- spec_test.go TestSpec_CheckRole amended: ui-edge + Authority
+  field now fails naming DATABASE_URL; ui-edge without
+  Authority passes; ""/2b still pass; 2a unchanged.
+
+## R-02 — legacy loader disposition: deprecate + admit-forbid
+
+Caller inventory (verified pre-change, grep *.go):
+- Production callers of t1/config.Load/LoadEnv: ZERO.
+- Test callers: t1/config/config_test.go only (in-package).
+- LoadEnvSpec/LoadSpec production callers: also zero (strict
+  path is mechanism-only until G2-02+ wiring, by design).
+
+Code/docs:
+- t1/config/config.go: Deprecated: markers on Load and LoadEnv
+  stating compatibility-shim status, strict-path replacement,
+  and freeze-time removal tracking. APIs NOT removed (no
+  silent public-API breakage).
+
+Admission (admit/config.go checkLegacyLoad, rule
+config/no-legacy-load), wired into checkConfig:
+- Fires on selector calls Load/LoadEnv whose qualifier
+  resolves to an actual t1/config import in the same file
+  (alias-aware, unaliased package name derived from path),
+  and on bare Load/LoadEnv under a t1/config dot-import.
+- Owner safeguard — scope: checkConfig runs over Miniapp
+  sources only and skips every _test.go file, so framework
+  internals, compatibility tests, and fixtures are never
+  blocked. Same-named packages from other paths and method
+  calls on other receivers do not fire (qualifier must resolve
+  to the t1/config import). admit:allow escape honored, as
+  with sibling rules. Function-value alias residual = O-03
+  class (documented in code).
+
+## Tests (admit/config_test.go TestConfigNoLegacyLoad)
+
+Reject (1 finding each): aliased Load, aliased LoadEnv,
+unaliased config.Load, dot-imported Load.
+Permit (0): LoadSpec, LoadEnvSpec, other-path package Load
+(aliased and unaliased same-name), receiver method call,
+admit:allow escape, and a main_test.go fixture (test files
+always skipped).
+
+Framework-permitted proof: TestFrameworkDotenvClean runs
+checkConfig (now including config/no-legacy-load) over sdk/
+runtime/t1/kernel production files asserting zero findings —
+PASS (t1/config's own unqualified internal Load call is
+same-package and correctly does not fire).
+
+Red/green provenance: rule wiring temporarily disabled ->
+TestConfigNoLegacyLoad FAIL (legacy-load/legacy-loadenv/
+legacy-dot-import findings=0 want=1); restored -> PASS.
+(R-03 red: pre-fix CheckRole returned nil for ui-edge —
+spec_test previously pinned that permissive behavior.)
+
+## Gates (this session)
+
+- gofmt clean (admit/, t1/config/)
+- go test ./admit/ -count=1: ok 11.5s (full package, hermetic)
+- task t1:test: clean pass=214 skip=22 pkskip=0 (pin unchanged;
+  CheckRole test amended in place, no new top-level tests;
+  golden regenerated doc-only)
+- Root DB lane (task dev:test) NOT RUN this phase — admit
+  change is hermetic static analysis; final root gate runs at
+  closeout (Phase 5) before any root-suite green claim.
+
+## Status
+
+R-02 disposition LANDED (deprecate + admit-forbid; removal
+tracked for freeze). R-03 LANDED (narrow CheckRole rejection;
+G4 D-01 binding still deferred, not fabricated).

@@ -67,7 +67,14 @@ func TestSpec_CheckRole(t *testing.T) {
 	} else if !strings.Contains(err.Error(), "DATABASE_URL") {
 		t.Fatalf("error must name the field: %v", err)
 	}
-	for _, role := range []string{"", RoleCore, RoleUIEdge} {
+	// R-03: UI/Edge is non-authoritative — it must reject
+	// Authority fields exactly like 2a (previously passed).
+	if err := s.CheckRole(RoleUIEdge); err == nil {
+		t.Fatal("ui-edge with authority field accepted")
+	} else if !strings.Contains(err.Error(), "DATABASE_URL") {
+		t.Fatalf("ui-edge error must name the field: %v", err)
+	}
+	for _, role := range []string{"", RoleCore} {
 		if err := s.CheckRole(role); err != nil {
 			t.Errorf("role %q rejected: %v", role, err)
 		}
@@ -78,6 +85,9 @@ func TestSpec_CheckRole(t *testing.T) {
 	s.Fields[1].Authority = false
 	if err := s.CheckRole(RoleAgent); err != nil {
 		t.Errorf("2a without authority fields rejected: %v", err)
+	}
+	if err := s.CheckRole(RoleUIEdge); err != nil {
+		t.Errorf("ui-edge without authority fields rejected: %v", err)
 	}
 }
 

@@ -74,6 +74,12 @@ type Lookup func(key string) (string, bool)
 // separates secrets into the refs map, but skips spec-shape
 // validation, unknown-key rejection, schema-version checks, and
 // provenance source recording. New code uses LoadSpec.
+//
+// Deprecated: compatibility shim only (R-02 disposition). The
+// strict contract is LoadSpec/LoadEnvSpec; admission rule
+// config/no-legacy-load forbids Load/LoadEnv in Miniapp
+// production code. Retained for framework-internal/compat-test
+// use until freeze-time removal; do not add new callers.
 func Load(prefix string, fields []Field, lookup Lookup) (Snapshot, error) {
 	return loadCore(Spec{Prefix: prefix, Fields: fields}, lookup, nil, Source{}, false)
 }
@@ -82,6 +88,9 @@ func Load(prefix string, fields []Field, lookup Lookup) (Snapshot, error) {
 // Process env is the ONLY source: the app merges nothing (the
 // launcher projects tooling-read files into the child env, and
 // the secrets registry fails file-vs-env collisions).
+//
+// Deprecated: compatibility shim only (R-02 disposition) — use
+// LoadEnvSpec for the strict path. See Load.
 func LoadEnv(prefix string, fields []Field) (Snapshot, error) {
 	return Load(prefix, fields, os.LookupEnv)
 }

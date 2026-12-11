@@ -13,9 +13,14 @@ import (
 // (secrets.ParseDotEnv + the launcher projection); any app-side
 // load is an admission failure. Secret config defaults are
 // rejected statically (and again at load by Spec.Validate).
+// Legacy loaders (R-02): t1/config.Load/LoadEnv are deprecated
+// compatibility shims that bypass strict validation; Miniapp
+// production code must use LoadSpec/LoadEnvSpec.
 
-// checkConfig enforces config/no-dotenv + config/no-secret-default
-// over Miniapp source files.
+// checkConfig enforces config/no-dotenv +
+// config/no-secret-default + config/no-legacy-load over Miniapp
+// source files. _test.go files are always skipped (compatibility
+// tests and fixtures may exercise legacy/tooling surfaces).
 func checkConfig(srcDir string, files []string) []Finding {
 	var out []Finding
 	fset := token.NewFileSet()
@@ -30,6 +35,7 @@ func checkConfig(srcDir string, files []string) []Finding {
 		allowed := allowLines(fset, f)
 		out = append(out, checkDotenv(rel, fset, f, allowed)...)
 		out = append(out, checkSecretDefaults(rel, fset, f, allowed)...)
+		out = append(out, checkLegacyLoad(rel, fset, f, allowed)...)
 	}
 	return out
 }
@@ -161,6 +167,84 @@ func checkSecretDefaults(rel string, fset *token.FileSet, f *ast.File, allowed m
 				name = "(unnamed)"
 			}
 			flag(lit.Pos(), name)
+		}
+		return true
+	})
+	return out
+}
+
+// checkLegacyLoad flags t1/config.Load / LoadEnv calls in app
+// code (R-02 disposition: deprecated compatibility shims). The
+// legacy path skips Spec.Validate (naming, secret-default,
+// duplicate/reserved keys, type shape), unknown-key rejection,
+// the downgrade check, and cross-field checks — anything loaded
+// through it silently exits the Factor III contract.
+//
+// Scope safeguards (owner-approved): the qualifier must resolve
+// to an actual t1/config import in the same file (alias-aware;
+// a same-named package from another path, or a method call on
+// some other receiver, does not fire); dot-imported bare calls
+// fire only when the file dot-imports t1/config; _test.go files
+// never reach this check (checkConfig skips them), and framework
+// internals are not Miniapp sources (the framework self-scan in
+// TestFrameworkDotenvClean exercises this rule over sdk/runtime/
+// t1/kernel production files — t1/config's own unqualified
+// internal Load call is same-package and does not fire).
+// Function-value aliases (f := cfg.Load) evade static detection
+// — the documented O-03 residual class.
+func checkLegacyLoad(rel string, fset *token.FileSet, f *ast.File, allowed map[int]bool) []Finding {
+	var out []Finding
+	flag := func(pos token.Pos, name string) {
+		line := fset.Position(pos).Line
+		if allowed[line] {
+			return
+		}
+		out = append(out, Finding{File: rel, Line: line, Rule: "config/no-legacy-load",
+			Message: fmt.Sprintf("t1/config.%s is a deprecated legacy loader that bypasses Factor III strict validation", name),
+			Fix:     "use LoadSpec/LoadEnvSpec with a validated Spec (strict path); legacy Load/LoadEnv are compatibility-only"})
+	}
+	// Resolve this file's t1/config qualifier(s).
+	qualifiers := map[string]bool{}
+	dotImported := false
+	for _, imp := range f.Imports {
+		if imp.Path == nil {
+			continue
+		}
+		p := strings.Trim(imp.Path.Value, "\"`")
+		if !strings.HasSuffix(p, "/t1/config") {
+			continue
+		}
+		switch {
+		case imp.Name == nil:
+			qualifiers["config"] = true // package clause name
+		case imp.Name.Name == ".":
+			dotImported = true
+		case imp.Name.Name == "_":
+			// blank import: no qualifier reachable
+		default:
+			qualifiers[imp.Name.Name] = true
+		}
+	}
+	if len(qualifiers) == 0 && !dotImported {
+		return out
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		switch fun := call.Fun.(type) {
+		case *ast.SelectorExpr:
+			if fun.Sel.Name != "Load" && fun.Sel.Name != "LoadEnv" {
+				return true
+			}
+			if id, ok := fun.X.(*ast.Ident); ok && qualifiers[id.Name] {
+				flag(call.Pos(), fun.Sel.Name)
+			}
+		case *ast.Ident:
+			if dotImported && (fun.Name == "Load" || fun.Name == "LoadEnv") {
+				flag(call.Pos(), fun.Name)
+			}
 		}
 		return true
 	})
