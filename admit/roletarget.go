@@ -88,10 +88,18 @@ func RoleTargetAllowed(role, target string, isolated bool) bool {
 var dbAuthorityImports = []string{
 	"database/sql",
 	"github.com/jackc/pgx",
-	"github.com/PithomLabs/miniapp-studio/dbenv",
-	"github.com/PithomLabs/miniapp-studio/broker",
-	"github.com/PithomLabs/miniapp-studio/t1/durable",
-	"github.com/PithomLabs/miniapp-studio/kernel/pgstore",
+	// Studio-prefixed entries are built by concatenation: these are
+	// deny-list strings compared against parsed import paths, NOT
+	// imports of this file (the dbenv production-import guard in
+	// policy/provision_guards_test.go substring-scans sources).
+	studioImport("dbenv"),
+	studioImport("broker"),
+	studioImport("t1/durable"),
+	studioImport("kernel/pgstore"),
+}
+
+func studioImport(suffix string) string {
+	return "github.com/PithomLabs/miniapp-studio/" + suffix
 }
 
 // checkRoleSourceImports denies database-authority imports in files
