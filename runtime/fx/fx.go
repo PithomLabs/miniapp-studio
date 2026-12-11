@@ -315,6 +315,23 @@ func (d *Driver) mapDoEffectError(derr error) error {
 // would hit InProgress; redelivery past lease expiry adopts and
 // proceeds. Anything else holds.
 func (d *Driver) reconcileOnce[Req, Resp any](ctx context.Context, conn *Conn, call Call[Req, Resp], op minirun.Key, spec minirun.EffectSpec, unknownEvidence string) error {
+	// P13-01 fail-closed credentialed-reconcile guard: adapter
+	// Reconcile runs OUTSIDE oneProviderTry, so the per-send
+	// Mint/Consume/injection sequence never applied to it. For
+	// a credentialed binding we refuse BEFORE invoking the
+	// adapter (no unauthenticated reconcile traffic, no silent
+	// bypass of grant/Mint/Consume/budget) and hold for
+	// redelivery/operator. Routing credentialed reconcile
+	// through the authorized path is gated to the integrated-G2
+	// checkpoint (G2-09 adapter definitions); until then this
+	// guard is the enforcement. Non-credentialed and
+	// unmintered (legacy) paths are unchanged.
+	if d.Minter != nil && call.Cap != nil {
+		if b, bound := d.credentialBinding(call.Cap.Ref().ID); bound && b.Kind == BindingCredentialed {
+			return &HeldError{Reason: "reconcile failed",
+				Evidence: "unknown: " + unknownEvidence + "; credentialed reconcile refused fail-closed (P13-01; authorized-path routing gated to integrated-G2)"}
+		}
+	}
 	eid := sdk.EffectID(call.Key)
 	got, outcome, err := call.Cap.Reconcile(ctx, conn, call.Req, eid)
 	if err != nil {

@@ -645,3 +645,61 @@ func TestDescriptorGateDenials(t *testing.T) {
 		t.Fatalf("recovered hits = %d, want 1", capOK.hits.Load())
 	}
 }
+
+// TestCredentialedReconcileRefused pins P13-01: credentialed
+// reconcile never reaches the adapter unauthenticated — it
+// holds fail-closed before Cap.Reconcile. With no minter
+// configured (legacy mode) reconcile runs as before.
+func TestCredentialedReconcileRefused(t *testing.T) {
+	cw := newCredWorld(t)
+	cw.plantWorkload(t, "ten1", "u1")
+	cw.plantGrant(t, "g-recon", "workload", "u1", "fx.test", "fx.test")
+	cw.enroll(t, "testprov")
+	cs := newCredServer(t)
+	conn := cs.conn(t)
+	ctx := context.Background()
+	cm := &countingMinter{inner: NewBrokerMinter(cw.brk, cw.gs)}
+	cw.bind(t, cm, map[string]CredentialBinding{"fx.test": credBinding()})
+
+	unknownCap := &scriptCap{id: "fx.test",
+		callFn: func(req fxReq) (fxResp, error) { return fxResp{}, fmt.Errorf("provider timeout (simulated)") },
+		reconFn: func(req fxReq) (fxResp, sdk.Outcome, error) {
+			return fxResp{Msg: "reconciled"}, sdk.OutcomeApplied, nil
+		},
+	}
+	_, err := Execute(ctx, cw.w.driver, conn, cw.w.call(unknownCap, testEffectID(t, "cred-recon-refused")))
+	if err == nil {
+		t.Fatal("credentialed unknown-outcome execute accepted (reconcile should hold fail-closed)")
+	}
+	var held *HeldError
+	if !errors.As(err, &held) || !strings.Contains(held.Evidence, "P13-01") {
+		t.Fatalf("err = %v (want HeldError with P13-01 evidence)", err)
+	}
+	if unknownCap.recon != 0 {
+		t.Fatalf("adapter Reconcile invoked %d times on credentialed path, want 0 (bypass)", unknownCap.recon)
+	}
+	if mints, _ := cm.snapshot(); mints != 1 {
+		t.Fatalf("mints = %d, want 1 (send minted+consumed, reconcile refused)", mints)
+	}
+
+	// Legacy mode (no minter): reconcile runs and resolves.
+	if err := cw.w.driver.BindCredentials(nil, map[string]CredentialBinding{}); err != nil {
+		t.Fatal(err)
+	}
+	legacyCap := &scriptCap{id: "fx.test",
+		callFn: func(req fxReq) (fxResp, error) { return fxResp{}, fmt.Errorf("provider timeout (simulated)") },
+		reconFn: func(req fxReq) (fxResp, sdk.Outcome, error) {
+			return fxResp{Msg: "reconciled"}, sdk.OutcomeApplied, nil
+		},
+	}
+	out, err := Execute(ctx, cw.w.driver, conn, cw.w.call(legacyCap, testEffectID(t, "cred-recon-legacy")))
+	if err != nil {
+		t.Fatalf("legacy reconcile execute: %v", err)
+	}
+	if legacyCap.recon != 1 {
+		t.Fatalf("legacy recon calls = %d, want 1", legacyCap.recon)
+	}
+	if out.Msg != "reconciled" {
+		t.Fatalf("legacy reconciled out = %+v", out)
+	}
+}
