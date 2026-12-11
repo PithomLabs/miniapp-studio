@@ -178,6 +178,24 @@ func checkEgress(m Manifest) []Finding {
 	return out
 }
 
+// checkOneShotDisabled enforces the G4-03 kill-switch DEFER:
+// one-shot execution is disabled in v0.2.0 until the V3 §10
+// security evidence (least-privilege management, real egress,
+// verified cleanup, reliable identity, no broad org tokens) plus
+// G6 hosted proof exist. Any declaration fails admission closed.
+func checkOneShotDisabled(m Manifest) []Finding {
+	var out []Finding
+	for i := range m.Workflows {
+		w := &m.Workflows[i]
+		if w.OneShot {
+			out = append(out, Finding{File: "miniapp.json", Rule: "oneshot/disabled",
+				Message: fmt.Sprintf("workflow %q declares one-shot execution, which is DEFERRED/DISABLED in v0.2.0 (G4-03 kill-switch)", w.ID),
+				Fix:     "remove one_shot and bind to a persistent sprite/machine target; revisit only via Growth Gate with the five V3 §10 evidences + G6 hosted proof"})
+		}
+	}
+	return out
+}
+
 func checkRoleTarget(m Manifest) []Finding {
 	var out []Finding
 	for i := range m.Workflows {

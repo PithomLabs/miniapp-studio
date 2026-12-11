@@ -97,6 +97,11 @@ type WorkflowDecl struct {
 	// (machine/local); sprite targets bind via the owned
 	// NetworkPolicy layer (fly egress validation/default-deny).
 	EgressRestricted bool `json:"egress_restricted,omitempty"`
+	// OneShot declares one-shot execution mode. DISABLED in
+	// v0.2.0 (G4-03 kill-switch DEFER): admission rejects any
+	// workflow setting it. See
+	// docs/architecture/g4-03-oneshot-decision.md.
+	OneShot bool `json:"one_shot,omitempty"`
 }
 
 // Finding is one rails violation with its fix.
@@ -321,6 +326,7 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 	// its findings precede substrate's deliberately-last block.
 	out = append(out, checkRoleTarget(m)...)
 	out = append(out, checkEgress(m)...)
+	out = append(out, checkOneShotDisabled(m)...)
 	out = append(out, checkRoleSourceImports(m, srcDir, files)...)
 	out = append(out, checkSubstrate(m, srcDir)...)
 	return out, nil
