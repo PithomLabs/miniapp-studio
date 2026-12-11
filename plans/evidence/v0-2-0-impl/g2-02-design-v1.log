@@ -1,0 +1,43 @@
+# G2-02 design package — evidence v1
+
+Base: 8cd3729 (vision/v02-impl, after R-02/R-03 commit)
+Brief: plans/prompt82/prompt9.md §§11-12 (deliverables A-I)
+Artifact: plans/prompt82/g2-02-design.md (594 lines)
+
+## Method
+
+Design-only round (owner boundary). All current-state claims
+traced to source at HEAD 8cd3729 with two independent passes:
+exploration subagent audit + direct verification greps of every
+load-bearing citation (Mint signature broker/store.go:133,
+Evaluate grants/grant.go:474, fx.Conn no-injection comment
+conn.go:6-9, FakeRegistry connector/registry.go:39, tenantctx
+Install runtime/internal/tenantctx/tenantctx.go:29, EffectID
+runtime/internal/ids/ids.go:119, deniedTop admit/admit_test.go:584,
+RecordSpend broker/budget.go:93).
+
+## Key recorded findings in the design
+
+- Zero production Mint callers; Mint lacks principal/grant/
+  target/Effect binding; grants.Evaluate unwired to Mint;
+  credential selection is (tenant,provider) only.
+- fx.Conn has no credential-injection hook (designed in §C.5,
+  NOT implemented this round per owner boundary).
+- c4-credentials-v1.log cited by V3 §12 is ABSENT from the repo
+  (verified path + git history); C4 semantics sourced from
+  V3 §12 text + prompt4.md:330-350 instead (§0).
+- Ref() != broker reference (O-01) carried into design §A.5.
+
+## Gates
+
+- No code changed this phase (docs only): no test gates apply.
+- Verified: design file exists, citations spot-checked above,
+  markdown contains sections A-I + §0 source-integrity note.
+- fx.Conn untouched (owner safeguard); no G2-02 implementation
+  begun; no production ReconcileDispatch wiring.
+
+## Status
+
+G2-02 DESIGN LANDED (document). Next implementation-ready card:
+G2-02 implementation (runtime/fx CredentialMinter seam per
+design §C), pending separate owner authorization.
