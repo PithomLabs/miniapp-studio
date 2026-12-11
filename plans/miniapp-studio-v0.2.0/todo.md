@@ -228,3 +228,4 @@ Verdict: P6 COMPLETE (A/B/C/D/E all PASS; addendum written; A2 unblocked).
 - 2026-12-11: F-02 landed (9d6cc4d: execb/acc test tx arms, full runtime:test:db PASS); F-03 landed (catalog policy-body pins + mutation proof). Next: prompt15 narrow re-review checkpoint.
 - 2026-12-11: Prompt14 remediations landed (4ca27b9 tracker consolidation HERE, 6166b02 F-01, 9d6cc4d F-02, dd58506 F-03); prompt15 narrow re-review checkpoint opened. Full runtime:test:db + P7 freshly PASS at dd58506. On APPROVE auto-resume G2-07.
 - 2026-12-11: R15-01 CLOSED (sweep_select exact role-set pin + mutation variants; full runtime PG18 lane PASS). Prompt15 APPROVE stands; Forced RLS APPROVED with R15-01 closed. G2-06 remains open (policy-v2 docs + owner-controlled hosted legs). Push of fix commit held for owner approval of diff.
+- 2026-12-11: G2-07 Factor IV slice landed (admit config/no-embedded-dsn; framework scan clean). Next: Factor XI observe value-scrubbing slice.

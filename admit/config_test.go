@@ -262,6 +262,50 @@ func TestConfigNoManagedPostgres(t *testing.T) {
 	}
 }
 
+// TestConfigNoEmbeddedDSN pins rule config/no-embedded-dsn
+// (G2-07 Factor IV): postgres DSN literals in Miniapp
+// production code fail for ANY host; env-driven config
+// reads pass; test files are carved out by checkConfig.
+func TestConfigNoEmbeddedDSN(t *testing.T) {
+	cases := map[string]struct {
+		src  string
+		want int
+	}{
+		"dsn-literal-neon": {
+			"package main\n\nvar _ = \"postgres://u:p@ep-abc.aws.neon.tech/db?sslmode=verify-full\"\n",
+			1,
+		},
+		"dsn-literal-local": {
+			"package main\n\nvar _ = \"postgres://u:p@localhost:5432/db\"\n",
+			1,
+		},
+		"dsn-literal-postgresql": {
+			"package main\n\nvar _ = \"postgresql://u:p@db.example.com/db\"\n",
+			1,
+		},
+		"env-driven": {
+			"package main\n\nimport \"os\"\n\nvar _ = os.Getenv(\"DATABASE_URL\")\n",
+			0,
+		},
+		"no-dsn-mention": {
+			"package main\n\nvar _ = \"postgres is a database\"\n",
+			0,
+		},
+		"escape": {
+			"package main\n\nvar _ = \"postgres://u:p@ep-abc.aws.neon.tech/db\" // admit:allow fixture documents the rule\n",
+			0,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir, files := configFixture(t, tc.src)
+			if got := configRules(checkConfig(dir, files), "config/no-embedded-dsn"); len(got) != tc.want {
+				t.Fatalf("findings = %d, want %d (%v)", len(got), tc.want, got)
+			}
+		})
+	}
+}
+
 // TestFrameworkDotenvClean proves the Factor III item-5 base with
 // the admission rule itself: no dotenv loading in framework
 // modules (sdk/runtime/t1/kernel). Tooling-side dotenv use

@@ -20,7 +20,9 @@ import (
 
 // checkConfig enforces config/no-dotenv +
 // config/no-secret-default + config/no-legacy-load +
-// config/no-managed-postgres (G2-06) over Miniapp source files.
+// config/no-managed-postgres (G2-06) +
+// config/no-embedded-dsn (G2-07 Factor IV) over Miniapp
+// source files.
 // _test.go files are always skipped (compatibility tests and
 // fixtures may exercise legacy/tooling surfaces).
 func checkConfig(srcDir string, files []string) []Finding {
@@ -39,6 +41,7 @@ func checkConfig(srcDir string, files []string) []Finding {
 		out = append(out, checkSecretDefaults(rel, fset, f, allowed)...)
 		out = append(out, checkLegacyLoad(rel, fset, f, allowed)...)
 		out = append(out, checkManagedPostgres(rel, fset, f, allowed)...)
+		out = append(out, checkEmbeddedDSN(rel, fset, f, allowed)...)
 	}
 	return out
 }
@@ -350,4 +353,38 @@ func postgresLiteralHost(v string) (string, bool) {
 	}
 	host := strings.ToLower(strings.TrimSpace(rest))
 	return host, host != ""
+}
+
+// checkEmbeddedDSN flags postgres DSN literals in app code
+// (G2-07 Factor IV backing services): endpoints/credentials
+// arrive via environment + t1/config (NEON_* metadata,
+// launcher-projected), never embedded source literals. Any
+// postgres:// or postgresql:// literal fires regardless of
+// host (managed hosts additionally fire
+// config/no-managed-postgres). Computed/concatenated DSNs
+// evade literal detection — documented residual class;
+// runtime backstop is dbenv.CheckEndpoint at pool build.
+// _test.go files never reach this check; admit:allow honored.
+func checkEmbeddedDSN(rel string, fset *token.FileSet, f *ast.File, allowed map[int]bool) []Finding {
+	var out []Finding
+	ast.Inspect(f, func(n ast.Node) bool {
+		lit, ok := n.(*ast.BasicLit)
+		if !ok || lit.Kind != token.STRING {
+			return true
+		}
+		v, err := strconv.Unquote(lit.Value)
+		if err != nil {
+			v = strings.Trim(lit.Value, "\"`")
+		}
+		if strings.Contains(v, "postgres://") || strings.Contains(v, "postgresql://") {
+			line := fset.Position(lit.Pos()).Line
+			if !allowed[line] {
+				out = append(out, Finding{File: rel, Line: line, Rule: "config/no-embedded-dsn",
+					Message: "embedded postgres DSN literal in app code (endpoints/credentials arrive via environment + t1/config, never source literals)",
+					Fix:     "read the DSN via t1/config from the environment (NEON_* metadata + dbenv endpoint policy); never embed endpoints or credentials"})
+			}
+		}
+		return true
+	})
+	return out
 }

@@ -1,0 +1,37 @@
+# G2-07 Factor IV: admit no-embedded-DSN rule — evidence v1
+
+Base: ad00da3 (vision/v02-impl, R15-01 commit, pushed)
+Matrix: plans/evidence/v0-2-0-impl/c1-twelvefactor-v1.log
+Factor IV gap statement: "admit rule against embedded
+endpoints/DSNs" (now closed for literals)
+
+## Change
+
+- admit/config.go checkEmbeddedDSN (rule
+  config/no-embedded-dsn), wired into checkConfig beside
+  no-managed-postgres: any postgres:// or postgresql://
+  string literal in Miniapp production code fails admission
+  (any host; managed hosts additionally fire the G2-06
+  managed rule). Env-driven config (t1/config DATABASE_URL
+  etc.) unaffected. _test.go carve-out + admit:allow
+  inherited from checkConfig plumbing.
+- Residual (documented in code): computed/concatenated
+  DSNs evade literal detection; runtime backstop is
+  dbenv.CheckEndpoint (exact NEON binding + managed
+  refusal) at pool construction.
+- Framework self-scan safety verified pre-rule: zero
+  postgres:// literals in sdk/runtime/t1/kernel production
+  .go (source sweep), TestFrameworkDotenvClean green.
+
+## Tests
+
+TestConfigNoEmbeddedDSN PASS: neon-shaped/local/postgresql
+literals rejected; env-driven + plain-text pass; escape
+honored. Full admit suite PASS (11.4s) incl. framework
+self-scan and all prior config rules.
+
+## Status
+
+Factor IV admit gap CLOSED for literals. Remaining Factor IV
+items belong to G5 (Neon deploy contract) per matrix.
+G2-07 continues with Factor XI slice.
