@@ -29,11 +29,17 @@ type EndpointConfig struct {
 // imports (aliases honored), never bare identifier names — so an aliased
 // pgxpool cannot evade and an unrelated same-named package cannot trip it.
 var poolPkgs = map[string]map[string]bool{
-	"github.com/jackc/pgx/v5/pgxpool": {"New": true, "NewWithConfig": true},
-	"github.com/jackc/pgx/pgxpool":    {"New": true, "NewWithConfig": true},
-	"github.com/jackc/pgx/v5":         {"Connect": true, "ConnectConfig": true},
-	"github.com/jackc/pgx":            {"Connect": true, "ConnectConfig": true},
-	"database/sql":                    {"Open": true, "OpenDB": true},
+	// R-TB7-1 (G2-06): the kernel DSN constructor performs no
+	// endpoint validation (kernel cannot import dbenv);
+	// production composition wraps policy-checked pools via
+	// OpenWithPool. Direct Open calls outside audited files
+	// (test harnesses) fail the gate.
+	"github.com/PithomLabs/miniapp-studio/kernel/pgstore": {"Open": true},
+	"github.com/jackc/pgx/v5/pgxpool":                     {"New": true, "NewWithConfig": true},
+	"github.com/jackc/pgx/pgxpool":                        {"New": true, "NewWithConfig": true},
+	"github.com/jackc/pgx/v5":                             {"Connect": true, "ConnectConfig": true},
+	"github.com/jackc/pgx":                                {"Connect": true, "ConnectConfig": true},
+	"database/sql":                                        {"Open": true, "OpenDB": true},
 }
 
 // FindPoolSites parses one Go source file and reports direct pool/connector

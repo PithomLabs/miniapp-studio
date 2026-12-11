@@ -37,6 +37,14 @@ type Store struct {
 
 // Open connects to the Miniapp-owned database. dsn comes from the
 // Miniapp's environment and is never logged.
+//
+// AUDITED-ONLY (R-TB7-1): the kernel cannot import dbenv
+// (stdlib+pgx-only freeze), so this DSN constructor performs
+// NO endpoint-policy validation. Production composition must
+// validate the endpoint first (dbenv.CheckEndpoint /
+// checked pool) and pass the pool via OpenWithPool. The
+// policy endpoint lint flags any Open call outside audited
+// files; remaining legitimate users are test harnesses.
 func Open(ctx context.Context, dsn string) (*Store, error) {
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
@@ -44,6 +52,23 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 	}
 	if err := pool.Ping(ctx); err != nil {
 		pool.Close()
+		return nil, fmt.Errorf("kernel: ping db: %w", err)
+	}
+	return &Store{pool: pool}, nil
+}
+
+// OpenWithPool wraps an EXISTING pool (R-TB7-1): the caller
+// owns endpoint validation and pool construction (dbenv
+// policy-checked pools in production composition); the
+// adapter only pings and wraps. The caller retains pool
+// ownership semantics: Close on the returned Store closes
+// the shared pool — composition roots must sequence shutdown
+// accordingly (single-owner pools per Store in practice).
+func OpenWithPool(ctx context.Context, pool *pgxpool.Pool) (*Store, error) {
+	if pool == nil {
+		return nil, fmt.Errorf("kernel: open with nil pool")
+	}
+	if err := pool.Ping(ctx); err != nil {
 		return nil, fmt.Errorf("kernel: ping db: %w", err)
 	}
 	return &Store{pool: pool}, nil

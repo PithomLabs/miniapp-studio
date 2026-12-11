@@ -1,6 +1,7 @@
 package admit
 
 import (
+	"github.com/PithomLabs/miniapp-studio/dbenv"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -288,6 +289,23 @@ func TestFrameworkDotenvClean(t *testing.T) {
 		}
 		if findings := checkConfig(full, prod); len(findings) != 0 {
 			t.Fatalf("%s: dotenv findings: %v", dir, findings)
+		}
+	}
+}
+
+// TestConfigNoManagedPostgresParity pins the admit-local
+// managed-host mirror against the canonical dbenv definition
+// (admit must not import dbenv in production code — policy
+// TestNoProdDbenvImport confinement; tests may).
+func TestConfigNoManagedPostgresParity(t *testing.T) {
+	hosts := []string{
+		"db.fly.dev", "x.proxy.fly.dev", "fly.dev", "app.fly.io", "fly.io",
+		"pg.internal", "host.local", "db.svc.cluster.local",
+		"ep-abc.aws.neon.tech", "ep-test-0001.invalid", "db.example.com", "localhost",
+	}
+	for _, h := range hosts {
+		if got, want := isManagedPostgresHost(h), dbenv.IsManagedPostgresHost(h); got != want {
+			t.Errorf("host %q: admit mirror = %v, dbenv canonical = %v (drift)", h, got, want)
 		}
 	}
 }

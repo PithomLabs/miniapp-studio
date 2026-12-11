@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-
-	"github.com/PithomLabs/miniapp-studio/dbenv"
 )
 
 // Factor III admission (V0-G2-01): app code reads the process
@@ -289,7 +287,7 @@ func checkManagedPostgres(rel string, fset *token.FileSet, f *ast.File, allowed 
 			if err != nil {
 				v = strings.Trim(node.Value, "\"`")
 			}
-			if host, ok := postgresLiteralHost(v); ok && dbenv.IsManagedPostgresHost(host) {
+			if host, ok := postgresLiteralHost(v); ok && isManagedPostgresHost(host) {
 				flag(node.Pos(), fmt.Sprintf("managed-Postgres DSN literal for host %q (Fly Managed Postgres is prohibited by name; Neon only)", host))
 			}
 		case *ast.CallExpr:
@@ -311,6 +309,23 @@ func checkManagedPostgres(rel string, fset *token.FileSet, f *ast.File, allowed 
 		return true
 	})
 	return out
+}
+
+// isManagedPostgresHost mirrors dbenv.IsManagedPostgresHost
+// (canonical definition; admit must not import dbenv —
+// policy TestNoProdDbenvImport confinement). Parity is pinned
+// by TestConfigNoManagedPostgresParity in config_test.go
+// (test-only dbenv import) so the two lists cannot drift.
+func isManagedPostgresHost(host string) bool {
+	if host == "fly.dev" || host == "fly.io" {
+		return true
+	}
+	for _, suf := range []string{".fly.dev", ".fly.io", ".internal", ".local", ".svc.cluster.local"} {
+		if strings.HasSuffix(host, suf) {
+			return true
+		}
+	}
+	return false
 }
 
 // postgresLiteralHost extracts the lowercase host from a
