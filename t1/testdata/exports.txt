@@ -1151,6 +1151,12 @@ func NewServer(cfg Config) *Server
 func (s *Server) Close() error
     Close stops the server immediately (tests and shutdown paths).
 
+func (s *Server) HandleReady(ready func() bool)
+    HandleReady registers GET /readyz reporting the ready predicate (G2-09d):
+    200 "ready" when true, 503 "not ready" otherwise. Wire it to
+    lifecycle.Manager.Ready at composition roots so readiness is true only after
+    startup completes and false from the moment drain begins (§25.6.7).
+
 func (s *Server) Handler() http.Handler
     Handler returns the middleware chain: recover → security headers → body
     limit → mux.
