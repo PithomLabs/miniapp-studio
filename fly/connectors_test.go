@@ -229,4 +229,23 @@ func TestConnectorClientCustody(t *testing.T) {
 	if !strings.Contains(err.Error(), "<redacted>") {
 		t.Fatalf("expected redaction marker in APIError: %v", err)
 	}
+
+	// URL-escaped echo of a token containing a space must not
+	// evade redaction (P13-05 ride-along).
+	srv3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"echo tok en and tok%20en verbatim"}`))
+	}))
+	defer srv3.Close()
+	client3, err := NewConnectorClient("tok en", srv3.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = client3.ListConnections(context.Background(), "")
+	if err == nil {
+		t.Fatal("escaped-echo response accepted")
+	}
+	if strings.Contains(err.Error(), "tok en") || strings.Contains(err.Error(), "tok%20en") {
+		t.Fatalf("escaped token leaked into APIError: %v", err)
+	}
 }

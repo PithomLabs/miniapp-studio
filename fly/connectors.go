@@ -128,11 +128,23 @@ func (c *ConnectorClient) do(ctx context.Context, op, method, path string, query
 // redact scrubs the management token from any server-echoed
 // text (G2-04 custody): error payloads must never carry the
 // credential back into logs, evidence, or caller error chains.
+// The URL-escaped form is scrubbed too (P13-05 ride-along:
+// an echo of the query-escaped token must not evade).
 func (c *ConnectorClient) redact(text string) string {
 	if c == nil || c.token == "" {
 		return text
 	}
-	return strings.ReplaceAll(text, c.token, "<redacted>")
+	text = strings.ReplaceAll(text, c.token, "<redacted>")
+	// Query-escaped form (+ for space) and path-escaped form
+	// (%20) must not evade either.
+	escQ := url.QueryEscape(c.token)
+	escP := strings.ReplaceAll(escQ, "+", "%20")
+	for _, esc := range []string{escQ, escP} {
+		if esc != c.token && esc != "" {
+			text = strings.ReplaceAll(text, esc, "<redacted>")
+		}
+	}
+	return text
 }
 
 func shortError(payload []byte) string {

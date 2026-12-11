@@ -99,11 +99,38 @@ type CredentialBinding struct {
 	SpendMinor int64
 }
 
+// isHTTPToken reports whether s is a valid RFC 7230 token
+// (header field name / auth scheme shapes): tchars only.
+func isHTTPToken(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, c := range []byte(s) {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case strings.IndexByte("!#$%&'*+-.^_`|~", c) >= 0:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 func (b CredentialBinding) validate(capID string) error {
 	switch b.Kind {
 	case BindingCredentialed:
 		if strings.TrimSpace(b.Provider) == "" {
 			return fmt.Errorf("fx: credential binding for %q requires Provider (fail-closed)", capID)
+		}
+		// P13-05: injection header name/scheme validated at
+		// bind time (RFC 7230 token chars; no CRLF/colon/space)
+		// so a malformed binding fails fast here instead of
+		// surfacing as a send-time transport failure.
+		if b.HeaderName != "" && !isHTTPToken(b.HeaderName) {
+			return fmt.Errorf("fx: credential binding for %q has invalid HeaderName %q (bind-time validation, P13-05)", capID, b.HeaderName)
+		}
+		if b.Scheme != "" && !isHTTPToken(b.Scheme) {
+			return fmt.Errorf("fx: credential binding for %q has invalid Scheme %q (bind-time validation, P13-05)", capID, b.Scheme)
 		}
 		if b.TTL < 0 || b.TTL > broker.MaxLeaseTTL {
 			return fmt.Errorf("fx: credential binding for %q TTL %v outside (0, %v] (fail-closed at bind)", capID, b.TTL, broker.MaxLeaseTTL)
@@ -361,9 +388,14 @@ func classifyMintError(err error) (tryOutcome, string, bool) {
 	case errors.Is(err, broker.ErrCredentialSuperseded):
 		return tryRetryable, fmt.Sprintf("mint superseded (definitive, no lease); %s", noSendMarker), false
 	case errors.Is(err, broker.ErrCredentialNotFound):
-		return tryRetryable, fmt.Sprintf("mint definitive failure: no credential; %s", noSendMarker), false
+		// P13-02: unenrolled is terminal config state (fix =
+		// enrollment), not a retryable transient — retrying
+		// only burns K7 attempts with identical evidence.
+		return tryTerminal, fmt.Sprintf("mint denied: no credential enrolled (terminal until enrollment); %s", noSendMarker), false
 	case errors.Is(err, broker.ErrCredentialRevoked):
-		return tryRetryable, fmt.Sprintf("mint definitive failure: credential revoked; %s", noSendMarker), false
+		// P13-02: revoked is definitive-per-credential
+		// (terminal until re-enroll), not retryable.
+		return tryTerminal, fmt.Sprintf("mint denied: credential revoked (terminal until re-enroll); %s", noSendMarker), false
 	case errors.Is(err, broker.ErrInvalidGrant):
 		return tryRetryable, fmt.Sprintf("mint definitive failure: provider rejected refresh; %s", noSendMarker), false
 	default:

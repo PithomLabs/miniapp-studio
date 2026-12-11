@@ -67,6 +67,10 @@ func TestCredentialBindingValidate(t *testing.T) {
 		"uncredentialed-ok":         {CredentialBinding{Kind: BindingUncredentialed}, true},
 		"uncredentialed-provider":   {CredentialBinding{Kind: BindingUncredentialed, Provider: "p"}, false},
 		"unknown-kind":              {CredentialBinding{Kind: "sometimes"}, false},
+		"bad-header-name-space":     {CredentialBinding{Kind: BindingCredentialed, Provider: "p", HeaderName: "Bad Name"}, false},
+		"bad-header-name-colon":     {CredentialBinding{Kind: BindingCredentialed, Provider: "p", HeaderName: "X-Inject:evil"}, false},
+		"bad-scheme-crlf":           {CredentialBinding{Kind: BindingCredentialed, Provider: "p", Scheme: "Bearer\r\nX-Evil: 1"}, false},
+		"good-header-custom":        {CredentialBinding{Kind: BindingCredentialed, Provider: "p", HeaderName: "X-Api-Key", Scheme: "Token"}, true},
 		"empty-kind":                {CredentialBinding{}, false},
 	}
 	for name, tc := range cases {
@@ -701,5 +705,33 @@ func TestCredentialedReconcileRefused(t *testing.T) {
 	}
 	if out.Msg != "reconciled" {
 		t.Fatalf("legacy reconciled out = %+v", out)
+	}
+}
+
+// TestClassifyMintError pins P13-02 failure classification:
+// revoked/not-enrolled credentials are terminal (fix =
+// operator re-enroll), provider-rejection/supersede remain
+// retryable-definitive, transport loss holds ambiguous.
+func TestClassifyMintError(t *testing.T) {
+	cases := map[string]struct {
+		err  error
+		want tryOutcome
+	}{
+		"grant-denied":   {fmt.Errorf("fx: grant denied: %w: %w", errMintDenied, grants.ErrDenied), tryTerminal},
+		"revoked":        {fmt.Errorf("fx: mint: %w", broker.ErrCredentialRevoked), tryTerminal},
+		"not-found":      {fmt.Errorf("fx: mint: %w", broker.ErrCredentialNotFound), tryTerminal},
+		"invalid-grant":  {fmt.Errorf("fx: mint: %w", broker.ErrInvalidGrant), tryRetryable},
+		"superseded":     {fmt.Errorf("fx: mint: %w", broker.ErrCredentialSuperseded), tryRetryable},
+		"transport-lost": {fmt.Errorf("fx: mint: %w", context.DeadlineExceeded), tryUnknown},
+		"unclassified":   {fmt.Errorf("fx: mint: %w", errors.New("boom")), tryUnknown},
+	}
+	for name, tc := range cases {
+		got, evidence, ok := classifyMintError(tc.err)
+		if ok || got != tc.want {
+			t.Errorf("%s: outcome = %v ok=%v, want %v (evidence %q)", name, got, ok, tc.want, evidence)
+		}
+		if tc.want == tryTerminal && !strings.Contains(evidence, noSendMarker) {
+			t.Errorf("%s: terminal evidence missing noSendMarker: %q", name, evidence)
+		}
 	}
 }

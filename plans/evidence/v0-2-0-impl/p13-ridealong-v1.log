@@ -1,0 +1,59 @@
+# P13-02/P13-03/P13-05 ride-along fixes — evidence v1
+
+Base: 9d7fd19 (vision/v02-impl, after P13-01 guard)
+Findings: adv_review_prompt13 P13-02 (MINOR), P13-03
+(MINOR), P13-05 (MINOR + escaped-echo residual)
+
+## P13-02 — revoked/not-enrolled classified terminal
+
+classifyMintError: ErrCredentialRevoked and
+ErrCredentialNotFound now map to tryTerminal (denied,
+noSendMarker, distinct evidence) instead of tryRetryable.
+Rationale: both are definitive config states whose fix is
+operator re-enrollment; retrying only burns K7 attempts
+with identical evidence. InvalidGrant + Superseded remain
+tryRetryable-definitive (no lease finalized; superseded
+explicitly retryable per broker semantics).
+
+## P13-03 — Decl.Name == Ref().ID enforced at bind
+
+execb.BindCapability fails fast when decl.Name != cap.Ref().ID
+(after ValidateDeclaration, before any registration writes).
+Previously the equality was wiring convention only
+(erasureCap.Ref() returns decl.Name while caps/Uses/CapID
+key by real Ref ID) — mismatch failed closed only at Execute
+entry with confusing denials. Hermetic test
+TestBindCapabilityDeclIdentityEquality PASS (mismatch
+refused, match binds). Full execb PG18 suite green.
+External miniapps-repo BindCapability callers: NOT RUN here
+(separate repo; zero in-repo production callers verified) —
+mismatched external wiring now gets the clear bind error.
+
+## P13-05 — header name/scheme bind validation + escaped echo
+
+- CredentialBinding.validate: HeaderName/Scheme must be
+  RFC7230 tokens (tchars; no CRLF/colon/space) when set —
+  fail-fast at BindCredentials instead of send-time
+  transport failure classified as Unknown.
+- fly redact(): also scrubs QueryEscape(token) and its
+  %20 path-escaped variant (reviewer residual: escaped
+  echoes evading ReplaceAll). Custody test extended:
+  echo of "tok en" + "tok%20en" both redacted.
+
+## Tests
+
+- Hermetic PASS: TestClassifyMintError (7-case table),
+  TestCredentialBindingValidate (+4 header/scheme cases),
+  TestBindCapabilityDeclIdentityEquality,
+  TestConnectorClientCustody (extended).
+- task runtime:test: clean 61/250/6 (pins curated
+  59/249 -> 61/250: +2 hermetic, +1 PG18 from P13-01).
+- task runtime:test:db: PASS all packages PG18.
+- go test ./fly/: PASS.
+
+## Status
+
+P13-02, P13-03, P13-05 LANDED. P13-01 guard landed prior
+commit; authorized-path reconcile routing remains the
+integrated-G2 acceptance gate. P13-04/P13-06 tracked in
+G2-05; P13-07 documented limitation stands.

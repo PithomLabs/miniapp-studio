@@ -197,6 +197,15 @@ func BindCapability[Req, Resp any](h *Host, cap sdk.Capability[Req, Resp], decl 
 	if id == "" {
 		return fmt.Errorf("execb: capability needs an ID")
 	}
+	// P13-03: the Decl.Name == Ref().ID equality the whole
+	// erasure path keys on (Caps/Uses/CapID/budget/binding/
+	// descriptor all derive from one of the two) is now
+	// enforced fail-fast at bind time instead of relying on
+	// wiring convention. Mismatch previously failed closed
+	// only at Execute entry with confusing denials.
+	if decl.Name != id {
+		return fmt.Errorf("execb: declaration Name %q must equal capability Ref ID %q (fail-fast bind, P13-03)", decl.Name, id)
+	}
 	// F-04: bind-time Resp truth for erased replay comparisons.
 	rshape, serr := wireschema.Of(reflect.TypeOf((*Resp)(nil)).Elem())
 	if serr != nil {
