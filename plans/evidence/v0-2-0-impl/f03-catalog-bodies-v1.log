@@ -1,0 +1,45 @@
+# F-03 catalog policy-body pins — evidence v1
+
+Base: 9d6cc4d (vision/v02-impl, after F-02 commit)
+Finding: adv_review_prompt14 F-03 (MINOR, owner: fix before
+building further on the foundation)
+
+## Change (runtime/rls_catalog_test.go only)
+
+- checkTenantPolicies helper: per table, exactly one
+  tenant_isolation policy with cmd=ALL and USING/WITH CHECK
+  bodies matching the exact shipped expression forms for the
+  table's tenant column (`tenant` vs `tenant_id` mapped per
+  table; normalized comparison accepts only the deparser's
+  exact spellings — `true` and `true OR <expr>` both reject).
+  Any additional policy must be sweep_select scoped SELECT
+  TO miniapp_sweep_owner; anything else is a violation.
+  Missing tenant_isolation is a violation.
+- Main pin loop now runs the body check for all 25 public
+  tables alongside flags.
+- studio_app presence is now a HARD assert (was conditional
+  skip): catalog lane provisioning (EnsureLiveRole in
+  setup) guarantees it; EXECUTE-to-studio_app count == 3
+  unconditional.
+
+## Mutation proof (TestCatalogCatchesWeakenedPolicy, PG18 PASS)
+
+Scratch probe table in disposable DB:
+- USING(true)/WITH CHECK(true) -> violations detected;
+- USING(true OR tenant_id = current_setting(...)) ->
+  detected (the owner-called-out subtle form);
+- correct shipped body -> zero violations (positive control);
+- policy dropped entirely -> detected.
+
+## Gates
+
+- TestRLSCatalogPins PASS PG18 disposable (0.49s) with body
+  pins live on all 25 tables (cmd literal calibrated to
+  PG18 deparse "ALL").
+- runtime:test pin curated for +1 hermetic skip (mutation
+  test): see closeout.
+
+## Status
+
+F-03 LANDED. F-04 (empty-tenant CHECK constraints) remains
+tracked hardening per owner decision; no schema churn here.

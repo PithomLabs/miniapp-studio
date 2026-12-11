@@ -14,6 +14,7 @@ package runtime_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -65,6 +66,99 @@ var rlsExpectedTables = map[string]rlsWant{
 	"durable_signals":    {true, true},
 	"approvals_requests": {true, true},
 	"evidence_records":   {true, true},
+}
+
+// tenantColumnOf maps a pinned table to its tenant column
+// for policy-body expectations (kernel/fx-grants/step_markers/
+// approvals/evidence use `tenant`; everything else tenant_id).
+func tenantColumnOf(table string) string {
+	switch table {
+	case "miniapp_step_markers", "approvals_requests", "evidence_records",
+		"miniapp_effect_grants", "miniapp_effect_attempt_authz",
+		"kernel_audit_events", "kernel_idempotency", "kernel_effects",
+		"kernel_attempts", "kernel_receipts", "kernel_cursors",
+		"kernel_tick_controls":
+		return "tenant"
+	default:
+		return "tenant_id"
+	}
+}
+
+func normalizePolicyExpr(s string) string {
+	return strings.ReplaceAll(s, " ", "")
+}
+
+// acceptablePolicyExprs are the exact normalized USING/WITH CHECK
+// forms for a tenant_isolation policy on the given column (both
+// cast spellings PG's deparser may emit). Anything else —
+// including `true` and `true OR <correct expr>` — is rejected.
+func acceptablePolicyExprs(col string) []string {
+	return []string{
+		"(" + col + "=current_setting('app.tenant_id'::text,true))",
+		"((" + col + ")::text=current_setting('app.tenant_id'::text,true))",
+		col + "=current_setting('app.tenant_id'::text,true)",
+		"(" + col + ")::text=current_setting('app.tenant_id'::text,true)",
+	}
+}
+
+func policyExprOK(expr, col string) bool {
+	n := normalizePolicyExpr(expr)
+	for _, want := range acceptablePolicyExprs(col) {
+		if n == want {
+			return true
+		}
+	}
+	return false
+}
+
+// checkTenantPolicies returns policy-drift violations for one
+// table: exactly one tenant_isolation policy with the pinned
+// body (F-03: flags alone miss USING(true) weakening), plus
+// optionally sweep_select policies scoped to the sweep role.
+func checkTenantPolicies(t *testing.T, pool *pgxpool.Pool, schema, table, col string) []string {
+	t.Helper()
+	ctx := context.Background()
+	rows, err := pool.Query(ctx, `
+SELECT policyname, cmd, coalesce(roles::text, ''), coalesce(qual, ''), coalesce(with_check, '')
+FROM pg_policies WHERE schemaname = $1 AND tablename = $2`, schema, table)
+	if err != nil {
+		t.Fatalf("policy query %s.%s: %v", schema, table, err)
+	}
+	defer rows.Close()
+	var violations []string
+	foundIsolation := false
+	for rows.Next() {
+		var name, cmd, roles, qual, withCheck string
+		if err := rows.Scan(&name, &cmd, &roles, &qual, &withCheck); err != nil {
+			t.Fatal(err)
+		}
+		switch name {
+		case "tenant_isolation":
+			foundIsolation = true
+			if cmd != "ALL" {
+				violations = append(violations, name+": cmd="+cmd+", want ALL")
+			}
+			if !policyExprOK(qual, col) {
+				violations = append(violations, name+": USING weakened: "+qual)
+			}
+			if !policyExprOK(withCheck, col) {
+				violations = append(violations, name+": WITH CHECK weakened: "+withCheck)
+			}
+		case "sweep_select":
+			if cmd != "SELECT" || !strings.Contains(roles, "miniapp_sweep_owner") {
+				violations = append(violations, name+": sweep policy must be SELECT TO miniapp_sweep_owner only, got cmd="+cmd+" roles="+roles)
+			}
+		default:
+			violations = append(violations, name+": unexpected extra policy")
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if !foundIsolation {
+		violations = append(violations, "tenant_isolation policy missing")
+	}
+	return violations
 }
 
 func setupRLSCatalog(t *testing.T) *pgxpool.Pool {
@@ -133,6 +227,9 @@ func TestRLSCatalogPins(t *testing.T) {
 	ctx := context.Background()
 	owner := setupRLSCatalog(t)
 	for table, want := range rlsExpectedTables {
+		if v := checkTenantPolicies(t, owner, "public", table, tenantColumnOf(table)); len(v) > 0 {
+			t.Errorf("%s: policy violations: %v", table, v)
+		}
 		var enable, force bool
 		err := owner.QueryRow(ctx, `
 SELECT c.relrowsecurity, c.relforcerowsecurity FROM pg_class c
@@ -227,7 +324,10 @@ WHERE n.nspname = 'miniapp_sweep' AND p.proname IN ('due_wakeups','stuck_workflo
 			t.Errorf("sweep function %s missing in miniapp_sweep schema", fn)
 		}
 	}
-	if seen["studio_app"] {
+	if !seen["studio_app"] {
+		t.Error("studio_app role missing in catalog lane (provisioning must precede catalog asserts)")
+	}
+	{
 		var execCount int
 		if err := owner.QueryRow(ctx, `
 SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -358,5 +458,66 @@ func TestT1RLSAppRoleIsolation(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("DueWakeups did not surface ten1 pending workflow via definer: %v", due)
+	}
+}
+
+// TestCatalogCatchesWeakenedPolicy proves the F-03 gate has
+// teeth: policy bodies weakened to USING(true) — and the
+// subtler `true OR tenant = current_setting(...)` form — are
+// both rejected, while the exact shipped body passes.
+func TestCatalogCatchesWeakenedPolicy(t *testing.T) {
+	ctx := context.Background()
+	dsn := mtest.DSN(t, "TEST_MINIAPP_DATABASE_URL")
+	owner, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(owner.Close)
+	const tbl = "rls_probe_weak"
+	t.Cleanup(func() { _, _ = owner.Exec(context.Background(), `DROP TABLE IF EXISTS `+tbl) })
+	stmts := []string{
+		`DROP TABLE IF EXISTS ` + tbl,
+		`CREATE TABLE ` + tbl + ` (tenant_id text NOT NULL, payload text)`,
+		`ALTER TABLE ` + tbl + ` ENABLE ROW LEVEL SECURITY`,
+		`ALTER TABLE ` + tbl + ` FORCE ROW LEVEL SECURITY`,
+	}
+	for _, q := range stmts {
+		if _, err := owner.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	setPolicy := func(qual, withCheck string) {
+		t.Helper()
+		if _, err := owner.Exec(ctx, `DROP POLICY IF EXISTS tenant_isolation ON `+tbl); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := owner.Exec(ctx, `CREATE POLICY tenant_isolation ON `+tbl+
+			` USING (`+qual+`) WITH CHECK (`+withCheck+`)`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Weakened form 1: USING(true).
+	setPolicy("true", "true")
+	if v := checkTenantPolicies(t, owner, "public", tbl, "tenant_id"); len(v) == 0 {
+		t.Fatal("USING(true) weakening NOT detected by catalog gate")
+	}
+	// Weakened form 2: true OR correct expr (owner-called-out case).
+	setPolicy("true OR tenant_id = current_setting('app.tenant_id', true)",
+		"true OR tenant_id = current_setting('app.tenant_id', true)")
+	if v := checkTenantPolicies(t, owner, "public", tbl, "tenant_id"); len(v) == 0 {
+		t.Fatal("true-OR weakening NOT detected by catalog gate")
+	}
+	// Correct shipped body passes.
+	setPolicy("tenant_id = current_setting('app.tenant_id', true)",
+		"tenant_id = current_setting('app.tenant_id', true)")
+	if v := checkTenantPolicies(t, owner, "public", tbl, "tenant_id"); len(v) != 0 {
+		t.Fatalf("correct policy flagged: %v", v)
+	}
+	// Missing policy entirely is also caught.
+	if _, err := owner.Exec(ctx, `DROP POLICY tenant_isolation ON `+tbl); err != nil {
+		t.Fatal(err)
+	}
+	if v := checkTenantPolicies(t, owner, "public", tbl, "tenant_id"); len(v) == 0 {
+		t.Fatal("dropped policy NOT detected by catalog gate")
 	}
 }
