@@ -12,7 +12,7 @@ tasks:
     cmds:
       - test -z "$(gofmt -l .)"
       - go vet ./...
-      - go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label runtime --expect-pass 61 --expect-skip 256 --expect-pkskip 6
+      - go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label runtime --expect-pass 62 --expect-skip 257 --expect-pkskip 6
 
   test:db:
     desc: runtime full suite incl. -race on disposable Docker PG18 (reaped after)

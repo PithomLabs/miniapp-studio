@@ -98,6 +98,9 @@ type Driver struct {
 	// credBindings maps canonical capability ID to its
 	// registered CredentialBinding (nil = none registered).
 	credBindings map[string]CredentialBinding
+	// Business optionally gates credentialed sends on host
+	// business authorization (G2-08; nil = no-op).
+	Business BusinessAuthorizer
 	// descriptors maps canonical capability ID to its
 	// registered connector.Descriptor (G2-03 runtime gate;
 	// nil = none registered → credentialed sends fail closed).
@@ -199,6 +202,18 @@ func Execute[Req, Resp any](ctx context.Context, d *Driver, conn *Conn, call Cal
 	}
 	if err := checkCapID(call); err != nil {
 		return zero, err
+	}
+	// G2-08 forged-identity fence: the permission subject and
+	// the executing actor are two names for the same trusted
+	// principal in every host wiring (execb builds Perm from
+	// the intake principal). A mismatch means one of them was
+	// forged or mis-bound — grants would evaluate one identity
+	// while the journal/audit trail another. Refuse at entry,
+	// before limits/journal/dispatch. Empty Subject keeps the
+	// legacy bare-driver shape (subject resolves to Actor
+	// downstream, as before).
+	if call.Perm.Subject != "" && call.Actor != "" && call.Perm.Subject != call.Actor {
+		return zero, fmt.Errorf("fx: identity mismatch: Perm.Subject %q != Actor %q (fail-closed, G2-08)", call.Perm.Subject, call.Actor)
 	}
 	op := minirun.Key{Tenant: call.Tenant, Namespace: call.Op, Key: call.Key}
 	spec := minirun.EffectSpec{Op: op, Perm: call.Perm, Actor: call.Actor, Lease: d.Lease}

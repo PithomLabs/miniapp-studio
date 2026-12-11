@@ -195,6 +195,33 @@ type CredentialMinter interface {
 	ConsumeLease(ctx context.Context, req MintRequest, lease MintedLease) error
 }
 
+// BusinessRequest carries the fully-derived invocation
+// identity for host business authorization (G2-08). Every
+// field is fx-derived from the bound Call + trusted context —
+// never request payload.
+type BusinessRequest struct {
+	Tenant       string
+	Principal    string // installed actor (tenantctx)
+	SubjectID    string // grants subject (Perm.Subject else Actor)
+	CapabilityID string // call.Cap.Ref().ID (canonical)
+	Operation    string // call.Decl.Name
+	Target       string // effective binding target
+	EffectID     string // call.Key
+}
+
+// BusinessAuthorizer is the host business-authorization seam
+// (G2-08): application-owned rules (e.g. account standing,
+// feature entitlements) evaluated inside the credentialed
+// send, after the descriptor gate and before Mint. Nil =
+// no-op (hosts without business rules keep prior behavior).
+// A denial is terminal for this Effect (tryTerminal,
+// noSendMarker) — business refusals are decisions, not
+// transients. Implementations must not embed secrets in
+// returned errors (evidence persists outcome text).
+type BusinessAuthorizer interface {
+	AuthorizeBusiness(ctx context.Context, req BusinessRequest) error
+}
+
 // GrantEvaluator is the fx-local seam over grants.Store
 // (satisfied directly by *grants.Store).
 type GrantEvaluator interface {
@@ -333,6 +360,19 @@ func (d *Driver) mintAndConsume[Req, Resp any](ctx context.Context, call Call[Re
 	// G2-03 descriptor gate: before grant evaluation or Mint.
 	if outcome, evidence, ok := d.checkDescriptor(capID, target); !ok {
 		return ctx, outcome, evidence, false
+	}
+	// G2-08 business authorization: after descriptor gate,
+	// before any Mint. Denial is terminal (a business refusal
+	// is a decision, never a retryable transient).
+	if d.Business != nil {
+		breq := BusinessRequest{
+			Tenant: call.Tenant, Principal: call.Actor, SubjectID: subjectID,
+			CapabilityID: capID, Operation: call.Decl.Name, Target: target,
+			EffectID: call.Key,
+		}
+		if err := d.Business.AuthorizeBusiness(ctx, breq); err != nil {
+			return ctx, tryTerminal, fmt.Sprintf("denied: business authorization refused capability %q: %v; %s", capID, err, noSendMarker), false
+		}
 	}
 	grantObject := b.GrantObject
 	if grantObject == "" {

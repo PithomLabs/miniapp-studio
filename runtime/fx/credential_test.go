@@ -24,6 +24,7 @@ import (
 	"github.com/PithomLabs/miniapp-studio/connector"
 	"github.com/PithomLabs/miniapp-studio/dbenv"
 	"github.com/PithomLabs/miniapp-studio/grants"
+	"github.com/PithomLabs/miniapp-studio/kernel/authz"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/mtest"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
 )
@@ -733,5 +734,84 @@ func TestClassifyMintError(t *testing.T) {
 		if tc.want == tryTerminal && !strings.Contains(evidence, noSendMarker) {
 			t.Errorf("%s: terminal evidence missing noSendMarker: %q", name, evidence)
 		}
+	}
+}
+
+// TestExecuteForgedIdentityRefused pins the G2-08 entry fence:
+// Perm.Subject != Actor is refused before limits/journal/
+// dispatch (hermetic — the check precedes any pool use).
+func TestExecuteForgedIdentityRefused(t *testing.T) {
+	conn, err := NewConn(&http.Client{Timeout: 5 * time.Second}, "http://127.0.0.1:1", 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cap := &scriptCap{id: "fx.test"}
+	call := Call[fxReq, fxResp]{
+		Tenant: "ten1", Op: "fx.job", Key: "k-forged", Site: "s1",
+		Actor: "u1",
+		Perm:  authz.Permission{Subject: "mallory", Object: "op:fx.job", Operation: "fx.execute"},
+		Uses:  []sdk.CapabilityRef{{ID: "fx.test"}},
+		Cap:   cap, Req: fxReq{Msg: "x"}, Decl: fxDecl,
+	}
+	_, err = Execute(context.Background(), &Driver{}, conn, call)
+	if err == nil || !strings.Contains(err.Error(), "identity mismatch") {
+		t.Fatalf("forged identity err = %v, want identity mismatch refusal", err)
+	}
+	if cap.calls != 0 {
+		t.Fatalf("provider calls = %d, want 0", cap.calls)
+	}
+}
+
+type fakeBusiness struct {
+	err  error
+	mu   sync.Mutex
+	seen []BusinessRequest
+}
+
+func (f *fakeBusiness) AuthorizeBusiness(_ context.Context, req BusinessRequest) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.seen = append(f.seen, req)
+	return f.err
+}
+
+// TestBusinessAuthorizationGate pins G2-08: business denial is
+// terminal before Mint (zero mints, zero sends); allow passes
+// through the full credentialed path.
+func TestBusinessAuthorizationGate(t *testing.T) {
+	cw := newCredWorld(t)
+	cw.plantWorkload(t, "ten1", "u1")
+	cw.plantGrant(t, "g-biz", "workload", "u1", "fx.test", "fx.test")
+	cw.enroll(t, "testprov")
+	cs := newCredServer(t)
+	conn := cs.conn(t)
+	ctx := context.Background()
+	cm := &countingMinter{inner: NewBrokerMinter(cw.brk, cw.gs)}
+	cw.bind(t, cm, map[string]CredentialBinding{"fx.test": credBinding()})
+
+	deny := &fakeBusiness{err: fmt.Errorf("account suspended")}
+	cw.w.driver.Business = deny
+	capD := &httpCredCap{id: "fx.test"}
+	if _, err := Execute(ctx, cw.w.driver, conn, cw.w.call(capD, testEffectID(t, "biz-deny"))); err == nil {
+		t.Fatal("business-denied execute accepted")
+	}
+	if capD.hits.Load() != 0 {
+		t.Fatalf("business-deny hits = %d, want 0", capD.hits.Load())
+	}
+	if mints, _ := cm.snapshot(); mints != 0 {
+		t.Fatalf("business deny minted %d times, want 0 (deny precedes Mint)", mints)
+	}
+	if len(deny.seen) != 1 || deny.seen[0].CapabilityID != "fx.test" || deny.seen[0].SubjectID != "u1" {
+		t.Fatalf("business request = %+v, want one fx.test/u1", deny.seen)
+	}
+
+	allow := &fakeBusiness{}
+	cw.w.driver.Business = allow
+	capA := &httpCredCap{id: "fx.test"}
+	if _, err := Execute(ctx, cw.w.driver, conn, cw.w.call(capA, testEffectID(t, "biz-allow"))); err != nil {
+		t.Fatalf("business-allow execute: %v", err)
+	}
+	if capA.hits.Load() != 1 {
+		t.Fatalf("allow hits = %d, want 1", capA.hits.Load())
 	}
 }

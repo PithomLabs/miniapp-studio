@@ -185,6 +185,12 @@ func (h *Host) BindDescriptors(descriptors map[string]connector.Descriptor) erro
 	return h.fx.BindDescriptors(descriptors)
 }
 
+// BindBusinessAuthorizer arms the G2-08 business-authorization
+// seam on the fx driver (nil clears it back to no-op).
+func (h *Host) BindBusinessAuthorizer(b fx.BusinessAuthorizer) {
+	h.fx.Business = b
+}
+
 // BindCapability registers a capability implementation with its
 // declaration (fail-fast on declaration violations).
 func BindCapability[Req, Resp any](h *Host, cap sdk.Capability[Req, Resp], decl sdk.CapabilityDeclaration, conn *fx.Conn) error {

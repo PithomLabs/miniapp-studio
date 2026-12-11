@@ -533,6 +533,10 @@ func (h *Host) BindBudgets(pool *pgxpool.Pool)
     row = unbounded; spent >= cap = hold, never send). Unbound Hosts skip the
     gate (nil checker).
 
+func (h *Host) BindBusinessAuthorizer(b fx.BusinessAuthorizer)
+    BindBusinessAuthorizer arms the G2-08 business-authorization seam on the fx
+    driver (nil clears it back to no-op).
+
 func (h *Host) BindCommander(e *execa.Executor)
     BindCommander enables Start from Task transactions (same delivery semantics
     as Command Start, same-tx for B targets).
@@ -911,6 +915,30 @@ type BudgetChecker interface {
 func BrokerBudgets(pool *pgxpool.Pool) BudgetChecker
     BrokerBudgets builds the broker-backed checker over pool.
 
+type BusinessAuthorizer interface {
+	AuthorizeBusiness(ctx context.Context, req BusinessRequest) error
+}
+    BusinessAuthorizer is the host business-authorization seam (G2-08):
+    application-owned rules (e.g. account standing, feature entitlements)
+    evaluated inside the credentialed send, after the descriptor gate and before
+    Mint. Nil = no-op (hosts without business rules keep prior behavior).
+    A denial is terminal for this Effect (tryTerminal, noSendMarker) — business
+    refusals are decisions, not transients. Implementations must not embed
+    secrets in returned errors (evidence persists outcome text).
+
+type BusinessRequest struct {
+	Tenant       string
+	Principal    string // installed actor (tenantctx)
+	SubjectID    string // grants subject (Perm.Subject else Actor)
+	CapabilityID string // call.Cap.Ref().ID (canonical)
+	Operation    string // call.Decl.Name
+	Target       string // effective binding target
+	EffectID     string // call.Key
+}
+    BusinessRequest carries the fully-derived invocation identity for host
+    business authorization (G2-08). Every field is fx-derived from the bound
+    Call + trusted context — never request payload.
+
 type Call[Req, Resp any] struct {
 	Tenant string
 	Op     string // operation name (minirun namespace)
@@ -1092,6 +1120,10 @@ type Driver struct {
 	// minter makes binding omission fail closed — see
 	// credential.go). Registered via BindCredentials.
 	Minter CredentialMinter
+
+	// Business optionally gates credentialed sends on host
+	// business authorization (G2-08; nil = no-op).
+	Business BusinessAuthorizer
 
 	// Has unexported fields.
 }
