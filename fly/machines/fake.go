@@ -27,8 +27,11 @@ type FakeMachines struct {
 	versions map[string]int                   // app -> secrets version
 	ips      map[string][]IPAssignment        // app -> allocations
 
-	creates int
-	lists   int
+	creates  int
+	lists    int
+	starts   int
+	stops    int
+	restarts int
 
 	// DropCreateResponseOnce emulates the ambiguous timeout:
 	// server-side success, client-visible transport loss.
@@ -40,6 +43,10 @@ type FakeMachines struct {
 	RollbackDroppedCreate bool
 	// FailCreateWith injects a definitive failure.
 	FailCreateWith error
+	// AutoStart transitions created->started inside WaitMachine
+	// when the wanted state is "started" (opt-in: existing fake
+	// semantics unchanged by default).
+	AutoStart bool
 }
 
 type fakeSecret struct {
@@ -217,8 +224,9 @@ func (f *FakeMachines) DeleteMachine(ctx context.Context, app, id string) error 
 }
 
 // WaitMachine returns immediately: states never transition
-// in the fake, so a non-matching want is already a timeout
-// (surfaced ambiguous, like the live client).
+// in the fake unless AutoStart is set (created->started on
+// wait-for-started), so a non-matching want is already a
+// timeout (surfaced ambiguous, like the live client).
 func (f *FakeMachines) WaitMachine(ctx context.Context, app, id, state string, timeout time.Duration) (Machine, error) {
 	var zero Machine
 	f.mu.Lock()
@@ -227,10 +235,78 @@ func (f *FakeMachines) WaitMachine(ctx context.Context, app, id, state string, t
 	if !ok {
 		return zero, &NotFoundError{Resource: "machine " + id}
 	}
+	if f.AutoStart && state == "started" && m.State == "created" {
+		m.State = "started"
+		f.machines[app][id] = m
+	}
 	if m.State != state {
 		return zero, &AmbiguousError{Op: "wait-machine", Err: fmt.Errorf("state %q unreachable in fake", state)}
 	}
 	return m, nil
+}
+
+// StartMachine transitions any existing machine to started.
+func (f *FakeMachines) StartMachine(ctx context.Context, app, id string, timeout time.Duration) (Machine, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.starts++
+	m, ok := f.machines[app][id]
+	if !ok {
+		return Machine{}, &NotFoundError{Resource: "machine " + id}
+	}
+	m.State = "started"
+	f.machines[app][id] = m
+	return m, nil
+}
+
+// StopMachine transitions any existing machine to stopped.
+func (f *FakeMachines) StopMachine(ctx context.Context, app, id string, timeout time.Duration) (Machine, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stops++
+	m, ok := f.machines[app][id]
+	if !ok {
+		return Machine{}, &NotFoundError{Resource: "machine " + id}
+	}
+	m.State = "stopped"
+	f.machines[app][id] = m
+	return m, nil
+}
+
+// RestartMachine transitions any existing machine to started
+// (stop+start collapsed; G4-01 contract proof uses counters).
+func (f *FakeMachines) RestartMachine(ctx context.Context, app, id string, timeout time.Duration) (Machine, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.restarts++
+	m, ok := f.machines[app][id]
+	if !ok {
+		return Machine{}, &NotFoundError{Resource: "machine " + id}
+	}
+	m.State = "started"
+	f.machines[app][id] = m
+	return m, nil
+}
+
+// StartCalls counts StartMachine invocations.
+func (f *FakeMachines) StartCalls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.starts
+}
+
+// StopCalls counts StopMachine invocations.
+func (f *FakeMachines) StopCalls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.stops
+}
+
+// RestartCalls counts RestartMachine invocations.
+func (f *FakeMachines) RestartCalls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.restarts
 }
 
 func (f *FakeMachines) HealthCheck(ctx context.Context, app, id string, timeout time.Duration) (Machine, error) {

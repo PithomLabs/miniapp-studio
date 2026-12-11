@@ -1,0 +1,119 @@
+# G4 traceability matrix (preflight) — evidence v1
+
+Base: cd3524e (on 8cd68c6; ancestry in origin/main d567d38 verified
+by fetch + merge-base). Authority: prompt24_plan_g4.md + owner
+addendum (V3 §§10/14/16/19/20). Foundations inventoried read-only
+this session (fly/machines reconciler+fake+live client, fly
+sprites/lifecycle state machine, deploy bundle/releaser backends,
+t1/lifecycle Manager) — gaps below are against that inventory.
+
+## Matrix: card -> V3 contract -> enforcement -> negative proof -> evidence
+
+### G4-01 2b Machine contract (V3 §10, §14 LC-5/7/8, §16 drain)
+- Contract: [processes] web+worker roles; SIGINT graceful +
+  sized kill_timeout (A5); stop-claim -> drain -> pool-close order;
+  autostop discipline; crash/restart adoption; orphan handling.
+- Enforcement: new lifecycle verbs on MachinesAPI (start/stop/
+  restart — absent today: create/get/delete/wait/list only),
+  MachineRuntime composition over t1/lifecycle.Manager hooks,
+  reconciler adopt-on-restart (exists), orphan sweep by
+  deployment-id metadata.
+- Negative proofs: kill-timeout validation bounds; drain order
+  (claim stops before runner before pool close — fake pool);
+  SIGINT context cancels startup; restart adopts existing machine
+  (no duplicate create); orphan sweep deletes only non-kept
+  deployment-ids.
+- Evidence: g401-machine-v1.log; EX-08 stays enforced (no flip).
+
+### G4-02 2a Sprite contract (V3 §10, §12 principal matrix row 3/7)
+- Contract: one-per-app trust boundary default; per-turn
+  statelessness; cache/temp rules; tenant isolation (share only
+  with proof — adversarial tests); warm/cold per A5; controlled
+  replacement; stale-process fencing.
+- Enforcement: Sprite contract wrapper over fly.SpriteManager +
+  fly.Lifecycle state machine (exists, in-memory): per-app naming/
+  keying, turn-scoped session discipline (connect per turn,
+  disconnect after), cache-dir isolation rules, warm/cold state
+  modelling on Lifecycle states (awake/asleep), replacement =
+  destroy+provision with fencing generation.
+- Negative proofs: cross-app sprite access refused; state leaking
+  across turns detected (stateless assertion via fake Files);
+  stale generation operations refused; 2a credential/DB surface
+  audit (no DB/provider creds in sprite config — EX-13).
+- Evidence: g402-sprite-v1.log.
+
+### G4-07 GAP-4 Machine egress resolution (V3 §10 GAP-4, EX-05)
+- Contract: name the enforceable egress point per target or fail
+  closed. Machines today: NO egress field/method in MachinesAPI or
+  CreateRequest (verified). Sprites: NetworkPolicy passthrough
+  exists but unvalidated (owned layer) — validation/default-deny
+  synthesis is ours to add.
+- Enforcement decision path: if a real Fly Machines egress binding
+  cannot be demonstrated on fakes + API contract, admission rejects
+  egress-restricted Machine workloads (fail-closed per addendum §2)
+  and EX-05 stays bounded-gap -> G6. Sprite side: validate +
+  default-deny NetworkPolicy synthesis in owned layer.
+- Negative proofs: egress-required Machine workload denied at
+  admission while unresolved; sprite policy with allow-all/unknown
+  action refused.
+- Evidence: g407-egress-v1.log. EX-05 flips ONLY on real binding.
+
+### G4-03 one-shot (V3 §10 KILL-SWITCH)
+- Contract: fresh-per-task, Effect-routed, taint-on-unknown-cleanup,
+  cross-tenant reuse prohibited; enablement requires least-privilege
+  mgmt + real egress + verified cleanup + reliable identity + no
+  broad org tokens in app code; G4 fakes cannot establish hosted
+  proof -> default documented DEFER (this plan, owner Decision 2).
+- Evidence: g403-oneshot-decision-v1.log (decision record; capability
+  disabled by construction — no code path enables it).
+
+### G4-04 deploy binding audit + first-boot verify (V3 §10, §12)
+- Contract: verify digest+target+app+role+version+grants vs actual
+  deployment; per-component refuse semantics.
+- Enforcement: deploy/ has bundle+releaser primitives but NO
+  verification function and NO deploy orchestration caller. G4-04
+  adds VerifyRelease (binds ReleaseID{App,Owner,RelID,Bundle,Spec}
+  to on-disk manifest+receipts+service state) and first-boot
+  self-verify hook shape (run-release entrypoint contract) proven
+  against SpriteDouble/LocalBackend fakes.
+- Negative proofs: each component mismatch (digest, target, app,
+  role, version, grant) refused individually.
+- Evidence: g404-deploy-verify-v1.log.
+
+### G4-05 rolling update + rollback (V3 §16, §14 LC-6)
+- Contract: readiness-before-traffic, stop-intake, compat window,
+  bounded completion-or-fence, paired {artifact,config,policy,
+  migration-state} rollback, old-callback fencing, no auto-
+  compensation of business effects.
+- Enforcement: rollout orchestration over machines reconciler +
+  lifecycle drain composition; compat check via t1/config
+  Compatible + tightening classifier (G3-05) for policy delta.
+- Negative proofs: traffic before ready refused; incompatible
+  migration-state refused; rollback restores prior paired set on
+  fake; in-flight fence during switch.
+- Evidence: g405-rollout-v1.log. Flips EX-11 when proven.
+
+### G4-06 drain/teardown/decommission (V3 §14 LC-8/9, §16)
+- Contract: LC-8 SIGTERM->drain->pool->reap; LC-9 revoke->dispose->
+  destroy->retire->sweep->retain-audit; destruction PROOF (re-list
+  absent); zombie sweep; partial-failure reconcile; audit retention
+  (records, never secrets).
+- Enforcement: teardown orchestration over machines/sprites
+  delete primitives + lifecycle Destroy + receipt retention;
+  partial-failure resume (idempotent re-run).
+- Negative proofs: teardown with surviving machine fails proof;
+  partial failure (delete fails mid-way) reconciles on retry;
+  secrets absent from teardown receipts.
+- Evidence: g406-teardown-v1.log. Closes EX-10 residual.
+
+## Credential-boundary review obligation (addendum §4)
+
+Post-G4 packet must explicitly verify: Fly management credentials
+never enter 2a/2b workload config/env/logs; 2a holds no DB
+authority or provider credentials (admission + contract tests);
+lifecycle evidence secret-free (redaction tests over new paths).
+
+## Status
+
+Preflight COMPLETE. Execution proceeds G4-01 -> G4-02 -> G4-07 ->
+G4-03 -> G4-04 -> G4-05 -> G4-06, then acceptance + checkpoint.

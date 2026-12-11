@@ -1,0 +1,44 @@
+# G4-01 2b Machine contract — evidence v1
+
+Base: cd3524e. Traceability: g4-traceability-v1.log §G4-01.
+
+## Delivered
+
+- fly/machines: StartMachine/StopMachine/RestartMachine added to
+  MachinesAPI (only Fake + LiveClient implement it; verified).
+  LiveClient shapes are docs-derived behind the existing
+  LiveProof gate — live proof NOT RUN in G4.
+- FakeMachines: lifecycle verbs with counters + opt-in AutoStart
+  in WaitMachine (created->started); default semantics unchanged
+  (existing 20-test battery green).
+- fly/machinecontract.go: MachineSpec{App, DeployID, ImageURI,
+  Region, Processes[web|worker], Env, KillTimeout, DrainBound}
+  with fail-closed Validate (process vocab/dedup, kill timeout in
+  (0,10m], drain bound <= kill timeout, secret-shaped env keys
+  refused -> SecretsSet only). MachineRuntime composes reconciler
+  create-or-adopt + start + health wait with drain ordering
+  stop-claim -> machine stop (kill-bounded) -> pool close,
+  Ready/Claim gating, idempotent Drain, Restart, Events record.
+  Drain ordering implemented inline (root module has no t1 edge;
+  adding one would churn the pinned dependency inventory —
+  semantics mirror t1/lifecycle.Manager deliberately).
+- SignalContext SIGINT/SIGTERM helper.
+- SweepOrphanMachines: deletes machines whose deployment-id is
+  absent or not kept; returns sorted deleted IDs.
+
+## Tests (observed PASS)
+
+- TestMachineSpecValidation (12 mutations incl. secret env keys).
+- TestMachineRuntimeStartDrainOrder: exact event order
+  machine-started,stop-claim,machine-stopped,pool-closed; pool
+  closer observes machine already stopped.
+- TestMachineRuntimeRestartAdoptsWithoutDuplicate: new runtime
+  adopts same machine (CreateCalls==1), RestartMachine counted.
+- TestSweepOrphanMachines: kept deployment survives, others deleted.
+- TestSignalContextCancelsOnSIGINT (self-signal, bounded wait).
+- go test ./fly/... PASS; vet/gofmt clean.
+
+## Status
+
+G4-01 COMPLETE (contract + fake proofs; live shapes docs-derived,
+hosted proof G6). EX-08 unchanged (already enforced).
