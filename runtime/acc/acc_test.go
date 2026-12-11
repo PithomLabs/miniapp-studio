@@ -519,6 +519,10 @@ func TestACCA01Forgery(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// G2-06 F-02: arm test tx (production arms via setupTaskTx).
+		if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', 'ten1', true)"); err != nil {
+			t.Fatal(err)
+		}
 		defer func() { _ = tx.Rollback(ctx) }()
 		derr := w.host.DeliverHookFor(tx, client, "ten1", principal).DeliverSignal(
 			nil, "test", "v1:forge1", declName, event, value)

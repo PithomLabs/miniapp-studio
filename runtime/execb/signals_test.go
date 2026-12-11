@@ -251,6 +251,17 @@ WHERE tenant_id = $1 AND id = $2`, tenant, key).Scan(&st); err != nil {
 	}
 }
 
+// armTestTx arms a test-begun tx with the tenant GUC (G2-06
+// F-02): production deliver paths arm via setupTaskTx; test
+// txs begun bare must do the same before DeliverHookFor, or
+// InsertSignalTx's arm verification fails closed.
+func armTestTx(t *testing.T, ctx context.Context, tx pgx.Tx, tenant string) {
+	t.Helper()
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", tenant); err != nil {
+		t.Fatalf("arm test tx: %v", err)
+	}
+}
+
 // deliverInTx runs one DeliverSignal inside a tx. Delivery
 // outcomes (reject/conflict) COMMIT — they are business outcomes
 // whose side writes (reshow, audit) must persist; only real
@@ -263,6 +274,7 @@ func deliverInTx(t *testing.T, w *sigWorld, tenant, principal, ref, signal, even
 	if err != nil {
 		t.Fatal(err)
 	}
+	armTestTx(t, ctx, tx, tenant)
 	defer func() { _ = tx.Rollback(ctx) }()
 	hook := w.host.DeliverHookFor(tx, w.client, tenant, principal)
 	derr := hook.DeliverSignal(nil, "test", ref, signal, eventID, value)
@@ -615,6 +627,7 @@ func TestSignalPermission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	armTestTx(t, ctx, tx, "ten1")
 	defer func() { _ = tx.Rollback(ctx) }()
 	derr := h2.DeliverHookFor(tx, w.client, "ten1", "mallory").DeliverSignal(
 		nil, "test", "v1:exec-g1", "sig.guard", "e9", "x")
@@ -893,6 +906,7 @@ func TestSignalRace202(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	armTestTx(t, ctx, txA, "ten1")
 	defer func() { _ = txA.Rollback(ctx) }()
 	if _, err := txA.Exec(ctx, `UPDATE sig_subject SET rev = 2, view = 'rv2' WHERE id = 'r1'`); err != nil {
 		t.Fatal(err)
@@ -905,6 +919,10 @@ func TestSignalRace202(t *testing.T) {
 	go func() {
 		tx, err := w.pool.Begin(ctx)
 		if err != nil {
+			done <- rout{err}
+			return
+		}
+		if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', 'ten1', true)"); err != nil {
 			done <- rout{err}
 			return
 		}
@@ -989,6 +1007,10 @@ func TestSignalConcurrentIdentical(t *testing.T) {
 				errs[n] = err
 				return
 			}
+			if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', 'ten1', true)"); err != nil {
+				errs[n] = err
+				return
+			}
 			defer func() { _ = tx.Rollback(ctx) }()
 			if derr := w.host.DeliverHookFor(tx, w.client, "ten1", "u1").DeliverSignal(
 				nil, "test", "v1:exec-m1", "sig.race", "e-same", "v"); derr != nil {
@@ -1031,6 +1053,7 @@ func TestSignalCrashAtomic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	armTestTx(t, ctx, tx, "ten1")
 	if err := w.host.DeliverHookFor(tx, w.client, "ten1", "u1").DeliverSignal(
 		nil, "test", "v1:exec-x1", "sig.accept", "e1", "x"); err != nil {
 		t.Fatal(err)
@@ -1569,6 +1592,9 @@ func sigKillChildMain() int {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return fail("begin: %v", err)
+	}
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', 'ten1', true)"); err != nil {
+		return fail("arm tx: %v", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if err := host.DeliverHookFor(tx, client, "ten1", "u1").DeliverSignal(

@@ -248,6 +248,7 @@ func raceMutationFirst(t *testing.T, iter int) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	armTestTx(t, ctx, txA, "ten1")
 	defer func() { _ = txA.Rollback(ctx) }()
 	if _, err := txA.Exec(ctx, `UPDATE sig_subject SET rev = 2, view = 'rv2' WHERE id = 'r1'`); err != nil {
 		t.Fatal(err)
@@ -261,6 +262,10 @@ func raceMutationFirst(t *testing.T, iter int) {
 	go func() {
 		tx, err := w.pool.Begin(ctx)
 		if err != nil {
+			done <- rout{err}
+			return
+		}
+		if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', 'ten1', true)"); err != nil {
 			done <- rout{err}
 			return
 		}
@@ -431,6 +436,7 @@ func TestApprovalCrashAtomic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	armTestTx(t, ctx, tx, "ten1")
 	if err := w.host.DeliverHookFor(tx, w.client, "ten1", "manager-m").DeliverSignal(
 		nil, "test", "v1:exec-a1", "sig.apprnl", "", "approve"); err != nil {
 		t.Fatalf("deliver: %v", err)
@@ -455,6 +461,7 @@ func TestApprovalCrashAtomic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	armTestTx(t, ctx, tx2, "ten1")
 	derr := w.host.DeliverHookFor(tx2, w.client, "ten1", "manager-m").DeliverSignal(
 		nil, "test", "v1:exec-a1", "sig.apprnl", "", "approve")
 	var rej *DeliveryRejected
