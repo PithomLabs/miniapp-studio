@@ -1023,7 +1023,7 @@ func TestDevTestRepeatedKillsDoNotAccumulate(t *testing.T) {
 
 // TestCanonicalImageConsistent pins cross-copy image identity:
 // the canonical PG18 digest is byte-identical in the Go
-// constant, both shell provisioners, and the CI service line.
+// constant, the shell provisioner, and the CI service line.
 // Hermetic (repo reads only) — runs everywhere, no skip.
 func TestCanonicalImageConsistent(t *testing.T) {
 	root, err := repoRoot()
@@ -1034,7 +1034,6 @@ func TestCanonicalImageConsistent(t *testing.T) {
 	pg18files := []string{
 		"internal/testlifecycle/testlifecycle.go",
 		"scripts/runtime/test-db.sh",
-		"scripts/vision/sos-bootstrap.sh",
 		".github/workflows/ci.yml",
 	}
 	seen := map[string]string{}
@@ -1059,12 +1058,6 @@ func TestCanonicalImageConsistent(t *testing.T) {
 			t.Fatalf("on-disk digest %s != const %s", d, testlifecycle.PostgresImage)
 		}
 	}
-	// Go sandbox: pinned digest form.
-	goRaw, err := os.ReadFile(filepath.Join(root, "server/validate.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if found := regexp.MustCompile(`golang@sha256:[0-9a-f]{64}`).FindAllString(string(goRaw), -1); len(found) != 1 {
-		t.Fatalf("sandbox digests = %v (want exactly one)", found)
-	}
+	// (The Go-sandbox digest half retired in v0.2.0 G0/A2 with
+	// server/validate.go, its only home.)
 }

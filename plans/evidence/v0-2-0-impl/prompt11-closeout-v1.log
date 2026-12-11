@@ -1,0 +1,55 @@
+# Prompt11 execution closeout (mandate + amendment + G2-02 impl) — evidence v1
+
+Worktree: studio-v02-impl, branch vision/v02-impl
+Base: e9b013b. Final HEAD: cd2cb78 + this evidence commit.
+Authority: standing mandate AGENTS.md §6 (deb5528) +
+prompt11 sequence + execution approval 2026-12-11 with
+modified assumptions/invariants. No push.
+
+## Commits
+
+1. deb5528 docs(governance): standing mandate adoption
+   (AGENTS.md §6/§7, AGENTS_ZERO_CLI.md §5) — prompt11-mandate-v1.log
+2. 538b6ce docs(g2-02): design amendment N-01/N-02 +
+   safeguards — g2-02-amendment-v1.log
+3. 669fdb6 docs(prompt11): prompt12 focused review prompt
+4. 093cfe7 fix(g2-01-n06): strict LoadSpec nil-keys guard
+   — n06-strict-keys-v1.log
+5. aff0632 fix(fx-p12m2): CapID entry consistency check
+   — p12m2-capid-entry-v1.log
+6. 2fc1d83 feat(g2-02): CredentialMinter seam + adapter
+   — g202-seam-adapter-v1.log
+7. cd2cb78 feat(g2-02): per-send integration + injection
+   — g202-integration-v1.log
+8. this commit: closeout evidence
+
+Independent checkpoint: adv_review_prompt12.md APPROVE
+(P12-M1/M2 MINOR folded into commits 5+7; P12-O1 bind-time
+provider label honored; P12-O2 no action).
+
+## Gates (this execution)
+
+- task t1:test: clean 215/22/0 (pins curated 214->215)
+- task runtime:test: clean 58/248/6 (curated 55/242->58/248)
+- task runtime:test:db: PASS all packages disposable PG18
+  (fx credential legs + concurrent + crash windows observed
+  PASS individually and in full suite; execb/execa compat)
+- task dev:test (P7): NOT RUN this round (carried green
+  242/0/3 from prompt9 closeout at e9b013b; root-module code
+  untouched except admit already covered... admit unchanged
+  this round; broker/grants/kernel/sdk code unchanged).
+  Honest label: CARRIED, not re-run.
+- Hosted Neon/Fly: NOT RUN (owner-terminal only).
+
+## Tracker
+
+Main-worktree todo.md updated: verdict line, G2-02
+IMPLEMENTATION [x] with SHAs, activity log. Untracked there
+(branch distance/a29-miniapps-pin); carried by that
+worktree's process. Unrelated dirty files untouched.
+
+## Next
+
+G2-03 (grant->Connector runtime checks + Grant type split)
+under mandate continuous execution; integrated-G2 checkpoint
+review after G2-09.

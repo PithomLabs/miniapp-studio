@@ -70,33 +70,10 @@ func TestTransientExclusion(t *testing.T) {
 	}
 }
 
-func TestSiteFor(t *testing.T) {
-	s, err := SiteFor("line-discount", "l-9")
-	if err != nil || s == "" {
-		t.Fatalf("SiteFor = %q, %v", s, err)
-	}
-	// Ambiguity pair must differ.
-	a, _ := SiteFor("a:b", "c")
-	b, _ := SiteFor("a", "b:c")
-	if a == b {
-		t.Fatalf("site framing aliases: %q", a)
-	}
-	// Printable ASCII only (PG text-safe, no NUL).
-	for _, c := range a + b + s {
-		if c < 0x20 || c > 0x7e {
-			t.Fatalf("site has non-printable byte %q", s)
-		}
-	}
-	if _, err := SiteFor("", "k"); err == nil {
-		t.Fatal("empty prefix accepted")
-	}
-	if _, err := SiteFor("p", ""); err == nil {
-		t.Fatal("empty key accepted")
-	}
-	if _, err := SiteFor("p", "a\x00b"); err == nil {
-		t.Fatal("NUL key accepted")
-	}
-}
+// NOTE (G1-03): TestSiteFor died with ids.SiteFor (removed: dead
+// divergent encoding; sdk.SiteFor is canonical — Identity Rules
+// v1 rule 3). Occurrence-framing coverage lives in sdk's
+// TestSiteFor, which pins the frozen bytes.
 
 func TestSignalDeliveryRequiresSource(t *testing.T) {
 	defer func() {

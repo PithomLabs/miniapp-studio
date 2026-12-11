@@ -107,7 +107,7 @@ func newDrvWorld(t *testing.T) *drvWorld {
 	}
 	for _, tbl := range []string{"miniapp_effect_attempt_authz", "miniapp_effect_grants",
 		"kernel_audit_events", "kernel_idempotency", "kernel_effects", "kernel_attempts", "kernel_receipts",
-		"miniapp_fx_rate", "miniapp_fx_conc", "miniapp_fx_slots"} {
+		"miniapp_fx_rate", "miniapp_fx_conc", "miniapp_fx_slots", "miniapp_fx_dispatch"} {
 		if _, err := pool.Exec(ctx, `TRUNCATE `+tbl); err != nil {
 			t.Fatalf("truncate %s: %v", tbl, err)
 		}
@@ -184,6 +184,36 @@ func TestFxConfirmAndReplay(t *testing.T) {
 	var state string
 	if err := w.pool.QueryRow(ctx, `SELECT state FROM kernel_effects WHERE tenant='ten1' AND namespace='fx.job' AND op=$1`, key).Scan(&state); err != nil || state != "CONFIRMED" {
 		t.Fatalf("journal state = %q, %v", state, err)
+	}
+}
+
+// TestFxCollisionConverges pins Identity Rules v1 rule 7: two
+// intents sharing one EffectID CONVERGE on the first recorded
+// decision — the second intent's input is never executed.
+func TestFxCollisionConverges(t *testing.T) {
+	w := newDrvWorld(t)
+	w.grant(t)
+	ctx := context.Background()
+	cap := &scriptCap{id: "fx.test"}
+	key := testEffectID(t, "s-collide")
+	first := w.call(cap, key)
+	out, err := Execute(ctx, w.driver, w.conn, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Msg != "ok:hello" || cap.calls != 1 {
+		t.Fatalf("out=%+v calls=%d", out, cap.calls)
+	}
+	// Same key, DIFFERENT request bytes: must replay the first
+	// response, never fire the provider again.
+	second := w.call(cap, key)
+	second.Req = fxReq{Msg: "different-intent"}
+	out2, err := Execute(ctx, w.driver, w.conn, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out2.Msg != "ok:hello" || cap.calls != 1 {
+		t.Fatalf("collision: out=%+v calls=%d (want first-wins, single send)", out2, cap.calls)
 	}
 }
 
@@ -667,5 +697,50 @@ WHERE tenant = 'ten1'`).Scan(&n); err != nil {
 	}
 	if cap.calls != 0 {
 		t.Fatalf("provider calls = %d", cap.calls)
+	}
+}
+
+// TestCapIDMismatchRefusedAtEntry pins P12-M2: a CapID that
+// disagrees with the canonical call.Cap.Ref().ID fails closed
+// at the Execute entry boundary — before any journal or
+// dispatch mutation and with zero provider contact. Matching
+// CapID executes normally; empty CapID (legacy/bare-driver
+// envelope path) is unchanged (covered by every drvWorld.call
+// user, which leaves CapID empty).
+func TestCapIDMismatchRefusedAtEntry(t *testing.T) {
+	w := newDrvWorld(t)
+	w.grant(t)
+	ctx := context.Background()
+
+	bad := &scriptCap{id: "fx.test"}
+	call := w.call(bad, testEffectID(t, "capid-mismatch"))
+	call.CapID = "bogus.cap"
+	if _, err := Execute(ctx, w.driver, w.conn, call); err == nil ||
+		!strings.Contains(err.Error(), "does not match") {
+		t.Fatalf("mismatched CapID accepted: err = %v", err)
+	}
+	if bad.calls != 0 {
+		t.Fatalf("provider calls = %d (must be 0)", bad.calls)
+	}
+	jk := journal.Key{Tenant: call.Tenant, Namespace: call.Op, Key: call.Key}
+	if _, lerr := w.stores.Journal.Lookup(ctx, jk); !errors.Is(lerr, journal.ErrNoEffect) {
+		t.Fatalf("journal lookup err = %v (entry refusal must not mutate journal)", lerr)
+	}
+	rec, derr := LoadDispatch(ctx, w.pool, call.Tenant, call.Op, call.Key)
+	if derr != nil {
+		t.Fatal(derr)
+	}
+	if rec.State != DispatchNotDispatched {
+		t.Fatalf("dispatch state = %s (entry refusal must not claim)", rec.State)
+	}
+
+	good := &scriptCap{id: "fx.test"}
+	call = w.call(good, testEffectID(t, "capid-match"))
+	call.CapID = "fx.test"
+	if _, err := Execute(ctx, w.driver, w.conn, call); err != nil {
+		t.Fatalf("matching CapID refused: %v", err)
+	}
+	if good.calls != 1 {
+		t.Fatalf("provider calls = %d, want 1", good.calls)
 	}
 }

@@ -14,8 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PithomLabs/miniapp-studio/dbenv"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/receipts"
-	"github.com/PithomLabs/miniapp-studio/store"
 	"github.com/PithomLabs/miniapp-studio/testdb"
 )
 
@@ -29,16 +29,19 @@ type fakeExchanger struct {
 	ttl         time.Duration
 	err         error
 	calls       int
+	// newRefresh, when set, is returned as the provider-rotated
+	// refresh token (G2-05 rotation persistence tests).
+	newRefresh string
 }
 
-func (f *fakeExchanger) Exchange(_ context.Context, _ string, refresh string) (string, time.Duration, error) {
+func (f *fakeExchanger) Exchange(_ context.Context, _ string, refresh string) (string, time.Duration, string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
 	if refresh != f.wantRefresh {
-		return "", 0, errors.New("fake: unexpected refresh token handed to provider")
+		return "", 0, "", errors.New("fake: unexpected refresh token handed to provider")
 	}
-	return f.access, f.ttl, f.err
+	return f.access, f.ttl, f.newRefresh, f.err
 }
 
 // gateExchanger blocks inside Exchange until released, so tests can
@@ -52,13 +55,13 @@ type gateExchanger struct {
 	err     error
 }
 
-func (g *gateExchanger) Exchange(ctx context.Context, _ string, _ string) (string, time.Duration, error) {
+func (g *gateExchanger) Exchange(ctx context.Context, _ string, _ string) (string, time.Duration, string, error) {
 	close(g.entered)
 	select {
 	case <-g.release:
-		return g.access, g.ttl, g.err
+		return g.access, g.ttl, "", g.err
 	case <-ctx.Done():
-		return "", 0, ctx.Err()
+		return "", 0, "", ctx.Err()
 	}
 }
 
@@ -66,18 +69,18 @@ func testBroker(t *testing.T, ex Exchanger) (*Broker, *pgxpool.Pool) {
 	t.Helper()
 	ctx := context.Background()
 	dsn := testdb.RunDSN(t)
-	owner, err := store.NewPool(ctx, dsn, 0)
+	owner, err := pgutil.NewPool(ctx, dsn, 0)
 	if err != nil {
 		t.Fatalf("owner pool: %v", err)
 	}
 	t.Cleanup(owner.Close)
-	if err := store.MigrateOnce(ctx, dsn, testdb.Policy(t)); err != nil {
+	if err := MigrateOnce(ctx, dsn, testdb.Policy(t)); err != nil {
 		t.Fatalf("Migrate: %v", err)
 	}
 	if err := dbenv.GrantTestPrivileges(ctx, owner); err != nil {
 		t.Fatalf("GrantTestPrivileges: %v", err)
 	}
-	app, err := store.NewPool(ctx, testdb.AppDSN(t, dsn), 0)
+	app, err := pgutil.NewPool(ctx, testdb.AppDSN(t, dsn), 0)
 	if err != nil {
 		t.Fatalf("app pool: %v", err)
 	}
@@ -396,7 +399,8 @@ func TestBrokerStaleInvalidGrantKeepsReenrollment(t *testing.T) {
 	}
 	// The new generation stands: minting with r2 works.
 	ex2 := &fakeExchanger{wantRefresh: "r2", access: "a", ttl: time.Hour}
-	b2, err := New(b.kek, b.db, ex2)
+	curKey, _ := b.keyByID(b.curID)
+	b2, err := New(curKey, b.db, ex2)
 	if err != nil {
 		t.Fatal(err)
 	}

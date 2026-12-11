@@ -7,13 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/receipts"
-	"github.com/PithomLabs/miniapp-studio/store"
 )
 
 // MaxLeaseTTL caps execution grants at one hour: leases are short
@@ -43,11 +44,38 @@ type Lease struct {
 // memory only; refresh plaintext is decrypted per mint and never
 // retained past the provider exchange.
 type Broker struct {
-	kek   []byte
-	kekID string
+	// Keyring (G2-05c): kek_id -> key material; curID selects
+	// the sealing key. mu guards ring+current swaps
+	// (RotateKEK) against concurrent Mint/Enroll use.
+	mu    sync.RWMutex
+	keys  map[string][]byte
+	curID string
 	db    *pgxpool.Pool
 	ex    Exchanger
 	emit  *receipts.Emitter
+}
+
+// currentKey returns the sealing key + its ID (fail-closed
+// when no key is configured — nil-KEK brokers enroll/mint
+// nothing).
+func (b *Broker) currentKey() ([]byte, string, error) {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	if b.curID == "" {
+		return nil, "", fmt.Errorf("broker: no KEK configured (fail-closed)")
+	}
+	k, ok := b.keys[b.curID]
+	if !ok {
+		return nil, "", fmt.Errorf("broker: current KEK %q missing from keyring (provisioning error)", b.curID)
+	}
+	return k, b.curID, nil
+}
+
+func (b *Broker) keyByID(id string) ([]byte, bool) {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	k, ok := b.keys[id]
+	return k, ok
 }
 
 // WithEmitter attaches lifecycle receipt emission (P11); receipts
@@ -58,16 +86,53 @@ func (b *Broker) WithEmitter(e *receipts.Emitter) *Broker {
 	return b
 }
 
+// principalCtxKey carries the authenticated acting principal
+// for receipt attribution (G2-05b). Callers at trust
+// boundaries (fx credential adapter) set it from tenantctx
+// identity; absent means the historical owner-terminal
+// default ("local-operator") for operator verbs.
+type principalCtxKey struct{}
+
+// WithPrincipal returns a context carrying the acting
+// principal for receipt attribution.
+func WithPrincipal(ctx context.Context, principal string) context.Context {
+	return context.WithValue(ctx, principalCtxKey{}, principal)
+}
+
+func principalFrom(ctx context.Context) string {
+	if v, ok := ctx.Value(principalCtxKey{}).(string); ok && v != "" {
+		return v
+	}
+	return "local-operator"
+}
+
 func (b *Broker) receipt(ctx context.Context, tx pgx.Tx, tenant, action, outcome string, details map[string]string) error {
 	if b.emit == nil {
 		return nil
 	}
-	// Authority is the owner terminal (verbs carry no session
-	// identity yet); server handlers will bind real bindings later.
 	return b.emit.EmitTx(ctx, tx, receipts.Receipt{
 		Tenant: tenant, Tool: receipts.ToolBroker, Action: action, Outcome: outcome,
-		Agent: "studio-broker", AuthorityKind: receipts.AuthorityOwner, AuthorityID: "local-operator",
+		Agent: "studio-broker", AuthorityKind: receipts.AuthorityOwner, AuthorityID: principalFrom(ctx),
 		Details: details,
+	})
+}
+
+// emitFailure best-effort records a Mint/Consume failure
+// outcome (G2-05b): failures previously left no broker-side
+// record (fx journal evidence only). Class-only details —
+// never token material. Emission errors never mask the
+// original failure.
+func (b *Broker) emitFailure(ctx context.Context, tenant, action, class string, details map[string]string) {
+	if b.emit == nil {
+		return
+	}
+	d := make(map[string]string, len(details)+1)
+	for k, v := range details {
+		d[k] = v
+	}
+	d["error_class"] = class
+	_ = pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+		return b.receipt(ctx, tx, tenant, action, "error", d)
 	})
 }
 
@@ -82,14 +147,117 @@ func New(kek []byte, db *pgxpool.Pool, ex Exchanger) (*Broker, error) {
 	if db == nil {
 		return nil, fmt.Errorf("broker: pool is required")
 	}
-	var cp []byte
+	keys := map[string][]byte{}
 	var id string
 	if kek != nil {
-		cp = make([]byte, kekBytes)
+		cp := make([]byte, kekBytes)
 		copy(cp, kek)
 		id = KeyID(cp)
+		keys[id] = cp
 	}
-	return &Broker{kek: cp, kekID: id, db: db, ex: ex}, nil
+	return &Broker{keys: keys, curID: id, db: db, ex: ex}, nil
+}
+
+// NewWithKeyRing wires a multi-KEK broker (G2-05c rotation):
+// keys maps kek_id fingerprints to key material; currentID
+// must name an entry (32 bytes each). Reads open by the
+// row's stored kek_id (dual-read); writes seal with the
+// current key. Recoverability rule: a stored kek_id absent
+// from the ring fails closed at Mint (provisioning error).
+func NewWithKeyRing(keys map[string][]byte, currentID string, db *pgxpool.Pool, ex Exchanger) (*Broker, error) {
+	if db == nil {
+		return nil, fmt.Errorf("broker: pool is required")
+	}
+	if len(keys) == 0 {
+		return nil, fmt.Errorf("broker: keyring is empty (fail-closed)")
+	}
+	cp := make(map[string][]byte, len(keys))
+	for id, k := range keys {
+		if len(k) != kekBytes {
+			return nil, fmt.Errorf("broker: KEK %q must be %d bytes", id, kekBytes)
+		}
+		if KeyID(k) != id {
+			return nil, fmt.Errorf("broker: KEK %q does not match its fingerprint", id)
+		}
+		c := make([]byte, kekBytes)
+		copy(c, k)
+		cp[id] = c
+	}
+	if _, ok := cp[currentID]; !ok {
+		return nil, fmt.Errorf("broker: current KEK %q not in keyring", currentID)
+	}
+	return &Broker{keys: cp, curID: currentID, db: db, ex: ex}, nil
+}
+
+// RotateKEK registers newID/newKey (or reuses a ring entry),
+// re-seals one credential under it via CAS on the presented
+// ciphertext, and makes it current for future seals. A
+// concurrent rotation/enroll wins the CAS; the loser gets
+// ErrCredentialSuperseded and re-reads. Receipt emitted
+// atomically with the re-seal.
+func (b *Broker) RotateKEK(ctx context.Context, tenant, provider, newID string, newKey []byte) error {
+	if len(newKey) != kekBytes {
+		return fmt.Errorf("broker: rotation KEK must be %d bytes", kekBytes)
+	}
+	if KeyID(newKey) != newID {
+		return fmt.Errorf("broker: rotation KEK %q does not match its fingerprint", newID)
+	}
+	b.mu.Lock()
+	if b.keys == nil {
+		b.keys = map[string][]byte{}
+	}
+	if _, ok := b.keys[newID]; !ok {
+		c := make([]byte, kekBytes)
+		copy(c, newKey)
+		b.keys[newID] = c
+	}
+	b.mu.Unlock()
+	return pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+		var ct []byte
+		var kekID string
+		if err := tx.QueryRow(ctx, `
+SELECT refresh_ct, kek_id FROM studio.broker_credentials
+WHERE tenant_id = $1 AND provider = $2 FOR UPDATE`, tenant, provider).Scan(&ct, &kekID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("broker: %s/%s: %w", tenant, provider, ErrCredentialNotFound)
+			}
+			return err
+		}
+		setCurrent := func() {
+			b.mu.Lock()
+			b.curID = newID
+			b.mu.Unlock()
+		}
+		if kekID == newID {
+			setCurrent()
+			return b.receipt(ctx, tx, tenant, "credential.rotated", "ok", map[string]string{"provider": provider, "kek_id": newID})
+		}
+		oldKey, ok := b.keyByID(kekID)
+		if !ok {
+			return fmt.Errorf("broker: %s/%s: unknown kek_id %q (provisioning error)", tenant, provider, kekID)
+		}
+		plain, err := Open(oldKey, tenant, provider, ct)
+		if err != nil {
+			return fmt.Errorf("broker: %s/%s: stored credential failed authentication (wrong KEK or tampered row)", tenant, provider)
+		}
+		nct, err := Seal(newKey, tenant, provider, plain)
+		clear(plain)
+		if err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `
+UPDATE studio.broker_credentials SET refresh_ct = $3, kek_id = $4, updated_at = now()
+WHERE tenant_id = $1 AND provider = $2 AND refresh_ct = $5 AND kek_id = $6`,
+			tenant, provider, nct, newID, ct, kekID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrCredentialSuperseded
+		}
+		setCurrent()
+		return b.receipt(ctx, tx, tenant, "credential.rotated", "ok", map[string]string{"provider": provider, "kek_id": newID})
+	})
 }
 
 // Enroll seals a tenant/provider refresh token into storage.
@@ -101,11 +269,15 @@ func (b *Broker) Enroll(ctx context.Context, tenant, provider string, refresh []
 	if tenant == "" || provider == "" {
 		return fmt.Errorf("broker: enroll requires tenant and provider")
 	}
-	ct, err := Seal(b.kek, tenant, provider, refresh)
+	curKey, curID, kerr := b.currentKey()
+	if kerr != nil {
+		return kerr
+	}
+	ct, err := Seal(curKey, tenant, provider, refresh)
 	if err != nil {
 		return err
 	}
-	return store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	return pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
 INSERT INTO studio.broker_credentials (tenant_id, provider, refresh_ct, kek_id, updated_at, revoked_at)
 VALUES ($1, $2, $3, $4, now(), NULL)
@@ -113,7 +285,7 @@ ON CONFLICT (tenant_id, provider) DO UPDATE
 SET refresh_ct = EXCLUDED.refresh_ct, kek_id = EXCLUDED.kek_id,
     updated_at = now(), revoked_at = NULL,
     version = studio.broker_credentials.version + 1`,
-			tenant, provider, ct, b.kekID)
+			tenant, provider, ct, curID)
 		if err != nil {
 			return fmt.Errorf("broker: enroll %s/%s: %w", tenant, provider, err)
 		}
@@ -145,10 +317,32 @@ func (b *Broker) Mint(ctx context.Context, tenant, provider, capability, intentH
 	}
 	cred, err := b.refreshFor(ctx, tenant, provider)
 	if err != nil {
+		// G2-05b: load failures (not-enrolled/revoked) also
+		// leave a broker-side failure record (class only).
+		class := "load_error"
+		switch {
+		case errors.Is(err, ErrCredentialNotFound):
+			class = "not_found"
+		case errors.Is(err, ErrCredentialRevoked):
+			class = "revoked"
+		}
+		b.emitFailure(ctx, tenant, "lease.mint", class, map[string]string{
+			"provider": provider, "capability": capability,
+		})
 		return "", "", time.Time{}, err
 	}
-	access, providerTTL, err := b.ex.Exchange(ctx, provider, string(cred.plain))
+	access, providerTTL, newRefresh, err := b.ex.Exchange(ctx, provider, string(cred.plain))
+	rotated := newRefresh != "" && newRefresh != string(cred.plain)
 	clear(cred.plain)
+	if err != nil {
+		class := "exchange_error"
+		if errors.Is(err, ErrInvalidGrant) {
+			class = "invalid_grant"
+		}
+		b.emitFailure(ctx, tenant, "lease.mint", class, map[string]string{
+			"provider": provider, "capability": capability,
+		})
+	}
 	if errors.Is(err, ErrInvalidGrant) {
 		revoked, rerr := b.markRevoked(ctx, tenant, provider, cred.ct, cred.version)
 		if rerr != nil {
@@ -169,7 +363,7 @@ func (b *Broker) Mint(ctx context.Context, tenant, provider, capability, intentH
 	if err != nil {
 		return "", "", time.Time{}, err
 	}
-	err = store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	err = pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		var version int64
 		var revoked bool
 		if err := tx.QueryRow(ctx, `
@@ -180,6 +374,38 @@ WHERE tenant_id = $1 AND provider = $2 FOR UPDATE`,
 		}
 		if revoked || version != cred.version {
 			return ErrCredentialSuperseded
+		}
+		// Refresh rotation (G2-05): persist a provider-rotated
+		// refresh token sealed, in this finalize transaction,
+		// WITHOUT bumping the credential generation — the
+		// lease inserted below binds cred.version and must
+		// Consume against it. Discarding the rotation (prior
+		// behavior) stranded the broker with a dead refresh
+		// token and a spurious auto-revoke on next use.
+		if rotated {
+			curKey, curID, kerr := b.currentKey()
+			if kerr != nil {
+				return kerr
+			}
+			nb := []byte(newRefresh)
+			ct, serr := Seal(curKey, tenant, provider, nb)
+			clear(nb)
+			if serr != nil {
+				return serr
+			}
+			_ = curID
+			// CAS on the presented ciphertext (P13-06/G2-05):
+			// a concurrent Mint that already rotated wins; we
+			// supersede instead of overwriting its rotation.
+			tag, err := tx.Exec(ctx, `
+UPDATE studio.broker_credentials SET refresh_ct = $3, kek_id = $5, updated_at = now()
+WHERE tenant_id = $1 AND provider = $2 AND refresh_ct = $4`, tenant, provider, ct, cred.ct, curID)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() != 1 {
+				return ErrCredentialSuperseded
+			}
 		}
 		if err := tx.QueryRow(ctx, `
 INSERT INTO studio.broker_leases (id, tenant_id, provider, capability, intent_hash, single_use, expires_at, credential_version)
@@ -197,6 +423,13 @@ RETURNING expires_at`,
 		})
 	})
 	if err != nil {
+		class := "finalize_error"
+		if errors.Is(err, ErrCredentialSuperseded) {
+			class = "superseded"
+		}
+		b.emitFailure(ctx, tenant, "lease.mint", class, map[string]string{
+			"provider": provider, "capability": capability,
+		})
 		if errors.Is(err, ErrCredentialSuperseded) {
 			return "", "", time.Time{}, fmt.Errorf("broker: mint %s/%s: %w (retry binds the current generation)", tenant, provider, err)
 		}
@@ -216,7 +449,7 @@ func (b *Broker) Consume(ctx context.Context, tenant, leaseID, capability, inten
 		return fmt.Errorf("broker: consume requires tenant and lease id")
 	}
 	var consumed bool
-	err := store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	err := pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		cmd, err := tx.Exec(ctx, `
 UPDATE studio.broker_leases AS l
 SET used_at = now()
@@ -249,7 +482,29 @@ WHERE l.tenant_id = $1 AND l.id = $2 AND l.capability = $3 AND l.intent_hash = $
 	if consumed {
 		return nil
 	}
-	return b.classifyRefusal(ctx, tenant, leaseID, capability, intentHash)
+	rerr := b.classifyRefusal(ctx, tenant, leaseID, capability, intentHash)
+	b.emitFailure(ctx, tenant, "lease.consume", refusalClass(rerr), map[string]string{
+		"capability": capability, "lease": leaseID,
+	})
+	return rerr
+}
+
+// refusalClass maps typed consume refusals to receipt classes.
+func refusalClass(err error) string {
+	switch {
+	case errors.Is(err, ErrLeaseNotFound):
+		return "not_found"
+	case errors.Is(err, ErrLeaseExpired):
+		return "expired"
+	case errors.Is(err, ErrLeaseConsumed):
+		return "consumed"
+	case errors.Is(err, ErrLeaseMismatch):
+		return "mismatch"
+	case errors.Is(err, ErrLeaseSuperseded):
+		return "superseded"
+	default:
+		return "refused"
+	}
 }
 
 // Revoke marks a credential dead and retires its generation: future
@@ -262,7 +517,7 @@ func (b *Broker) Revoke(ctx context.Context, tenant, provider string) error {
 		return fmt.Errorf("broker: revoke requires tenant and provider")
 	}
 	var found bool
-	err := store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	err := pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		var revoked bool
 		err := tx.QueryRow(ctx, `
 SELECT revoked_at IS NOT NULL FROM studio.broker_credentials
@@ -302,7 +557,7 @@ func (b *Broker) CredentialState(ctx context.Context, tenant, provider string) (
 	if tenant == "" || provider == "" {
 		return false, false, fmt.Errorf("broker: credential state requires tenant and provider")
 	}
-	err = store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	err = pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		qerr := tx.QueryRow(ctx, `
 SELECT revoked_at IS NOT NULL FROM studio.broker_credentials
 WHERE tenant_id = $1 AND provider = $2`, tenant, provider).Scan(&revoked)
@@ -328,7 +583,7 @@ func (b *Broker) Leases(ctx context.Context, tenant, provider string) ([]Lease, 
 		return nil, fmt.Errorf("broker: leases requires tenant")
 	}
 	var out []Lease
-	err := store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	err := pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 SELECT id, tenant_id, provider, capability, intent_hash, single_use,
        issued_at, expires_at, used_at, credential_version
@@ -361,17 +616,18 @@ ORDER BY issued_at DESC`, tenant, provider)
 type credRead struct {
 	plain   []byte
 	ct      []byte
+	kekID   string
 	version int64
 }
 
 func (b *Broker) refreshFor(ctx context.Context, tenant, provider string) (credRead, error) {
 	var out credRead
 	var revoked bool
-	err := store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	err := pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `
-SELECT refresh_ct, version, revoked_at IS NOT NULL
+SELECT refresh_ct, kek_id, version, revoked_at IS NOT NULL
 FROM studio.broker_credentials
-WHERE tenant_id = $1 AND provider = $2`, tenant, provider).Scan(&out.ct, &out.version, &revoked)
+WHERE tenant_id = $1 AND provider = $2`, tenant, provider).Scan(&out.ct, &out.kekID, &out.version, &revoked)
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -382,7 +638,11 @@ WHERE tenant_id = $1 AND provider = $2`, tenant, provider).Scan(&out.ct, &out.ve
 	if revoked {
 		return credRead{}, fmt.Errorf("broker: %s/%s: %w", tenant, provider, ErrCredentialRevoked)
 	}
-	plain, err := Open(b.kek, tenant, provider, out.ct)
+	key, ok := b.keyByID(out.kekID)
+	if !ok {
+		return credRead{}, fmt.Errorf("broker: %s/%s: unknown kek_id %q (provisioning error)", tenant, provider, out.kekID)
+	}
+	plain, err := Open(key, tenant, provider, out.ct)
 	if err != nil {
 		return credRead{}, fmt.Errorf("broker: %s/%s: stored credential failed authentication (wrong KEK or tampered row)", tenant, provider)
 	}
@@ -396,7 +656,7 @@ WHERE tenant_id = $1 AND provider = $2`, tenant, provider).Scan(&out.ct, &out.ve
 // failure. Reports whether it revoked.
 func (b *Broker) markRevoked(ctx context.Context, tenant, provider string, ct []byte, version int64) (bool, error) {
 	var revoked bool
-	err := store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	err := pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		cmd, err := tx.Exec(ctx, `
 UPDATE studio.broker_credentials
 SET revoked_at = now(), version = version + 1
@@ -419,7 +679,7 @@ WHERE tenant_id = $1 AND provider = $2 AND revoked_at IS NULL
 // reads rows to label the outcome.
 func (b *Broker) classifyRefusal(ctx context.Context, tenant, leaseID, capability, intentHash string) error {
 	var l Lease
-	err := store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	err := pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `
 SELECT provider, capability, intent_hash, single_use, expires_at, used_at, credential_version
 FROM studio.broker_leases WHERE tenant_id = $1 AND id = $2`,
@@ -442,7 +702,7 @@ FROM studio.broker_leases WHERE tenant_id = $1 AND id = $2`,
 	// Lease-side checks pass, so the gate refused on credential
 	// generation: revoked or re-enrolled under this lease.
 	var superseded bool
-	err = store.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+	err = pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `
 SELECT revoked_at IS NOT NULL OR version <> $3
 FROM studio.broker_credentials WHERE tenant_id = $1 AND provider = $2`,

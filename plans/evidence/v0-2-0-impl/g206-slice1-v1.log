@@ -1,0 +1,61 @@
+# G2-06 slice 1: Managed suffix deny + grants RLS ENABLE — evidence v1
+
+Base: 3efb76f (vision/v02-impl, after P13 ride-along)
+Audit: explore pass over dbenv/admit/pgutil/chains/docs
+(session record); V3 §11/§19 G2-06; ADR-004; TB policy v1
+
+## Slice scope (deliberately bounded)
+
+1. dbenv managed-host suffix deny (defense in depth over
+   exact binding): CheckEndpoint Neon path refuses
+   .fly.dev/.fly.io (incl. proxy subdomains), .internal,
+   .local, .svc.cluster.local BY NAME even when pinned in
+   policy hosts. Neon (.neon.tech) unaffected; local-test
+   lane unchanged. Root cause closed: previously a pinned
+   Fly Managed Postgres host was ACCEPTED given verify-full.
+2. grants migration 000002_rls_enable: ENABLE RLS on
+   studio.workload_bindings + studio.grant_ceremonies
+   (000001 created them FORCE-without-ENABLE, preserved
+   exactly then; G2-06 deliberately closes the asymmetry).
+   Policies unchanged (role-scoped TO studio_lookup by
+   design — registry/ceremony reachable only via definer
+   oracle/functions). Down migration included.
+3. Schema golden re-pinned deliberately (not weakened):
+   rls rows flipped true/true for the two tables; grants
+   chain version pin 1 -> 2 with comment.
+
+## NOT in this slice (tracked, next G2-06 slices)
+
+- Admit Managed rule (DSN literals / FLY_POSTGRES env reads
+  in Miniapp code) — next slice.
+- pgutil.NewPoolChecked TLS unification onto dbenv.PoolConfig
+  (checked constructor currently trusts DSN sslmode string;
+  zero prod callers) — next slice.
+- R-TB7-1 structural slice: kernel OpenWithPool + operator
+  switch + lint rule banning direct pgstore.Open — template
+  boot wiring rides later slices (no DB boot in templates
+  today).
+- Forced RLS on kernel/runtime/t1 tables: 30+ tables need
+  owner-vs-app role split + tenant-GUC rewiring + sweep
+  handling — design slice required, interim exception
+  (single-app DB + Go predicates) documented here.
+- TB policy v2 / prereq-v2 stale-line fixes: docs slice
+  (owner approval for policy v2 remains G5/G6).
+
+## Tests
+
+- dbenv TestEndpointManagedHostsRefused PASS (pinned managed
+  hosts refuse with managed marker; .invalid + neon.tech
+  controls accept).
+- task dev:test (P7): PASS pass=244 fail=0 skip=3 pkgs=5,
+  template built grants v2 — transcript
+  localgate-20261211T055813Z-p1847361 (exit 0). First run
+  failed only on grants version pin (1 vs 2) + golden rls
+  rows; re-pin above is the deliberate fix, second run green
+  incl. TestGoldenSchemaEquivalence on live catalog.
+
+## Status
+
+G2-06 slice 1 LANDED. Card remains OPEN (admit rule, pool
+unification, R-TB7-1, forced-RLS design, policy v2 docs).
+No live Neon/Fly operations performed (local Docker PG18 only).

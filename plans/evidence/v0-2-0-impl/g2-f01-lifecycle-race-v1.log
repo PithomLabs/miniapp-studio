@@ -1,0 +1,88 @@
+# Prompt18 F-01 remediation — evidence v1
+
+Base: 7693523 (vision/v02-impl; Prompt18 artifacts preserved there)
+Finding: adv_review_prompt18.md F-01 (MAJOR) — data race +
+scheduling-dependent order in runtime/execb
+TestLifecycleCompositionOrder. Verdict was PASS WITH
+REMEDIATIONS; this log closes the finding's evidence side
+only. Integrated-G2 APPROVE still requires the narrow
+independent re-review (prompt19) — NOT declared here.
+
+## Root cause (verified in source)
+
+- Two mutexes guarded one slice: test-local mu
+  (lifecycle_compose_test.go ex-:53) vs fakeRunner.mu
+  (ex-:24), both appending to events (ex-:31/:58). The
+  count-poll read under the test mutex raced fakeRunner
+  writes; race detector correct.
+- Expected order assumed parent records
+  runner-start-launched before spawned goroutine records
+  runner-start — not guaranteed by Go scheduling. The
+  g209d "race caught and fixed" addressed only the poll
+  threshold, not the mutex mismatch.
+
+## Fix (test-only; zero production files)
+
+- eventRecorder{mu, events} with record()/snapshot() is
+  the single synchronization point shared by test hooks
+  and fakeRunner (fakeRunner.mu + events pointer deleted).
+- Deterministic barrier: fakeRunner.Start blocks on
+  release -> record(runner-start) -> close(started) ->
+  block on ctx.Done. Start hook: record(start-hook) ->
+  go Start -> record(runner-start-launched) ->
+  close(release). close(started) happens-after the
+  record in the same goroutine, so the test's receive
+  synchronizes observation. Poll/sleep loop deleted;
+  post-Start wait is a channel receive with a fail-fast
+  timeout guard only (t.Fatal on hang, no retry).
+- Assertions strengthened, not weakened: exact-order
+  assertion unchanged, plus a pre-drain prefix assertion
+  [start-hook runner-start-launched runner-start] made
+  sound by the barrier. Pool-closed Ping assertion kept.
+
+## Focused-gate limitation (explicit, per owner amendment)
+
+A supported single-test PG18 invocation does not exist in
+current tooling: scripts/runtime/test-db.sh:57 hardcodes
+`go test -p 1 ./... -race -count=1` (args: module-dir +
+dsn-env only, no forwarding), task runtime:test:db
+(Taskfile.runtime.yml:17-20) is the only runtime PG18
+entry, and root dev:test:focused runs in the root module
+(cmd/studio/devtestlocal.go:319) where runtime/ packages
+do not resolve. Per the approved fallback, focused proof
+= runtime/execb package result inside the full-lane
+-race transcript below. This is NOT claimed as a separate
+focused run. No provisioner or production code modified
+to obtain it; no hand-rolled containers.
+
+## Gates (observed this session, 2026-12-11)
+
+- gofmt -l execb/lifecycle_compose_test.go: clean.
+- GOPROXY=off go vet ./execb/ (runtime module): clean.
+- task runtime:test:db: PASS exit 0 — full module -race
+  lane incl. runtime/execb ok 179.708s, fx ok 17.882s,
+  execa/ingress/ids/migrate/operator ok. This is the
+  lane that FAILED at a21bbe2 under Prompt18 review.
+- Container inventory after lane: docker ps -a filter
+  label=studio.devtest.managed=true => EMPTY.
+
+## Preservation
+
+- O-06 (unstaged deletion of
+  plans/prompt82/conversation-2026-12-11-030429.txt):
+  preserved unstaged and untouched; excluded from the
+  fix commit by explicit pathspec. Intent still unknown.
+- Prompt18 prompt/report/plan preserved at 7693523.
+- Tracker updated ONLY at
+  plans/miniapp-studio-v0.2.0/todo.md per owner amendment
+  (no cross-worktree sync this commit; prompt82 copy and
+  main mirror intentionally not synced — divergence is
+  by owner direction, flagged for prompt19 reviewer).
+
+## Status
+
+F-01 FIXED + full lane GREEN (evidence side). Integrated-G2
+checkpoint remains PENDING prompt19 narrow re-review.
+Carried observations unchanged: O-01 broker hardening,
+O-02 taxonomy decision, O-04 G5-03/G5-07, O-05 G3-08/G6,
+O-07 G3-09 manifest. No push/merge authorized.

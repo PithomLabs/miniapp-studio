@@ -56,6 +56,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	t1river "github.com/PithomLabs/miniapp-studio/t1/river"
 )
 
@@ -201,12 +202,15 @@ func (w *SweepWorker) Work(ctx context.Context, job *river.Job[SweepArgs]) error
 type expiryCand struct{ tenant, op, id string }
 
 // dueExpiries lists due business deadlines over waiting rows.
+//
+// G2-06 step 4: system-wide scan via the SECURITY DEFINER
+// candidate function due_expiries (durable migration 000004;
+// dedicated miniapp_sweep_owner role, EXECUTE-only to app
+// roles). No BYPASSRLS and no unarmed scan: the function is
+// the only path, and its sweep_select policies are scoped to
+// the sweep-owner role alone.
 func (w *SweepWorker) dueExpiries(ctx context.Context, now time.Time) ([]expiryCand, error) {
-	rows, err := w.host.pool.Query(ctx, `SELECT e.tenant_id, e.operation, e.flow_key
-FROM miniapp_wait_expiries e
-JOIN durable_workflows w ON w.tenant_id = e.tenant_id AND w.id = e.flow_key
-WHERE e.due <= $1 AND w.status = 'waiting'
-LIMIT $2`, now, SweepBatchLimit)
+	rows, err := w.host.pool.Query(ctx, `SELECT tenant_id, operation, flow_key FROM miniapp_sweep.due_expiries($1, $2)`, now, SweepBatchLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -226,9 +230,14 @@ LIMIT $2`, now, SweepBatchLimit)
 // (read-only — scanners never pin; resolvePinned pins on turns).
 func (h *Host) versionServable(ctx context.Context, op, tenant, id string) bool {
 	var pin int
-	if err := h.pool.QueryRow(ctx, `SELECT callee_version FROM miniapp_job_intake
+	// G2-06: per-candidate probe under RLS — tenant is known
+	// per candidate row, so arm per-candidate (the sweep scan
+	// itself goes through the step-4 definer function).
+	if err := pgutil.InTenantTx(ctx, h.pool, tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT callee_version FROM miniapp_job_intake
 WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`,
-		tenant, op, id).Scan(&pin); err != nil {
+			tenant, op, id).Scan(&pin)
+	}); err != nil {
 		return false
 	}
 	_, ok := h.flowVersion(op, pin)

@@ -49,20 +49,32 @@ func TestPGExpiryTransition(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Deterministic lapsed row (direct seed, no sleeping).
+	// G2-06: seed inside a tenant-armed tx (forced RLS WITH
+	// CHECK would refuse the bare-pool insert for tenant 'c').
 	id := "exp-" + time.Now().UTC().Format("150405.000000000")
-	if _, err := pool.Exec(ctx, `
+	seedTx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := seedTx.Exec(ctx, "SELECT set_config('app.tenant_id', 'c', true)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := seedTx.Exec(ctx, `
 INSERT INTO approvals_requests (id, tenant, subject_kind, subject_id, asked_by, expires_at)
 VALUES ($1, 'c', 'k', 's', 'a', now() - interval '1 second')`, id); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.Get(ctx, id)
+	if err := seedTx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Get(ctx, "c", id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.State != StateExpired {
 		t.Fatalf("state = %q, want expired", got.State)
 	}
-	if _, err := s.Decide(ctx, id, "mom", true, ""); !errors.Is(err, ErrExpired) {
+	if _, err := s.Decide(ctx, "c", id, "mom", true, ""); !errors.Is(err, ErrExpired) {
 		t.Fatalf("decide expired = %v, want ErrExpired", err)
 	}
 }
@@ -82,14 +94,17 @@ func TestPGDecideTxRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := DecideTx(ctx, tx, sub.ID, "mom", true, "ok"); err != nil {
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', 'c', true)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecideTx(ctx, tx, "c", sub.ID, "mom", true, "ok"); err != nil {
 		_ = tx.Rollback(ctx)
 		t.Fatal(err)
 	}
 	if err := tx.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.Get(ctx, sub.ID)
+	got, err := s.Get(ctx, "c", sub.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,14 +116,17 @@ func TestPGDecideTxRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := DecideTx(ctx, tx2, sub.ID, "mom", true, "ok"); err != nil {
+	if _, err := tx2.Exec(ctx, "SELECT set_config('app.tenant_id', 'c', true)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecideTx(ctx, tx2, "c", sub.ID, "mom", true, "ok"); err != nil {
 		_ = tx2.Rollback(ctx)
 		t.Fatal(err)
 	}
 	if err := tx2.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	got, err = s.Get(ctx, sub.ID)
+	got, err = s.Get(ctx, "c", sub.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +156,7 @@ func TestPGDecideConcurrent(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			_, err := s.Decide(ctx, sub.ID, "mom", true, "")
+			_, err := s.Decide(ctx, "c", sub.ID, "mom", true, "")
 			mu.Lock()
 			defer mu.Unlock()
 			if err == nil {

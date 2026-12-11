@@ -330,3 +330,23 @@ func findingsString(findings []Finding) string {
 	}
 	return b.String()
 }
+
+// TestSubstrate_ManagedPostgresNamed pins the G2-06 named
+// prohibition: managed-Postgres database declarations are
+// refused by name (not just as generic non-neon values).
+func TestSubstrate_ManagedPostgresNamed(t *testing.T) {
+	for _, db := range []string{"mpg", "fly-managed-postgres", "managed-postgres", "fly-postgres"} {
+		m := Manifest{ID: "t", Owner: "t", Workflows: []WorkflowDecl{
+			{ID: "w", Class: "B", Substrate: "river", Database: db, Files: []string{"*.go"}},
+		}}
+		found := false
+		for _, f := range checkSubstrate(m, t.TempDir()) {
+			if f.Rule == "substrate/database" && strings.Contains(f.Message, "prohibited by name") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("database %q must fail substrate/database naming the prohibition", db)
+		}
+	}
+}

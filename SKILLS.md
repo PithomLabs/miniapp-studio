@@ -62,19 +62,19 @@ Before a consequential operation, identify the exact target, operation, expected
 
 ## 2. Product and architecture north star
 
-Miniapp Studio is an AI-native software engineering and operations control plane. It coordinates the lifecycle of Miniapp applications while keeping coding-agent execution, application runtime, durable workflow state, and external infrastructure distinct.
+Miniapp Studio is an AI-native software engineering framework (libraries, contracts, checks, and operator tooling — not a hosted control plane). It equips Miniapp applications to keep coding-agent execution, application runtime, durable workflow state, and external infrastructure distinct.
 
 ### 2.1 Binding architecture principles
 
-1. **Miniapp Studio is the control plane.** It owns project lifecycle coordination, durable workflow state, evidence, approvals, environment identity, release records, and operational visibility.
-2. **Coding agents execute separately.** They are supervised through controlled execution boundaries such as the Gateway and Builder workspace. The browser does not connect directly to Builder processes.
-3. **A dedicated Builder workspace exists for each application.** Its execution location may be Local Desktop or a Remote Fly Sprite. Runtime applications are separate from Builder workspaces.
+1. **Miniapp Studio is the framework.** It supplies lifecycle contracts, durable workflow primitives, evidence shapes, authorization hooks, environment checks, and release-gate tooling. Authority lives in each Miniapp's Role 2b Core plus explicit owner processes — never in the framework, never in Role 2a output.
+2. **Coding agents execute separately.** They work in their own environments under the task's authorization boundary — never inside Miniapp runtimes, never with production credentials. External coding agents are not deployed Miniapp roles.
+3. **Two Miniapp roles, no third.** Role 2a (conversational runtime, dedicated Fly Sprite) interprets intent and proposes; Role 2b (deterministic authority + durable Core, Fly Machine + app-owned Neon) validates, decides, and executes. UI/Edge is non-authoritative presentation. Runtime applications are separate from development workspaces.
 4. **Miniapp is the exclusive application framework/runtime.**
 5. **Go is the exclusive application implementation language.**
 6. **MiniappSpec is the canonical application specification.** Requirements are enforced at validation, admission, build, and deployment boundaries—not only through agent instructions.
-7. **PostgreSQL is the durable source of truth for Studio workflow state.** Conversations, turns, questions, answers, commands, attempts, approvals, artifacts, builds, deployments, events, and history must survive process restarts.
-8. **Execution state is not durable control-plane truth.** Filesystems, terminals, running processes, Sprite disks, and agent-native sessions are execution resources. Studio must retain the durable identities, checkpoints, state transitions, receipts, and references needed to recover the workflow.
-9. **Runtime consumes an exact approved artifact.** A deployed application must not depend on a mutable Builder workspace, a coding-agent process, the Gateway process, or development credentials.
+7. **PostgreSQL is the durable source of truth for Miniapp workflow state.** Conversations, turns, questions, answers, commands, attempts, approvals, artifacts, builds, deployments, events, and history must survive process restarts.
+8. **Execution state is not durable truth.** Filesystems, terminals, running processes, Sprite disks, and agent-native sessions are execution resources. Each Miniapp must retain the durable identities, checkpoints, state transitions, receipts, and references needed to recover the workflow.
+9. **Runtime consumes an exact approved artifact.** A deployed application must not depend on a mutable development workspace, a coding-agent process, or development credentials.
 10. **Human authority is distinct from agent execution.** An agent may prepare, test, recommend, and request approval; it cannot authorize its own consequential action.
 11. **G-01 remains binding:** use synthetic data and simulated approval effects for the constrained demo/workflow; do not perform consequential external business writes unless a later, explicit product decision changes this boundary.
 12. **Provider neutrality is an architectural direction, not a reason to overbuild early.** Do not bind the product permanently to one agent runtime, model provider, database provider, or deployment provider. Implement only the abstractions justified by a real boundary or near-term use case.
@@ -84,24 +84,24 @@ Miniapp Studio is an AI-native software engineering and operations control plane
 Never collapse these concepts into one selector or one process:
 
 - **Project identity:** the logical application being developed.
-- **Workspace execution location:** Local Desktop or Remote Builder Sprite.
+- **Workspace execution location:** Local Desktop or a remote sandbox.
 - **Application runtime environment:** Local, Preview, Staging, or Production.
 - **Agent runtime and model provider:** the tool that executes coding tasks and the model service it uses.
 
-For example, a developer may use Muse on a remote Sprite to modify a project and deploy the resulting candidate to Preview. The workspace location and application destination are independent.
+For example, a developer may use a coding agent on a remote sandbox to modify a project and deploy the resulting candidate to Preview. The workspace location and application destination are independent. (Fly Sprites host Role 2a runtimes — they are Miniapp targets, not development workspaces.)
 
 ### 2.3 Sources of truth
 
 | Information | Authoritative source |
 |---|---|
 | Application source and source history | Git repository and commit history |
-| Product/workflow state, questions, approvals, events, and receipts | Miniapp Studio PostgreSQL database |
+| Product/workflow state, questions, approvals, events, and receipts | Miniapp PostgreSQL database (app-owned Neon, Role 2b-operated) |
 | Specification | Versioned MiniappSpec and its verified digest |
 | Build and deployment candidate | Immutable artifact and its provenance/digest |
-| Actual infrastructure state | Fly.io and Neon APIs/CLIs, reconciled into Studio |
+| Actual infrastructure state | Fly.io and Neon APIs/CLIs, reconciled into Miniapp deploy records + evidence packs |
 | Runtime telemetry | Actual application/runtime log and telemetry sources |
-| Human authorization | Durable Studio approval record tied to the exact action/target/digest |
-| Agent execution context | Durable Studio task journal/checkpoints plus workspace state; provider-native session where supported |
+| Human authorization | Durable owner approval record tied to the exact action/target/digest |
+| Agent execution context | Durable task journal/checkpoints (repo plans/evidence) plus workspace state; provider-native session where supported |
 
 Do not treat a README, plan, dashboard cache, agent assertion, or old CLI output as authoritative proof of current infrastructure state.
 
@@ -120,38 +120,38 @@ Miniapp Studio has two independent axes: where development work executes and whe
 - Local use of Fly and Neon CLIs is allowed only under the operation and authorization policy in this document.
 - Do not assume local CLI credentials are automatically safe to expose to an agent or pass into a remote workspace.
 
-**Remote Builder Sprite**
+**Remote sandbox**
 - Use when the work benefits from a persistent, isolated, remotely accessible Linux workspace; remote agent execution; reproducible dependencies; long-running development tasks; integration testing; or access to services that are awkward to reach from a developer's desktop.
-- The default long-term model is a dedicated Builder Sprite/workspace identity per application, with separate task-scoped or disposable execution environments where additional isolation is justified.
-- Sprites are the preferred place to execute generated or untrusted code, builds, and integration tests rather than running that code inside the Studio control-plane process or the agent host.
-- Use checkpoints before risky refactors, dependency upgrades, database experiments, or other changes where restoring the workspace is valuable.
-- Use Sprite URLs for temporary inspection of a running development process when useful. A Sprite URL is a workspace/service preview; it is not automatically a release-grade application Preview deployment.
-- Use explicit network-egress policies and narrowly scoped connectors/credentials. Do not assume a new Sprite is safely restricted by default; inspect and configure its actual network and credential policy.
-- Keep a durable task journal in Studio. A Sprite checkpoint is a recovery aid for workspace state, not a replacement for Git, Studio's durable workflow records, or a guaranteed migration of an agent's live process/session.
+- The default long-term model is a dedicated workspace identity per application, with separate task-scoped or disposable execution environments where additional isolation is justified.
+- Sandboxes are the preferred place to execute generated or untrusted code, builds, and integration tests rather than running that code inside Miniapp runtimes or credential-bearing hosts.
+- Use snapshots before risky refactors, dependency upgrades, database experiments, or other changes where restoring the workspace is valuable.
+- Use sandbox preview URLs for temporary inspection of a running development process when useful. A preview URL is a workspace/service preview; it is not automatically a release-grade application Preview deployment.
+- Use explicit network-egress policies and narrowly scoped connectors/credentials. Do not assume a new sandbox is safely restricted by default; inspect and configure its actual network and credential policy.
+- Keep a durable task journal in the repo evidence pack. A sandbox snapshot is a recovery aid for workspace state, not a replacement for Git, durable workflow records, or a guaranteed migration of an agent's live process/session.
 
 **Local-to-remote handoff**
 - Preserve logical project/workspace identity, branch and commit, staged/unstaged/untracked changes, source snapshot, relevant conversation and clarification history, agent/provider configuration, task journal, checkpoints, environment references, test results, artifact/evidence references, and a durable handoff receipt.
-- Enforce one active writer/execution owner at a time. Never allow Local Desktop and Remote Sprite to concurrently modify the same logical working state without an explicit, safe coordination mechanism.
+- Enforce one active writer/execution owner at a time. Never allow Local Desktop and a remote sandbox to concurrently modify the same logical working state without an explicit, safe coordination mechanism.
 - Before handoff, inspect dirty Git state and report what will transfer. Never silently discard uncommitted work.
-- Resume the provider-native session only when supported and verified. Otherwise reconstruct context from Studio's durable journal and a workspace snapshot. Never promise that a live process or in-memory model context can migrate.
+- Resume the provider-native session only when supported and verified. Otherwise reconstruct context from the durable task journal (repo plans/evidence) and a workspace snapshot. Never promise that a live process or in-memory model context can migrate.
 - On return to Local, reconcile the remote workspace and Git state before reactivating local writes.
 
 ### 3.2 Fly Sprites and Fly Machines are different products in the lifecycle
 
 | Dimension | Fly Sprite | Fly Machine |
 |---|---|---|
-| Primary purpose | Agent development and isolated code execution | Running application or long-lived service |
-| Typical lifecycle | Persistent workspace that can sleep/wake; checkpoints and restore | Explicitly managed runtime/deployment lifecycle |
-| Main contents | Repository, tools, dependencies, build/test processes, temporary services | Immutable application release and runtime configuration |
-| Main user | Coding agent / developer | Application users and operators |
-| Best use | Build, experiment, execute, test, inspect, recover workspace | Serve Local-like remote, Preview, Staging, or Production application deployments |
-| Must not be confused with | A production application environment | A remote Builder workspace |
+| Primary purpose | Dedicated Role 2a conversational runtime (one Miniapp, one trust boundary) | Role 2b authority + durable Core; long-lived services |
+| Typical lifecycle | Persistent runtime that can sleep/wake; warm/cold discipline; controlled replacement | Explicitly managed runtime/deployment lifecycle |
+| Main contents | Role 2a runtime configuration (no business authority, no production credentials) | Immutable application release and runtime configuration |
+| Main user | Application end users (via the Miniapp) | Application users and operators |
+| Best use | Serve the conversational role with per-turn statelessness + proposal discipline | Serve Local-like remote, Preview, Staging, or Production application deployments |
+| Must not be confused with | A development workspace or production Machine deployment | A Role 2a runtime |
 
-**Use Sprites when the problem is where and how an agent works or where code executes safely. Use Machines when the problem is where the application runs for its intended users or testers.**
+**Use Sprites when the problem is where the Role 2a runtime lives. Use Machines when the problem is where deterministic authority and durable state live, or where the application runs for its intended users or testers.** Development workspaces (Local Desktop or remote sandbox) are a separate axis — never confuse them with Miniapp targets.
 
-Do not use a production Fly Machine as a substitute for a Builder Sprite. Do not treat a Sprite as the production release target. A Sprite-hosted development URL may help demonstrate an in-progress feature, but acceptance of a release-grade Preview requires the controlled artifact and database workflow described below.
+Do not use a production Fly Machine as a substitute for a development sandbox. Do not treat a Sprite as a coding environment or a production release target. A sandbox preview URL may help demonstrate an in-progress feature, but acceptance of a release-grade Preview requires the controlled artifact and database workflow described below.
 
-The long-term architecture may use other Fly Machines for Studio's own long-running control-plane services if justified; that does not change the Builder Sprite versus application-runtime distinction.
+No Studio-owned long-running services exist in v0.2.0; the framework ships libraries, contracts, checks, and operator tooling — not a hosted backend.
 
 ### 3.3 Application runtime environments
 
@@ -176,18 +176,18 @@ Use a Sprite when one or more of the following is true:
 
 - A coding agent needs a persistent remote development workspace.
 - The task needs an isolated Linux environment with reproducible dependencies.
-- Generated or untrusted code must run away from the Studio control plane and agent host.
+- Generated or untrusted code must run away from Miniapp runtimes and credential-bearing hosts.
 - Builds, tests, migrations against non-production data, or integration services need to run remotely.
 - The developer needs a remotely accessible running service for inspection or collaboration.
 - A risky change benefits from a workspace checkpoint and restore path.
 - Local-to-remote development continuity is needed.
 
 Recommended Sprite practices:
-- Keep a stable logical workspace identity per application; record the Sprite identity and lifecycle state in Studio.
-- Separate long-lived Builder workspaces from disposable task/test execution where isolation or cleanup demands it.
-- Checkpoint before risky operations and record checkpoint identity in Studio.
-- Treat checkpoints as workspace recovery points, not source control or durable business records.
-- Keep source changes in Git and preserve a durable task/attempt journal in Studio.
+- Keep a stable logical workspace identity per application; record the sandbox identity and lifecycle state in the task evidence.
+- Separate long-lived workspaces from disposable task/test execution where isolation or cleanup demands it.
+- Snapshot before risky operations and record snapshot identity in the task evidence.
+- Treat snapshots as workspace recovery points, not source control or durable business records.
+- Keep source changes in Git and preserve a durable task/attempt journal in the repo evidence pack.
 - Apply least-privilege access and network egress restrictions. Expose only required services and endpoints.
 - Use short-lived or brokered credentials where supported. Prefer connectors or controlled access mechanisms that avoid placing provider secrets inside the Sprite.
 - Never give a Sprite Production database credentials or unrestricted Production infrastructure authority for ordinary development work.
@@ -238,7 +238,7 @@ A Neon branch can be created from a designated parent. Choose the parent deliber
 - Apply the candidate's versioned migrations to that branch.
 - Seed with synthetic or approved sanitized data.
 - Run integration and end-to-end tests.
-- Associate the branch ID, parent, migration version, candidate, and expiration/cleanup policy with the Preview record in Studio.
+- Associate the branch ID, parent, migration version, candidate, and expiration/cleanup policy with the Preview record in the evidence pack.
 - Delete or expire it only after confirming it is no longer needed for review, evidence, or debugging.
 
 **Staging branch**
@@ -358,7 +358,7 @@ This is the default lifecycle for meaningful application changes. A task may use
 
 ### Stage 3 — Prepare execution
 
-- Select Local Desktop or Remote Builder Sprite based on the task's isolation, resource, persistence, and collaboration needs.
+- Select Local Desktop or a remote sandbox based on the task's isolation, resource, persistence, and collaboration needs.
 - Select the agent runtime and model provider supported by that environment; do not assume universal compatibility.
 - Confirm the single active execution owner.
 - Load relevant repository guidance, task history, checkpoints, and environment context.
@@ -557,7 +557,7 @@ Presentation never grants authorization. A green state cannot be assigned solely
 ### 11.2 API-first operations
 
 Every operation is available without a browser: health/readiness probes,
-gateway callbacks, intake fetch, and Slack events over HTTPS with
+Core callbacks, intake fetch, and Slack events over HTTPS with
 machine authentication (HMAC envelopes, single-use refs, signing
 secrets). Errors are typed JSON; unknown routes answer JSON 404.
 Never trust caller-supplied identity; never require a cookie session
@@ -609,7 +609,7 @@ The long-term workflow is:
 1. Select an actual staging or Production error.
 2. Inspect correlated logs, request context, deployment, artifact, and source commit.
 3. Produce a sanitized evidence bundle.
-4. Ask an authorized agent to investigate in Local or a Builder Sprite.
+4. Ask an authorized agent to investigate in Local or a remote sandbox.
 5. Reproduce and fix the problem with regression tests.
 6. Run CI and artifact verification.
 7. Deploy to Preview with an isolated Neon branch.
@@ -627,12 +627,12 @@ Security must be enforced at the correct system boundary, not by relying on UI v
 
 | Invariant | Required enforcement locations |
 |---|---|
-| Tenant and project isolation | Database policies, server authorization, Gateway, resource identity mapping |
-| One active workspace writer | Durable Studio state, execution coordinator, Builder lease/ownership mechanism |
-| Agent cannot approve its own work | Server-side approval policy and durable approval records |
-| Production release is human-authorized and digest-bound | Studio server, approval transaction, deployment operation boundary |
+| Tenant and project isolation | Database policies, Core authorization, resource identity mapping |
+| One active workspace writer | Durable coordination records, single-writer enforcement, lease/ownership mechanism |
+| Agent cannot approve its own work | Owner-side approval policy and durable approval records |
+| Production release is human-authorized and digest-bound | Owner approval record, deployment operation boundary |
 | Runtime receives only approved immutable artifact | Artifact admission, deployment boundary, runtime configuration |
-| Builder and runtime are separate | Architecture, deployment packaging, credentials, network and process boundaries |
+| Development workspace and runtime are separate | Architecture, deployment packaging, credentials, network and process boundaries |
 | Secrets do not leak to agent or telemetry | Credential broker, execution environment, redaction, logging, UI, artifact checks |
 | Environment database isolation | Neon branch/project identity, environment-specific credentials, server-side mapping |
 | Infrastructure operations are scoped | Controlled adapter, server authorization, CLI/API operation policy |
@@ -646,7 +646,7 @@ An agent may request an operation, but permission must be checked by the trusted
 
 ### 13.2 Network and process boundaries
 
-Keep the control plane, Gateway, Builder/Sprite, and application runtime separate. Use explicit network policies and resource limits for code execution. Deny unnecessary egress and allow only the services required by the task. Review any request to weaken sandbox controls as a security decision, not a convenience patch.
+Keep the Miniapp Core, development workspaces, and application runtime separate. Use explicit network policies and resource limits for code execution. Deny unnecessary egress and allow only the services required by the task. Review any request to weaken sandbox controls as a security decision, not a convenience patch.
 
 ### 13.3 Auditability
 
@@ -656,7 +656,7 @@ For important operations, record who or what requested the action, who approved 
 
 ## 14. Bootstrap strategy: make Studio useful before it is complete
 
-The chicken-and-egg problem is resolved by building a minimum viable development control plane and letting real development use drive later capabilities.
+The chicken-and-egg problem is resolved by building minimum viable framework contracts and letting real Miniapp development use drive later capabilities.
 
 Do not build the complete platform before using Studio to develop Studio.
 
@@ -676,13 +676,13 @@ Manual agent invocation and manual result capture are acceptable temporary bridg
 - Use the local coding agent to modify Miniapp Studio itself.
 - Preserve source changes and task context.
 - Record tests and evidence.
-- Resume interrupted work from durable Studio state.
+- Resume interrupted work from durable task state (repo + evidence).
 
-### Bootstrap 2 — Studio supports remote development with Sprites
+### Bootstrap 2 — Remote development sandbox support
 
-- Use the dedicated Remote Builder Sprite for persistent, isolated agent work.
+- Use a dedicated remote sandbox for persistent, isolated agent work.
 - Implement a safe Local ↔ Remote handoff with single-writer enforcement and recovery receipts.
-- Use checkpoints and Git together with Studio's durable task journal.
+- Use snapshots and Git together with the durable task journal.
 - Avoid requiring provider-native agent-session migration.
 
 ### Bootstrap 3 — Studio deploys itself to Preview
@@ -874,15 +874,15 @@ The dogfooding target is **Miniapp Studio developing Miniapp Studio**.
 The strongest credible story is:
 1. Miniapp Studio runs locally and manages a real development task on its own repository.
 2. A local agent works on Studio, with durable task and evidence state.
-3. Work is handed to a persistent Fly Builder Sprite with a clear handoff receipt and recoverable context.
-4. The Sprite is used for remote development, builds, tests, checkpoints, and safe execution where those capabilities matter.
+3. Work is handed to a persistent remote sandbox with a clear handoff receipt and recoverable context.
+4. The sandbox is used for remote development, builds, tests, snapshots, and safe execution where those capabilities matter.
 5. A verified Studio artifact is deployed to a Preview Fly Machine with an isolated Neon branch.
 6. Real logs are inspected; an agent investigates a sanitized failure and returns a tested fix.
 7. Staging and Production promotion are demonstrated only when artifact provenance, database isolation, approval, health verification, and recovery are genuine.
 
-Demonstrate Sprites because they materially improve remote development, persistent agent workspaces, checkpoints, isolation, and execution—not merely because the hackathon sponsor is Fly.io. Demonstrate Machines because they run the application release. Demonstrate Neon because database branching makes Preview and release validation safer.
+Demonstrate remote sandboxes where persistent workspaces matter, Sprites as Role 2a runtimes, and Machines because they run the application release. Demonstrate Neon because database branching makes Preview and release validation safer.
 
-Never misrepresent a Sprite workspace preview as an immutable application deployment, a mock as a real infrastructure action, or a planned capability as a working feature. A reliable, narrow end-to-end workflow is stronger than a broad demo held together by manual claims.
+Never misrepresent a sandbox preview as an immutable application deployment, a mock as a real infrastructure action, or a planned capability as a working feature. A reliable, narrow end-to-end workflow is stronger than a broad demo held together by manual claims.
 
 ---
 
@@ -927,9 +927,9 @@ For routine low-risk code changes this may be compact. For cloud and database op
 
 ## 23. Final governing principles
 
-1. **Build the control plane just far enough ahead of the work that it can lead the next increment.** Studio must be useful before it is complete.
+1. **Build the framework contracts just far enough ahead of the work that they can lead the next increment.** Studio must be useful before it is complete.
 2. **One application, one durable development journey.** Preserve identity, history, context, and evidence across Local and Remote execution.
-3. **Sprites are for agent work and isolated execution; Machines are for application runtime.** Use each where it solves the real problem.
+3. **Sprites host Role 2a runtimes; Machines host Role 2b authority and releases.** Use each where it solves the real problem.
 4. **Preview validates a candidate; Staging validates a release; Production serves users.** Keep the three environments separate and purposeful.
 5. **Neon branches isolate database work; migrations advance schema deliberately.** Never confuse branching with promotion of application code or Production data.
 6. **Promote one immutable artifact.** The artifact tested in Preview and Staging is the artifact authorized for Production.

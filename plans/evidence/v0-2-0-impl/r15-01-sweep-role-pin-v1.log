@@ -1,0 +1,59 @@
+# R15-01 sweep_select exact role-set pin — evidence v1
+
+Base: 7fe145069b882b1d4e71295b02879dadb25ea4c66443a298b9 (vision/v02-impl == origin/vision/v02-impl at start)
+Finding: adv_review_prompt15 R15-01 (MINOR ride-along)
+Authority: prompt16 (owner-approved fix + publication;
+push held for owner approval of this diff per GO message)
+
+## Root cause
+
+checkTenantPolicies asserted sweep_select roles via
+strings.Contains(roles, "miniapp_sweep_owner") over the
+pg_policies.roles text form. A policy widened to
+{miniapp_sweep_owner, studio_app} (or PUBLIC) still contains
+the substring and passed — while OR-combining with
+tenant_isolation to grant the app role a permissive
+cross-tenant SELECT path.
+
+## Fix (runtime/rls_catalog_test.go only)
+
+- Query now selects roles as name[] and scans []string
+  (normalized catalog data, no textual ordering/format
+  assumptions).
+- sweep_select requires cmd=SELECT AND role set EXACTLY
+  {miniapp_sweep_owner} (len==1) — missing, extra,
+  studio_app, unexpected-role, and PUBLIC (default) role
+  sets all fail. tenant_isolation body pins unchanged.
+- No production code changed; no runtime behavior change.
+
+## Regression cases (TestCatalogCatchesWeakenedPolicy extension)
+
+Probe table sweep_select variants, each CREATEd on the
+disposable lane DB:
+1. canonical TO miniapp_sweep_owner -> zero violations;
+2. no TO clause (PUBLIC) -> detected;
+3. TO miniapp_sweep_owner, studio_app -> detected;
+4. TO studio_app only -> detected;
+5. TO rls_probe_unexpected only -> detected;
+6. TO miniapp_sweep_owner, rls_probe_unexpected -> detected.
+Pre-existing weakening cases (USING(true), true-OR,
+dropped policy, correct body) remain green in same test.
+
+## Gates (this execution, canonical lanes)
+
+- task runtime:test:db: PASS all packages (root catalog+
+  mutation legs included; execb 183s) — freshly executed.
+- task runtime:test: clean (counts unchanged 61/256/6 —
+  no new test funcs, no pin churn).
+- git diff --check: clean.
+- dev:test: NOT RUN (no dependency/count changes) per
+  prompt16 §5 conditional — labeled as such, not carried
+  as pass for this change.
+
+## Commit / publication state
+
+Fix commit = this commit (SHA in final report; evidence
+committed alongside). Push HELD for owner approval of the
+actual diff per GO instruction. Remote at start: 7fe1450
+== base; expected push = exactly this one fast-forward
+commit once approved.

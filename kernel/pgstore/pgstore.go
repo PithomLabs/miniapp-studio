@@ -37,6 +37,14 @@ type Store struct {
 
 // Open connects to the Miniapp-owned database. dsn comes from the
 // Miniapp's environment and is never logged.
+//
+// AUDITED-ONLY (R-TB7-1): the kernel cannot import dbenv
+// (stdlib+pgx-only freeze), so this DSN constructor performs
+// NO endpoint-policy validation. Production composition must
+// validate the endpoint first (dbenv.CheckEndpoint /
+// checked pool) and pass the pool via OpenWithPool. The
+// policy endpoint lint flags any Open call outside audited
+// files; remaining legitimate users are test harnesses.
 func Open(ctx context.Context, dsn string) (*Store, error) {
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
@@ -49,8 +57,55 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 	return &Store{pool: pool}, nil
 }
 
+// OpenWithPool wraps an EXISTING pool (R-TB7-1): the caller
+// owns endpoint validation and pool construction (dbenv
+// policy-checked pools in production composition); the
+// adapter only pings and wraps. The caller retains pool
+// ownership semantics: Close on the returned Store closes
+// the shared pool — composition roots must sequence shutdown
+// accordingly (single-owner pools per Store in practice).
+func OpenWithPool(ctx context.Context, pool *pgxpool.Pool) (*Store, error) {
+	if pool == nil {
+		return nil, fmt.Errorf("kernel: open with nil pool")
+	}
+	if err := pool.Ping(ctx); err != nil {
+		return nil, fmt.Errorf("kernel: ping db: %w", err)
+	}
+	return &Store{pool: pool}, nil
+}
+
 // Close releases the pool.
 func (s *Store) Close() { s.pool.Close() }
+
+// armTenantTx sets the transaction-local tenant GUC (G2-06
+// forced RLS). It MUST run before any protected statement or
+// row lock in the tx. Empty tenant fails closed. The kernel
+// cannot import pgutil (module freeze) — this is the local
+// equivalent of pgutil.InTenantTx's arming step.
+func armTenantTx(ctx context.Context, tx pgx.Tx, tenant string) error {
+	if tenant == "" {
+		return fmt.Errorf("kernel: tenant required to arm RLS tx (fail-closed)")
+	}
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", tenant); err != nil {
+		return fmt.Errorf("kernel: arm tenant tx: %w", err)
+	}
+	return nil
+}
+
+// beginTenantTx begins a tx and arms its tenant GUC (rolling
+// back on arm failure). Callers defer Rollback and Commit on
+// success paths.
+func beginTenantTx(ctx context.Context, pool *pgxpool.Pool, tenant string) (pgx.Tx, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := armTenantTx(ctx, tx, tenant); err != nil {
+		_ = tx.Rollback(ctx)
+		return nil, err
+	}
+	return tx, nil
+}
 
 // The pool stays unexported (RU-A8): no Miniapp-reachable accessor
 // returns pools or transactions — composition happens inside the
@@ -152,13 +207,20 @@ func (a *AuditSink) Append(ctx context.Context, e audit.Event) error {
 	if err != nil {
 		return fmt.Errorf("kernel: audit encode: %w", err)
 	}
-	_, err = a.pool.Exec(ctx,
+	tx, err := beginTenantTx(ctx, a.pool, e.Tenant)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx,
 		`INSERT INTO kernel_audit_events
 		 (tenant, actor, action, outcome, details, at, object, correlation_id, provenance, digest)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 		e.Tenant, e.Actor, e.Action, e.Outcome, details, e.At,
-		e.Object, e.CorrelationID, e.Provenance, e.Digest)
-	return err
+		e.Object, e.CorrelationID, e.Provenance, e.Digest); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // IdempotencyStore is the K6 Postgres implementation.
@@ -187,8 +249,13 @@ func (st *IdempotencyStore) Claim(ctx context.Context, k idempotency.Key, ttl ti
 	if ttl <= 0 {
 		return false, zero, fmt.Errorf("kernel: idempotency ttl must be positive")
 	}
+	tx, err := beginTenantTx(ctx, st.pool, k.Tenant)
+	if err != nil {
+		return false, zero, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	var out idempotency.Outcome
-	err := st.pool.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 INSERT INTO kernel_idempotency AS k (tenant, namespace, key, lease_until)
 VALUES ($1, $2, $3, now() + make_interval(secs => $4))
 ON CONFLICT (tenant, namespace, key) DO NOTHING
@@ -200,11 +267,14 @@ RETURNING completed, failed, result, err_text, generation, lease_until, claimed_
 		if err != pgx.ErrNoRows {
 			return false, zero, err
 		}
-		out, err = st.Lookup(ctx, k)
+		out, err = st.lookupTx(ctx, tx, k)
 		if err != nil {
 			return false, zero, err
 		}
 		return false, out, nil
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, zero, err
 	}
 	return true, out, nil
 }
@@ -225,8 +295,13 @@ func (st *IdempotencyStore) Adopt(ctx context.Context, k idempotency.Key, ttl ti
 	if ttl <= 0 {
 		return zero, fmt.Errorf("kernel: idempotency ttl must be positive")
 	}
+	tx, err := beginTenantTx(ctx, st.pool, k.Tenant)
+	if err != nil {
+		return zero, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	var out idempotency.Outcome
-	err := st.pool.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 UPDATE kernel_idempotency AS k
 SET generation = k.generation + 1,
     lease_until = now() + make_interval(secs => $4),
@@ -242,7 +317,10 @@ RETURNING k.completed, k.failed, k.result, k.err_text, k.generation, k.lease_unt
 		if err != pgx.ErrNoRows {
 			return zero, err
 		}
-		return st.reconcileAdoptMiss(ctx, k)
+		return st.reconcileAdoptMissTx(ctx, tx, k)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return zero, err
 	}
 	return out, nil
 }
@@ -256,7 +334,12 @@ func (st *IdempotencyStore) Renew(ctx context.Context, k idempotency.Key, genera
 	if ttl <= 0 {
 		return fmt.Errorf("kernel: idempotency ttl must be positive")
 	}
-	tag, err := st.pool.Exec(ctx, `
+	tx, err := beginTenantTx(ctx, st.pool, k.Tenant)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `
 UPDATE kernel_idempotency AS k
 SET lease_until = now() + make_interval(secs => $4),
     updated_at = now()
@@ -268,9 +351,9 @@ WHERE k.tenant = $1 AND k.namespace = $2 AND k.key = $3
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return st.reconcileRenewMiss(ctx, k, generation)
+		return st.reconcileRenewMissTx(ctx, tx, k, generation)
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 // reconcileAdoptMiss classifies a no-row adoption (diagnostic SELECTs
@@ -278,9 +361,9 @@ WHERE k.tenant = $1 AND k.namespace = $2 AND k.key = $3
 // serializes winners; these only name the cause). Decided claims
 // return their recorded outcome WITH ErrAlreadyDecided (read it,
 // never re-fire).
-func (st *IdempotencyStore) reconcileAdoptMiss(ctx context.Context, k idempotency.Key) (idempotency.Outcome, error) {
+func (st *IdempotencyStore) reconcileAdoptMissTx(ctx context.Context, tx pgx.Tx, k idempotency.Key) (idempotency.Outcome, error) {
 	var zero idempotency.Outcome
-	out, err := st.Lookup(ctx, k)
+	out, err := st.lookupTx(ctx, tx, k)
 	if err != nil {
 		return zero, err // ErrNoClaim when the key never existed
 	}
@@ -291,8 +374,8 @@ func (st *IdempotencyStore) reconcileAdoptMiss(ctx context.Context, k idempotenc
 }
 
 // reconcileRenewMiss classifies a no-row renewal.
-func (st *IdempotencyStore) reconcileRenewMiss(ctx context.Context, k idempotency.Key, generation int64) error {
-	out, err := st.Lookup(ctx, k)
+func (st *IdempotencyStore) reconcileRenewMissTx(ctx context.Context, tx pgx.Tx, k idempotency.Key, generation int64) error {
+	out, err := st.lookupTx(ctx, tx, k)
 	if err != nil {
 		return err
 	}
@@ -310,7 +393,12 @@ func (st *IdempotencyStore) Complete(ctx context.Context, k idempotency.Key, res
 	if err := k.Validate(); err != nil {
 		return err
 	}
-	tag, err := st.pool.Exec(ctx, `
+	tx, err := beginTenantTx(ctx, st.pool, k.Tenant)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `
 UPDATE kernel_idempotency
 SET completed = true, result = $4, updated_at = now()
 WHERE tenant = $1 AND namespace = $2 AND key = $3
@@ -320,9 +408,9 @@ WHERE tenant = $1 AND namespace = $2 AND key = $3
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return st.reconcileMiss(ctx, k, "complete")
+		return st.reconcileMissTx(ctx, tx, k, "complete")
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 // Fail implements idempotency.Store (terminal failure).
@@ -330,7 +418,12 @@ func (st *IdempotencyStore) Fail(ctx context.Context, k idempotency.Key, errText
 	if err := k.Validate(); err != nil {
 		return err
 	}
-	tag, err := st.pool.Exec(ctx, `
+	tx, err := beginTenantTx(ctx, st.pool, k.Tenant)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `
 UPDATE kernel_idempotency
 SET failed = true, err_text = $4, updated_at = now()
 WHERE tenant = $1 AND namespace = $2 AND key = $3
@@ -340,9 +433,9 @@ WHERE tenant = $1 AND namespace = $2 AND key = $3
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return st.reconcileMiss(ctx, k, "fail")
+		return st.reconcileMissTx(ctx, tx, k, "fail")
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 // Lookup implements idempotency.Store.
@@ -351,8 +444,18 @@ func (st *IdempotencyStore) Lookup(ctx context.Context, k idempotency.Key) (idem
 	if err := k.Validate(); err != nil {
 		return zero, err
 	}
+	tx, err := beginTenantTx(ctx, st.pool, k.Tenant)
+	if err != nil {
+		return zero, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	return st.lookupTx(ctx, tx, k)
+}
+
+func (st *IdempotencyStore) lookupTx(ctx context.Context, tx pgx.Tx, k idempotency.Key) (idempotency.Outcome, error) {
+	var zero idempotency.Outcome
 	var out idempotency.Outcome
-	err := st.pool.QueryRow(ctx, `
+	err := tx.QueryRow(ctx, `
 SELECT completed, failed, result, err_text, generation, lease_until, claimed_at
 FROM kernel_idempotency
 WHERE tenant = $1 AND namespace = $2 AND key = $3`,
@@ -369,9 +472,9 @@ WHERE tenant = $1 AND namespace = $2 AND key = $3`,
 
 // reconcileMiss distinguishes "no such claim" from "already
 // decided" when a conditional write matches nothing.
-func (st *IdempotencyStore) reconcileMiss(ctx context.Context, k idempotency.Key, op string) error {
+func (st *IdempotencyStore) reconcileMissTx(ctx context.Context, tx pgx.Tx, k idempotency.Key, op string) error {
 	var n int
-	if err := st.pool.QueryRow(ctx,
+	if err := tx.QueryRow(ctx,
 		`SELECT count(*) FROM kernel_idempotency WHERE tenant = $1 AND namespace = $2 AND key = $3`,
 		k.Tenant, k.Namespace, k.Key).Scan(&n); err != nil {
 		return err
@@ -379,5 +482,5 @@ func (st *IdempotencyStore) reconcileMiss(ctx context.Context, k idempotency.Key
 	if n == 0 {
 		return idempotency.ErrNoClaim
 	}
-	return fmt.Errorf("kernel: idempotency result already recorded (%s refused)", op)
+	return fmt.Errorf("kernel: idempotency %s refused: %w", op, idempotency.ErrAlreadyRecorded)
 }

@@ -107,7 +107,10 @@ func New(ctx context.Context, cfg Config) (*Operator, error) {
 	if err != nil {
 		return nil, fmt.Errorf("operator: river client: %w", err)
 	}
-	ks, err := kpgstore.Open(ctx, cfg.Pool.Config().ConnString())
+	// R-TB7-1: wrap the caller's (policy-checked) pool instead
+	// of re-opening from its ConnString — one pool, endpoint
+	// validated once at construction by the composition root.
+	ks, err := kpgstore.OpenWithPool(ctx, cfg.Pool)
 	if err != nil {
 		return nil, fmt.Errorf("operator: kernel store: %w", err)
 	}

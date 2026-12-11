@@ -23,6 +23,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/PithomLabs/miniapp-studio/pgutil"
+
 	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/ids"
 	"github.com/PithomLabs/miniapp-studio/wireschema"
@@ -73,7 +75,7 @@ type StepClaim struct {
 // redelivery converge with or without it — wait/load/tx share
 // this rule, M-02).
 func ClaimStep(ctx context.Context, k6 idempotency.Store, pool *pgxpool.Pool, key idempotency.Key, stepID string, ttl time.Duration) (*StepClaim, error) {
-	raw, found, err := readMarker(ctx, pool, stepID)
+	raw, found, err := readMarker(ctx, pool, key.Tenant, stepID)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +97,7 @@ func ClaimStep(ctx context.Context, k6 idempotency.Store, pool *pgxpool.Pool, ke
 		// genuinely impossible by construction (Complete runs
 		// strictly after the marker commit; no delete path) —
 		// fail LOUD, never re-execute into contradiction.
-		if raw, found, rerr := readMarker(ctx, pool, stepID); rerr == nil && found {
+		if raw, found, rerr := readMarker(ctx, pool, key.Tenant, stepID); rerr == nil && found {
 			return &StepClaim{Outcome: StepRecorded, Recorded: raw, Key: key}, nil
 		} else if rerr != nil {
 			return nil, rerr
@@ -116,7 +118,7 @@ func ClaimStep(ctx context.Context, k6 idempotency.Store, pool *pgxpool.Pool, ke
 			return &StepClaim{Outcome: StepHeld, Key: key}, nil
 		}
 		if errors.Is(aerr, idempotency.ErrAlreadyDecided) {
-			if raw, found, rerr := readMarker(ctx, pool, stepID); rerr == nil && found {
+			if raw, found, rerr := readMarker(ctx, pool, key.Tenant, stepID); rerr == nil && found {
 				return &StepClaim{Outcome: StepRecorded, Recorded: raw, Key: key}, nil
 			} else if rerr != nil {
 				return nil, rerr
@@ -134,9 +136,13 @@ func ClaimStep(ctx context.Context, k6 idempotency.Store, pool *pgxpool.Pool, ke
 // (Complete runs strictly after the marker commit) — reported
 // loudly, never papered over.
 // readMarker fetches a recorded step result (found=false when absent).
-func readMarker(ctx context.Context, pool *pgxpool.Pool, stepID string) ([]byte, bool, error) {
+// G2-06: read inside the tenant-armed tx (step_markers is
+// RLS-forced; tenant threaded from the bound step key).
+func readMarker(ctx context.Context, pool *pgxpool.Pool, tenant, stepID string) ([]byte, bool, error) {
 	var raw []byte
-	err := pool.QueryRow(ctx, `SELECT result FROM miniapp_step_markers WHERE step_id = $1`, stepID).Scan(&raw)
+	err := pgutil.InTenantTx(ctx, pool, tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT result FROM miniapp_step_markers WHERE step_id = $1`, stepID).Scan(&raw)
+	})
 	if err == nil {
 		return raw, true, nil
 	}
@@ -148,9 +154,11 @@ func readMarker(ctx context.Context, pool *pgxpool.Pool, stepID string) ([]byte,
 
 // readMarkerShape fetches a recorded result shape (nil when
 // absent or pre-enforcement — grandfathered).
-func readMarkerShape(ctx context.Context, pool *pgxpool.Pool, stepID string) (*string, error) {
+func readMarkerShape(ctx context.Context, pool *pgxpool.Pool, tenant, stepID string) (*string, error) {
 	var shape *string
-	err := pool.QueryRow(ctx, `SELECT shape FROM miniapp_step_markers WHERE step_id = $1`, stepID).Scan(&shape)
+	err := pgutil.InTenantTx(ctx, pool, tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT shape FROM miniapp_step_markers WHERE step_id = $1`, stepID).Scan(&shape)
+	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
@@ -180,7 +188,7 @@ func recordMarker(ctx context.Context, pool *pgxpool.Pool, tx pgx.Tx, stepID, te
 	if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
 		return nil, false, err
 	}
-	rec, found, rerr := readMarker(ctx, pool, stepID)
+	rec, found, rerr := readMarker(ctx, pool, tenant, stepID)
 	if rerr != nil {
 		return nil, false, rerr
 	}

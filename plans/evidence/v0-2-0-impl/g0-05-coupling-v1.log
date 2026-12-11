@@ -1,0 +1,74 @@
+# G0-05 — coupling audits (deploy split, webauth, approvals, testrun, guards)
+
+Date: 2026-12-11. Branch: vision/v02-impl. Parent: 9755163 (A2).
+Rule: every audit is an observed disposition (migrate/retire/verified
+clean), not a plan. One commit.
+
+## 1. deploy-file split — COHERENT, no action
+
+Survivors: bundle.go, releaser.go, sprite.go, double.go, receipt.go,
+consume.go, find.go, lock_unix/other.go, creds/, polkit/, systemd/,
+tests. The deleted broker.go/run.go carried the approve/-bound
+orchestration + testrun crash-evidence adaptation; what remains is
+the file-based trusted-releaser core (FindApproval/Consume over
+workspace files, Hearth-model release protocol, Sprite backend +
+in-memory double, receipt evidence, credential bindings).
+Observed: `grep -n "approve\.|testrun\.|testrunner\." deploy/**`
+(non-test) → empty. deploy/ imports only spec, fly, stdlib.
+
+## 2. webauth — ROOT CLEAN, no action
+
+Observed: `grep -rli webauth` over the root module (excluding
+kernel/t1/sdk/runtime) → zero hits. The webauthn_credentials table
+died with store/ and left no root references (mirror entry already
+dropped in A2). t1/webauth survives inside the t1 submodule,
+insulated by t1's published-root pin.
+
+## 3. t1/approvals — INDEPENDENT, no action
+
+Observed production imports: t1/evalkit only (sibling package).
+Own migrations under t1/approvals/migrations/. No imports of deleted
+root packages (approve/, store/, sessions). Insulated twice: by
+content (no coupling) and by t1/go.mod's published-root pin (no ../
+replace). Its live tests resolve testdb from the published module.
+
+## 4. testrun ripple effects — CONTAINED, no action
+
+Observed: `grep -rl "testrun|testrunner"` over deploy/ cmd/ dbenv/
+testdb/ (all Go files) → zero hits. The only testrun consumer was
+deploy/broker.go's loadCrashEvidence, deleted with it; its test
+(TestLiveDeployBindingGo) was cut in A2 with its subject.
+
+## 5. provision guards — 5 MIGRATED, 4 RETIRED
+
+Migrated to policy/provision_guards_test.go (new file; repo-walk
+guards are policy/'s job; runs in policy:check + hermetic):
+- TestNoProdTestDBImport — verbatim rule.
+- TestNoProdDbenvImport — allowlist curated to the 12 surviving
+  production importers (testdb/×2, cmd/studio×5, pgutil×2,
+  grants/broker/receipts migrate).
+- TestPolicyOnlyDbenvSymbolRestriction — 5 migration-infra files
+  (pgutil×2 + 3 chain migrates), same banned symbols + positive control.
+- TestV1ImporterAllowlist (+Fixture) — 5 surviving spec importers
+  (admit×2, deploy×3); new importers fail closed pending plan
+  disposition.
+- TestGrantEvaluationCanonical — K0 rail intact; store/promotion.go
+  byte-transport exception dropped with store/ (observed K0 census:
+  grants/×2 + dbenv/provision.go mirror only).
+Retired with rationale:
+- TestNoHarnessRotation — RotateAppRole has zero repo references;
+  e2e/boundary_b gone. Subject evaporated.
+- TestAppRoleNameLiteral — dbenv TestLiveRoleNameLiteral twin
+  survives (observed). Redundant pin retired.
+- TestMigrateDbenvSymbolRestriction — confined store/migrate.go;
+  successor pgutil/migrate.go is covered by the policy-only list.
+  Subsumed.
+- TestLifecycleWiredOnce — pinned exactly one orch.ProductionLifecycle
+  site; orch/ deleted. Subject evaporated.
+
+## Gates (observed on the G0-05 tree)
+
+- go test ./policy/ (6 migrated tests) → all PASS, exit 0
+- task policy:check → deps+boundary+endpoint passed, exit 0
+- task dev:check → gofmt+vet+build, exit 0
+- Full P7 + hermetic re-run at G0 exit (G0-07), not per-audit.

@@ -1,0 +1,63 @@
+# F5/F10 identity + bind remediations — evidence v1
+
+Base: 0b72fed (F1/F2). Review: plans/prompt82/adv_review.md §E.
+
+## F5 — verb site-arg coverage (highest-impact bounded)
+
+- checkIdentity extended: all 13 sdk verb constructors
+  (Start@1, Deliver/DeliverEvent@2, Effect/Load/LoadAs/
+  Tx/TxAs/TxApproval/TxApprovalAs/Wait/WaitAs/Sleep@1)
+  now require site args to be string literals or
+  Site()/SiteFor() calls. Any import alias, explicit
+  generic instantiation (IndexExpr unwrap), and dot-import
+  covered; nested Site() calls compose with the existing
+  fixed-part check; admit:allow escapes.
+- Same rule ID (identity/site-literal) — extended coverage,
+  not a new rule. No fuzzy method matching needed: all
+  verbs are sdk-attributed package funcs (verified: Task
+  interface carries Context() only).
+- New TestIdentityVerbSites (19 fixtures, both directions).
+- Full admit suite green — no existing fixture trips the
+  extended rule.
+- The branded-site-type alternative stays a G3-07 design
+  consideration (breaking API change; not needed now that
+  the static rule closes the bypass).
+
+## F10 — bind registry-match + Version floor
+
+- Mirrored BindFlow's checks into the 5 bind funcs: execa
+  BindJob/BindBatch/bindFlowFp (covers BindFlow +
+  BindFlowManifest) + execb BindJob/BindBatch. Each now
+  refuses registry/bind version skew ("bind the same Spec
+  literal") and enforces Version >= 1.
+- Floor reachability (honest): unreachable via sdk
+  registration (panics on async Version 0) — same standing
+  as BindFlow's own floor. execa floors are proven via
+  planted Version-0 registry entries (internal tests);
+  execb floors are mirrored defense-in-depth (documented
+  in-test; registries come from sdk.App).
+- Two skew tests used the now-forbidden divergent-literal
+  pattern (rebind v2 against a v1 registry). Root cause:
+  unfaithful setup — a real deploy is self-consistent per
+  binary (registry and bind agree); skew is intake-vs-
+  worker. Fixed faithfully: v2 legs bind against their own
+  v2-registered app (TestVersionSkewHolds,
+  TestBatchVersionSkewHolds). Same assertions, honest setup.
+- Static sweep for other divergent binds: only the two
+  skew tests + the new refusal cases.
+
+## Gates (this session, worktree)
+
+- admit: new TestIdentityVerbSites + FULL suite green.
+- execa/execb refusal tests observed green on disposable
+  PG18 (5/5); FULL execa + execb suites green on
+  disposable PG18 (exit 0; containers reaped, no sprawl).
+- gofmt/vet clean (admit + runtime).
+
+## Guardrail status
+
+- F1/F2/F5/F10 ALL LANDED: new dispatch, identity-sensitive,
+  and bind callers are now safe to add. G2-08 (authorization
+  boundary) is unblocked whenever its gate arrives.
+- Remaining: F6/F7 (freeze integrity), F4 (needle), F9
+  (script), F3 (split disposition), F8 (CI wiring).

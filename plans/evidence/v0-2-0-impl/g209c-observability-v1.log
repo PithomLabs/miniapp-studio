@@ -1,0 +1,45 @@
+# G2-09c fx observability wiring — evidence v1
+
+Base: 6ef6183 (vision/v02-impl, after deadline/cancel slice)
+Audit: G2-09 remainder explore pass (session record)
+
+## Change
+
+- fx.Execute becomes a thin observability wrapper around
+  the former body (now unexported execute): span
+  "fx.execute" (tenant/op/capability/site/effect_id attrs,
+  sanitized by t1/observe) + terminal "fx.execute.outcome"
+  event (ok/held/failed/error class). Correlation ID
+  propagates from ctx (observe.WithCorrelationID).
+  Nil-safe without observe.Setup: no behavior change when
+  telemetry unconfigured; journal/audit evidence remains
+  authoritative.
+- runtime module gains otel deps (v1.48.0 set copied from
+  t1 pins; marked indirect — runtime code imports
+  t1/observe, which imports otel). go.mod/go.sum updated
+  via targeted requires + tolerant tidy.
+- policy gate: task policy:check PASS (deps+boundary+
+  endpoint). TestNoProdDbenvImport now allowlists
+  runtime/internal/mtest/mtest.go with justification
+  (test-only scaffolding; non-test importers verified
+  zero). TestEvidenceFreeOfSecrets initially flagged the
+  prior slice's evidence log line quoting a DSN shape;
+  reworded that one line in the just-committed log
+  (transparent in this commit's diff) — gate green after.
+
+## Tests
+
+- TestFxExecuteObservability PASS PG18 disposable:
+  span + outcome event emit, correlation_id present,
+  sentinel credential absent from telemetry stream.
+- task runtime:test: clean 63/259/6 (pins curated:
+  +1 pass freeze-recovered, +2 skips deadline/observability
+  PG18 legs since last curation).
+- task policy:check: PASS.
+- Full runtime PG18 lane at slice closeout (next commit
+  batch includes it); targeted legs above PASS now.
+
+## Status
+
+Observability wiring LANDED. Next: G2-09d lifecycle
+composition + readiness probe.

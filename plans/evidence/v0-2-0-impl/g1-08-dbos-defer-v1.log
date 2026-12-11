@@ -1,0 +1,56 @@
+# G1-08 — DBOS DEFER ratification + gate-retention proof (G1-3)
+
+Date: 2026-12-11. Branch: vision/v02-impl.
+Card: V0-G1-08 (plan §19): recommend DEFER, keep the (empty)
+enforcement gate + spec/dryrun/docs, fix package claims,
+re-verify the dryrun suite, block Production only. No separate
+evaluation branch; revisit needs a trigger.
+
+## Decision: DEFER (ratified, recorded in code)
+
+- policy/boundary.go: w1pilot REMOVED from AdapterDirs (pilot +
+  package deleted in A2) → `["t1/river"]`. The comment now
+  records DEFER: no DBOS adapter exists, dbos-inc imports fail in
+  EVERY directory, re-adding needs trigger + evaluation ADR +
+  Owner approval. The gate stays, empty by enforcement.
+- admit/substrate.go DBOS machinery (substrate decls, C/D+dbos
+  matrix legs, ADR-record requirement): RETAINED untouched
+  (the admission half of the gate).
+- kernel/dryrun: RETAINED untouched (spec/dryrun half).
+
+## Package-claim fixes (deleted topology scrubbed)
+
+- CorePrefixes -= {server, store, approve} (all A2-deleted).
+- Fixtures re-homed to surviving dirs: boundary_test server/
+  store/w1pilot → broker (+ w1pilot case INVERTED: dbos import
+  there must now FAIL — proves the empty gate); machines_test
+  server → broker; cmd/check e2e fixture server/ → broker/.
+- Live dbos-inc imports: ZERO in production code (only the
+  boundary matcher, a classbind comment, and the negative
+  fixture + stub). go.mod: zero dbos requires. go.sum keeps 2
+  hashes via the `miniapp` module's own requirements
+  (transitive graph edge, tidy-mandated, harmless — verified
+  via `go mod graph`).
+
+## Gate-retention proof (observed)
+
+- policy:check (deps+boundary+endpoint incl. updated unit +
+  e2e gate tests): green, exit 0.
+- kernel:test (incl. dryrun suite): 201/53/7 clean.
+- Admit suite (substrate/classbind incl. dbos-mixed fixture):
+  green.
+- TestRefuseProductionBranch: green (Production block unchanged).
+- fail-classbind-d-dbos-mixed fixture: retained + passing
+  (C/D+dbos legs enforced with ADR requirement).
+
+## Revisit trigger (recorded, not scheduled)
+
+A DBOS adapter returns only on: (1) a concrete Class C/D need
+the Postgres/River path cannot meet, (2) a DBOS evaluation ADR
+record (§9A–G per substrate.go), (3) Owner approval, (4) an
+AdapterDirs amendment with tests. Until then: deferred, with
+empty-but-live enforcement.
+
+## Residuals
+
+- None. No evaluation branch exists or is needed.

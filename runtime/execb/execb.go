@@ -19,9 +19,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
+	"github.com/PithomLabs/miniapp-studio/connector"
 	"github.com/PithomLabs/miniapp-studio/kernel/audit"
 	"github.com/PithomLabs/miniapp-studio/kernel/authz"
 	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/runtime/execa"
 	"github.com/PithomLabs/miniapp-studio/runtime/fx"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/agglock"
@@ -159,6 +161,41 @@ func (h *Host) BindRiverClient(c *river.Client[pgx.Tx]) {
 	h.river = c
 }
 
+// BindBudgets arms the effect-time hard-budget gate: every fx
+// provider send checks (tenant, capability) against the broker
+// budget rows on pool (absent row = unbounded; spent >= cap =
+// hold, never send). Unbound Hosts skip the gate (nil checker).
+func (h *Host) BindBudgets(pool *pgxpool.Pool) {
+	h.fx.Budgets = fx.BrokerBudgets(pool)
+}
+
+// BindCredentials arms credentialed dispatch (G2-02): registers
+// the per-capability credential bindings and the minter on the
+// fx driver (fail-fast validation). Hosts that never call it
+// keep the legacy unauthenticated path; hosts that bind a
+// minter fail closed for any capability without an explicit
+// binding (credentialed or explicitly uncredentialed).
+func (h *Host) BindCredentials(minter fx.CredentialMinter, bindings map[string]fx.CredentialBinding) error {
+	return h.fx.BindCredentials(minter, bindings)
+}
+
+// BindDescriptors registers connector descriptors for the
+// G2-03 runtime gate (fx.Driver.BindDescriptors).
+func (h *Host) BindDescriptors(descriptors map[string]connector.Descriptor) error {
+	return h.fx.BindDescriptors(descriptors)
+}
+
+// BindBusinessAuthorizer arms the G2-08 business-authorization
+// seam on the fx driver (nil clears it back to no-op).
+func (h *Host) BindBusinessAuthorizer(b fx.BusinessAuthorizer) {
+	h.fx.Business = b
+}
+
+// BindConnections arms the G2-03 connection registry cross-check.
+func (h *Host) BindConnections(r connector.Registry) {
+	h.fx.Connections = r
+}
+
 // BindCapability registers a capability implementation with its
 // declaration (fail-fast on declaration violations).
 func BindCapability[Req, Resp any](h *Host, cap sdk.Capability[Req, Resp], decl sdk.CapabilityDeclaration, conn *fx.Conn) error {
@@ -171,6 +208,15 @@ func BindCapability[Req, Resp any](h *Host, cap sdk.Capability[Req, Resp], decl 
 	id := cap.Ref().ID
 	if id == "" {
 		return fmt.Errorf("execb: capability needs an ID")
+	}
+	// P13-03: the Decl.Name == Ref().ID equality the whole
+	// erasure path keys on (Caps/Uses/CapID/budget/binding/
+	// descriptor all derive from one of the two) is now
+	// enforced fail-fast at bind time instead of relying on
+	// wiring convention. Mismatch previously failed closed
+	// only at Execute entry with confusing denials.
+	if decl.Name != id {
+		return fmt.Errorf("execb: declaration Name %q must equal capability Ref ID %q (fail-fast bind, P13-03)", decl.Name, id)
 	}
 	// F-04: bind-time Resp truth for erased replay comparisons.
 	rshape, serr := wireschema.Of(reflect.TypeOf((*Resp)(nil)).Elem())
@@ -263,6 +309,10 @@ func BindJob[I any](h *Host, app *sdk.App, op JobBinding[I]) error {
 			if r.Permission != op.Spec.Permission {
 				return fmt.Errorf("execb: permission mismatch for %q", name)
 			}
+			if r.Version != op.Spec.Version {
+				return fmt.Errorf("execb: version mismatch for %q (registry %d, bind %d — bind the same Spec literal)",
+					name, r.Version, op.Spec.Version)
+			}
 		}
 	}
 	if !found {
@@ -270,6 +320,9 @@ func BindJob[I any](h *Host, app *sdk.App, op JobBinding[I]) error {
 	}
 	if op.Spec.LogicalKey == nil {
 		return fmt.Errorf("execb: Job %q without LogicalKey", name)
+	}
+	if op.Spec.Version < 1 {
+		return fmt.Errorf("execb: Job %q needs Version >= 1 (v3 §14.1 immutable pin)", name)
 	}
 	lk := op.Spec.LogicalKey
 	inShape, serr := wireschema.Of(reflect.TypeOf((*I)(nil)).Elem())
@@ -380,6 +433,9 @@ func (h *Host) invokeLocked(ctx context.Context, tenant string, agg sdk.Aggregat
 	if err != nil {
 		return err
 	}
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", tenant); err != nil {
+		return err
+	}
 	committed := false
 	defer func() {
 		if !committed {
@@ -483,10 +539,14 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[execa.JobArgs]) error 
 	var fp, initiatedBy string
 	var pinned int
 	var shape *string
-	err := w.pool.QueryRow(ctx, `SELECT fingerprint, initiated_by, callee_version, input_shape
+	// G2-06: intake gate reads under RLS (armed tenant tx);
+	// a wrong-tenant claim finds no row and cancels below.
+	err := pgutil.InTenantTx(ctx, w.pool, args.Tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT fingerprint, initiated_by, callee_version, input_shape
 FROM miniapp_job_intake
 WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`,
-		args.Tenant, args.Operation, args.Key).Scan(&fp, &initiatedBy, &pinned, &shape)
+			args.Tenant, args.Operation, args.Key).Scan(&fp, &initiatedBy, &pinned, &shape)
+	})
 	if err != nil {
 		return river.JobCancel(fmt.Errorf("execb: no intake for %s/%s (Start-only ingress)", args.Operation, args.Key))
 	}

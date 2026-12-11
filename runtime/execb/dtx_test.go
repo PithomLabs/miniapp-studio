@@ -131,7 +131,7 @@ func TestDTxFenceLoss(t *testing.T) {
 	deadline := time.Now().Add(30 * time.Second)
 	for {
 		_, stepID := StepKey("ten1", "t.fence", "fence:f1", "profile", nil)
-		_, found, _ := readMarker(ctx, w.pool, stepID)
+		_, found, _ := readMarker(ctx, w.pool, "ten1", stepID)
 		if found && callbacks.Load() == 1 {
 			break // profile recorded + commit callback entered (parked)
 		}

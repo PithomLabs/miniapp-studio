@@ -1,0 +1,72 @@
+# R-05 Dispatching hold self-loop (runtime/fx) — evidence v1
+
+Base: 1596a3e (vision/v02-impl, after R-01/R-06 commit)
+Review: plans/prompt82/adv_review_prompt8.md §F (R-05)
+Plan: plans/prompt82/prompt9.md §§10,13 + owner safeguard (2026-12-11)
+
+## Defect (confirmed at pre-fix HEAD)
+
+ReconcileDispatch on Dispatching + journal ATTEMPTING/UNKNOWN
+mapped to (Dispatching, ActHold) via dispatchTransition
+(dispatch.go:139-143) but legalDispatchCAS omitted the
+Dispatching->Dispatching self-edge, so CasDispatch refused
+pre-SQL: hold returned an illegal-transition error and
+persisted NO evidence/owner.
+
+## Fix (narrow)
+
+- runtime/fx/dispatch.go legalDispatchCAS: DispatchDispatching
+  case gains `to == DispatchDispatching`. Comment records the
+  single justified case: the EvReconcileFailed hold edge.
+  dispatchTransition already pins every other Dispatching
+  event (EvDispatch/EvPickedUp -> ActIllegal; exits move on),
+  and ReconcileDispatch remains the sole caller taking this
+  edge — the F2 split (allowlist=edges, events=caller entry).
+  NOT a blanket self-transition allowance: no other (from,to)
+  added; Unknown/Dispatched/NotDispatched edges unchanged.
+
+Safeguard verification (owner requirement): the self-loop runs
+the generic CasDispatch UPDATE (dispatch.go:292-295)
+SET state=$to, owner=$actor, evidence=$evidence, updated_at=now()
+WHERE tenant/namespace/key AND state=$from('dispatching').
+Concurrent holder finishing first (state=dispatched) makes the
+hold CAS match 0 rows -> won=false, clean loss, winner's
+evidence untouched. No version column exists; the state guard
+is the fencing, unchanged for every edge.
+
+## Tests
+
+Hermetic (runtime/fx/dispatch_test.go):
+- TestDispatchIllegalCAS: {Dispatching,Dispatching} moved
+  illegal -> legal (nil-pool allowlist pins both directions).
+- TestDispatchTransitionBattery (unchanged): Dispatching+
+  EvDispatch = ActIllegal; +EvReconcileFailed = Hold.
+
+PG18 (TestReconcileDispatchDB new legs):
+- Dispatching + ATTEMPTING -> (Dispatching, Hold, nil) AND
+  persisted owner="reconciler", evidence contains ATTEMPTING.
+- Dispatching + UNKNOWN -> same, evidence contains UNKNOWN.
+- Stale-hold race: holder CAS Dispatching->Dispatched first,
+  then reconciler hold CAS -> won=false err=nil; record still
+  Dispatched/owner=holder/evidence=finished-first.
+
+Red/green provenance: allowlist reverted temporarily ->
+TestDispatchIllegalCAS FAIL "allowlist rejects legal
+dispatching->dispatching"; restored -> PASS.
+
+## Gates (this session)
+
+- gofmt clean; go vet ./fx clean
+- task runtime:test: clean pass=55 skip=242 pkskip=6
+  (counts unchanged: legs added inside existing tests)
+- task runtime:test:db: PASS all packages on disposable
+  Docker PG18 (fx ok 12.2s; container reaped by script)
+- Targeted PG18 verbose confirmation (disposable container,
+  same PG18 digest + POSTGRES_DB=testdb as test-db.sh):
+  --- PASS: TestReconcileDispatchDB (0.24s)  (executed, not skipped)
+
+## Boundaries honored
+
+No production ReconcileDispatch caller added (D-02 -> G4).
+No other transition weakened. CasDispatch signature unchanged
+(no golden impact).

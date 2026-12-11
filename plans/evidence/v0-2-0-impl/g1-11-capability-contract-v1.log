@@ -1,0 +1,96 @@
+# G1-11 — Capability layering and public contract (V3)
+
+Date: 2026-12-11. Branch: vision/v02-impl.
+Card: V0-G1-11 (plan §19): ratify Layer 1/2/3 distinction, public
+API ownership, descriptor fields, role/target/effect
+classifications; freeze package/export surface + capability
+contract version. No parallel registry; no conflation of
+Capability/grant/Effect/adapter/primitive-kind. P6-E acceptance
+thread folded in as criteria (see §4).
+
+## 1. Ratification (contract, not prose)
+
+- Layers fixed (connector/descriptor.go header): L1 composed
+  lifecycle (dbenv/pgutil pools, t1/config, River lifecycle,
+  health/telemetry/shutdown, explicit migrations); L2 typed
+  operations via Descriptor + canonical package, authorized by
+  grants; L3 existing Effect authority for durable/uncertain
+  work. connector/ owns descriptor + availability contracts ONLY.
+- Ownership (non-conflation, enforced): availability/descriptors
+  → connector/; declaration refs → sdk.CapabilityRef; primitive
+  kinds → spec/primitives.go; authorization → grants/ (+ fx
+  GrantStore Miniapp-side); durable execution → fx/minirun;
+  provider integration → adapters. TestConnectorStdlibOnly pins
+  connector/ stdlib-only (a grants/fx/provider import fails).
+- Descriptor v1 (V3 §25.3, all fields): ID/version/purpose/IO/
+  roles/grants/effect-class/targets/lifecycle/outcomes/policy/
+  observability/verification/owner + closed EffectClass + CapRole
+  sets + fail-closed Validate (12 rejection shapes tested).
+- CapabilityContractVersion = 1, pinned (amend only versioned
+  with compat analysis). No registry, catalog, or loading
+  machinery (G3-08 builds the catalog FROM this contract).
+
+## 2. Classifications (current surface)
+
+- connector/availability: reporting contract (role/target
+  neutral); consumed by admission/docs/diagnostics.
+- sdk.CapabilityRef/Uses: declaration (all roles declare; grants
+  authorize separately — proven by the thread test §4).
+- Effect classes: the four V3 classes as the closed set; the
+  thread probe classifies bounded-sync (justified: no
+  durability need beyond the journaled attempt).
+- No NEW operational Layer 2 Capabilities: correct per
+  capability.md (concrete-need rule) — v0.2.0 ships the
+  contract + availability + authorization + Effect path, not
+  an operations library. Future ops follow §25.5/Growth Gate.
+
+## 3. Freeze input to G1-05
+
+- connector/ export surface recorded + purity-pinned here; G1-05
+  folds it into the full freeze (sdk/spec/connector/kernel/t1/
+  runtime) — G1-05 must not finalize without this card (V3
+  direction honored: contract before freeze).
+- Contract version + descriptor validation are the freeze's
+  Capability inputs; G3-08 catalog derives from them.
+
+## 4. P6-E acceptance thread (folded criteria, kept visible)
+
+Proven by TestCapabilityThreadEndToEnd (live PG18, fakes):
+descriptor validity → availability implemented → declaration≠
+grant (ungranted holds, zero sends) → separately-issued grant
+authorizes → Effect path sends+confirms → duplicate converges
+(no resend) → revocation denies fresh AND replay (entry authz
+precedes journal, fail-closed — engine behavior, pinned) →
+cross-tenant grant does not authorize. Mapped out: UNKNOWN
+reconciliation (keyless suite), dispatch races (dispatch suite),
+expiry semantics (G2-08 authorization boundary), admission
+binding (G3-08 catalog), docs/Skills (G5-06). Thread closes when
+G2-08 + G3-08 land; tracked on the live tracker until then.
+
+## Files
+
+- connector/descriptor.go (NEW: contract + version + enums +
+  Validate + layer ratification record).
+- connector/descriptor_test.go (NEW: 12-shape battery +
+  version pin + stdlib-purity pin).
+- runtime/fx/capability_thread_test.go (NEW: 7-step thread leg).
+- Taskfile.runtime.yml pins 50/240/6 → 50/241/6 (+1 skip).
+
+## Gates (observed)
+
+- connector suite (10 tests): green, exit 0.
+- Thread leg live (targeted Docker PG18): PASS, reaped.
+- runtime:test hermetic: 50/241/6 clean (pins updated).
+- Root P7: pass=242 fail=0 skip=3 pkgs=5, exit 0 (proof
+  localgate-20261210T175805Z-p1435009, committed).
+- Root hermetic: clean (49 classified, 0 failures), exit 0
+  (after the G1-04-followup allowlist commit 0582a07 — the 4
+  budget legs it classifies belong to G1-04's gap, fixed
+  separately and honestly).
+- runtime:test:db full suite: exit 0, all 9 packages ok.
+
+## Residuals
+
+- Expiry semantics → G2-08 (GrantStore is allow/revoke; no TTL).
+- Catalog/admission binding → G3-08. Skills/docs → G5-06.
+- Zero concrete operational Layer 2 ops in v0.2.0 by design.

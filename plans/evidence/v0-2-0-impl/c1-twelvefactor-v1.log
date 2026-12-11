@@ -1,0 +1,96 @@
+# C1 — Twelve-Factor matrix + Factor III closure, plan §8 draft (prompt4 §8)
+
+Date: 2026-12-10. Guarantee classes: typed/detected/bounded (honest).
+
+## Factor matrix (current state → v0.2.0 work)
+
+- I Codebase → G3. Now: git + deploy/bundle artifact binding + ADR-0011
+  exact-artifact (code-verified locations). Gap: machine-verified
+  artifact↔source↔admission binding + CI gate. Class: detected+bounded.
+- II Dependencies → G1+G3. Now: go.mod pins (go 1.27.3; sdk skew 1.24 —
+  G0 fix), policy:check TB gates, admit module allowlist + transitive
+  denied-import scan, sdk:offline stdlib proof. Strong base. Class:
+  detected (admit/policy) + typed (module boundaries).
+- III Config → G2 (closure below). Base: t1/config (Field/Snapshot/
+  Load/Redacted/Spec) + secrets/dotenv strict parser + no file-loading
+  in sdk/runtime/t1/kernel (code-verified clean). Class: typed (loader)
+  + detected (admit: no dotenv in app code; secret-scan).
+- IV Backing services → G2+G5. Now: dbenv binding (Neon), testdb lanes
+  (Docker PG18), kernel/pgstore. Gap: admit rule against embedded
+  endpoints/DSNs; PG19 lane; Neon deploy contract (Stage C3). Class:
+  detected + bounded (endpoint policy refuses).
+- V Build/release/run → G3+G4. Now: ADR-0011/0012 (exact artifact,
+  promotion manifest), deploy/bundle trusted broker. Gap: provenance
+  record shape + release tooling + rollback story (G6).
+- VI Processes → G4+G5. Now: patterns (worker drain, Sprite per-turn
+  statelessness downstream, dryrun harness). Gap: framework restart
+  conformance (kill/restart drills proving no accepted-state loss).
+  Class: bounded (tests) — never typed (app design).
+- VII Port binding → G4. Now: t1/httpbound ingress + fly health wiring
+  (verify depth in G4). Gap: bind+readiness conformance per target.
+- VIII Concurrency → G1 (mostly present). Now: kernel K5–K8
+  (idempotency/retry/fencing via minirun) + t1/resilience + -race gates
+  + lease/concurrency tests. Gap: per-component bounds doctrine.
+- IX Disposability → G4. Now: gateway/supervisor patterns (REPLACED
+  shape), devtestreap, worker drain rules. Gap: unified lifecycle
+  contract (Stage D LC-8) + failure-injection tests.
+- X Dev/prod parity → G5+G6. Now: same migrations local/Neon (verify
+  in G5), PG18 local + Neon deploy. Gap: PG19 lane; parity report
+  mechanics (dev-parity-capture exists — verify).
+- XI Logs → G1. Now: t1/observe (OTel logs/metrics/traces + correlation;
+  no high-cardinality/sensitive labels) + runtime/ingress slog. NOTE:
+  OTel already adopted — B4 "OTel-compat path" corrected to "OTel
+  present; G1 scopes its mandatory surface". Gap: redaction conformance
+  (secret-leak tests per app) + retention/cardinality doctrine.
+- XII Admin processes → G4+G6. Now: runtime/cmd/studio-migrate +
+  migratedb/ driver (deduplicate in G0) + version-matched migrations.
+  Gap: admin-process contract (identity/lock/deadline/recovery) + tests.
+
+Non-applicability: none claimed. Every factor gets code/guidance/
+enforcement/tests in G1–G6.
+
+## Factor III 14-item closure (owner: t1/config; G2 implements)
+
+1. Schema/version/owner: ADD Spec.Version (semver) + schema registry rule;
+   owner = t1/config. 2. Naming: ADOPT `PREFIX_NAME` UPPER_SNAKE (already
+   the loader's shape); nested values via DOUBLE-UNDERSCORE segments
+   (`PREFIX_SECTION__KEY`) — G2 documents + tests. 3. Precedence: process
+   environment ONLY (LoadEnv); local launcher (Taskfile/dev) projects
+   tooling-read .env into child env; app binary merges nothing. Single
+   source = no conflicts by construction; launcher must fail on
+   file-vs-env collisions (G2 rule). 4. Defaults: non-secret safe defaults
+   allowed; Secret fields MUST NOT carry defaults (G2 admit/static rule);
+   Required with no default fails Load (exists). 5. .env: secrets/dotenv
+   parser is TOOLING-side (+ deployment-delivered service secret FILES,
+   which are the approved credential boundary, not app config). App code
+   loading .env = admit failure (new rule; G0 proves current sdk/runtime/
+   t1/kernel clean — DONE above). 6. Validation: EXTEND Field with Type
+   (string/int/bool/duration/url/port/enum) + Bounds + Format; ADD unknown-
+   key rejection (Snapshot closed over fields — load must see extras:
+   launcher passes full env map, loader rejects undeclared PREFIX_* —
+   G2 design) + cross-field invariant hooks. 7. Fail-closed: Load's joined
+   errors feed startup gate; readiness/work-intake blocked until Load OK
+   (conformance test per Miniapp). 8. Config vs credentials: Snapshot
+   holds non-secret values + OPAQUE REFS for secrets (Secret fields);
+   resolution happens ONLY at the use boundary via broker/grants (never
+   into Snapshot). 9. Provenance: ADD load record {schema version,
+   env/profile, source identity (launcher/toolchain), non-secret digest
+   (sha256 over Redacted())}. Never secret values. 10. Reload: default
+   NONE (immutable Snapshot; config change = new process). Reloadable
+   fields ONLY via explicit G2 allowlist + atomicity/race/rollback tests.
+   11. Rotation: broker-owned (Stage C4): pool refresh via dbenv (drain +
+   re-resolve), in-flight effects complete-or-fence, lease/fencing
+   unaffected (fencing keys are not rotated credentials — state in G2).
+   12. Same schema all envs: one Spec consumed in local-PG18, local-PG19,
+   Sprite-2a, Machine-2b (values + opaque refs differ). 2a Specs MUST NOT
+   declare DB/authority fields (admit rule: role-scoped schema check).
+   13. Compat: semver rules (additive minor; removal/rename = major +
+   migration note); rollout = new artifact + new config together (V);
+   downgrade refuses newer-schema config (fail-closed); rollback = prior
+   artifact + prior config (paired in deploy record). 14. Negative tests:
+   missing/ malformed/ out-of-range/ unknown/ conflicting/ stale/
+   secret-bearing/ target-incompatible — one fixture each + the .env-in-app
+   admit rejection + rotation-race test.
+
+Same-artifact rule (local↔deployed): one build; only env config + opaque
+credential refs vary. Enforced by deploy/bundle digest check (G4).

@@ -1,0 +1,43 @@
+# P13-01 credentialed reconcile fail-closed guard — evidence v1
+
+Base: 38df079 (vision/v02-impl; prompt12 checkpoint commit)
+Finding: adv_review_prompt13 P13-01 (MAJOR) — reconcileOnce
+adapter calls bypassed Mint/Consume/injection/binding check.
+Decision (owner, 2026-12-11): fix before credentialed
+reconciliation relied upon; integrated-G2 acceptance gate.
+
+## Change
+
+- runtime/fx/fx.go reconcileOnce: BEFORE invoking
+  Cap.Reconcile, if a minter is configured and the bound
+  capability has a Credentialed binding, return HeldError
+  (Reason "reconcile failed", Evidence names P13-01
+  fail-closed) — adapter Reconcile is never invoked, no
+  unauthenticated provider traffic, no grant/Mint/Consume/
+  budget bypass. Hold semantics: Execute surfaces held;
+  redelivery/operator path unchanged (dispatchGate holds
+  Unknown). Non-credentialed bindings and no-minter legacy
+  mode are byte-identical to before.
+- Routing credentialed reconcile through the authorized
+  Mint/Consume path (or G2-09 adapter definitions) remains
+  the integrated-G2 gate item; this guard is the interim
+  enforcement so the bypass cannot be exercised meanwhile.
+
+## Test (PG18, observed PASS 0.43s disposable PG18)
+
+TestCredentialedReconcileRefused:
+- credentialed: send mints+consumes (mints==1), adapter
+  Reconcile invoked 0 times, HeldError evidence has P13-01.
+- legacy (minter unbound): Reconcile invoked once, resolves
+  Applied, Execute returns reconciled response.
+
+## Gates
+
+- gofmt/vet clean; targeted PG18 PASS above.
+- Full runtime gates run with Commit B batch (same files).
+
+## Status
+
+P13-01 guard LANDED. Integrated-G2 checkpoint must verify
+either authorized-path reconcile routing or continued
+fail-closed acceptance before credentialed reconcile use.

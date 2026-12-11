@@ -52,7 +52,7 @@ func TestFingerprintShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(raw)
-	for _, key := range []string{"git_commit", "go_version", "endpoint", "server", "studio_migrations", "framework_migrations", "env", "checks",
+	for _, key := range []string{"git_commit", "go_version", "endpoint", "server", "framework_migrations", "env", "checks",
 		"project_id", "branch_id", "parent_branch", "tls_mode"} {
 		if !strings.Contains(s, `"`+key+`"`) {
 			t.Errorf("fingerprint JSON lacks %q: %s", key, s)
@@ -151,19 +151,6 @@ func TestDevTestArgv(t *testing.T) {
 	plain := devTestArgv("", "2", false, "", []string{"./..."}, nil)
 	if strings.Join(plain, " ") != "test -p 1 -count 2 ./..." {
 		t.Errorf("plain argv = %q", plain)
-	}
-}
-
-func TestResolveTargetDSN(t *testing.T) {
-	got, err := resolveTargetDSN("postgres://u:pw@host:5432/neondb?sslmode=require", "studio_dev_ui")
-	if err != nil || got != "postgres://u:pw@host:5432/studio_dev_ui?sslmode=require" {
-		t.Fatalf("got %q %v", got, err)
-	}
-	if _, err := resolveTargetDSN("postgres://u:pw@host:5432/neondb", ""); err == nil {
-		t.Error("empty db name accepted")
-	}
-	if _, err := resolveTargetDSN("://bad", "x"); err == nil {
-		t.Error("malformed DSN accepted")
 	}
 }
 

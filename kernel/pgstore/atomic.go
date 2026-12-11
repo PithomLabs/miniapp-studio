@@ -46,7 +46,7 @@ func (s *Store) DecideAtomic(ctx context.Context, d minirun.AtomicDecision) erro
 	if strings.TrimSpace(d.Evidence) == "" {
 		return fmt.Errorf("kernel: decide requires decision evidence (a reasonless decision is H10's hole)")
 	}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := beginTenantTx(ctx, s.pool, d.Op.Tenant)
 	if err != nil {
 		return err
 	}

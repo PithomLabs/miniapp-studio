@@ -1,0 +1,73 @@
+# G0-08 — instruction and authority reconciliation (V3)
+
+Date: 2026-12-11. Branch: vision/v02-impl.
+Card: V0-G0-08 (plan §19): AGENTS.md canonical; reconcile
+GUIDELINES/protocol/role-boundary/Skill/Taskfile/README; no legacy
+hosted/Builder/Sprite-workspace, role, PG19, or API-version
+contradiction; CI/doc-drift check for canonical sources.
+
+## Canonical status (verified)
+
+AGENTS.md declares itself "the single entry point" (with
+AGENTS_ZERO_CLI.md as the co-required operating model) — status
+HOLDS; no competing entrypoint exists. Companion standards cited
+normatively (GUIDELINES/TODO/PRINCIPLES/SKILLS/PROTOCOL/
+studio-ops) — all reconciled below except the canonical-only
+role-boundary file (merge note at end).
+
+## Reconciliation (all observed contradictions removed)
+
+- AGENTS.md: trust boundaries (Builders→Miniapp runtimes scoped
+  refs), nav rewrite (deleted verbs/pkgs/tasks → A2 tree +
+  retirement note), program state → v0.2.0 tracker + evidence.
+- AGENTS_GUIDELINES.md: §2.1/§2.2 rewritten (framework + two
+  roles; deployer custody; no Builder/Gateway/OpenCode);
+  §2.3 control-plane ownership → Role 2b Core; §5.2/§5.3/§6.2
+  Gateway/Builder/outbox wording → worker/supervisor/dispatch;
+  §8.3 PG19/5434 baseline → PG18 disposable-gate baseline;
+  §8.4 -race list → surviving packages; §10 Phase-B header +
+  F4/F5/F7/F8 re-homed; §11 checklist PG19 → PG18 gate;
+  §3.2/§3.3/§8.1 Gateway actors → Core actors.
+- AGENTS_PROTOCOL.md: v0.1→0.2 (G0-08 note); scope, §1 arch
+  list, §2 surfaces + locations + authority, §4 discovery/
+  custody/stage-9, §5 CLI contract, §7 invariant, §10/§11/§12
+  MCP/UI/registry/control-plane lines → framework posture.
+- SKILLS.md: §2 north star + principles 1-3/7-9, §2.2/§2.3,
+  §3.1 remote-sandbox rewrite, §3.2 Sprite/Machine table +
+  guidance, §11.2/§13/§14/§23 remnants → framework + two-role
+  posture (development workspaces vs Miniapp targets split).
+- README.md: MiniappSpec ownership, architecture table + two
+  conversations, v0.1.0-baseline reframe (retired items marked,
+  miniapps pointer, v0.2.0 direction).
+- PRINCIPLES.md: control-plane + 5434-example lines fixed.
+- AGENTS_TODO.md, AGENTS_ZERO_CLI.md, Taskfiles, Skill catalog:
+  swept clean (no contradictions found).
+- prompt82/capability.md:578: V2-governing pointer → V3
+  (mandated by V3 §3/§21; dated amendment note in place).
+
+## Drift check (built, green, mutation-proven)
+
+scripts/instruction_drift_test.go: 24 canonical sources must
+exist; 30 banned phrases (legacy hosted-agency, PG19-as-target,
+role, stale API) fail closed with 12 anchored exceptions (each
+with reason: negations, historical pointers, version/transition
+notes, illustrative list). Positive control kills stale
+exceptions. Mutation probe (injected Builder+control-plane+PG19-
+lane line) FAILED as required (3 findings); probe removed
+surgically afterward.
+
+## Gates (observed)
+
+- scripts suite (incl. 2 new drift tests): green, exit 0.
+- No Go production code touched (docs + 1 test file only);
+  P7/hermetic rerun at G0-08/10 closeout, not per-doc-edit.
+
+## Residuals and notes
+
+- AGENTS_ROLE_BOUNDARIES.md exists canonical-branch-only (not in
+  this worktree): reconcile at merge time against this card's
+  rules; the drift check's source list gains it then.
+- Self-report: a `git checkout -- README.md` during the mutation
+  probe reverted uncommitted G0-08 README edits; both edits were
+  re-applied verbatim from the session transcript and re-verified
+  (drift green, probe absent). No committed work was at risk.

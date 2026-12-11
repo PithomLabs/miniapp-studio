@@ -14,8 +14,13 @@ import (
 // PGStore is the Neon/Postgres Store: the SAME conformance suite runs
 // it owner-terminal (no fork, no weakened assertions). Every id-scoped
 // statement carries its tenant predicate; cross-tenant reads fail
-// ErrNotFound, never leak. Single-app databases carry no RLS — the
-// predicate is the isolation boundary, proven by TenantIsolation.
+// ErrNotFound, never leak. G2-06 forced RLS (000004) is the database
+// boundary underneath the predicates: ENABLE+FORCE +
+// tenant_isolation on all durable tables, every statement inside a
+// tenant-armed tx (InTenantTx / explicit set_config); predicates
+// retained as defense-in-depth, proven by TenantIsolation. Systemics
+// sweeps run through SECURITY DEFINER candidate functions owned by
+// the dedicated miniapp_sweep_owner role (migration 000004).
 //
 // Lock order is fixed workflows → signals: ParkWait is the only
 // method touching both, and it always locks the workflow row first.
@@ -32,6 +37,26 @@ func NewPGStore(pool *pgxpool.Pool) (*PGStore, error) {
 		return nil, fmt.Errorf("durable: pgstore pool required")
 	}
 	return &PGStore{pool: pool}, nil
+}
+
+// beginTenantTx begins a tx armed with the transaction-local
+// tenant GUC (G2-06 forced RLS). t1 cannot import root pgutil
+// (pinned module snapshot predates it) — local equivalent of
+// pgutil.InTenantTx's arming step. Empty tenant fails closed;
+// callers defer Rollback and Commit on success paths.
+func beginTenantTx(ctx context.Context, pool *pgxpool.Pool, tenant string) (pgx.Tx, error) {
+	if tenant == "" {
+		return nil, fmt.Errorf("durable: tenant required for RLS tx (fail-closed)")
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", tenant); err != nil {
+		_ = tx.Rollback(ctx)
+		return nil, fmt.Errorf("durable: arm tenant tx: %w", err)
+	}
+	return tx, nil
 }
 
 // nonNil keeps NOT NULL bytea columns honest: pgx encodes a nil slice
@@ -55,7 +80,12 @@ func statusStrings(from []Status) []string {
 var terminalSet = []Status{StatusCompleted, StatusFailed, StatusCanceled}
 
 func (s *PGStore) CreateWorkflow(ctx context.Context, w Workflow) error {
-	_, err := s.pool.Exec(ctx, `
+	tx, err := beginTenantTx(ctx, s.pool, w.Tenant)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	_, err = tx.Exec(ctx, `
 INSERT INTO durable_workflows
   (tenant_id, id, kind, version, status, next_step, attempts, input, wait_chan, wait_timer)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
@@ -68,7 +98,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 		}
 		return fmt.Errorf("durable: pg create: %w", err)
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 const workflowColumns = `
@@ -92,7 +122,12 @@ func scanWorkflow(row pgx.Row) (Workflow, error) {
 }
 
 func (s *PGStore) GetWorkflow(ctx context.Context, tenant, id string) (Workflow, error) {
-	return scanWorkflow(s.pool.QueryRow(ctx,
+	tx, err := beginTenantTx(ctx, s.pool, tenant)
+	if err != nil {
+		return Workflow{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	return scanWorkflow(tx.QueryRow(ctx,
 		`SELECT `+workflowColumns+` FROM durable_workflows WHERE tenant_id = $1 AND id = $2`,
 		tenant, id))
 }
@@ -102,10 +137,10 @@ func (s *PGStore) GetWorkflow(ctx context.Context, tenant, id string) (Workflow,
 // fence, then from-set miss. The re-read only classifies, never
 // re-decides (a concurrent transition between the two must not flip
 // the verdict).
-func (s *PGStore) classifyGuarded(ctx context.Context, tenant, id string, fence int64) error {
+func (s *PGStore) classifyGuardedTx(ctx context.Context, tx pgx.Tx, tenant, id string, fence int64) error {
 	var status string
 	var stored int64
-	err := s.pool.QueryRow(ctx,
+	err := tx.QueryRow(ctx,
 		`SELECT status, fence_generation FROM durable_workflows WHERE tenant_id = $1 AND id = $2`,
 		tenant, id).Scan(&status, &stored)
 	if err != nil {
@@ -128,7 +163,12 @@ func (s *PGStore) InstallFence(ctx context.Context, tenant, id string, gen int64
 	// lost-response retry); older never overwrites newer. Concurrent
 	// installers serialize on the row lock; READ COMMITTED re-checks
 	// the predicate per version, so all converge on the max.
-	tag, err := s.pool.Exec(ctx,
+	tx, err := beginTenantTx(ctx, s.pool, tenant)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx,
 		`UPDATE durable_workflows SET fence_generation = $1, updated_at = now()
 WHERE tenant_id = $2 AND id = $3 AND fence_generation <= $1`,
 		gen, tenant, id)
@@ -137,7 +177,7 @@ WHERE tenant_id = $2 AND id = $3 AND fence_generation <= $1`,
 	}
 	if tag.RowsAffected() == 0 {
 		var stored int64
-		err := s.pool.QueryRow(ctx,
+		err := tx.QueryRow(ctx,
 			`SELECT fence_generation FROM durable_workflows WHERE tenant_id = $1 AND id = $2`,
 			tenant, id).Scan(&stored)
 		if err != nil {
@@ -151,23 +191,27 @@ WHERE tenant_id = $2 AND id = $3 AND fence_generation <= $1`,
 		// necessarily newer than gen.
 		return ErrStaleTurn
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 func (s *PGStore) CompareAndSwapStatus(ctx context.Context, tenant, id string, fence int64, from []Status, to Status) error {
 	// Terminal rows refuse ALL transitions (even from-set matches):
 	// the absorbing guard mirrors MemoryStore exactly (live-found:
 	// without it a CAS from [completed] succeeded on pg).
+	tx, err := beginTenantTx(ctx, s.pool, tenant)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	var tag pgconn.CommandTag
-	var err error
 	if fence == FenceSupervisory {
 		// Operator authority: skip the match, leave the fence alone.
-		tag, err = s.pool.Exec(ctx, `
+		tag, err = tx.Exec(ctx, `
 UPDATE durable_workflows SET status = $1, updated_at = now()
 WHERE tenant_id = $2 AND id = $3 AND status = ANY($4) AND status <> ALL($5)`,
 			string(to), tenant, id, statusStrings(from), statusStrings(terminalSet))
 	} else {
-		tag, err = s.pool.Exec(ctx, `
+		tag, err = tx.Exec(ctx, `
 UPDATE durable_workflows SET status = $1, updated_at = now()
 WHERE tenant_id = $2 AND id = $3 AND status = ANY($4) AND status <> ALL($5)
   AND fence_generation = $6`,
@@ -177,13 +221,13 @@ WHERE tenant_id = $2 AND id = $3 AND status = ANY($4) AND status <> ALL($5)
 		return fmt.Errorf("durable: pg cas: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return s.classifyGuarded(ctx, tenant, id, fence)
+		return s.classifyGuardedTx(ctx, tx, tenant, id, fence)
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 func (s *PGStore) Checkpoint(ctx context.Context, tenant, id string, fence int64, next, expected int, status Status, step StepRecord) error {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := beginTenantTx(ctx, s.pool, tenant)
 	if err != nil {
 		return fmt.Errorf("durable: pg checkpoint begin: %w", err)
 	}
@@ -233,8 +277,13 @@ ON CONFLICT (tenant_id, workflow_id, name) DO UPDATE SET
 }
 
 func (s *PGStore) IncrementAttempts(ctx context.Context, tenant, id string, fence int64) (int, error) {
+	tx, err := beginTenantTx(ctx, s.pool, tenant)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	var n int
-	err := s.pool.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 UPDATE durable_workflows SET attempts = attempts + 1, updated_at = now()
 WHERE tenant_id = $1 AND id = $2 AND fence_generation = $3 RETURNING attempts`,
 		tenant, id, fence).Scan(&n)
@@ -243,7 +292,7 @@ WHERE tenant_id = $1 AND id = $2 AND fence_generation = $3 RETURNING attempts`,
 			// Missing row vs fence mismatch: classify like CAS (no
 			// from-set here, so non-terminal present means stale).
 			var stored int64
-			cerr := s.pool.QueryRow(ctx,
+			cerr := tx.QueryRow(ctx,
 				`SELECT fence_generation FROM durable_workflows WHERE tenant_id = $1 AND id = $2`,
 				tenant, id).Scan(&stored)
 			if cerr != nil {
@@ -256,6 +305,9 @@ WHERE tenant_id = $1 AND id = $2 AND fence_generation = $3 RETURNING attempts`,
 		}
 		return 0, fmt.Errorf("durable: pg attempts: %w", err)
 	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
 	return n, nil
 }
 
@@ -263,8 +315,13 @@ WHERE tenant_id = $1 AND id = $2 AND fence_generation = $3 RETURNING attempts`,
 // channel with its consume-time pointer (id order = consume order:
 // consume takes the oldest id, so the greatest consumed id is latest).
 func (s *PGStore) LastConsumedSignal(ctx context.Context, tenant, id, channel string) ([]byte, int, bool, error) {
+	tx, err := beginTenantTx(ctx, s.pool, tenant)
+	if err != nil {
+		return nil, 0, false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	var one int
-	err := s.pool.QueryRow(ctx,
+	err = tx.QueryRow(ctx,
 		`SELECT 1 FROM durable_workflows WHERE tenant_id = $1 AND id = $2`,
 		tenant, id).Scan(&one)
 	if err != nil {
@@ -275,7 +332,7 @@ func (s *PGStore) LastConsumedSignal(ctx context.Context, tenant, id, channel st
 	}
 	var payload []byte
 	var step int
-	err = s.pool.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 SELECT payload, consumed_at_step FROM durable_signals
 WHERE tenant_id = $1 AND workflow_id = $2 AND channel = $3 AND consumed
 ORDER BY id DESC LIMIT 1`, tenant, id, channel).Scan(&payload, &step)
@@ -289,7 +346,15 @@ ORDER BY id DESC LIMIT 1`, tenant, id, channel).Scan(&payload, &step)
 }
 
 func (s *PGStore) InsertSignal(ctx context.Context, tenant string, rec SignalRecord) error {
-	return insertSignal(ctx, s.pool, tenant, rec)
+	tx, err := beginTenantTx(ctx, s.pool, tenant)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := insertSignal(ctx, tx, tenant, rec); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // InsertSignalTx records a signal inside an existing transaction
@@ -298,6 +363,17 @@ func (s *PGStore) InsertSignal(ctx context.Context, tenant string, rec SignalRec
 func InsertSignalTx(ctx context.Context, tx pgx.Tx, tenant string, rec SignalRecord) error {
 	if tx == nil {
 		return fmt.Errorf("durable: tx required")
+	}
+	// G2-06: the caller-owned tx must already be tenant-armed
+	// for THIS tenant (armed by setupTx/InTenantTx at the
+	// composition root) — a mismatched or unarmed tx fails
+	// closed here instead of silently writing unscoped rows.
+	var armed string
+	if err := tx.QueryRow(ctx, `SELECT current_setting('app.tenant_id', true)`).Scan(&armed); err != nil {
+		return fmt.Errorf("durable: pg signal: tenant arm check: %w", err)
+	}
+	if armed != tenant {
+		return fmt.Errorf("durable: pg signal: tx armed for %q, want %q (fail-closed)", armed, tenant)
 	}
 	return insertSignal(ctx, tx, tenant, rec)
 }
@@ -333,7 +409,7 @@ VALUES ($1, $2, $3, $4)`,
 }
 
 func (s *PGStore) ParkWait(ctx context.Context, tenant, id string, fence int64, channel string, timerAt *time.Time) ([]byte, bool, error) {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := beginTenantTx(ctx, s.pool, tenant)
 	if err != nil {
 		return nil, false, fmt.Errorf("durable: pg park begin: %w", err)
 	}
@@ -447,18 +523,11 @@ func (s *PGStore) DueWakeups(ctx context.Context, now time.Time, grace time.Dura
 	if limit <= 0 {
 		return nil, errors.New("durable: limit must be positive")
 	}
-	// The sweep instant is caller-provided (interface contract), so the
-	// stale-signal cutoff derives from it in Go, not in SQL.
-	sigCutoff := now.Add(-grace)
-	rows, err := s.pool.Query(ctx, `
-SELECT `+workflowColumns+` FROM durable_workflows w
-WHERE w.status = 'waiting'
-  AND (w.wait_timer <= $1 OR EXISTS (
-    SELECT 1 FROM durable_signals s
-    WHERE s.tenant_id = w.tenant_id AND s.workflow_id = w.id
-      AND NOT s.consumed AND s.created_at <= $2))
-ORDER BY w.wait_timer NULLS LAST, w.id ASC
-LIMIT $3`, now, sigCutoff, limit)
+	// The grace window is applied inside the definer function
+	// (cutoff = now - grace in SQL).
+	// G2-06: system-wide sweep via SECURITY DEFINER candidate
+	// function (dedicated sweep owner; app role EXECUTE-only).
+	rows, err := s.pool.Query(ctx, `SELECT * FROM miniapp_sweep.due_wakeups($1, $2::interval, $3)`, now, grace, limit)
 	if err != nil {
 		return nil, fmt.Errorf("durable: pg due: %w", err)
 	}
@@ -481,11 +550,7 @@ func (s *PGStore) StuckWorkflows(ctx context.Context, olderThan time.Time, limit
 	if limit <= 0 {
 		return nil, errors.New("durable: limit must be positive")
 	}
-	rows, err := s.pool.Query(ctx, `
-SELECT `+workflowColumns+` FROM durable_workflows
-WHERE status = 'running' AND updated_at < $1
-ORDER BY updated_at ASC, id ASC
-LIMIT $2`, olderThan, limit)
+	rows, err := s.pool.Query(ctx, `SELECT * FROM miniapp_sweep.stuck_workflows($1, $2)`, olderThan, limit)
 	if err != nil {
 		return nil, fmt.Errorf("durable: pg stuck: %w", err)
 	}
@@ -505,7 +570,12 @@ LIMIT $2`, olderThan, limit)
 }
 
 func (s *PGStore) AdoptVersion(ctx context.Context, tenant, id, version string) error {
-	tag, err := s.pool.Exec(ctx, `
+	tx, err := beginTenantTx(ctx, s.pool, tenant)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `
 UPDATE durable_workflows SET version = $1, status = 'pending', updated_at = now()
 WHERE tenant_id = $2 AND id = $3 AND status = 'held'`,
 		version, tenant, id)
@@ -514,7 +584,7 @@ WHERE tenant_id = $2 AND id = $3 AND status = 'held'`,
 	}
 	if tag.RowsAffected() == 0 {
 		var status string
-		err := s.pool.QueryRow(ctx,
+		err := tx.QueryRow(ctx,
 			`SELECT status FROM durable_workflows WHERE tenant_id = $1 AND id = $2`,
 			tenant, id).Scan(&status)
 		if err != nil {
@@ -525,11 +595,16 @@ WHERE tenant_id = $2 AND id = $3 AND status = 'held'`,
 		}
 		return ErrBadTransition
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 func (s *PGStore) ListSteps(ctx context.Context, tenant, id string) ([]StepRecord, error) {
-	rows, err := s.pool.Query(ctx, `
+	tx, err := beginTenantTx(ctx, s.pool, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	rows, err := tx.Query(ctx, `
 SELECT workflow_id, name, status, result, error, attempts, updated_at
 FROM durable_steps WHERE tenant_id = $1 AND workflow_id = $2 ORDER BY name`,
 		tenant, id)

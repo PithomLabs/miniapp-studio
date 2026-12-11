@@ -83,7 +83,7 @@ plus the single next owner action.
 ## 4. Execution and verification
 
 - Prefer repository-provided workflows: `task --list` first, then
-  the narrowest target that fits (`kernel:test`, `mcp:test`,
+  the narrowest target that fits (`kernel:test`, `dev:check`,
   `dev:test`, area gates). Ad-hoc shell is for probing, not for
   procedures anyone must repeat.
 - Verify your own work by executing it: build, run the affected
@@ -117,9 +117,12 @@ things; never blur them:
 - **Human-owned (explicit approval or owner terminal required):**
   live Neon/Fly mutations, provisioning, credential issuance/
   rotation/revocation, model-spend runs, dashboard-only
-  configuration, MFA-bound steps, commits, pushes, tags, deploys,
+  configuration, MFA-bound steps, pushes, tags, deploys,
   worktree/container teardown, and any ratification gate
   ("I'll check before you continue" defers everything past it).
+  (Commits exception, owner-approved 2026-12-11: focused
+  per-card commits are agent-autonomous under the AGENTS.md
+  standing mandate §6; all other items above unchanged.)
 - Never bypass an authorization or security boundary to keep
   moving: no synthesized credentials, no privilege escalation, no
   re-running a refused action under different flags, no silent

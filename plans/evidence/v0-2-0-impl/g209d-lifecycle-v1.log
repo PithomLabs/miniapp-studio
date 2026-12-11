@@ -1,0 +1,36 @@
+# G2-09d lifecycle composition + readiness probe — evidence v1
+
+Base: 4a1840a (vision/v02-impl, after observability slice)
+Audit: G2-09 remainder explore pass (session record)
+
+## Changes
+
+1. t1/httpbound: Server.HandleReady(ready func() bool)
+   registers GET /readyz (200 "ready" / 503 "not ready") —
+   wire to lifecycle.Manager.Ready at composition roots so
+   readiness is true only post-start and false from drain
+   begin (§25.6.7). Test: TestReadyHandler PASS (503 before,
+   200 after flip).
+2. execb lifecycle composition test
+   (TestLifecycleCompositionOrder PASS PG18): Manager +
+   fake Runner (t1river.Runner seam) + real pool proving
+   §25.6.6 order: starters run (runner launched) -> Ready/
+   Claim gate -> Drain: stop-intake BEFORE runner-stop
+   BEFORE pool-close; Ready/Claim false after drain; pool
+   really closed (Ping fails). Real t1river.Runner drain
+   proof remains its live_test (existing).
+
+## Gates
+
+- httpbound ready test PASS hermetic; composition PASS PG18
+  disposable (0.01s, synchronization via event-count poll
+  with deadline — initial len>=2 race caught and fixed to
+  wait for runner-start event).
+- runtime:test pin curated (+1 skip composition leg).
+
+## Status
+
+G2-09d LANDED. Remaining G2-09: none scoped beyond
+evidence-backed typed operations (zero prod Capability impls
+— honest inventory in closeout); catalog (G3-08) and Fly
+lifecycle (G4) own the rest. Next: G2-03 Registry slice.

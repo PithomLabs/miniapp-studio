@@ -1,0 +1,72 @@
+# G0-10 — Capability preservation audit vs HEAD (V3)
+
+Date: 2026-12-11. Branch: vision/v02-impl @ ad5fe69.
+Card: V0-G0-10 (plan §19): inventory capability/, transitive deps,
+public contracts, CapabilityRef consumers, primitives users,
+callers, tests, Skills, manifest/spec fields, policy bindings.
+Record responsibility-level RETAIN/REPLACE/EXTRACT/REMOVE/DEFER.
+All findings observed against HEAD (historical P6-A/B evidence
+revalidated, not assumed).
+
+## 1. Removed package inventory (from git @ 5335058)
+
+capability/{capability,capability_test,db_test}.go. Public API:
+Entry/Snapshot/SourceProvenance shapes; ToolLister/DeclaredTool/
+DefaultToolLister (tool manifest); AttestationReader/Service/New
+(DB-backed snapshot service). Transitive deps: attest/, fly/,
+receipts/, store/, tools/, pgx. Sole importer: cmd/studio/
+devrefresh.go (capability-refresh verb — itself deleted in A2).
+
+## 2. Disposition map (verified)
+
+- Availability shapes → EXTRACTED byte-identical to connector/
+  availability.go (Entry/Snapshot diff-verified identical this
+  pass; SourceProvenance likewise by A1b construction + roundtrip
+  test). Canonical survivor: connector/availability.go.
+- Staleness/attestation-join rules → REPLACED by pure narrowed
+  rules: Snapshot.IsStale + JoinAttested + minimal Attestation
+  claim (NEW in A1b — no old-code counterpart; old join lived
+  inside Service). Covered by availability tests (states, stale,
+  join, roundtrip).
+- ToolLister/registry → REMOVED (tools/ deleted; zero refs repo-
+  wide, observed). G3-08 catalog is greenfield, not this.
+- Service/persistence/refresh → REMOVED (store/attest/tools
+  deleted; sole caller devrefresh.go deleted). Zero refs observed.
+- Live attestation production → DEFERRED to G2-08 (no producer
+  post-A2; JoinAttested consumes supplied claims; fly.
+  ConnectorManager survives for adapter duty, decoupled).
+- sdk.CapabilityRef → RETAINED (untouched; ~19 consumer files in
+  sdk + runtime/fx + runtime/execb, incl. tests). No MiniappSpec/
+  Skills/manifest coupling beyond sdk surface.
+- spec/primitives.go registry → RETAINED (users: spec-internal
+  only — validate.go + primitives.go; zero submodule users).
+- MiniappSpec Capabilities section → RETAINED (spec/types.go +
+  admit/classbind.go Operations consumption + admit/derived.go
+  bindings — V3 §27.2 machinery present).
+- Skills: zero capability refs (no Skill migration needed).
+- policy/: no capability refs (EX registry is G3-01 work).
+
+## 3. Absence + safety (observed)
+
+- `capability/` absent from tree; zero `miniapp-studio/capability`
+  references anywhere (code, tests, fixtures, docs).
+- Removed symbols (ToolLister/DeclaredTool/Service/New/
+  AttestationReader/DefaultToolLister): zero references.
+- Replacement tests green: availability (4) + registry (3) in
+  hermetic/P7 suites (connector/ has no DB legs).
+- No destructive-removal precondition violated: every retained
+  responsibility maps above to survivor + tests; nothing lost
+  its sole implementation (service/registry had zero callers).
+
+## 4. Verdict + handoffs
+
+G0-10 PASS: no remediation, no blocked removal. Handoffs (not
+defects): attestation production → G2-08; catalog → G3-08;
+contract ratification + freeze → G1-11 → G1-05 (in that order).
+
+## Gates (observed)
+
+- Read-only audit (no code changes): repo greps + git archaeology
+  + struct diffs, all cited above. P7/hermetic carry (tree
+  unchanged since G1-04 exit green apart from committed G0-08
+  docs + this log).

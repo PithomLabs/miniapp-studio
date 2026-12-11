@@ -14,12 +14,29 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
 
 	"github.com/PithomLabs/miniapp-studio/secrets"
 )
+
+// redactDSN rewrites err so a wrapped library error can never echo DSN
+// credential material back to the operator's terminal. F13 pins this.
+// The error chain is preserved untouched when nothing needed redacting;
+// a redacted error is necessarily flattened, because the wrapped text
+// itself held the secret. Span collection lives in secrets so dbenv
+// redacts at the source too.
+// (v0.2.0 G0: relocated verbatim from the removed migrate.go; used by
+// collectFingerprint and covered by poolredact_test.go.)
+func redactDSN(err error, dsn string) error {
+	msg := err.Error()
+	if redacted := secrets.RedactDSNText(msg, dsn); redacted != msg {
+		return errors.New(redacted)
+	}
+	return err
+}
 
 // loadCLISecret resolves one CLI secret. name is the canonical env var
 // name, flagName names the --*-file flag for diagnostics (e.g.

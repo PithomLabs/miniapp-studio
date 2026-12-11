@@ -9,17 +9,17 @@ func TestCheckMachinesFence(t *testing.T) {
 	// The secrets wrapper importing the parent: allowed.
 	ok := CheckMachinesFence([]PackageImports{
 		{Dir: "fly/machines/secrets", Imports: []string{MachinesAdapterImport}},
-		{Dir: "server", Imports: []string{"fmt"}},
+		{Dir: "broker", Imports: []string{"fmt"}},
 	}, cfg)
 	if len(ok) != 0 {
 		t.Fatalf("allowed imports flagged: %+v", ok)
 	}
-	// Random server code importing the adapter: denied.
+	// Random core code importing the adapter: denied.
 	bad := CheckMachinesFence([]PackageImports{
-		{Dir: "server", Imports: []string{MachinesAdapterImport}},
+		{Dir: "broker", Imports: []string{MachinesAdapterImport}},
 	}, cfg)
 	if len(bad) != 1 || bad[0].Rule != "machines-fence" {
-		t.Fatalf("adapter import from server not flagged: %+v", bad)
+		t.Fatalf("adapter import from broker not flagged: %+v", bad)
 	}
 	// Deploy code importing the secrets surface: denied until
 	// W7 allowlists its dirs (default-deny, no preemption).

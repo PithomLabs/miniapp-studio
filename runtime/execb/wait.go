@@ -102,6 +102,10 @@ func (h *Host) waitTimeoutCheck(fc *flowStepCtx, signal string) (bool, time.Time
 		return false, time.Time{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", fc.tenant); err != nil {
+		return false, time.Time{}, err
+	}
+
 	var now time.Time
 	if err := tx.QueryRow(ctx, `SELECT now()`).Scan(&now); err != nil {
 		return false, time.Time{}, err
@@ -163,7 +167,7 @@ func (h *Host) waitPark(fc *flowStepCtx, site, signal string) error {
 	stepID := waitSignalStepID(fc.tenant, fc.op, fc.key, signal)
 	ctx := fc.ctx
 	// Fast path: already armed (re-park — first-arms-wins).
-	if _, found, err := readMarker(ctx, h.pool, stepID); err != nil {
+	if _, found, err := readMarker(ctx, h.pool, fc.tenant, stepID); err != nil {
 		return err
 	} else if found {
 		return nil
@@ -198,6 +202,9 @@ func (h *Host) armWaitTx(ctx context.Context, fc *flowStepCtx, sig *boundSignal,
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", fc.tenant); err != nil {
+		return err
+	}
 	var now time.Time
 	if err := tx.QueryRow(ctx, `SELECT now()`).Scan(&now); err != nil {
 		return err

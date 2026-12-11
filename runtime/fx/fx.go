@@ -15,15 +15,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/PithomLabs/miniapp-studio/connector"
 	"github.com/PithomLabs/miniapp-studio/kernel/authz"
 	"github.com/PithomLabs/miniapp-studio/kernel/journal"
 	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
 	"github.com/PithomLabs/miniapp-studio/kernel/retry"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
 	"github.com/PithomLabs/miniapp-studio/sdk/policy"
+	"github.com/PithomLabs/miniapp-studio/t1/observe"
 	"github.com/PithomLabs/miniapp-studio/wireschema"
 )
 
@@ -85,6 +89,27 @@ type Driver struct {
 	Clock  retry.Clock
 	Sleep  retry.Sleeper
 	Lease  time.Duration
+	// Budgets gates cost-bearing sends (nil = unchecked).
+	Budgets BudgetChecker
+	// Minter mints per-send credentials when bound (nil =
+	// legacy unauthenticated compatibility mode; a configured
+	// minter makes binding omission fail closed — see
+	// credential.go). Registered via BindCredentials.
+	Minter CredentialMinter
+	// credBindings maps canonical capability ID to its
+	// registered CredentialBinding (nil = none registered).
+	credBindings map[string]CredentialBinding
+	// Business optionally gates credentialed sends on host
+	// business authorization (G2-08; nil = no-op).
+	Business BusinessAuthorizer
+	// Connections optionally resolves spec connection IDs to
+	// provider records for the G2-03 cross-check (nil = no
+	// registry bound, binding Provider trusted as-is).
+	Connections connector.Registry
+	// descriptors maps canonical capability ID to its
+	// registered connector.Descriptor (G2-03 runtime gate;
+	// nil = none registered → credentialed sends fail closed).
+	descriptors map[string]connector.Descriptor
 	// capResp maps capability ID → deployed Resp wireschema
 	// (F-04: bind-time truth for erased replay comparisons;
 	// wire-up only — reads are turn-concurrent, writes never).
@@ -159,7 +184,44 @@ const DefaultLeaseTTL = 5 * time.Second
 // retries happen only via restore redrive (denied→restored) or
 // operator action. K7 bounds the inner tries; the outer flow is
 // strictly bounded (one reconcile-driven extra attempt max).
+// Execute runs one logical Effect invocation with observability
+// framing (G2-09c): a span + terminal outcome event carrying
+// correlation + sanitized attrs (tenant/op/capability/site/
+// effect/outcome-class). Nil-safe without observe.Setup (the
+// facade records nothing and changes no behavior); audit/
+// journal evidence remains the authoritative record —
+// telemetry never substitutes for it.
 func Execute[Req, Resp any](ctx context.Context, d *Driver, conn *Conn, call Call[Req, Resp]) (Resp, error) {
+	capID := ""
+	if call.Cap != nil {
+		capID = call.Cap.Ref().ID
+	}
+	ctx, sp := observe.Start(ctx, "fx.execute",
+		observe.S("tenant", call.Tenant), observe.S("operation", call.Op),
+		observe.S("capability", capID), observe.S("site", call.Site),
+		observe.S("effect_id", call.Key))
+	defer sp.End()
+	resp, err := execute(ctx, d, conn, call)
+	outcome := "ok"
+	if err != nil {
+		var held *HeldError
+		var failed *FailedError
+		switch {
+		case errors.As(err, &held):
+			outcome = "held"
+		case errors.As(err, &failed):
+			outcome = "failed"
+		default:
+			outcome = "error"
+		}
+	}
+	observe.Emit(ctx, "fx.execute.outcome",
+		observe.S("outcome", outcome), observe.S("effect_id", call.Key),
+		observe.S("capability", capID))
+	return resp, err
+}
+
+func execute[Req, Resp any](ctx context.Context, d *Driver, conn *Conn, call Call[Req, Resp]) (Resp, error) {
 	var zero Resp
 	if d == nil || conn == nil {
 		return zero, fmt.Errorf("fx: driver and connection required")
@@ -179,6 +241,21 @@ func Execute[Req, Resp any](ctx context.Context, d *Driver, conn *Conn, call Cal
 	}
 	if err := checkDecl(call); err != nil {
 		return zero, err
+	}
+	if err := checkCapID(call); err != nil {
+		return zero, err
+	}
+	// G2-08 forged-identity fence: the permission subject and
+	// the executing actor are two names for the same trusted
+	// principal in every host wiring (execb builds Perm from
+	// the intake principal). A mismatch means one of them was
+	// forged or mis-bound — grants would evaluate one identity
+	// while the journal/audit trail another. Refuse at entry,
+	// before limits/journal/dispatch. Empty Subject keeps the
+	// legacy bare-driver shape (subject resolves to Actor
+	// downstream, as before).
+	if call.Perm.Subject != "" && call.Actor != "" && call.Perm.Subject != call.Actor {
+		return zero, fmt.Errorf("fx: identity mismatch: Perm.Subject %q != Actor %q (fail-closed, G2-08)", call.Perm.Subject, call.Actor)
 	}
 	op := minirun.Key{Tenant: call.Tenant, Namespace: call.Op, Key: call.Key}
 	spec := minirun.EffectSpec{Op: op, Perm: call.Perm, Actor: call.Actor, Lease: d.Lease}
@@ -204,11 +281,25 @@ func Execute[Req, Resp any](ctx context.Context, d *Driver, conn *Conn, call Cal
 		}
 		return zero, rerr
 	}
+	// Dispatch gate (G1-01): only a NotDispatched identity claims
+	// the handoff; Dispatched replays without re-dispatching;
+	// Dispatching/Unknown hold for reconcile-first. The gate sits
+	// after all pre-handoff checks (identity/uses/decl/limits/
+	// restore) and immediately before the engine invocation, so
+	// the Dispatching claim brackets exactly the handoff attempt.
+	if gerr := dispatchGate(ctx, d.Pool, call.Tenant, call.Op, call.Key, call.Actor); gerr != nil {
+		return zero, gerr
+	}
 	attempt := func(minirun.AttemptCtx) (string, string, error) {
 		_, outcome, evidence, err := d.runAttemptLoop(ctx, conn, call, op)
 		return outcome, evidence, err
 	}
-	switch derr := minirun.DoEffect(ctx, d.Stores, spec, attempt); {
+	derr := minirun.DoEffect(ctx, d.Stores, spec, attempt)
+	// The attempt reached the engine (any outcome, including held
+	// and failed): record the handoff. Best-effort — marking never
+	// overrides the execution outcome (see finishDispatch).
+	finishDispatch(ctx, d.Pool, call.Tenant, call.Op, call.Key, call.Actor, doEffectReceipt(derr))
+	switch {
 	case derr == nil:
 		return d.recordedResponse[Resp](ctx, op) // fresh confirm or replay, uniform
 	default:
@@ -225,6 +316,30 @@ func Execute[Req, Resp any](ctx context.Context, d *Driver, conn *Conn, call Cal
 		}
 		return zero, d.mapDoEffectError(derr)
 	}
+}
+
+// doEffectReceipt renders the handoff outcome class for dispatch
+// evidence (classes only — never request/response bytes).
+func doEffectReceipt(derr error) string {
+	if derr == nil {
+		return "doeffect-ok"
+	}
+	var unknown *minirun.EffectUnknownError
+	if errors.As(derr, &unknown) {
+		return "doeffect-unknown"
+	}
+	var failed *minirun.EffectFailedError
+	if errors.As(derr, &failed) {
+		return "doeffect-failed"
+	}
+	if errors.Is(derr, authz.ErrDenied) {
+		return "doeffect-denied"
+	}
+	var inprog *minirun.EffectInProgressError
+	if errors.As(derr, &inprog) {
+		return "doeffect-inprogress"
+	}
+	return "doeffect-error"
 }
 
 // mapDoEffectError classifies non-unknown DoEffect outcomes:
@@ -259,6 +374,40 @@ func (d *Driver) mapDoEffectError(derr error) error {
 // would hit InProgress; redelivery past lease expiry adopts and
 // proceeds. Anything else holds.
 func (d *Driver) reconcileOnce[Req, Resp any](ctx context.Context, conn *Conn, call Call[Req, Resp], op minirun.Key, spec minirun.EffectSpec, unknownEvidence string) error {
+	// P13-01 authorized-path credentialed reconcile (G2-09):
+	// adapter Reconcile runs OUTSIDE oneProviderTry, so it
+	// previously bypassed grant/Mint/Consume/budget entirely.
+	// Now a credentialed binding routes reconcile through the
+	// same per-send sequence (budget gate -> descriptor/
+	// business gates inside mintAndConsume -> fresh Mint +
+	// Consume under a reconcile-scoped intent -> injection
+	// carrier). Any refusal fails closed BEFORE the adapter
+	// is invoked — no unauthenticated reconcile traffic.
+	// Non-credentialed and unmintered (legacy) paths are
+	// unchanged. Spend is NOT recorded for reconcile reads
+	// (RecordSpend lives only on the applied-send path).
+	if d.Minter != nil && call.Cap != nil {
+		if b, bound := d.credentialBinding(call.Cap.Ref().ID); bound && b.Kind == BindingCredentialed {
+			capID := call.Cap.Ref().ID
+			if d.Budgets != nil {
+				if berr := d.Budgets.CheckBudget(ctx, call.Tenant, capID); berr != nil {
+					return &HeldError{Reason: "reconcile failed",
+						Evidence: "unknown: " + unknownEvidence + "; credentialed reconcile budget refused: " + berr.Error()}
+				}
+			}
+			seq, serr := d.nextAttemptSeq(ctx, op)
+			if serr != nil {
+				return &HeldError{Reason: "reconcile failed",
+					Evidence: "unknown: " + unknownEvidence + "; credentialed reconcile seq unreadable: " + serr.Error()}
+			}
+			cctx, _, evidence, ok := d.mintAndConsume(ctx, call, seq, capID, b)
+			if !ok {
+				return &HeldError{Reason: "reconcile failed",
+					Evidence: "unknown: " + unknownEvidence + "; credentialed reconcile refused: " + evidence}
+			}
+			ctx = cctx
+		}
+	}
 	eid := sdk.EffectID(call.Key)
 	got, outcome, err := call.Cap.Reconcile(ctx, conn, call.Req, eid)
 	if err != nil {
@@ -499,12 +648,28 @@ func (d *Driver) retentionHold(ctx context.Context, op minirun.Key, decl sdk.Cap
 	}
 	var first *time.Time
 	var priors int
+	var expired bool
 	// M-04: the no-send marker is the shared const (parameterized
 	// — never re-typed; TestNoSendMarkerPinned guards drift).
-	err := d.Pool.QueryRow(ctx, `SELECT MIN(created_at), count(*) FILTER (
+	// G2-06: kernel_attempts is RLS-protected (kernel step 1) —
+	// read inside the tenant-armed tx.
+	err := pgutil.InTenantTx(ctx, d.Pool, op.Tenant, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT MIN(created_at), count(*) FILTER (
 WHERE state <> 'ATTEMPTING' AND close_evidence NOT LIKE $4)
 FROM kernel_attempts WHERE tenant = $1 AND namespace = $2 AND op = $3`,
-		op.Tenant, op.Namespace, op.Key, "%"+noSendMarker+"%").Scan(&first, &priors)
+			op.Tenant, op.Namespace, op.Key, "%"+noSendMarker+"%").Scan(&first, &priors); err != nil {
+			return err
+		}
+		if first == nil {
+			return nil
+		}
+		windowSecs := float64(ret.Window) / 1e9
+		if qerr := tx.QueryRow(ctx, `SELECT now() - $1::timestamptz > make_interval(secs => $2)`,
+			first.UTC(), windowSecs).Scan(&expired); qerr != nil {
+			expired = false
+		}
+		return nil
+	})
 	if err != nil {
 		// Unreadable window state fails CLOSED (hold for
 		// redelivery — never resend what can't be verified).
@@ -516,10 +681,7 @@ FROM kernel_attempts WHERE tenant = $1 AND namespace = $2 AND op = $3`,
 	if priors == 0 && !sentThisLoop && !rebid {
 		return false, "" // nothing possibly-sent yet — first send always allowed
 	}
-	var expired bool
-	windowSecs := float64(ret.Window) / 1e9
-	if err := d.Pool.QueryRow(ctx, `SELECT now() - $1::timestamptz > make_interval(secs => $2)`,
-		first.UTC(), windowSecs).Scan(&expired); err != nil || !expired {
+	if !expired {
 		return false, ""
 	}
 	return true, fmt.Sprintf("provider dedup window (%dns) elapsed since first send; reconcile-or-hold (never blind resend)",
@@ -559,6 +721,50 @@ func (d *Driver) oneProviderTry[Req, Resp any](ctx context.Context, conn *Conn, 
 		}
 		return nil, tryUnknown, fmt.Sprintf("authz infra: %v; %s", aerr, noSendMarker)
 	}
+	// Hard-budget gate (G1-04): after authz (denied calls never
+	// spend), before EVERY send (retries included). Exhaustion
+	// maps to tryUnknown — NOT terminal (funding unpauses) and
+	// NOT retryable-now (never hammer a paused budget): the K7
+	// loop holds via Ambiguous and redelivery re-checks. The
+	// noSendMarker proves zero provider contact (this is a
+	// pause, not an ambiguous send — forensics distinguish by
+	// the marker + reason).
+	if d.Budgets != nil {
+		if berr := d.Budgets.CheckBudget(ctx, call.Tenant, call.Cap.Ref().ID); berr != nil {
+			return nil, tryUnknown, fmt.Sprintf("budget exhausted: %v; %s", berr, noSendMarker)
+		}
+	}
+	// Credentialed dispatch (G2-02, amended §B steps 6–9): after
+	// authz + budget, before EVERY send (retries included — each
+	// send mints+consumes fresh under its (EffectID, seq)
+	// intent). Fail-closed rule: with a minter configured
+	// (credentialed mode), a capability WITHOUT an explicit
+	// binding is denied here — omission never silently falls
+	// back to the unauthenticated path. Explicitly
+	// Uncredentialed bindings are the only sanctioned bypass.
+	// With no minter configured (legacy hosts/tests) the
+	// pre-G2-02 path below is unchanged: the documented
+	// compatibility contract.
+	capID := ""
+	if call.Cap != nil {
+		capID = call.Cap.Ref().ID
+	}
+	var credBinding *CredentialBinding
+	if d.Minter != nil {
+		b, bound := d.credentialBinding(capID)
+		if !bound {
+			return nil, tryTerminal, fmt.Sprintf("denied: no credential binding for capability %q (fail-closed: minter configured, binding omitted); %s", capID, noSendMarker)
+		}
+		if b.Kind == BindingCredentialed {
+			cctx, outcome, evidence, ok := d.mintAndConsume(ctx, call, seq, capID, b)
+			if !ok {
+				return nil, outcome, evidence
+			}
+			ctx = cctx
+			bc := b
+			credBinding = &bc
+		}
+	}
 	eid := sdk.EffectID(call.Key)
 	got, cerr := call.Cap.Call(ctx, conn, call.Req, eid)
 	if cerr != nil {
@@ -595,6 +801,18 @@ func (d *Driver) oneProviderTry[Req, Resp any](ctx context.Context, conn *Conn, 
 	env, rerr := envelopeResponse(call.CapID, rshape, raw)
 	if rerr != nil {
 		return nil, tryUnknown, fmt.Sprintf("response envelope failed: %v; outcome recorded-ambiguous", rerr)
+	}
+	// Metered spend recording (G2-02): exactly once per APPLIED
+	// send, after the provider applied — journal CONFIRMED
+	// replay never re-enters this path, so an applied operation
+	// is never re-recorded or re-sent. A recording failure
+	// under-records (budget may over-admit until reconciled by
+	// operators) but must never fail or repeat the applied
+	// call; accepted residual, documented in evidence.
+	if credBinding != nil && credBinding.Metered {
+		if rec, ok := d.Budgets.(SpendRecorder); ok {
+			_ = rec.RecordSpend(ctx, call.Tenant, capID, credBinding.SpendMinor)
+		}
 	}
 	return []byte(env), tryApplied, ""
 }
@@ -673,6 +891,27 @@ func checkUses[Req, Resp any](call Call[Req, Resp]) error {
 		}
 	}
 	return fmt.Errorf("fx: capability %q not in Uses (fail-closed)", want)
+}
+
+// checkCapID enforces P12-M2 identity consistency at the entry
+// boundary (with checkUses/checkDecl, before any journal or
+// dispatch mutation): call.Cap.Ref().ID is the canonical
+// capability identity; a separately-carried CapID, when present,
+// must equal it — two competing authorities are refused. Empty
+// CapID passes unchanged (legacy unframed-envelope and
+// bare-driver compatibility: envelopeResponse keeps consuming
+// CapID exactly as before, and replay fallbacks are untouched).
+func checkCapID[Req, Resp any](call Call[Req, Resp]) error {
+	if call.CapID == "" {
+		return nil
+	}
+	if call.Cap == nil {
+		return fmt.Errorf("fx: CapID %q set without a capability (fail-closed)", call.CapID)
+	}
+	if want := call.Cap.Ref().ID; call.CapID != want {
+		return fmt.Errorf("fx: CapID %q does not match capability Ref ID %q (fail-closed)", call.CapID, want)
+	}
+	return nil
 }
 
 // checkDecl enforces declaration binding: the capability must be

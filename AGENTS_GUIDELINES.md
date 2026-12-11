@@ -52,22 +52,36 @@ These invariants apply to all implementation work unless a later, explicit archi
 
 ### 2.1 Product and tenant boundaries
 
-- Studio is the authoritative multi-tenant control plane and permanent record of business conversations, approvals, builds, artifacts, and deployments.
-- One Studio control plane serves multiple tenants; each tenant may have multiple application workspaces.
-- Each application workspace has a dedicated, long-lived Builder Sprite. Builds reuse that Builder; they do not receive a shared Builder across tenants.
-- An approved application runs in a separate Runtime Sprite. The Runtime Sprite is not a coding environment and must not run the coding agent or Agent Gateway.
-- Users interact with Studio, not directly with Sprite terminals.
-- Studio-to-Sprite communication uses authenticated HTTPS commands and callbacks. Do not introduce a permanent browser-to-Sprite socket.
-- Studio Postgres rows are the source of truth. Sprite files, agent sessions, deduplication records, and outbox entries are execution state that must be reconciled with Studio.
+- Studio is a Go framework plus toolchain and conformance — NOT a
+  hosted control plane. There is no Builder, no Agent Gateway, no
+  hosted agent route (removed in v0.2.0 G0).
+- Exactly two numbered Miniapp application roles: Role 2a
+  (conversational runtime on a dedicated Fly Sprite) and Role 2b
+  (deterministic authority + durable Core on a Fly Machine with
+  app-owned Neon). UI/Edge is presentation/ingress only and
+  non-authoritative. The framework itself is not a role; external
+  coding agents author code in their own environments and are not
+  deployed Miniapp roles.
+- No Studio database exists in v0.2.0. Each Miniapp's Postgres
+  rows (app-owned Neon, Role 2b-operated) are that app's source
+  of truth; execution state (files, sessions, dispatch records)
+  reconciles with them.
+- Users interact with Miniapps. Trusted operator tooling
+  (deploy/bundle + cmd/studio ops verbs) runs in the OPERATOR
+  environment under operator-held tokens — never inside app
+  processes, build artifacts, or Sprite workloads.
 
 ### 2.2 Trust and credential boundaries
 
-- Builder Sprites are execution environments, not trusted holders of production connector credentials.
+- Miniapp runtimes are execution environments, not trusted holders
+  of production connector credentials (scoped refs only).
 - Provider credentials belong to the connector boundary and must be narrowly scoped.
-- An agent must not grant itself permissions, approve its own proposals, or bypass Studio authorization.
+- Connector management credentials and Fly infrastructure
+  credentials belong to the trusted deployer ONLY. They must
+  never appear in Miniapp code, processes, artifacts, Sprite
+  workloads, or coding-agent context.
+- An agent must not grant itself permissions, approve its own proposals, or bypass Miniapp authorization.
 - Clarification, proposal, and authorization are separate operations.
-- Agent Gateway is agent-independent through its adapter contract; OpenCode is the initial adapter. Do not silently bind Studio architecture to OpenCode-specific behavior.
-- The Builder may hold only the minimum scoped credentials required for its authorized Gateway function. It must not receive production connector secrets.
 
 ### 2.3 Exclusive Miniapp application contract
 
@@ -86,7 +100,7 @@ MiniappSpec does not define application architecture, APIs, data models, UI, bus
 
 Human messages are evidence of intent, not automatic authorization. Agent messages provide conversational context and cannot independently establish or change human requirements. An agent interpretation becomes accepted intent only when the human explicitly confirms it.
 
-Tenant identity, authorization, task scope, approvals, execution state, and deployment authority remain owned by the Studio control plane and its authoritative records.
+Tenant identity, authorization, task scope, approvals, execution state, and deployment authority remain owned by each Miniapp's Role 2b Core and its authoritative records; the framework supplies the contracts, primitives, and enforcement hooks — never the business decisions.
 
 Agent instructions alone are not enforcement. Enforce the exclusive Go/Miniapp application contract through the appropriate framework, build, test, admission, and deployment mechanisms.
 
@@ -122,11 +136,11 @@ For every identity and shared resource, document the intended permissions. Inclu
 
 | Actor | Resource | Read | Write/create | Delete/replace | Required denial |
 |---|---|---:|---:|---:|---|
-| Gateway process | Signing key material | Yes | As required for rotation | As authorized | Other tenants' keys |
+| Core process | Signing key material | Yes | As required for rotation | As authorized | Other tenants' keys |
 | Agent process | Signing key material | No | No | No | All key reads and writes |
-| Agent process | Question handoff | Only its authorized answer path | Question submission only | No gateway-owned content | Keys, other builds, gateway state |
-| Gateway process | Question handoff | Yes | Yes | Controlled cleanup | Other tenants' handoff data |
-| Agent process | Answer handoff | Yes, within its build | No gateway impersonation | No gateway-owned files | Other builds and protected paths |
+| Agent process | Question handoff | Only its authorized answer path | Question submission only | No Core-owned content | Keys, other builds, Core state |
+| Core process | Question handoff | Yes | Yes | Controlled cleanup | Other tenants' handoff data |
+| Agent process | Answer handoff | Yes, within its build | No Core impersonation | No Core-owned files | Other builds and protected paths |
 
 This table is illustrative. Replace it with the exact identities, UID/GID values, paths, groups, file types, and modes for the task. Verify both allowed and denied operations under the real identities. A setup script that creates users without applying those identities to the running processes does not establish isolation.
 
@@ -134,9 +148,9 @@ This table is illustrative. Replace it with the exact identities, UID/GID values
 
 - Apply OS identity separation at process creation and service provisioning, not only in setup scripts or documentation.
 - Do not invent unsupported service API fields or assume a platform supports a privilege mechanism.
-- If the required identity drop or privilege boundary cannot be established, fail closed. Never fall back to running the agent with Gateway privileges.
+- If the required identity drop or privilege boundary cannot be established, fail closed. Never fall back to running the agent with Core privileges.
 - Set supplementary groups deliberately and verify effective UID, GID, and groups from the spawned process.
-- Verify actual denied access (for example, `EACCES` when the agent attempts to read Gateway keys) as well as permitted handoff operations.
+- Verify actual denied access (for example, `EACCES` when the agent attempts to read Core keys) as well as permitted handoff operations.
 - Treat a fake-backed refusal/plumbing test as useful unit evidence, not proof of a real privilege drop. Record the live proof as a separate gate when the environment is available.
 
 ### 3.4 Verify permissions across the entire lifecycle
@@ -193,7 +207,7 @@ Concurrency and failure recovery are security concerns whenever commands can cau
 
 ### 5.1 Model the state machine before coding
 
-For each command, session, build, callback, and outbox item, enumerate:
+For each command, session, build, callback, and dispatch item, enumerate:
 
 - valid states and transitions;
 - which component owns each transition;
@@ -208,20 +222,20 @@ Do not infer success from a progress message or a partially completed operation.
 ### 5.2 Claim work before dispatch
 
 - Use durable atomic claims before dispatching work that must not execute twice.
-- Use in-process mutexes or singleflight only as additional coordination; they do not replace durable claims across process restarts or multiple Gateway instances.
+- Use in-process mutexes or singleflight only as additional coordination; they do not replace durable claims across process restarts or multiple worker/supervisor instances.
 - Define lock ordering and prove that it cannot deadlock.
 - Fence stale turns, commands, and session updates at the component that owns the state.
 - Reject the same idempotency/message identifier when reused with a different payload or identity.
 
 ### 5.3 Treat ambiguous crash outcomes as indeterminate
 
-**Never automatically drop a stale in-progress claim merely because the Gateway restarted.** A crash may occur after an agent performed work or emitted an event but before the Gateway persisted command completion.
+**Never automatically drop a stale in-progress claim merely because the supervisor/worker restarted.** A crash may occur after work was performed or an event emitted but before command completion was persisted.
 
 Use this rule:
 
 - Drop a claim only when the system can prove dispatch never began and no child process was started.
 - If a process may have started, or its events may already have reached durable storage or an external recipient, mark the outcome **indeterminate**.
-- Reconcile the process, persisted events, outbox, and Studio state before deciding the next action.
+- Reconcile the process, persisted events, dispatch records, and Miniapp state before deciding the next action.
 - Do not blindly relaunch the same logical command from an indeterminate state.
 - Use an explicit authorized recovery operation, with a new fenced turn or invocation identity, when work must continue.
 - Preserve a stable logical event/message identity so duplicate delivery can be recognized without pretending the side effect itself ran exactly once.
@@ -259,13 +273,13 @@ The honest target is at-most-once dispatch with explicit reconciliation and reco
 
 ### 6.2 Make provisioning non-disruptive by default
 
-For shared, long-lived Builder services:
+For shared, long-lived provisioned services:
 
 - Create the service only when absent.
 - Preserve an existing healthy service and any active sessions.
 - Treat service-inspection errors and unhealthy states as explicit failures requiring diagnosis; do not delete/recreate automatically.
 - Make upgrades an explicit guarded operation, with binary identity/digest checks and an active-session policy.
-- Coordinate concurrent provisioning across all actors that can provision the same Sprite. A process-local mutex is insufficient when multiple CLI or service processes can act concurrently.
+- Coordinate concurrent provisioning across all actors that can provision the same target. A process-local mutex is insufficient when multiple CLI or service processes can act concurrently.
 - Verify the resulting service state after setup or upgrade.
 
 ### 6.3 Make binary and dependency identity auditable
@@ -337,7 +351,7 @@ For each finding, the implementation report must state:
 
 Pair normal behavior tests with adversarial and negative tests appropriate to the change. Examples include:
 
-- unauthorized identity attempts to read keys or modify Gateway-owned files;
+- unauthorized identity attempts to read keys or modify Core-owned files;
 - symlink reads and writes targeting secrets or unrelated files;
 - path replacement between validation and use;
 - oversized, truncated, malformed, or unexpected input;
@@ -349,7 +363,7 @@ Pair normal behavior tests with adversarial and negative tests appropriate to th
 - process exit after intermediate error output;
 - SIGTERM, child/grandchild cleanup, and process recovery;
 - service provisioning while another build is active; and
-- outbox failure, requeue, and reconciliation.
+- dispatch failure, redrive, and reconciliation.
 
 For crash tests, place the crash at the boundary between two durable or externally visible actions. A generic “restart test” is not sufficient if it misses the dangerous window.
 
@@ -363,21 +377,28 @@ For crash tests, place the crash at the boundary between two durable or external
 
 ### 8.3 PostgreSQL test baseline — mandatory
 
-**Use the user's existing PostgreSQL 19 Docker instance only, at `127.0.0.1:5434`.** This is the uniform database baseline for this project.
+**PG18 is the sole required target.** Local database verification
+runs on disposable Docker PG18 via `task dev:test` (self-
+provisioning, self-capturing proof; no Neon, no pre-existing
+server assumed). PG19 is deferred — never a v0.2.0 lane, digest,
+CI job, or compatibility claim.
 
 Before database-backed verification:
 
-1. Connect to the established Docker PostgreSQL endpoint using the approved local connection method.
-2. Run `SELECT version();` and `SHOW server_version;`.
-3. Confirm the server is PostgreSQL **19.x**.
-4. Record the exact version and endpoint in the evidence report.
+1. Run the repo-owned gate (`task dev:test`; module DB legs via
+   their `test:db` tasks). Never hand-assemble a database.
+2. The gate verifies the live server major itself; record the
+   reported version and proof path in the evidence report.
 
 Rules:
 
-- Use isolated disposable databases or schemas for tests. Never drop, reset, or overwrite user-owned data.
-- Do not substitute PostgreSQL 16, 17, 18, SQLite, mocks, or another server and describe the result as equivalent PG19 verification.
-- If PostgreSQL 19 at `127.0.0.1:5434` is unavailable or reports another major version, stop database-backed testing and report the exact connection/version failure. Continue only non-database work that remains valid, and clearly mark the relevant gates blocked.
+- Tests use isolated disposable databases. Never drop, reset, or overwrite user-owned data.
+- Do not substitute another major version, SQLite, mocks, or another server and describe the result as equivalent PG18 verification.
+- If the gate cannot provision or reports another major version, stop database-backed testing and report the exact failure. Continue only non-database work that remains valid, and clearly mark the relevant gates blocked.
 - Do not hide failed database tests behind skips or alternate configurations.
+- Hosted Neon/Fly legs are owner-terminal only with endpoint-
+  attributed transcripts; a local green never proves hosted
+  behavior.
 
 ### 8.4 Standard repository gates
 
@@ -388,7 +409,7 @@ gofmt -l .
 go vet ./...
 go build ./...
 go test -p 1 ./...
-go test -race -p 1 ./gateway ./store ./tools ./server ./cmd/studio ./cmd/gateway
+go test -race -p 1 ./grants ./broker ./pgutil ./testdb ./cmd/studio
 ```
 
 Run only packages/commands that exist in the repository and are relevant to the task; explain any adjustment. Re-verify static binary/build properties when the plan requires them. A green build does not replace database, concurrency, adversarial, or live verification.
@@ -408,14 +429,17 @@ Run only packages/commands that exist in the repository and are relevant to the 
 - Remove statements that no longer match the code. Do not leave contradictory comments, fictitious future sections, stale test counts, or claims of live verification that did not occur.
 - Include exact prerequisites, commands, expected outcomes, rollback/stop conditions, and evidence to capture in owner-run live procedures.
 - Keep secrets, OAuth credentials, and production tokens owner-held. Do not request them in chat or place them in implementation logs.
-- Make operational status expose degraded conditions, stuck/indeterminate work, failed outbox items, corrupt records, and required operator action without leaking sensitive data.
+- Make operational status expose degraded conditions, stuck/indeterminate work, failed dispatch items, corrupt records, and required operator action without leaking sensitive data.
 - Distinguish “not implemented,” “implemented but untested,” “unit-tested,” “integration-tested,” and “live-verified.”
 
 ---
 
-## 10. Phase B-specific cautions carried forward
+## 10. Durability cautions carried forward
 
-These points are especially important while completing the current Agent Gateway correction work. They do not authorize Phase B Part 2 live operations.
+These points were learned correcting ambiguous-dispatch and
+provisioning defects. They apply to all durable-work code; they do
+not authorize live operations (those need explicit owner approval
+with a runbook).
 
 ### 10.1 B1 — real identity isolation
 
@@ -427,7 +451,7 @@ Use directory-rooted, symlink-safe operations; verify ownership and regular-file
 
 ### 10.3 F4 — ambiguous dispatch recovery
 
-Persist a claim before dispatch. A stale claim is not automatically retryable. If process start or side effects may have occurred, classify it as indeterminate, reconcile events/outbox/process identity, and avoid relaunching the same logical command. Any authorized continuation must use the explicit recovery path and a new fenced turn/invocation identity. Test the exact crash window after an event reaches durable outbox storage but before command completion is recorded.
+Persist a claim before dispatch. A stale claim is not automatically retryable. If process start or side effects may have occurred, classify it as indeterminate, reconcile events/dispatch records/process identity, and avoid relaunching the same logical command. Any authorized continuation must use the explicit recovery path and a new fenced turn/invocation identity. Test the exact crash window after an event reaches durable dispatch storage but before command completion is recorded.
 
 ### 10.4 F5/F6 — honest terminality and continuation
 
@@ -435,11 +459,11 @@ Intermediate agent error output is diagnostic progress, not necessarily terminal
 
 ### 10.5 F7 — preserve shared services
 
-Provisioning a second build must not delete or restart a healthy shared Builder Gateway service or interrupt another build's active session. Create-if-absent is the default; unhealthy or uninspectable service state fails closed; upgrades are explicit and guarded. Verify coordination across independent provisioner processes, not only goroutines.
+Provisioning a second workload must not delete or restart a healthy shared service or interrupt another workload's active session. Create-if-absent is the default; unhealthy or uninspectable service state fails closed; upgrades are explicit and guarded. Verify coordination across independent provisioner processes, not only goroutines.
 
-### 10.6 F8/F9 — outbox operability and freshness
+### 10.6 F8/F9 — durable-work operability and freshness
 
-Provide a tenant/build-scoped inspect and authorized requeue path; preserve logical message identity where required. Re-sign each delivery attempt with fresh freshness metadata while preserving the logical message and payload. Do not weaken Studio-side signature/skew validation. Surface enqueue failure and degraded state rather than silently losing events.
+Provide a tenant-scoped inspect and authorized redrive path; preserve logical message identity where required. Re-sign each delivery attempt with fresh freshness metadata while preserving the logical message and payload. Do not weaken receiver-side signature/skew validation. Surface enqueue failure and degraded state rather than silently losing events.
 
 ---
 
@@ -470,7 +494,7 @@ Before reporting completion, confirm every applicable item:
 ### Verification and evidence
 - [ ] Red reproduction exists for each reported defect where practical.
 - [ ] Regression tests prove the invariant, including adversarial/negative cases.
-- [ ] PostgreSQL 19 at `127.0.0.1:5434` was verified before DB-backed tests; no substitute was used.
+- [ ] PG18 was verified (repo-owned gate) before DB-backed tests; no substitute was used.
 - [ ] Required formatting, vet, build, unit, race, integration, and live gates are accurately reported.
 - [ ] Test skips, failures, unavailability, and unverified claims are disclosed.
 - [ ] Documentation and runbooks describe actual behavior and remaining live gates.

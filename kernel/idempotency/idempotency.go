@@ -15,6 +15,17 @@
 // conditional statements (no Go timestamp enters the decision —
 // worker-local skew cannot cause premature adoption). Memory takes
 // an injected clock (wall by default, manual in tests).
+//
+// Fencing model (G1-04 line): the framework owns MECHANICS ONLY —
+// claim/lease/generation/fence/renew/adopt/result-terminality as
+// defined by Store, plus minirun's lease-renewal and tick/batch
+// cancel helpers. POLICY lives downstream: Role 2b generation
+// fencing (takeover/hand-back decisions, generation mapping to
+// conversation turns, WHO adopts WHEN) is Miniapp application
+// logic built EXCLUSIVELY on these primitives — never raw SQL
+// against kernel tables, never wall-clock ownership, never a
+// second lease scheme. Terminal is terminal across the line:
+// ErrAlreadyRecorded refuses late results on every Store.
 package idempotency
 
 import (
@@ -117,6 +128,14 @@ var ErrAlreadyDecided = fmt.Errorf("kernel: idempotency claim already decided")
 // ErrFenced reports a stale generation: another worker adopted the
 // key. The caller must stand down WITHOUT recording or calling.
 var ErrFenced = fmt.Errorf("kernel: idempotency generation fenced")
+
+// ErrAlreadyRecorded reports a result write (Complete/Fail) on an
+// already-terminal claim (G1-04 result-after-cancel semantics):
+// terminal is terminal — the first recorded outcome stands, the
+// late write is refused, and the caller reads the recorded
+// outcome instead of acting on its own. Both Stores return it;
+// the fence conformance pins it on every implementation.
+var ErrAlreadyRecorded = fmt.Errorf("kernel: idempotency result already recorded")
 
 // Fence is the cooperative stand-down handle bound to one
 // (key, generation): Check verifies the holder still owns its
@@ -424,7 +443,7 @@ func (m *Memory) Complete(_ context.Context, k Key, result []byte) error {
 		return ErrNoClaim
 	}
 	if r.completed || r.failed {
-		return fmt.Errorf("kernel: idempotency result already recorded")
+		return fmt.Errorf("kernel: complete refused: %w", ErrAlreadyRecorded)
 	}
 	r.completed = true
 	r.result = append([]byte(nil), result...)
@@ -442,7 +461,7 @@ func (m *Memory) Fail(_ context.Context, k Key, errText string) error {
 		return ErrNoClaim
 	}
 	if r.completed || r.failed {
-		return fmt.Errorf("kernel: idempotency result already recorded")
+		return fmt.Errorf("kernel: fail refused: %w", ErrAlreadyRecorded)
 	}
 	r.failed = true
 	r.errText = errText

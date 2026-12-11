@@ -127,8 +127,7 @@ const studioModule = "github.com/PithomLabs/miniapp-studio"
 // fencing rides RTD4 if live evidence demands it. Kernel paths
 // are carved out the same way (judged by kernel rules).
 var studioContractPkgs = map[string]bool{
-	studioModule + "/spec":     true,
-	studioModule + "/genbuild": true,
+	studioModule + "/spec": true,
 	// The v3 authoring SDK is Miniapp-facing by design
 	// (plan2 V2P2-06): generated code MUST import it to
 	// declare operations. It is stdlib-only and holds no
@@ -253,6 +252,8 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 	out = append(out, checkV3Suite(m, srcDir, files)...)
 	out = append(out, checkImports(m, srcDir, files)...)
 	out = append(out, checkDeterminism(m, srcDir, files)...)
+	out = append(out, checkIdentity(srcDir, files)...)
+	out = append(out, checkConfig(srcDir, files)...)
 	out = append(out, checkTransport(m, srcDir, files)...)
 	out = append(out, checkCrashTests(m, files)...)
 	mainMod := mainModulePath(srcDir)
@@ -507,7 +508,8 @@ func parseOne(fset *token.FileSet, path string) (*ast.File, error) {
 
 // checkImports denies handoff-boundary imports in non-test files,
 // minus justified escapes: non-contract Studio packages (pinned
-// allow — spec/genbuild only) plus manifest-denied substrings.
+// allow — spec only; genbuild removed in v0.2.0 G0) plus
+// manifest-denied substrings.
 func checkImports(m Manifest, srcDir string, files []string) []Finding {
 	var out []Finding
 	fset := token.NewFileSet()
@@ -763,6 +765,180 @@ func checkDeterminismCalls(rel string, fset *token.FileSet, f *ast.File, names m
 					Message: fmt.Sprintf("dot-imported %s: crypto/rand use in Class D fails admission until the Phase 4 non-replayed boundary exists", id.Name),
 					Fix:     "remove it; no comment escape exists for this rule"})
 			}
+		}
+		return true
+	})
+	return out
+}
+
+// checkIdentity enforces Identity Rules v1 rule 1 (G1-03) in every
+// Miniapp class: sdk.Site names and sdk.SiteFor prefixes MUST be
+// string literals. A computed site is never stable across
+// refactors/reorders (loops must use SiteFor with an immutable
+// occurrence key — the KEY stays dynamic by design; only the
+// fixed parts are pinned here). Matches aliased + dot imports;
+// per-line `// admit:allow <reason>` escapes with justification
+// (e.g. const indirection — the checker cannot resolve consts,
+// so the author asserts stability explicitly).
+func checkIdentity(srcDir string, files []string) []Finding {
+	var out []Finding
+	fset := token.NewFileSet()
+	for _, rel := range files {
+		if strings.HasSuffix(rel, "_test.go") {
+			continue
+		}
+		f, err := parseOne(fset, filepath.Join(srcDir, rel))
+		if err != nil {
+			continue // imports/parse already reported it
+		}
+		names := localImportNames(f)
+		allowed := allowLines(fset, f)
+		out = append(out, checkIdentitySites(rel, fset, f, names, allowed)...)
+	}
+	return out
+}
+
+// checkIdentitySites flags non-literal Site names / SiteFor prefixes
+// plus bare (aliased) constructor references outside call position.
+func checkIdentitySites(rel string, fset *token.FileSet, f *ast.File, names map[string]string, allowed map[int]bool) []Finding {
+	var out []Finding
+	isSDK := func(sel *ast.SelectorExpr) (string, bool) {
+		id, ok := sel.X.(*ast.Ident)
+		if !ok {
+			return "", false
+		}
+		if names[id.Name] != sdkImportPath {
+			return "", false
+		}
+		if sel.Sel.Name != "Site" && sel.Sel.Name != "SiteFor" {
+			return "", false
+		}
+		return sel.Sel.Name, true
+	}
+	dotSDK := names["."] == sdkImportPath
+	// verbSiteArg maps sdk verb constructors to their site
+	// argument index (F5: verb hooks take plain site strings,
+	// so a computed raw-string site would compile, run, and
+	// evade the Site()/SiteFor() check — silently splitting one
+	// logical effect into two EffectIDs).
+	verbSiteArg := map[string]int{
+		"Start": 1, "Deliver": 2, "DeliverEvent": 2,
+		"Effect": 1, "Load": 1, "LoadAs": 1,
+		"Tx": 1, "TxAs": 1, "TxApproval": 1, "TxApprovalAs": 1,
+		"Wait": 1, "WaitAs": 1, "Sleep": 1,
+	}
+	// callFunName unwraps (possibly generic-instantiated) call
+	// targets to a bare function name + whether it is
+	// sdk-attributed (any import alias, or dot-imported).
+	callFunName := func(fun ast.Expr) (string, bool) {
+		for {
+			switch f := fun.(type) {
+			case *ast.IndexExpr:
+				fun = f.X // generic instantiation: Start[T](...)
+			case *ast.IndexListExpr:
+				fun = f.X
+			case *ast.SelectorExpr:
+				id, ok := f.X.(*ast.Ident)
+				if !ok {
+					return "", false
+				}
+				if names[id.Name] != sdkImportPath {
+					return "", false
+				}
+				return f.Sel.Name, true
+			case *ast.Ident:
+				if !dotSDK {
+					return "", false
+				}
+				return f.Name, true
+			default:
+				return "", false
+			}
+		}
+	}
+	// isSiteCall reports Site()/SiteFor() targets (nested site
+	// constructors inside verb args are visited by the same
+	// walk, so their fixed parts are checked as usual).
+	isSiteCall := func(arg ast.Expr) bool {
+		call, ok := arg.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		name, ok := callFunName(call.Fun)
+		return ok && (name == "Site" || name == "SiteFor")
+	}
+	// callFuns marks selector exprs consumed as call targets, so
+	// the aliasing check below does not re-flag checked calls.
+	callFuns := map[*ast.SelectorExpr]bool{}
+	flag := func(pos token.Pos, msg, fix string) {
+		line := fset.Position(pos).Line
+		if allowed[line] {
+			return
+		}
+		out = append(out, Finding{File: rel, Line: line, Rule: "identity/site-literal",
+			Message: msg, Fix: fix})
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		// sdk.Site(…)/sdk.SiteFor(…) selector form (any alias).
+		if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
+			if ctor, ok := isSDK(sel); ok {
+				callFuns[sel] = true
+				if len(call.Args) == 0 {
+					return true // arity is the compiler's job
+				}
+				if lit, ok := call.Args[0].(*ast.BasicLit); !ok || lit.Kind != token.STRING {
+					flag(call.Pos(),
+						fmt.Sprintf("%s fixed part must be a string literal (computed sites are never stable)", ctor),
+						"use Site(\"name\") / SiteFor(\"prefix\", key); justify const indirection with // admit:allow <reason>")
+				}
+				return true
+			}
+		}
+		// Dot-imported bare calls.
+		if id, ok := call.Fun.(*ast.Ident); ok && dotSDK && (id.Name == "Site" || id.Name == "SiteFor") {
+			if len(call.Args) == 0 {
+				return true
+			}
+			if lit, ok := call.Args[0].(*ast.BasicLit); !ok || lit.Kind != token.STRING {
+				flag(call.Pos(),
+					fmt.Sprintf("dot-imported %s fixed part must be a string literal", id.Name),
+					"use a literal; justify indirection with // admit:allow <reason>")
+			}
+		}
+		// F5: verb site args (any alias, generic or plain,
+		// dot-imported or qualified) must be string literals
+		// or Site()/SiteFor() calls — a computed raw string
+		// would silently fork the effect's identity.
+		if name, ok := callFunName(call.Fun); ok {
+			if idx, isVerb := verbSiteArg[name]; isVerb {
+				if idx < len(call.Args) {
+					arg := call.Args[idx]
+					lit, isLit := arg.(*ast.BasicLit)
+					if (!isLit || lit.Kind != token.STRING) && !isSiteCall(arg) {
+						flag(call.Pos(),
+							fmt.Sprintf("%s site argument must be a string literal or Site()/SiteFor() (computed sites fork effect identity)", name),
+							"use a literal site or sdk.Site(\"name\"); justify const indirection with // admit:allow <reason>")
+					}
+				}
+			}
+		}
+		return true
+	})
+	// Aliasing close: a bare sdk.Site/SiteFor reference outside
+	// call position (stored, passed, wrapped) evades the arg check.
+	ast.Inspect(f, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok || callFuns[sel] {
+			return true
+		}
+		if ctor, ok := isSDK(sel); ok {
+			flag(sel.Pos(),
+				fmt.Sprintf("bare %s reference (aliasing evades the literal check)", ctor),
+				"call Site()/SiteFor() directly with a literal; justify with // admit:allow <reason>")
 		}
 		return true
 	})

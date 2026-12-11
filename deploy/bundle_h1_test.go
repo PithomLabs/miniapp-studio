@@ -8,7 +8,46 @@ import (
 	"testing"
 
 	"github.com/PithomLabs/miniapp-studio/admit"
+	"github.com/PithomLabs/miniapp-studio/spec"
 )
+
+// admitWorkspace parses + validates the workspace spec.
+// (v0.2.0 G0: replaces the removed runner.Admit path with the retained
+// spec.Validate core; tenant-binding/hash-pinning belonged to the
+// deleted interpreter and no bundle test observes it.)
+func admitWorkspace(t *testing.T, dir string) *spec.MiniappSpec {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, "miniappspec.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, errs := spec.Validate(raw)
+	if len(errs) != 0 {
+		t.Fatalf("spec rejected (%d errors, first: %v)", len(errs), errs[0])
+	}
+	return s
+}
+
+// setupWorkspace copies the golden spec into a workspace.
+// (v0.2.0 G0: relocated from the removed broker_test.go.)
+func setupWorkspace(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile("../spec/testdata/valid_invoice_review.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "invoice-review")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "miniappspec.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "intent.md"), []byte("test\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
 
 // goWorkspaceH1 extends the golden workspace with a validated Go
 // snapshot: manifest, module, sources, and a recorded validation.
@@ -130,35 +169,5 @@ func TestBuildGoReservedCollision(t *testing.T) {
 	_, err := Build(dir)
 	if err == nil || !strings.Contains(err.Error(), "reserved bundle name") {
 		t.Fatalf("err = %v", err)
-	}
-}
-
-// TestLiveDeployBindingGo pins deploy-side H1: fresh snapshots bind
-// the live digests; drifted snapshots refuse before any transfer.
-func TestLiveDeployBindingGo(t *testing.T) {
-	dir := goWorkspaceH1(t, map[string]string{
-		"main.go": "package main\n\nfunc main() {}\n",
-	})
-	s := admitWorkspace(t, dir)
-	live, err := liveDeployBinding(dir, s, "sprite", "bundle1")
-	if err != nil {
-		t.Fatalf("fresh binding: %v", err)
-	}
-	if live.AdmissionDigest == "" || live.TestDigest == "" {
-		t.Fatalf("binding lacks digests: %+v", live)
-	}
-	rec, err := admit.ReadValidation(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if live.AdmissionDigest != rec.BuildDigest || live.TestDigest != rec.TestDigest {
-		t.Fatal("bound digests differ from the recorded snapshot")
-	}
-	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n\nfunc main() { println(1) }\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := liveDeployBinding(dir, s, "sprite", "bundle1"); err == nil ||
-		!strings.Contains(err.Error(), "changed since validate") {
-		t.Fatalf("drift err = %v", err)
 	}
 }

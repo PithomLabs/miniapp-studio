@@ -1,0 +1,56 @@
+# G2-05a/b: rotation CAS + receipt attribution + Consume re-Evaluate — evidence v1
+
+Base: baa3745 (vision/v02-impl, after G2-04 slice)
+Findings: adv_review_prompt13 P13-04/P13-06, design §D duty
+
+## (a) Rotation CAS (P13-06 mitigation)
+
+Mint finalize rotation UPDATE now CAS-guarded on the
+presented ciphertext (refresh_ct = cred.ct): a concurrent
+Mint that already rotated wins; the loser's finalize
+returns ErrCredentialSuperseded (fx retryable) instead of
+overwriting the winner's rotation. Deterministic PG18 leg
+(TestBrokerRotationCASPins): blocked first Mint loses CAS,
+winner's lease consumes, next Mint presents winner's
+rotation. Same-Effect races remain gate-serialized;
+cross-Effect provider invalidation semantics stay
+provider-defined (documented residual).
+
+## (b) Receipt attribution + failure receipts (P13-04)
+
+- broker.WithPrincipal(ctx, id): receipt() AuthorityID =
+  principalFrom(ctx) else historical "local-operator".
+- emitFailure: best-effort class-only failure receipts
+  (lease.mint: exchange/finalize/load classes not_found /
+  revoked / invalid_grant / superseded / load_error;
+  lease.consume: not_found/expired/consumed/mismatch/
+  superseded/refused) — details carry provider/capability/
+  lease/class only, never token material. New actions
+  registered in receipts detailKeys allowlist fail-closed.
+- fx adapter threads req.SubjectID as principal on Mint
+  and Consume. Collectively: grant receipts (grants
+  emitter) + lease rows + broker success receipts +
+  broker failure receipts + fx journal evidence — every
+  Mint/Consume outcome persisted somewhere durable.
+
+## (c) Consume-time grant re-Evaluate
+
+brokerMinter.ConsumeLease re-runs resolveGrant before
+broker.Consume: revocation between Mint and Consume now
+binds at Consume (was Mint-only). Residual window shrinks
+to Consume->send inside one try (documented §E.10 class).
+
+## Tests (observed PASS)
+
+- Broker focused gate (dev:test:focused ./broker/...):
+  pass=31 fail=0 (rotation CAS race + attribution/failure
+  receipts incl. authority_id alice/bob rows, no canary
+  leakage in details).
+- fx: TestConsumeReevaluateDenies PG18 PASS (flip evaluator:
+  Mint allowed, Consume denied -> zero sends); happy path
+  still PASS.
+
+## Status
+
+G2-05a/b LANDED. KEK keyring dual-read is the next G2-05
+slice (separate commit); card stays open until then.

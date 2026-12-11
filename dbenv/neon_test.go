@@ -75,6 +75,41 @@ func TestEndpointPolicy(t *testing.T) {
 	}
 }
 
+// TestEndpointManagedHostsRefused pins G2-06 Managed
+// exclusion: Fly Managed Postgres / platform-internal host
+// shapes are refused BY NAME even when the operator pins
+// them in policy hosts (defense in depth over exact binding).
+func TestEndpointManagedHostsRefused(t *testing.T) {
+	managed := []string{
+		"db.fly.dev",
+		"myapp.proxy.fly.dev",
+		"fly.dev",
+		"pg.internal",
+		"db.svc.cluster.local",
+		"host.local",
+	}
+	for _, h := range managed {
+		pol := testPolicy()
+		pol.Hosts = append(pol.Hosts, h) // pinned AND still refused
+		raw := "postgres://maint:pw@" + h + ":5432/neondb?sslmode=verify-full"
+		if _, err := CheckEndpoint(raw, pol); err == nil ||
+			!strings.Contains(err.Error(), "unapproved endpoint") ||
+			!strings.Contains(err.Error(), "managed") {
+			t.Errorf("managed host %q: err = %v, want unapproved+managed refusal", h, err)
+		}
+	}
+	// Control: bound .invalid host still accepted.
+	pol := testPolicy()
+	if _, err := CheckEndpoint("postgres://maint:pw@ep-test-0001.invalid:5432/neondb?sslmode=verify-full", pol); err != nil {
+		t.Errorf("bound neon-shaped host refused: %v", err)
+	}
+	// Neon-shaped suffix is not caught by the deny list.
+	pol.Hosts = append(pol.Hosts, "ep-aws-1.neon.tech")
+	if _, err := CheckEndpoint("postgres://maint:pw@ep-aws-1.neon.tech:5432/neondb?sslmode=verify-full", pol); err != nil {
+		t.Errorf("bound neon.tech host refused: %v", err)
+	}
+}
+
 // TestEndpointDefaultsPort proves a portless DSN (Neon's own shape)
 // binds with the driver-default port recorded.
 func TestEndpointDefaultsPort(t *testing.T) {

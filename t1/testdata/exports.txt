@@ -1,0 +1,2041 @@
+===== PACKAGE . =====
+package t1 // import "github.com/PithomLabs/miniapp-studio/t1"
+
+Package t1 is the reusable Miniapp application mechanics layer (Tier 1):
+narrow, app-meaning-free packages that generated Miniapps import
+directly. Locked catalogue (12 core + 4 capability for v0.1.0); see
+plans/prompt77/v0-1-plan-v1.md §4.
+
+Slot map: every catalogue package lives here EXCEPT minirun, whose slot is
+satisfied directly by frozen kernel/minirun (no wrapper, no duplicate authority
+— documented, not reimplemented).
+
+Rules: no app meaning, no second authority (auth/scheduler/ retry/workflow
+belong to K3/K7/River/Durable), no Studio imports (compiler-enforced: separate
+module), versioned as one module via tags. Catalogue changes need explicit ADR +
+need + cross-Miniapp reuse justification.
+
+CONSTANTS
+
+const APIVersion = 3
+    APIVersion is the implemented API contract generation (3 = API v3,
+    interface_consolidated_v3.md). Framework modules (sdk, t1, runtime) evolve
+    the contract in lockstep; any generation bump is an owner-approved breaking
+    change recorded with a compat analysis, never a silent edit.
+
+    Per-operation versions (bound flows, adoption pins) route compatibility
+    WITHIN a generation; see sdk.APIVersion and Identity Rule 5.
+
+===== PACKAGE ./approvals =====
+package approvals // import "github.com/PithomLabs/miniapp-studio/t1/approvals"
+
+Package approvals: implementation. Request/wait/resume/decide lifecycle with
+lazy expiry; see doc.go.
+
+Package approvals implements approval lifecycle mechanics
+(request/wait/resume/decide) for Miniapps. App-local only; never Studio ceremony
+logic.
+
+VARIABLES
+
+var ErrExpired = errors.New("approvals: request expired")
+    ErrExpired reports decisions on lapsed requests.
+
+var ErrNotFound = errors.New("approvals: not found")
+    ErrNotFound reports unknown request IDs.
+
+var ErrTerminal = errors.New("approvals: already terminal")
+    ErrTerminal reports transitions out of a terminal state.
+
+
+FUNCTIONS
+
+func Conformance(t interface {
+	Helper()
+	Fatalf(string, ...any)
+}, fresh func() Store,
+)
+    Conformance proves a Store behaves like the reference: submit/get
+    round-trip, validation fail-closed, terminal rules (decided/canceled
+    requests refuse with ErrTerminal), unknown IDs with ErrNotFound, expiry
+    timestamps assigned (transitions are per-backend: Memory via fake clock,
+    PG via seeded rows — no sleeping in conformance). Apps run this against
+    their own adapters (callers: name the subtest after the backend).
+
+func MigrateUp(ctx context.Context, pool *pgxpool.Pool) (applied []string, err error)
+    MigrateUp applies pending approvals migrations over pool. Call it from the
+    host app's migrate path (never auto-migrate at worker start). Idempotent;
+    safe for concurrent boot (single-flights on an advisory lock). Returns
+    versions applied this run, in order.
+
+
+TYPES
+
+type Memory struct {
+	// Has unexported fields.
+}
+    Memory is the reference in-process Store. Expiry is lazy (evaluated on read,
+    no background sweeper — deterministic and honest about who observes time);
+    time comes from an injected evalkit clock.
+
+func NewMemory(clock evalkit.Clock) *Memory
+    NewMemory returns an empty store on clock (nil clock = system).
+
+func (m *Memory) Cancel(ctx context.Context, tenant, id, by string) (Request, error)
+
+func (m *Memory) Decide(ctx context.Context, tenant, id, by string, approved bool, note string) (Request, error)
+
+func (m *Memory) Get(ctx context.Context, tenant, id string) (Request, error)
+
+func (m *Memory) Submit(ctx context.Context, in NewRequest) (Request, error)
+
+func (m *Memory) Wait(ctx context.Context, tenant, id string) (Request, error)
+    Wait blocks until the request reaches a terminal state, expiry is observed,
+    or ctx ends. No background sweeper: expiry while waiting is observed only
+    via the caller's own deadline — document, don't hide: pass a ctx deadline
+    matching business patience, and re-Get after wake for the authoritative
+    state.
+
+type NewRequest struct {
+	Tenant      string
+	SubjectKind string
+	SubjectID   string
+	AskedBy     string
+	Reason      string
+	TTL         time.Duration
+}
+    NewRequest carries submission parameters (TTL 0 = no expiry).
+
+type PGStore struct {
+	// Has unexported fields.
+}
+    PGStore is the durable Store over an application-database pool. All time
+    reads use DATABASE time (now()): every process shares one clock domain,
+    so expiry settles identically everywhere. The pool must already be migrated
+    (MigrateUp, explicit host run).
+
+func NewPGStore(pool *pgxpool.Pool) (*PGStore, error)
+    NewPGStore opens the durable store over pool.
+
+func (s *PGStore) Cancel(ctx context.Context, tenant, id, by string) (Request, error)
+
+func (s *PGStore) Decide(ctx context.Context, tenant, id, by string, approved bool, note string) (Request, error)
+
+func (s *PGStore) Get(ctx context.Context, tenant, id string) (Request, error)
+
+func (s *PGStore) Submit(ctx context.Context, in NewRequest) (Request, error)
+
+func (s *PGStore) Wait(ctx context.Context, tenant, id string) (Request, error)
+    Wait polls until the request leaves pending or ctx ends. Terminal states
+    return immediately (no polling past a decision).
+
+type Request struct {
+	ID          string
+	Tenant      string
+	SubjectKind string
+	SubjectID   string
+	AskedBy     string
+	Reason      string
+	State       State
+	DecidedBy   string
+	Note        string
+	CreatedAt   time.Time
+	ExpiresAt   time.Time // zero = no expiry
+	DecidedAt   time.Time
+}
+    Request is one approval ask.
+
+func DecideTx(ctx context.Context, tx pgx.Tx, tenant, id, by string, approved bool, note string) (Request, error)
+    DecideTx runs Decide inside an existing transaction (atomic composition,
+    e.g. decision + durable signal in one commit). The caller owns
+    begin/commit/rollback.
+
+type State string
+    State is the request lifecycle state.
+
+const (
+	StatePending  State = "pending"
+	StateApproved State = "approved"
+	StateDenied   State = "denied"
+	StateExpired  State = "expired"
+	StateCanceled State = "canceled"
+)
+type Store interface {
+	Submit(ctx context.Context, in NewRequest) (Request, error)
+	Decide(ctx context.Context, tenant, id, by string, approved bool, note string) (Request, error)
+	Cancel(ctx context.Context, tenant, id, by string) (Request, error)
+	Get(ctx context.Context, tenant, id string) (Request, error)
+	Wait(ctx context.Context, tenant, id string) (Request, error)
+}
+    Store persists approval requests. Apps implement this over their own
+    database; Memory is the reference + dev backend.
+
+===== PACKAGE ./config =====
+package config // import "github.com/PithomLabs/miniapp-studio/t1/config"
+
+Package config: implementation. Typed env-driven deploy config; see doc.go for
+the contract.
+
+Package config is typed, env-driven deploy configuration for Miniapps (Factor
+III): schema-versioned specs, validation, fail-fast startup, secret-value
+separation + redaction (never a secret manager), provenance records,
+machine-readable spec, immutable snapshots with explicit reload allowlist.
+
+Factor III contract (V0-G2-01; full closure in c1-twelvefactor-v1.log items
+1–14):
+
+  - Shape: PREFIX_NAME UPPER_SNAKE (+ __ nesting); process env ONLY
+    (LoadEnv/LoadEnvSpec; the app merges nothing — the launcher projects
+    tooling-read files, and the secrets registry fails file-vs-env collisions).
+  - Secrets: Secret fields carry no defaults; their values stay in the
+    snapshot's refs map (Get/typed getters refuse; Ref returns the RAW loaded
+    value for handoff at the broker/grants use boundary — it is NOT an opaque
+    broker reference and must never be logged, serialized, or given to Role 2a;
+    Redacted masks; String/GoString/MarshalJSON render Redacted only; validation
+    errors for Secret fields never echo the supplied value; the provenance
+    digest binds the non-secret rendering only).
+  - Fail-closed: joined load errors gate startup — the app must not mark
+    lifecycle ready until Load succeeds (per-Miniapp conformance); unknown
+    PREFIX_* keys, newer-schema configs, and invariant violations all refuse.
+  - Reload default NONE: Reload accepts only Reloadable-field changes (new
+    snapshot; the old one is the rollback). Version change always restarts.
+  - Rotation is broker-owned: credential rotation re-resolves through
+    broker/grants with pool drain+refresh; fencing keys are K6 state, never
+    rotated credentials, and never flow through config.
+  - One Spec serves all envs (values + secret refs differ); role 2a Specs must
+    not declare Authority fields (Spec.CheckRole; admission binds the manifest
+    role in G4).
+  - Compat: additive minor; removal/rename = major + migration note;
+    rollout ships artifact + config together; rollback restores the paired prior
+    artifact + config (deploy record, G4/G6).
+
+CONSTANTS
+
+const (
+	RoleAgent  = "2a"
+	RoleCore   = "2b"
+	RoleUIEdge = "ui-edge"
+)
+    Application roles for role-scoped schema checks (V3 §10:
+    role{2a,2b,ui-edge}). The empty role skips the check (legacy / role-unaware
+    loads).
+
+const MaskedValue = "<redacted>"
+    MaskedValue is the redaction stand-in for secrets.
+
+const SchemaVersionName = "SCHEMA_VERSION"
+    SchemaVersionName is the reserved variable name (suffixed to the spec
+    prefix) through which a deployed config declares the schema version it was
+    written against. LoadSpec reads it for the downgrade check; it MUST NOT be a
+    declared field, and it is exempt from unknown-key rejection.
+
+
+FUNCTIONS
+
+func Compatible(schema, config string) error
+    Compatible enforces the downgrade rule between an artifact's schema
+    version and the deployed config's declared version: same major required,
+    and the config MUST NOT be written against a newer minor than the artifact
+    implements (a newer config on an older artifact refuses; rollout ships
+    new artifact + new config together). Patch differences pass (patches are
+    clarifications only). Either side unparseable fails closed.
+
+
+TYPES
+
+type CheckFunc func(Snapshot) error
+    CheckFunc is one cross-field invariant over a loaded snapshot. Checks
+    run after all values load; their errors join the load failure. Checks are
+    code-only (never serialized); Snapshot carries them so Reload re-validates
+    the candidate.
+
+type Field struct {
+	// Name without prefix (lookup key is Prefix+Name).
+	Name string
+	// Default applies when the variable is absent or empty.
+	// Secret fields MUST NOT carry defaults (spec validation
+	// rejects them; LoadSpec refuses to run).
+	Default string
+	// Required fails Load when absent/empty and no default.
+	Required bool
+	// Secret marks values that must never print (refs + redaction).
+	// Secret values are held in the snapshot's refs map: Get and
+	// the typed getters refuse them and Redacted masks them.
+	// Ref returns the RAW loaded value for handoff at the
+	// broker/grants use boundary — it is NOT an opaque broker
+	// reference, must never be logged or serialized into
+	// diagnostics/evidence, and must never reach Role 2a.
+	Secret bool
+	// Desc documents purpose (surfaced in Spec).
+	Desc string
+	// Type selects value validation + the typed getter
+	// (string/int/bool/duration/url/port/enum; "" = string).
+	Type FieldType
+	// Enum lists allowed values (TypeEnum only).
+	Enum []string
+	// Min/Max bound int/port values, or durations in
+	// nanoseconds (HasBounds; int/port/duration only).
+	Min, Max int64
+	// HasBounds enables Min/Max enforcement.
+	HasBounds bool
+	// Format is a regexp enforced on string/url values.
+	Format string
+	// Authority marks DB/authority-bearing fields. Role 2a
+	// Specs must not declare them (Spec.CheckRole).
+	Authority bool
+	// Reloadable allows the value to change under Reload.
+	// Non-reloadable changes refuse (config change = new
+	// process by default).
+	Reloadable bool
+}
+    Field declares one configuration value.
+
+type FieldType string
+    FieldType declares how a field's string value validates and which typed
+    getter serves it. The zero value is TypeString.
+
+const (
+	TypeString   FieldType = "string"
+	TypeInt      FieldType = "int"
+	TypeBool     FieldType = "bool"
+	TypeDuration FieldType = "duration"
+	TypeURL      FieldType = "url"
+	TypePort     FieldType = "port"
+	TypeEnum     FieldType = "enum"
+)
+    Supported field types (Factor III item 6).
+
+type Lookup func(key string) (string, bool)
+    Lookup reads one raw variable (key includes prefix).
+
+type Provenance struct {
+	SchemaVersion string `json:"schema_version"`
+	Env           string `json:"env"`
+	Source        string `json:"source"`
+	Digest        string `json:"digest"`
+}
+    Provenance is the load record for a snapshot: which schema version
+    the artifact implements, which env/profile the values belong to,
+    which launcher/toolchain projected them, and a digest over the non-secret
+    rendering. The digest NEVER covers secret values (it binds Redacted output),
+    so provenance is safe to log, ship to evidence, and compare across hosts.
+
+type Snapshot struct {
+	// Has unexported fields.
+}
+    Snapshot is an immutable loaded configuration.
+
+func Load(prefix string, fields []Field, lookup Lookup) (Snapshot, error)
+    Load reads fields via lookup, applying defaults and enforcing required.
+    All missing-required errors join (fail-fast with the complete report,
+    never first-only). Empty value == absent.
+
+    Load is the legacy entry point: it type-checks values and separates secrets
+    into the refs map, but skips spec-shape validation, unknown-key rejection,
+    schema-version checks, and provenance source recording. New code uses
+    LoadSpec.
+
+    Deprecated: compatibility shim only (R-02 disposition). The strict
+    contract is LoadSpec/LoadEnvSpec; admission rule config/no-legacy-load
+    forbids Load/LoadEnv in Miniapp production code. Retained for
+    framework-internal/compat-test use until freeze-time removal; do not add new
+    callers.
+
+func LoadEnv(prefix string, fields []Field) (Snapshot, error)
+    LoadEnv loads from the process environment (os.LookupEnv). Process env is
+    the ONLY source: the app merges nothing (the launcher projects tooling-read
+    files into the child env, and the secrets registry fails file-vs-env
+    collisions).
+
+    Deprecated: compatibility shim only (R-02 disposition) — use LoadEnvSpec for
+    the strict path. See Load.
+
+func LoadEnvSpec(spec Spec, src Source) (Snapshot, error)
+    LoadEnvSpec loads a validated spec from the process environment, with
+    unknown-key rejection over the full environment key set.
+
+func LoadSpec(spec Spec, lookup Lookup, keys []string, src Source) (Snapshot, error)
+    LoadSpec loads a validated spec: spec-shape validation first, then values,
+    then unknown-key rejection over keys (every PREFIX_* key must be declared or
+    SCHEMA_VERSION), then the deployed-config downgrade check, then cross-field
+    checks. The provenance record binds schema version + env/source + the
+    non-secret digest.
+
+func (s Snapshot) Get(name string) string
+    Get returns the loaded value for a non-secret field ("" for unknown names —
+    snapshots are closed over their declared fields — and "" for Secret fields,
+    which travel only via Ref to the broker/grants boundary).
+
+func (s Snapshot) GetBool(name string) (bool, error)
+    GetBool reads a TypeBool field.
+
+func (s Snapshot) GetDuration(name string) (time.Duration, error)
+    GetDuration reads a TypeDuration field.
+
+func (s Snapshot) GetInt(name string) (int, error)
+    GetInt reads a TypeInt field. Values were validated at load; the error
+    covers unknown/secret/unset/mistyped names and defensive re-parse failures.
+
+func (s Snapshot) GetPort(name string) (int, error)
+    GetPort reads a TypePort field (1..65535).
+
+func (s Snapshot) GetURL(name string) (*url.URL, error)
+    GetURL reads a TypeURL field (absolute URL with host).
+
+func (s Snapshot) GoString() string
+    GoString renders the snapshot from Redacted() only (R-06), so %#v formatting
+    is held to the same redaction rule as String.
+
+func (s Snapshot) MarshalJSON() ([]byte, error)
+    MarshalJSON serializes the REDACTED rendering only (R-06): JSON
+    logging/evidence paths get masked secrets by construction, never the refs
+    map contents.
+
+func (s Snapshot) Provenance() Provenance
+    Provenance returns the snapshot's load record. Legacy snapshots loaded
+    without a spec carry empty schema/source fields and a digest over their
+    redacted values.
+
+func (s Snapshot) Redacted() map[string]string
+    Redacted returns a copy with secret values masked (keys kept so presence
+    stays visible; mutating the copy cannot touch the snapshot).
+
+func (s Snapshot) Ref(name string) (ref string, ok bool)
+    Ref returns the raw loaded value of a Secret field, for handoff to the
+    broker/grants use boundary. It is NOT an opaque broker reference (O-01):
+    config stores the environment value verbatim, the broker resolves
+    credentials from its own store, and Ref output must never be logged,
+    serialized into evidence/diagnostics, or handed to Role 2a. Config never
+    interprets refs; ok is false for undeclared names, non-secret fields,
+    and secrets that never loaded a value.
+
+func (s Snapshot) Reload(lookup Lookup) (Snapshot, error)
+    Reload re-reads the snapshot's declared fields and returns a NEW snapshot
+    when every changed value is Reloadable. Any change to a non-reloadable
+    value or ref refuses (config change = new process by default); a changed
+    SCHEMA_VERSION declaration refuses (version change always restarts);
+    cross-field checks re-run on the candidate. The receiver is never mutated,
+    so the caller keeps the rollback simply by keeping the old snapshot.
+
+    Reload skips unknown-key rejection (it sees values, not the key set):
+    undeclared variables appearing between loads require a restart to take
+    effect or fail. Concurrent Reloads are safe (snapshots are immutable;
+    each returns an independent value).
+
+func (s Snapshot) Spec() Spec
+    Spec returns a copy of the declaration (safe to serialize; Checks ride along
+    for Reload fidelity but never serialize).
+
+func (s Snapshot) String() string
+    String renders the snapshot from Redacted() only (R-06), so %v/%+v/%s
+    formatting — logging, error wrapping, test output — can never expose a
+    secret value held in refs. Keys are sorted for deterministic output.
+
+type Source struct {
+	Env  string
+	Name string
+}
+    Source identifies the load provenance: Env is the profile the values belong
+    to (dev, staging, production, ...), Name is the launcher/toolchain that
+    projected the process environment.
+
+type Spec struct {
+	Prefix string `json:"prefix"`
+	// Version is the strict-semver schema version the artifact
+	// implements (required by Validate/LoadSpec).
+	Version string  `json:"version"`
+	Fields  []Field `json:"fields"`
+	// Checks are cross-field invariants (code-only: never
+	// serialized, but carried by snapshots for Reload).
+	Checks []CheckFunc `json:"-"`
+}
+    Spec is the machine-readable configuration declaration.
+
+func (s Spec) CheckRole(role string) error
+    CheckRole enforces role-scoped schema rules. Role 2a (agent) and UI/Edge are
+    both NON-authoritative: their Specs MUST NOT declare DB/authority fields —
+    any Authority-marked field fails (R-03: ui-edge previously slipped through,
+    which would have handed a presentation boundary authority declarations
+    it must never hold). Only RoleCore (2b) may declare Authority fields.
+    The empty role skips (legacy/role-unaware loads, documented above).
+    Unknown non-empty roles fail closed (typos must not silently widen scope).
+    The admit binding that supplies the role from the manifest lands with the
+    G4 manifest role field (D-01); this check is the framework mechanism it will
+    call — no admission role signal is fabricated before then.
+
+func (s Spec) Validate() error
+    Validate enforces the Factor III schema rules: version present and
+    strict-semver, prefix and names UPPER_SNAKE (names may nest with
+    DOUBLE-UNDERSCORE segments), unique names, no declared SCHEMA_VERSION,
+    Secret fields carry no defaults, types are known and well-formed (enum
+    members, bounds placement, compilable formats). All violations join into one
+    error.
+
+===== PACKAGE ./durable =====
+package durable // import "github.com/PithomLabs/miniapp-studio/t1/durable"
+
+
+CONSTANTS
+
+const (
+	// DefaultMaxAttempts bounds redelivery loops when a definition omits it.
+	DefaultMaxAttempts = 25
+	// MaxInputBytes caps workflow input payloads (row bloat is a DoS vector).
+	MaxInputBytes = 1 << 20
+	// MaxIDLen bounds workflow IDs (fits K8 key composition with margin).
+	MaxIDLen = 128
+	// MaxStepNameLen bounds step names (fits K8 key composition).
+	MaxStepNameLen = 64
+	// MaxKindLen bounds definition names (fits K8 key composition).
+	MaxKindLen = 128
+)
+const FenceSupervisory int64 = -1
+    FenceSupervisory marks operator-authority writes (Cancel, hold): the
+    generation match is skipped (operators hold no generation) and the fence is
+    left untouched — supervisory paths must never perturb turn ownership, or a
+    live leaseholder could fail installation after an unrelated operator action.
+    Cancel propagates via the atomic terminal guards every mutation keeps;
+    hold narrows status, which turns re-check each iteration. Turn paths must
+    always pass a real generation; only the operator APIs use this.
+
+const SignalGracePeriod = 5 * time.Minute
+    SignalGracePeriod bounds sweep backstop lag: signals older than this with no
+    wakeup get re-triggered (fencing keeps double-wakes safe).
+
+
+VARIABLES
+
+var (
+	// ErrNotFound reports unknown workflows and tenant mismatches alike:
+	// callers must not distinguish them (no existence oracle).
+	ErrNotFound = errors.New("durable: workflow not found")
+	// ErrTerminal reports a mutation attempted on a terminal workflow.
+	ErrTerminal = errors.New("durable: workflow terminal")
+	// ErrExists reports duplicate workflow creation.
+	ErrExists = errors.New("durable: workflow exists")
+	// ErrBadTransition reports a conditional update whose from-set missed.
+	ErrBadTransition = errors.New("durable: bad status transition")
+	// ErrStaleTurn reports a mutation whose fence generation no longer
+	// owns the row (another turn installed newer), or whose expected
+	// pointer no longer matches. Callers must treat it as retryable
+	// backoff (BusyError), never silent success: silent stand-down
+	// would complete the River job while the workflow is non-terminal,
+	// stranding it without a driver.
+	ErrStaleTurn = errors.New("durable: stale turn: fence lost")
+	// ErrVersionIncompatible reports an AdoptVersion whose target fails
+	// the compatibility gate (unregistered version, pointer out of
+	// range, or a completed step name missing from the new definition).
+	// The row stays held; nothing is stamped.
+	ErrVersionIncompatible = errors.New("durable: version incompatible with in-flight state")
+)
+
+FUNCTIONS
+
+func InsertSignalTx(ctx context.Context, tx pgx.Tx, tenant string, rec SignalRecord) error
+    InsertSignalTx records a signal inside an existing transaction (atomic
+    composition, e.g. an approval decision + its wake signal in one commit).
+    The caller owns begin/commit/rollback.
+
+func MigrateDown(ctx context.Context, pool *pgxpool.Pool) (rolledBack []string, err error)
+    MigrateDown rolls back every applied durable migration, newest first.
+    Dev/run use only (mirrors MigrateUp's locking). Each rollback runs its
+    down file plus the version-row delete in ONE transaction, so schema and
+    tracking stay consistent. All down files are pre-read before anything runs:
+    an applied version without an embedded down (e.g. from a newer binary)
+    fails BEFORE touching the database, never mid-way. Returns the rolled-back
+    up-names newest-first (empty when clean).
+
+func MigrateUp(ctx context.Context, pool *pgxpool.Pool) (applied []string, err error)
+    MigrateUp applies pending durable migrations to the application database
+    over pool. Call it from the host app's migrate path (never auto-migrate at
+    worker start: schema changes ride explicit migrate runs, like every other
+    table set). Idempotent; safe for concurrent boot (single-flights on an
+    advisory lock). Returns the versions it applied this run, in order (empty
+    when already current).
+
+func MigrationDownVersions() ([]string, error)
+    MigrationDownVersions lists the embedded down set newest-first (the order
+    MigrateDown rolls back), without touching the database.
+
+func MigrationVersions() ([]string, error)
+    MigrationVersions lists the embedded migration set without touching the
+    database (introspection for tests and drift review).
+
+
+TYPES
+
+type BusyError struct {
+	RetryAfter time.Duration
+}
+    BusyError reports a live attempt elsewhere: back off and retry (River
+    callers map it to a snooze). Never terminal, never silent.
+
+func (e *BusyError) Error() string
+
+type Config struct {
+	Store Store
+	// Claims MUST be shared by every Runtime in the deployment: fence
+	// generations are only unique within one K6 authority, and
+	// split-brain claims stores admit duplicate execution (colliding
+	// generations install the same fence). Separate stores per test
+	// are fine; separate stores per process in production is not.
+	Claims   idempotency.Store
+	Audit    audit.Sink
+	Receipts receipts.Store
+	// ClaimTTL bounds one execution attempt; redelivery after errors waits
+	// for expiry (adopt), so size it to the longest step, not the workflow.
+	ClaimTTL time.Duration
+	// Clock overrides wall-clock reads (nil means time.Now). Tests inject
+	// the same fake clock the claims store uses, so lease expiry is
+	// deterministic; production leaves it nil.
+	Clock func() time.Time
+	// EnqueueResume wakes a workflow (host wires river.Enqueue; tests fake it).
+	EnqueueResume func(ctx context.Context, tenant, id string) error
+}
+    Config wires a Runtime. All fields required (fail fast at construction).
+
+type Definition struct {
+	Name        string
+	Version     string
+	Steps       []Step
+	MaxAttempts int
+}
+    Definition is a versioned workflow program.
+
+func Define(name, version string, maxAttempts int, steps ...Step) (Definition, error)
+    Define validates and builds a Definition (zero MaxAttempts takes the
+    default).
+
+type MemoryStore struct {
+	// Has unexported fields.
+}
+    MemoryStore is a mutex-guarded in-memory Store for tests and local
+    development. It mirrors pgStore semantics exactly (same suite runs both);
+    single-mutex scope makes every compound check atomic by construction.
+
+func NewMemoryStore() *MemoryStore
+    NewMemoryStore builds an empty store using the wall clock.
+
+func NewMemoryStoreWithClock(now func() time.Time) *MemoryStore
+    NewMemoryStoreWithClock builds an empty store on an injected clock. Tests
+    share one fake clock across store, claims, and runtime so timer due-ness and
+    lease expiry advance together, deterministically.
+
+func (m *MemoryStore) AdoptVersion(_ context.Context, tenant, id, version string) error
+
+func (m *MemoryStore) Checkpoint(_ context.Context, tenant, id string, fence int64, next, expected int, status Status, step StepRecord) error
+
+func (m *MemoryStore) CompareAndSwapStatus(_ context.Context, tenant, id string, fence int64, from []Status, to Status) error
+
+func (m *MemoryStore) CreateWorkflow(_ context.Context, w Workflow) error
+
+func (m *MemoryStore) DueWakeups(_ context.Context, now time.Time, grace time.Duration, limit int) ([]Workflow, error)
+
+func (m *MemoryStore) GetWorkflow(_ context.Context, tenant, id string) (Workflow, error)
+
+func (m *MemoryStore) IncrementAttempts(_ context.Context, tenant, id string, fence int64) (int, error)
+
+func (m *MemoryStore) InsertSignal(_ context.Context, tenant string, s SignalRecord) error
+
+func (m *MemoryStore) InstallFence(_ context.Context, tenant, id string, gen int64) error
+
+func (m *MemoryStore) LastConsumedSignal(_ context.Context, tenant, id, channel string) ([]byte, int, bool, error)
+    LastConsumedSignal implements Store: latest consumed payload on channel
+    with its consume-time pointer (append-ordered rows make the last match the
+    latest).
+
+func (m *MemoryStore) ListSteps(_ context.Context, tenant, id string) ([]StepRecord, error)
+
+func (m *MemoryStore) ParkWait(_ context.Context, tenant, id string, fence int64, channel string, timerAt *time.Time) ([]byte, bool, error)
+
+func (m *MemoryStore) StuckWorkflows(_ context.Context, olderThan time.Time, limit int) ([]Workflow, error)
+
+type PGStore struct {
+	// Has unexported fields.
+}
+    PGStore is the Neon/Postgres Store: the SAME conformance suite runs it
+    owner-terminal (no fork, no weakened assertions). Every id-scoped statement
+    carries its tenant predicate; cross-tenant reads fail ErrNotFound,
+    never leak. G2-06 forced RLS (000004) is the database boundary underneath
+    the predicates: ENABLE+FORCE + tenant_isolation on all durable tables,
+    every statement inside a tenant-armed tx (InTenantTx / explicit set_config);
+    predicates retained as defense-in-depth, proven by TenantIsolation.
+    Systemics sweeps run through SECURITY DEFINER candidate functions owned by
+    the dedicated miniapp_sweep_owner role (migration 000004).
+
+    Lock order is fixed workflows → signals: ParkWait is the only method
+    touching both, and it always locks the workflow row first. Signal consume
+    uses SKIP LOCKED (concurrent consumers take distinct payloads; never block,
+    never double-deliver).
+
+func NewPGStore(pool *pgxpool.Pool) (*PGStore, error)
+    NewPGStore opens the durable store over an application-database pool.
+    The pool must already be migrated (MigrateUp, explicit host run).
+
+func (s *PGStore) AdoptVersion(ctx context.Context, tenant, id, version string) error
+
+func (s *PGStore) Checkpoint(ctx context.Context, tenant, id string, fence int64, next, expected int, status Status, step StepRecord) error
+
+func (s *PGStore) CompareAndSwapStatus(ctx context.Context, tenant, id string, fence int64, from []Status, to Status) error
+
+func (s *PGStore) CreateWorkflow(ctx context.Context, w Workflow) error
+
+func (s *PGStore) DueWakeups(ctx context.Context, now time.Time, grace time.Duration, limit int) ([]Workflow, error)
+
+func (s *PGStore) GetWorkflow(ctx context.Context, tenant, id string) (Workflow, error)
+
+func (s *PGStore) IncrementAttempts(ctx context.Context, tenant, id string, fence int64) (int, error)
+
+func (s *PGStore) InsertSignal(ctx context.Context, tenant string, rec SignalRecord) error
+
+func (s *PGStore) InstallFence(ctx context.Context, tenant, id string, gen int64) error
+
+func (s *PGStore) LastConsumedSignal(ctx context.Context, tenant, id, channel string) ([]byte, int, bool, error)
+    LastConsumedSignal implements Store: latest consumed payload on channel with
+    its consume-time pointer (id order = consume order: consume takes the oldest
+    id, so the greatest consumed id is latest).
+
+func (s *PGStore) ListSteps(ctx context.Context, tenant, id string) ([]StepRecord, error)
+
+func (s *PGStore) ParkWait(ctx context.Context, tenant, id string, fence int64, channel string, timerAt *time.Time) ([]byte, bool, error)
+
+func (s *PGStore) StuckWorkflows(ctx context.Context, olderThan time.Time, limit int) ([]Workflow, error)
+
+type Park struct {
+	SignalChannel string
+	TimerAt       time.Time
+}
+    Park declares a wait: exactly one of SignalChannel or TimerAt must be set.
+    Signal waits resolve via Signal(); timer waits resolve via the sweep when
+    due. OR-waits are deliberately unsupported (winner semantics need a design
+    of their own — a step needing both models them as two waits). Wait targets
+    must be deterministic per step: the same channel on every attempt. Channel
+    switching across retries breaks crash recovery (a signal consumed for one
+    channel is never redelivered to another) and can strand the workflow;
+    relative TimerAt recomputation is fine (stored deadline wins).
+
+type Runtime struct {
+	// Has unexported fields.
+}
+    Runtime executes durable workflows: state machine over Store, fenced by K6
+    attempt claims, evidenced via K4 audit + K8 receipts.
+
+func NewRuntime(cfg Config) (*Runtime, error)
+    NewRuntime validates its config: nil stores/sinks or non-positive TTL fail.
+
+func (r *Runtime) AdoptVersion(ctx context.Context, tenant, id, version, actor string) error
+    AdoptVersion re-arms a held workflow under a reviewed version. Only from
+    held; the operator re-triggers execution afterwards via a normal trigger.
+    Compatibility gate (F-minor-10): the target version must be registered here,
+    the in-flight pointer must land inside its steps, and every completed step
+    name must exist in it — otherwise adoption would re-hold immediately,
+    skip remaining work, or orphan recorded results. Violations fail
+    ErrVersionIncompatible with the row untouched (held). Residual, by design:
+    step REORDERING across versions stays human- reviewed (step rows carry no
+    index); the "reviewed version" contract covers it.
+
+func (r *Runtime) Cancel(ctx context.Context, tenant, id, actor string) error
+    Cancel transitions to canceled from any non-terminal state (idempotent on
+    terminal states). In-flight attempts observe it at their next step boundary
+    and stand down.
+
+func (r *Runtime) Create(ctx context.Context, tenant, kind, id string, input []byte) error
+    Create starts a pending workflow. The kind must be registered (its live
+    version stamps the row); the caller owns tenant authentication.
+
+func (r *Runtime) DueWakeups(ctx context.Context, now time.Time, limit int) ([]Workflow, error)
+    DueWakeups lists workflows due for timer/signal wakeup (sweep input).
+
+func (r *Runtime) Register(d Definition) error
+    Register adds a definition version. Duplicate names fail: exactly one live
+    version per kind (deploy skew across processes resolves via HELD).
+
+func (r *Runtime) Resume(ctx context.Context, tenant, id string) error
+    Resume executes one attempt from the checkpoint. Nil means the turn is over
+    (terminal, parked, held, skipped, or failed-terminally); non-nil errors mean
+    retry me (step error, busy, or infrastructure).
+
+    Ownership (F1): the K6 claim/adopt only elects a candidate. The
+    linearization point for durable-write ownership is the successful fence
+    installation that follows it — the turn performs no business execution or
+    durable mutation before InstallFence succeeds. Every subsequent mutation
+    verifies the installed generation atomically; a stale generation fails
+    ErrStaleTurn, which maps to BusyError (retryable backoff — silent success
+    would strand the workflow). Renewal is liveness only (keeps long turns from
+    spuriously losing the lease); safety never depends on it.
+
+func (r *Runtime) Signal(ctx context.Context, tenant, id, channel string, payload []byte) error
+    Signal records payload on channel and enqueues a wakeup. Signals to terminal
+    workflows fail loudly (stale trigger or caller bug — never a silent drop).
+    The row persists before enqueue; the sweep backstops a lost wakeup
+    (grace-bounded, fencing keeps double-wakes safe).
+
+func (r *Runtime) StuckWorkflows(ctx context.Context, olderThan time.Time, limit int) ([]Workflow, error)
+    StuckWorkflows lists RUNNING workflows untouched since olderThan
+    (recovery-sweep input; the sweep confirms driverlessness before redriving —
+    staleness alone never redrives).
+
+type SignalRecord struct {
+	WorkflowID     string
+	Channel        string
+	Payload        []byte
+	Consumed       bool
+	ConsumedAtStep int
+	CreatedAt      time.Time
+}
+    SignalRecord is one unconsumed-or-consumed external signal. ConsumedAtStep
+    records the workflow pointer when consumed (-1 = never): crash recovery
+    redelivers a consumed-but-uncheckpointed signal to the SAME wait (pointer
+    equality, NextStep monotonic), while later waits on the channel never see
+    stale payloads (RTD6).
+
+type Status string
+    Statuses. Terminal: completed/failed/canceled. Held: version mismatch,
+    operator-owned. All other transitions flow through CompareAndSwapStatus.
+
+const (
+	StatusPending   Status = "pending"
+	StatusRunning   Status = "running"
+	StatusWaiting   Status = "waiting"
+	StatusCompleted Status = "completed"
+	StatusFailed    Status = "failed"
+	StatusCanceled  Status = "canceled"
+	StatusHeld      Status = "held"
+)
+func (s Status) Terminal() bool
+    Terminal reports statuses that accept no further transitions, ever.
+
+type Step struct {
+	Name string
+	Run  func(StepCtx) (StepOut, error)
+}
+    Step is one named sequential unit of work.
+
+type StepCtx struct {
+	Ctx        context.Context
+	Tenant     string
+	WorkflowID string
+	Kind       string
+	Version    string
+	Step       string
+	Attempt    int
+	Prior      map[string][]byte
+}
+    StepCtx is a step's execution context. Prior maps completed step names to
+    their recorded results (populated from history at attempt start plus steps
+    completed during this attempt). EffectKey derives the worker's K6 key.
+
+func (c StepCtx) EffectKey() idempotency.Key
+    EffectKey derives K6 keys for worker effects: per (workflow, step),
+    so redelivered attempts naturally dedupe worker side effects.
+    Length-prefix framing (not a bare join): workflow IDs and step names may
+    both contain separators, so "a/b"+"c" must never alias "a"+"b/c". Worst case
+    3+1+128+1+2+1+64 fits MaxKeyLen with room. Never equal to the pre-F1 legacy
+    "wf/step" join for the same input (safe direction: a forgotten legacy row
+    could only cause a re-fire, never a skip).
+
+type StepOut struct {
+	Park   *Park
+	Result []byte
+}
+    StepOut is a step's verdict: proceed (Result recorded), or park.
+
+type StepRecord struct {
+	WorkflowID string
+	Name       string
+	Status     string // "completed" | "failed"
+	Result     []byte
+	Error      string
+	Attempts   int
+	UpdatedAt  time.Time
+}
+    StepRecord is the latest outcome per (workflow, step). History depth lives
+    in K8 receipts + K4 audit; this row answers "where are we".
+
+type Store interface {
+	CreateWorkflow(ctx context.Context, w Workflow) error
+	GetWorkflow(ctx context.Context, tenant, id string) (Workflow, error)
+	// InstallFence is the linearization point for durable-write
+	// ownership: atomically sets the row fence to gen iff the stored
+	// fence is <= gen. Same-generation reinstall succeeds (idempotent
+	// recovery when the caller loses the response and retries); an
+	// older generation against a newer fence fails ErrStaleTurn;
+	// unknown rows fail ErrNotFound. A turn performs no business
+	// execution or durable mutation before this succeeds.
+	InstallFence(ctx context.Context, tenant, id string, gen int64) error
+	// CompareAndSwapStatus moves id from one of `from` to `to` atomically.
+	// Turn callers pass their installed generation (exact match required);
+	// FenceSupervisory skips the match without touching the fence.
+	// Terminal rows refuse with ErrTerminal even for supervisory writes.
+	CompareAndSwapStatus(ctx context.Context, tenant, id string, fence int64, from []Status, to Status) error
+	// Checkpoint advances the pointer + status and upserts the step record,
+	// atomically. Refuses terminal workflows with ErrTerminal. Requires
+	// the installed fence generation AND the expected prior pointer:
+	// stale turns fail ErrStaleTurn instead of regressing or skipping.
+	// Also retires the recorded wait (if any): arrival paths are
+	// non-destructive, so crashes retry against original wait state.
+	Checkpoint(ctx context.Context, tenant, id string, fence int64, next, expected int, status Status, step StepRecord) error
+	// IncrementAttempts atomically bumps and returns the new attempt count.
+	// Fenced like Checkpoint (stale turns must not burn attempts).
+	IncrementAttempts(ctx context.Context, tenant, id string, fence int64) (int, error)
+	InsertSignal(ctx context.Context, tenant string, s SignalRecord) error
+	// LastConsumedSignal returns the latest consumed signal on channel
+	// (payload + the pointer recorded at consume time) for crash
+	// recovery. Unknown workflows and tenant mismatches fail ErrNotFound;
+	// a channel with no consumption reports found=false. Read-only.
+	LastConsumedSignal(ctx context.Context, tenant, id, channel string) (payload []byte, step int, found bool, err error)
+	// ParkWait is the race-free park, atomic in every implementation.
+	// Terminal rows refuse with ErrTerminal before any consume or park
+	// (a cancel landing mid-turn must stand down, never resurrect).
+	// Consuming records the current pointer (see SignalRecord).
+	// Signal (channel != ""): consume the oldest unconsumed signal on the
+	// channel and return its payload (clearing the recorded wait, no
+	// park); with none pending, park on the channel.
+	// Timer (channel == "", timerAt != nil): a due timer never parks —
+	// the wait is already satisfied, so return arrived with a nil
+	// payload WITHOUT clearing the stored deadline (a crash before
+	// Checkpoint retries against the original deadline; Checkpoint
+	// clears). Due means the passed deadline OR the stored deadline has
+	// passed (stored wins: relative sleeps recomputed on the wake turn
+	// still fire on the first deadline, and spurious wakes can never
+	// extend a pending deadline — a stored future timer is kept, not
+	// overwritten). Otherwise park the timer.
+	// Stored deadlines truncate to microseconds (Postgres timestamptz
+	// granularity, mirrored by every backend — never rounded).
+	// Fenced like Checkpoint (a stale turn must neither consume nor
+	// park); mismatch fails ErrStaleTurn before any state change.
+	ParkWait(ctx context.Context, tenant, id string, fence int64, channel string, timerAt *time.Time) (payload []byte, arrived bool, err error)
+	// DueWakeups lists waiting workflows whose timer is due or which hold
+	// an unconsumed signal older than grace. System-wide (sweep operator);
+	// ordered by timer NULLS LAST, id asc; capped at limit (>0 required).
+	DueWakeups(ctx context.Context, now time.Time, grace time.Duration, limit int) ([]Workflow, error)
+	// StuckWorkflows lists RUNNING workflows untouched since olderThan,
+	// oldest first, capped at limit (>0 required). Recovery-sweep input:
+	// candidates whose driver may be gone (the sweep confirms via River
+	// job state before redriving — staleness alone never redrives).
+	StuckWorkflows(ctx context.Context, olderThan time.Time, limit int) ([]Workflow, error)
+	// AdoptVersion moves held → pending under a new version. Only from held.
+	// Operator authority: no fence interaction (turns never execute on
+	// held rows — Resume short-circuits and the loop re-checks status).
+	AdoptVersion(ctx context.Context, tenant, id, version string) error
+	// ListSteps returns step rows (unordered set; pointer drives execution).
+	ListSteps(ctx context.Context, tenant, id string) ([]StepRecord, error)
+}
+    Store persists workflow state. Every id-scoped method takes the tenant and
+    fails ErrNotFound on mismatch (defense in depth at the seam).
+
+    Fencing (F1): K6 generations are monotonic per claim, and each turn
+    installs its generation via InstallFence before executing anything.
+    Every turn mutation below takes the expected generation and verifies it
+    atomically with the write; a mismatch fails ErrStaleTurn (the turn MUST back
+    off and redeliver, never silently succeed — see ErrStaleTurn). Operator
+    paths (Cancel, hold) pass FenceSupervisory, which skips the match without
+    touching the fence. Reads and intake (Get, List, DueWakeups, InsertSignal,
+    LastConsumedSignal) are unfenced by design.
+
+type Workflow struct {
+	ID        string
+	Tenant    string
+	Kind      string
+	Version   string
+	Status    Status
+	NextStep  int
+	Attempts  int
+	Fence     int64
+	Input     []byte
+	WaitChan  string
+	WaitTimer *time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+    Workflow is one durable execution: identity + version + pointer. Fence is
+    the installed K6 generation owning durable-write rights (0 = none installed
+    yet). A turn installs its generation before executing; every turn mutation
+    verifies it atomically (see InstallFence).
+
+===== PACKAGE ./evalkit =====
+package evalkit // import "github.com/PithomLabs/miniapp-studio/t1/evalkit"
+
+Package evalkit is the app-side conformance, fault-injection, and adversarial
+harness. kerneltest is its pattern reference, never an import (kernel-module
+boundary).
+
+Package evalkit: implementation. Deterministic clocks, scripted fault injection,
+adversarial corpus; see doc.go.
+
+FUNCTIONS
+
+func AdversarialStrings() []string
+    AdversarialStrings is a curated nasty-input corpus: empty, whitespace,
+    oversize, unicode, null bytes, newlines, quotes, path traversal, and
+    SQL/HTML metacharacters. Deterministic order; callers iterate all of it (no
+    sampling).
+
+
+TYPES
+
+type Clock interface {
+	Now() time.Time
+}
+    Clock abstracts time (production uses SystemClock; tests use ManualClock for
+    determinism).
+
+type Failer struct {
+	// Has unexported fields.
+}
+    Failer replays a scripted error sequence (nil = success). Past the script
+    end it fails OPEN (nil) so tests observe exactly the scripted faults.
+    Thread-safe; Calls counts consumptions.
+
+func NewFailer(script ...error) *Failer
+    NewFailer builds a Failer over script (copied).
+
+func (f *Failer) Calls() int
+    Calls reports consumptions so far.
+
+func (f *Failer) Exhausted() bool
+    Exhausted reports the script fully consumed.
+
+func (f *Failer) Next() error
+    Next returns the next scripted error (nil past the end).
+
+type ManualClock struct {
+	// Has unexported fields.
+}
+    ManualClock is a test clock advanced explicitly. Zero value is usable
+    (starts at Unix epoch UTC). Thread-safe.
+
+func NewManualClock(t time.Time) *ManualClock
+    NewManualClock starts at t.
+
+func (c *ManualClock) Advance(d time.Duration)
+    Advance moves the clock forward (negative durations panic: time never flows
+    backward, even in tests).
+
+func (c *ManualClock) Now() time.Time
+    Now returns the current manual time.
+
+type SystemClock struct{}
+    SystemClock is the real clock.
+
+func (SystemClock) Now() time.Time
+    Now returns time.Now in UTC.
+
+===== PACKAGE ./evidence =====
+package evidence // import "github.com/PithomLabs/miniapp-studio/t1/evidence"
+
+Package evidence records runs, decisions, and refusals, preserving the K4 vs K8
+layering: telemetry must never satisfy an audit query.
+
+Package evidence: implementation. Layered run/decision/refusal records with
+tamper-evident digests; see doc.go.
+
+FUNCTIONS
+
+func Conformance(t interface {
+	Helper()
+	Fatalf(string, ...any)
+}, tag string, fresh func() Store,
+)
+    Conformance proves a Store behaves like the reference: append/ query
+    round-trip, exact layer fencing, digest verification, fail-closed
+    validation. Apps run this against their own adapters (callers: name the
+    subtest after the backend). Tag namespaces tenants so reruns against a
+    persistent backend never see older rows.
+
+func MigrateUp(ctx context.Context, pool *pgxpool.Pool) (applied []string, err error)
+    MigrateUp applies pending evidence migrations over pool. Call it from the
+    host app's migrate path (never auto-migrate at worker start). Idempotent;
+    safe for concurrent boot (single-flights on an advisory lock). Returns
+    versions applied this run, in order.
+
+func Verify(r Record) bool
+    Verify reports whether r's digest matches its content.
+
+
+TYPES
+
+type Filter struct {
+	Tenant string
+	Layer  Layer
+	Key    string
+}
+    Filter selects records (tenant always required; layer selects exactly;
+    empty key matches all keys).
+
+type Layer string
+    Layer separates audit (K4-anchored), receipts (K8-anchored), and diagnostics
+    (telemetry). Queries match layers exactly: telemetry can never satisfy an
+    audit query, by construction.
+
+const (
+	LayerAudit      Layer = "audit"
+	LayerReceipt    Layer = "receipt"
+	LayerDiagnostic Layer = "diagnostic"
+)
+type Memory struct {
+	// Has unexported fields.
+}
+    Memory is the reference in-process Store (tests, dev, and the conformance
+    baseline — never production evidence).
+
+func NewMemory() *Memory
+    NewMemory returns an empty reference store.
+
+func (m *Memory) Append(ctx context.Context, r Record) error
+
+func (m *Memory) Query(ctx context.Context, f Filter) ([]Record, error)
+
+type PGStore struct {
+	// Has unexported fields.
+}
+    PGStore is the durable Store over an application-database pool. Timestamps
+    are normalized in Go before insert (see normTime), so digests verify
+    identically on every backend. The pool must already be migrated (MigrateUp,
+    explicit host run).
+
+func NewPGStore(pool *pgxpool.Pool) (*PGStore, error)
+    NewPGStore opens the durable store over pool.
+
+func (s *PGStore) Append(ctx context.Context, r Record) error
+
+func (s *PGStore) Query(ctx context.Context, f Filter) ([]Record, error)
+
+type Record struct {
+	Tenant   string
+	Key      string
+	Layer    Layer
+	Decision string
+	Reason   string
+	At       time.Time
+	Digest   string
+}
+    Record is one evidence entry. Digest is assigned on Append.
+
+type Store interface {
+	Append(ctx context.Context, r Record) error
+	Query(ctx context.Context, f Filter) ([]Record, error)
+}
+    Store persists evidence records. Apps implement this over their own database
+    and prove parity via Conformance.
+
+===== PACKAGE ./httpbound =====
+package httpbound // import "github.com/PithomLabs/miniapp-studio/t1/httpbound"
+
+Package httpbound is ingress: routing, validation, middleware, limits, and
+secure server setup. Zero business logic.
+
+Package httpbound: implementation. Secure ingress with zero business logic;
+see doc.go for the contract.
+
+TYPES
+
+type Config struct {
+	ReadTimeout  time.Duration
+	WriteTimeout time.Duration
+	IdleTimeout  time.Duration
+	// MaxBodyBytes caps request bodies (413 past the cap).
+	MaxBodyBytes int64
+}
+    Config bounds the server. All fields required (> 0); NewServer panics
+    otherwise (validated-by-construction: an unbounded ingress must not exist).
+
+type Server struct {
+	// Has unexported fields.
+}
+    Server is an http.Server with secure defaults + middleware.
+
+func NewServer(cfg Config) *Server
+    NewServer builds a Server (panics on invalid config).
+
+func (s *Server) Close() error
+    Close stops the server immediately (tests and shutdown paths).
+
+func (s *Server) HandleReady(ready func() bool)
+    HandleReady registers GET /readyz reporting the ready predicate (G2-09d):
+    200 "ready" when true, 503 "not ready" otherwise. Wire it to
+    lifecycle.Manager.Ready at composition roots so readiness is true only after
+    startup completes and false from the moment drain begins (§25.6.7).
+
+func (s *Server) Handler() http.Handler
+    Handler returns the middleware chain: recover → security headers → body
+    limit → mux.
+
+func (s *Server) ListenAndServe(addr string) error
+    ListenAndServe runs on addr with the configured timeouts.
+
+func (s *Server) ListenAndServeTLS(addr, certFile, keyFile string) error
+    ListenAndServeTLS runs HTTPS on addr (same timeouts + middleware).
+    Missing/unreadable cert or key fails before listening.
+
+func (s *Server) Mux() *http.ServeMux
+    Mux exposes route registration (net/http ServeMux patterns).
+
+func (s *Server) Serve(l net.Listener) error
+    Serve runs on an already-bound listener (same timeouts + middleware).
+    Bind first with net.Listen so a failed bind surfaces before any "serving"
+    claim is printed.
+
+func (s *Server) ServeTLS(l net.Listener, certFile, keyFile string) error
+    ServeTLS runs HTTPS on an already-bound listener. The cert and key load
+    before serving; a bad pair fails fast.
+
+func (s *Server) Shutdown(ctx context.Context) error
+    Shutdown gracefully stops the server: idle connections close, in-flight
+    requests drain, then Serve returns ErrServerClosed. Prefer Shutdown over
+    Close on every graceful path.
+
+===== PACKAGE ./identity =====
+package identity // import "github.com/PithomLabs/miniapp-studio/t1/identity"
+
+Package identity carries workload/principal/tenant/delegation/ execution context
+across ingress and workers. K1-anchored; it propagates identity, never mints a
+second K1–K3.
+
+Package identity: implementation. Propagates K1-anchored identity across ingress
+and workers; see doc.go for the contract.
+
+CONSTANTS
+
+const (
+	CarrierTenant      = "t1_tenant"
+	CarrierPrincipal   = "t1_principal"
+	CarrierWorkload    = "t1_workload"
+	CarrierExecutionID = "t1_execution_id"
+	CarrierDelegatedBy = "t1_delegated_by"
+)
+    Carrier keys for map propagation (queue payloads, headers).
+
+
+FUNCTIONS
+
+func Delegate(ctx context.Context, principal string) (context.Context, error)
+    Delegate derives a child context acting as principal: tenant and execution
+    chain are preserved, the previous principal becomes the recorded delegator.
+    Fails without a parent identity.
+
+func Extract(carrier map[string]string) context.Context
+    Extract returns a context carrying the carrier's identity (background ctx
+    when the carrier holds none).
+
+func Inject(ctx context.Context, carrier map[string]string)
+    Inject copies the ambient identity into carrier (no-op when absent or
+    carrier is nil).
+
+func RequireTenant(ctx context.Context) (string, error)
+    RequireTenant returns the ambient tenant or fails (use at trust boundaries
+    before tenant-scoped work).
+
+func WithIdentity(ctx context.Context, id Identity) context.Context
+    WithIdentity attaches id to ctx (no validation — validate at trust
+    boundaries with Validate, not on every hop).
+
+
+TYPES
+
+type Identity struct {
+	Tenant      string
+	Principal   string
+	Workload    string
+	ExecutionID string
+	Delegated   bool
+	DelegatedBy string
+}
+    Identity is the ambient execution identity: who (principal, on whose
+    behalf), where (tenant), what worker, which execution. Delegation is
+    explicit (Delegated + DelegatedBy); absence of an identity is distinct from
+    any zero identity.
+
+func FromContext(ctx context.Context) (Identity, bool)
+    FromContext returns the ambient identity (false when absent).
+
+func (id Identity) Validate() error
+    Validate enforces structural rules (tenant always required; delegation
+    requires a recorded delegator).
+
+===== PACKAGE ./lifecycle =====
+package lifecycle // import "github.com/PithomLabs/miniapp-studio/t1/lifecycle"
+
+Package lifecycle owns startup/init ordering, readiness, drain (stop claim,
+bounded in-flight work), and telemetry flush. It absorbs health-check
+responsibilities and is never a process supervisor.
+
+Package lifecycle: implementation. Ordered startup, readiness, bounded drain;
+see doc.go for the contract.
+
+TYPES
+
+type Hook func(ctx context.Context) error
+    Hook is one startup or drain step. Hooks run sequentially in registration
+    order (deterministic, debuggable). Drain hooks get a deadline-bound ctx
+    and MUST observe ctx.Done: Drain waits for each hook, so a hook that never
+    returns blocks Drain. That is deliberate — silent abandonment of in-flight
+    work is worse than a loud stuck drain. Callers run Drain under their own
+    watchdog for full liveness. Hook errors join into Drain's return; a nil
+    return means every hook completed.
+
+type Manager struct {
+	// Has unexported fields.
+}
+    Manager orders startup, gates readiness/claims, and drains.
+
+func NewManager() *Manager
+    NewManager returns an unstarted Manager.
+
+func (m *Manager) Claim() bool
+    Claim admits one unit of work (false before Start completes or once Drain
+    begins). Callers must pair admission with bounded execution; the manager
+    tracks admission state, not refcounts.
+
+func (m *Manager) Drain(bound time.Duration) error
+    Drain stops admission, runs drain hooks sequentially under the bound,
+    and marks drained. Idempotent (second call returns nil immediately).
+    Hook errors join into the return.
+
+func (m *Manager) OnDrain(name string, fn Hook)
+    OnDrain registers a drain step (registration order = run order).
+
+func (m *Manager) OnStart(name string, fn Hook)
+    OnStart registers a startup step (registration order = run order).
+
+func (m *Manager) Ready() bool
+    Ready reports started-and-not-draining.
+
+func (m *Manager) Start(ctx context.Context) error
+    Start runs starters in order, stopping at the first failure. Success marks
+    the manager started (Ready + claims allowed).
+
+===== PACKAGE ./observe =====
+package observe // import "github.com/PithomLabs/miniapp-studio/t1/observe"
+
+Package observe is OpenTelemetry logs, metrics, traces, and correlation across
+all transports. No high-cardinality or sensitive labels; telemetry failure never
+changes business outcomes.
+
+Factor XI doctrine (G2-07):
+
+  - Logs are event streams to the configured stdout/exporter pipeline (Factor
+    XI: never a ledger, never business state). Retention is the collector's
+    responsibility — this package stores nothing.
+  - Cardinality is bounded at emission: exact sensitive-key denylist (values
+    under token/secret/password-class keys never emit), 256-char value
+    truncation, and the ambient correlation_id as the only implicit label.
+    High-cardinality identifiers (per-request IDs, emails, free text)
+    do not belong in attribute keys; carry them in values only when
+    cardinality-insensitive, or not at all.
+  - Redaction is two-layer: the key denylist drops whole attributes;
+    credential-shaped VALUES under benign keys are scrubbed (Bearer tokens, DSN
+    passwords, key=value credential assignments) before emission. Scrubbing is
+    pattern-narrow by design — it is a backstop, not a general secret scanner;
+    callers must still never attach raw credentials to telemetry.
+
+Package observe: implementation. Thin, nil-safe facade over OpenTelemetry;
+see doc.go for the contract.
+
+CONSTANTS
+
+const CorrelationCarrierKey = "t1_correlation_id"
+    CorrelationCarrierKey is the map key used by Inject/Extract.
+
+
+FUNCTIONS
+
+func CorrelationID(ctx context.Context) string
+    CorrelationID returns the ambient id or "".
+
+func Emit(ctx context.Context, msg string, attrs ...Attr)
+    Emit writes one log record. Safe without Setup (dropped). Exporter failures
+    never surface (failure ≠ outcome change).
+
+func Extract(carrier map[string]string) context.Context
+    Extract returns ctx carrying the carrier's id (unchanged ctx when absent).
+
+func Inject(ctx context.Context, carrier map[string]string)
+    Inject copies the ambient correlation ID into carrier (no-op when absent).
+
+func Setup(ctx context.Context, cfg Config) (func(context.Context) error, error)
+    Shutdown releases providers; safe to call more than once (later calls are
+    no-ops returning nil).
+
+func WithCorrelationID(ctx context.Context, id string) context.Context
+    WithCorrelationID attaches id to ctx (empty id clears).
+
+
+TYPES
+
+type Attr struct {
+	Key   string
+	Value string
+	Num   int64
+	IsNum bool
+}
+    Attr is one sanitized span/log/metric attribute.
+
+func I(key string, val int64) Attr
+    I builds an int64 attribute (sanitized at use).
+
+func S(key, val string) Attr
+    S builds a string attribute (sanitized at use).
+
+type Config struct {
+	// Service names the resource (required, non-empty).
+	Service string
+	// Stdout receives trace/span, log, and metric output. Nil
+	// discards (still fully functional API, zero output).
+	Stdout io.Writer
+	// SampleRatio in [0,1] (values outside clamp). Default 1.
+	SampleRatio float64
+}
+    Configures the providers installed by Setup.
+
+type Counter string
+    Counter returns a monotonically increasing int64 counter. Safe without Setup
+    (all Adds are no-ops).
+
+func (c Counter) Add(ctx context.Context, n int64, attrs ...Attr)
+    Add records n (sanitized attrs). Never returns an error.
+
+type Span struct {
+	// Has unexported fields.
+}
+    Span ends a started span. Always non-nil; safe without Setup.
+
+func Start(ctx context.Context, name string, attrs ...Attr) (context.Context, Span)
+    Start begins a span (attaching the ambient correlation ID when present).
+    Safe without Setup (records nothing, returns ctx).
+
+func (s Span) End()
+    End finishes the span (no-op when nil or unset-up).
+
+===== PACKAGE ./policy =====
+package policy // import "github.com/PithomLabs/miniapp-studio/t1/policy"
+
+Package policy is deterministic decision mechanics plus verdict aggregation
+for Miniapps. Decision meaning is app-owned; this package is never a second
+authorization authority.
+
+Package policy: implementation. Deterministic decision mechanics; see doc.go for
+the contract.
+
+TYPES
+
+type Policy[F any] struct {
+	// Has unexported fields.
+}
+    Policy aggregates rules in registration order.
+
+func New[F any](rules ...Rule[F]) Policy[F]
+    New builds a Policy (rules evaluate in order; empty is valid and denies
+    everything).
+
+func (p Policy[F]) Evaluate(facts F) Verdict
+    Evaluate runs every rule and aggregates: any Deny wins (first deny's
+    rule/reason reported); else the first Allow wins; else default deny.
+    All rules always run (deny must observe skips).
+
+type Rule[F any] struct {
+	Name   string
+	Decide func(F) Verdict
+}
+    Rule is one named deterministic predicate over facts F. Determinism
+    is a caller duty: same facts must yield the same verdict (no clocks,
+    no randomness, no I/O inside Decide).
+
+type Verdict struct {
+	Allowed bool
+	Rule    string
+	Reason  string
+
+	// Has unexported fields.
+}
+    Verdict is one aggregated decision: allowed or not, the deciding rule,
+    and its reason. Meaning of every field is app-owned.
+
+func Allow(reason string) Verdict
+    Allow builds an allowing verdict fragment.
+
+func Deny(reason string) Verdict
+    Deny builds a denying verdict fragment.
+
+func Skip() Verdict
+    Skip abstains (contributes nothing to aggregation).
+
+===== PACKAGE ./providerkit =====
+package providerkit // import "github.com/PithomLabs/miniapp-studio/t1/providerkit"
+
+Package providerkit is the outbound HTTP boundary: error normalization, response
+validation, timeouts, and webhook verification. Integrations stay app-owned.
+
+Package providerkit: implementation. Outbound HTTP boundary; see doc.go for the
+contract.
+
+FUNCTIONS
+
+func Ambiguous(err error) bool
+    Ambiguous reports whether err may hide provider acceptance. Nil is
+    never ambiguous; *Error answers from its flag; any other shape defaults
+    ambiguous (fail-safe: an unrecognized error must never be recorded as
+    definitely-failed).
+
+func VerifyWebhook(secret, body []byte, signature string) error
+    VerifyWebhook authenticates a webhook body (constant-time compare).
+    Any malformed input fails closed.
+
+
+TYPES
+
+type Client struct {
+	// Has unexported fields.
+}
+    Client calls providers with normalization, bounds, and no leaks.
+
+func NewClient(cfg ClientConfig) *Client
+    NewClient validates config (fail-fast: timeout and bound required).
+
+func (c *Client) GetJSON(ctx context.Context, url string, headers map[string]string, out any) error
+    GetJSON GETs url with headers and decodes a JSON object into out (which must
+    be a pointer). Non-2xx normalizes to *Error.
+
+func (c *Client) PostJSON(ctx context.Context, url string, headers map[string]string, body, out any) error
+    PostJSON POSTs body as JSON with the same semantics as GetJSON.
+
+type ClientConfig struct {
+	// Timeout bounds the whole call (required, > 0).
+	Timeout time.Duration
+	// MaxBodyBytes caps response reads (required, > 0).
+	MaxBodyBytes int64
+	// HTTP is the transport (nil = http.DefaultClient).
+	HTTP *http.Client
+}
+    ClientConfig tunes a Client.
+
+type DeliveryState string
+    DeliveryState is a provider-reported past-delivery outcome.
+
+const (
+	// DeliveryConfirmed: the provider accepted the delivery.
+	DeliveryConfirmed DeliveryState = "confirmed"
+	// DeliveryFailed: the provider positively rejected it.
+	DeliveryFailed DeliveryState = "failed"
+	// DeliveryUnknown: the provider cannot say (or has no
+	// record): hold for operator retry, never blind-resend.
+	DeliveryUnknown DeliveryState = "unknown"
+)
+type Error struct {
+	Status    int
+	Retryable bool
+	Ambiguous bool
+	Code      string
+}
+    Error is a normalized provider failure: status + retryability + ambiguity +
+    scrubbed detail. Provider response bodies never appear here.
+
+    Ambiguous means the provider MAY HAVE accepted the request (no usable
+    response arrived). Ambiguous outcomes must route through UNKNOWN +
+    reconcile — never blind retry-as-failed. Invariant: Ambiguous always implies
+    !Retryable (retryability guides backoff for definite failures; safety comes
+    from idempotency keys, which every mutating call must carry).
+
+func (e *Error) Error() string
+
+type Sender interface {
+	// Issue sends once under key, returning the provider ref.
+	Issue(ctx context.Context, to, subject, body, key string) (string, error)
+	// Query resolves a past delivery by its idempotency key.
+	// Unknown keys report DeliveryUnknown — never an error —
+	// so missing provider state reads as inconclusive.
+	Query(ctx context.Context, key string) (DeliveryState, string, error)
+}
+    Sender is the effect-adapter contract for keyed, reconcilable provider
+    deliveries. Every send carries the caller's stable idempotency key (one
+    per logical effect): providers dedupe on it, and Query resolves ambiguity
+    by it after UNKNOWN outcomes. Send errors classify via Ambiguous: definite
+    failures journal FAILED; ambiguous ones journal UNKNOWN + reconcile.
+
+===== PACKAGE ./resilience =====
+package resilience // import "github.com/PithomLabs/miniapp-studio/t1/resilience"
+
+Package resilience provides deadlines, timeouts, breakers, bulkheads, shedding,
+and backpressure. It owns NO retry authority: retries belong to K7 and River
+(fence-tested).
+
+Package resilience: implementation. Breakers, bulkheads, and deadline execution
+— never retries; see doc.go.
+
+VARIABLES
+
+var ErrBreakerOpen = errors.New("resilience: breaker open")
+    ErrBreakerOpen reports a call refused by an open breaker.
+
+
+FUNCTIONS
+
+func Run(ctx context.Context, op func(context.Context) error) error
+    Run executes op once under ctx (deadline/timeout enforcement is the caller's
+    ctx; this helper adds no retries, no recovery).
+
+
+TYPES
+
+type Breaker struct {
+	// Has unexported fields.
+}
+    Breaker is a memory-local closed/open/half-open circuit breaker. Not
+    distributed state: each process guards its own downstream.
+
+func NewBreaker(cfg BreakerConfig) *Breaker
+    NewBreaker returns a closed Breaker.
+
+func (b *Breaker) Allow() bool
+    Allow reports whether a call may proceed (advancing open→ half-open past the
+    cooldown). At most one half-open probe runs at a time; concurrent probers
+    are refused.
+
+func (b *Breaker) Do(ctx context.Context, op func(context.Context) error) error
+    Do runs op once through the breaker (no retries, ever).
+
+func (b *Breaker) Fail()
+    Fail records failure (trips at threshold; a failed probe re-opens with a
+    fresh cooldown).
+
+func (b *Breaker) Success()
+    Success records success (closes from any state, clears probe).
+
+type BreakerConfig struct {
+	// Failures trips the breaker (minimum 1; values < 1 clamp).
+	Failures int
+	// Cooldown before half-open probing.
+	Cooldown time.Duration
+}
+    BreakerConfig tunes a Breaker.
+
+type Bulkhead struct {
+	// Has unexported fields.
+}
+    Bulkhead bounds concurrent occupancy (shed load past capacity).
+
+func NewBulkhead(n int) *Bulkhead
+    NewBulkhead returns a bulkhead admitting n concurrent holders (n < 1 clamps
+    to 1).
+
+func (b *Bulkhead) Acquire(ctx context.Context) (release func(), ok bool)
+    Acquire takes one slot or fails when ctx ends first. The release func must
+    be called exactly once on success.
+
+===== PACKAGE ./river =====
+package river // import "github.com/PithomLabs/miniapp-studio/t1/river"
+
+Package river is Studio's centralized River adapter (decision1.md RT track):
+transactional enqueue, bounded workers, periodic scheduling, tenant-scoped
+K6-fenced execution, and version-pinned migrations. River owns delivery,
+scheduling, and queue retries; minirun/K5–K8 own execution safety; this package
+is the seam between them. Business logic never imports engine SDKs directly
+(policy boundary: engine-direct).
+
+G1-02 seam ruling (documented split, structurally enforced — see
+runtime/riverseam_test.go, the single enforcement point):
+  - t1/river is the SOLE executing-client constructor (NewRunner: fencing
+    middleware + attempt budget) and owns the tenant-auth'd free enqueue
+    functions, the resume/sweep workers, and the arg types. No production worker
+    wiring exists yet (test-only); when it lands it MUST build clients via
+    NewRunner.
+  - runtime/ never constructs executing clients: engine code holds or receives
+    injected clients, defines workers/args, declares periodic schedules,
+    and inserts at exactly five justified sites (each anchors tenant WITHOUT
+    prepareEnqueue — intake-trust, in-tx validation chain, row check (×2),
+    operator role-auth; see the allowlist test). The sole runtime construction
+    is operator's stub-worker client (kind validation; never executes).
+  - Stamp topology: FlowArgs/ResumeArgs embed TenantArgs (fenced D/resumes
+    queues cancel unstamped jobs); JobArgs/BatchArgs stay unstamped on unfenced
+    B/C clients. Pinned both ways.
+  - Sweep split (F3 disposition): TWO sweep workers, disjoint by runtime.
+    t1/river.SweepWorker (kind "durable-sweep", tenant-stamped args) serves
+    ONLY the t1/durable runtime (DurableRuntime: due/stuck durable workflows).
+    runtime/ execb.SweepWorker (kind "miniapp.flow.sweep", queue "sweep",
+    tenantless tick) serves ONLY the execb Miniapp- flow runtime (Host.flowrt:
+    flow wake sources). Kinds, queues, arg shapes, and runtime types all differ
+    — no live collision is possible, and none is wired yet (constructors and
+    periodic builders exist; zero production registrations). G4 wiring rule:
+    each sweep registers ONLY its runtime; cross-registration is forbidden.
+    Pinned by the seam test.
+
+CONSTANTS
+
+const (
+	// DefaultSweepLimit caps one sweep pass when args omit it.
+	DefaultSweepLimit = 100
+	// MaxSweepLimit bounds hostile or mistaken args.
+	MaxSweepLimit = 1000
+	// DefaultStuckAfter bounds the stuck scan to workflows untouched
+	// for longer (fresh turns are never candidates).
+	DefaultStuckAfter = 2 * time.Minute
+)
+const DefaultClientMaxAttempts = 2 * durable.DefaultMaxAttempts
+    DefaultClientMaxAttempts is the River retry budget: twice the durable
+    default (F2). Derivation: a failing durable turn burns one River
+    attempt per durable attempt (1:1, bounded by the durable budget), PLUS
+    River-only burns that never reach IncrementAttempts — reconcile failures,
+    claim/store/GetWorkflow infra errors, fencing-middleware pre-work failures,
+    worker crashes, shutdown errors. The equal headroom absorbs infra bursts;
+    anything beyond that is recovered by the stuck-workflow sweep (which
+    makes the exact value non-fatal), never by silent stranding. The headroom
+    inequality is pinned by TestBuildRiverConfig_MaxAttempts: raising the
+    durable default without reviewing this constant fails the suite loudly.
+
+
+VARIABLES
+
+var ErrTenantUnknown = errors.New("river: unknown or inactive tenant")
+    ErrTenantUnknown reports a tenant with no active operator record: forged,
+    offboarded, or never provisioned. Permanent — the job can never succeed.
+
+
+FUNCTIONS
+
+func Enqueue(ctx context.Context, client *riverqueue.Client[pgx.Tx], auth TenantAuth, tenant string, args riverqueue.JobArgs, opts *riverqueue.InsertOpts) (*rivertype.JobInsertResult, error)
+    Enqueue stamps the verified tenant and inserts outside a transaction.
+    Prefer EnqueueTx whenever the enqueue joins other writes atomically.
+
+func EnqueueTx(ctx context.Context, tx pgx.Tx, client *riverqueue.Client[pgx.Tx], auth TenantAuth, tenant string, args riverqueue.JobArgs, opts *riverqueue.InsertOpts) (*rivertype.JobInsertResult, error)
+    EnqueueTx stamps the verified tenant and inserts inside the caller's pgx
+    transaction: job row commits atomically with business writes.
+
+func LiveDriverFor(pool *pgxpool.Pool) func(ctx context.Context, tenant, id string) (bool, error)
+    LiveDriverFor reports whether a live River driver exists for the workflow
+    (host wires it as SweepWorker.DriverLive).
+
+func MigrateUp(ctx context.Context, pool *pgxpool.Pool) (*rivermigrate.MigrateResult, error)
+    MigrateUp runs River's version-pinned migration set to latest over pool.
+    Call it from Studio's migrate path (never auto-migrate at worker start:
+    schema changes ride explicit migrate runs, like every other table set).
+
+func MigrationVersions(pool *pgxpool.Pool) ([]rivermigrate.Migration, error)
+    MigrationVersions lists the embedded migration set without touching the
+    database (introspection for tests and drift review).
+
+func SweepPeriodic(interval time.Duration, hostTenant string, limit int, opts *riverqueue.InsertOpts) (*riverqueue.PeriodicJob, error)
+    SweepPeriodic builds the periodic sweep job: every interval, one SweepArgs
+    stamped with the host tenant. Hosts register it in Config.Periodic alongside
+    their workers; opts passes queue and priority through (nil means River
+    defaults).
+
+func TenantActive(ctx context.Context, q querier, tenantID string) (bool, error)
+    TenantActive reports whether tenantID has an active operator record.
+    Blank IDs read inactive without querying. Query failures surface as errors
+    (never misread as inactive — that direction fails open).
+
+func TenantFromContext(ctx context.Context) string
+    TenantFromContext reports the tenant bound by the fencing middleware,
+    or "" outside fenced execution. Workers needing DB access must still open it
+    through store.InTenantTx (ctx value alone arms no RLS).
+
+
+TYPES
+
+type Config struct {
+	Queues   map[string]riverqueue.QueueConfig
+	Workers  *riverqueue.Workers
+	Periodic []*riverqueue.PeriodicJob
+	Auth     TenantAuth
+	Claims   idempotency.Store
+	LeaseTTL time.Duration
+	// MaxAttempts overrides the client retry budget (0 takes
+	// DefaultClientMaxAttempts). Applies to every job on the client;
+	// per-job InsertOpts can still tighten or loosen individually.
+	MaxAttempts int
+}
+    Config builds a working Runner. Queues/Workers are required (insert-only
+    callers build a bare river client and use the free Enqueue functions).
+
+type DurableRuntime interface {
+	Resume(ctx context.Context, tenant, id string) error
+	DueWakeups(ctx context.Context, now time.Time, limit int) ([]durable.Workflow, error)
+	StuckWorkflows(ctx context.Context, olderThan time.Time, limit int) ([]durable.Workflow, error)
+}
+    DurableRuntime is the narrow seam River delivery drives: resume one
+    workflow; list due ones; list stuck ones for recovery. *durable.Runtime
+    satisfies it; tests stub it. Three methods — the seam stays reviewable.
+
+type FencingConfig struct {
+	Auth     TenantAuth
+	Claims   idempotency.Store
+	LeaseTTL time.Duration
+	// Namespace maps a job kind to its K6 namespace; nil selects
+	// "river/"+kind. Namespaces collide with nothing: the prefix keeps
+	// delivery fencing disjoint from minirun and worker effect keys.
+	Namespace func(kind string) string
+}
+    FencingConfig tunes the fencing middleware.
+
+type FencingMiddleware struct {
+	riverqueue.MiddlewareDefaults
+
+	// Has unexported fields.
+}
+    FencingMiddleware is a rivertype.WorkerMiddleware enforcing, per job row:
+    tenant presence → ownership verification → K6 delivery claim. Exactly-once
+    EXECUTION of this job row; workers own exactly-once EFFECTS via their own K6
+    keys (see Complete-ambiguity note below).
+
+func NewFencingMiddleware(cfg FencingConfig) (*FencingMiddleware, error)
+    NewFencingMiddleware validates its config: nil auth/store and non-positive
+    TTL fail fast (an unfenced or leaseless middleware must never install).
+
+func (m *FencingMiddleware) Work(ctx context.Context, job *rivertype.JobRow, doInner func(context.Context) error) error
+    Work implements rivertype.WorkerMiddleware. State machine per job row:
+
+      - missing/undecodable tenant_id, failed ownership, or malformed key →
+        river.JobCancel (permanent: retry can never succeed; no attempt burn).
+      - infrastructure failure (auth/store) → raw error (River retries).
+      - claim held → run inner with tenant ctx; success Completes (job identity
+        marker as the immutable result); inner error returns as-is (River
+        retries; the claim stays InProgress for Adopt-on-redelivery).
+      - decided (Completed by an earlier attempt) → skip, return nil.
+      - live lease held elsewhere → JobSnooze until expiry (+skew); no attempt
+        burn, no double execution.
+      - expired lease → Adopt; adopted runs as winner; lost races snooze
+        briefly.
+
+    Complete-ambiguity: if Complete fails after inner success (DB blip),
+    a redelivery may Adopt and re-run. Effects MUST therefore carry their own K6
+    keys inside worker logic; this middleware fences delivery, not effects.
+
+type ResumeArgs struct {
+	TenantArgs
+	WorkflowID string `json:"workflow_id"`
+}
+    ResumeArgs wakes one durable workflow. Enqueue stamps TenantID from the
+    verified caller tenant; the fencing middleware re-verifies and binds it into
+    the work context.
+
+func (ResumeArgs) Kind() string
+    Kind implements riverqueue.JobArgs (stable across deploys).
+
+type ResumeWorker struct {
+	riverqueue.WorkerDefaults[ResumeArgs]
+	Runtime DurableRuntime
+}
+    ResumeWorker runs one durable turn per job. Error mapping:
+      - nil → nil (turn over: terminal, parked, held, or settled)
+      - *durable.BusyError → JobSnooze (lease live elsewhere; no attempt burn;
+        the snooze outlasts the lease by construction)
+      - durable.ErrNotFound → JobCancel (rows are never deleted, so an unknown
+        id can never become known — poison or forge, never retry)
+      - else → raw error (River retries; durable leases pace redelivery)
+
+    Attempt budget (F2, enforced not hoped): the client default is
+    DefaultClientMaxAttempts (durable budget + equal headroom for River-only
+    burns). Exhaustion beyond that is recovered, not fatal: the sweep redrives
+    stuck RUNNING workflows (see SweepWorker).
+
+func (w *ResumeWorker) Work(ctx context.Context, job *riverqueue.Job[ResumeArgs]) error
+    Work implements riverqueue.Worker[ResumeArgs].
+
+type Runner interface {
+	Start(ctx context.Context) error
+	Stop(ctx context.Context) error
+	Client() *riverqueue.Client[pgx.Tx]
+}
+    Runner is the lifecycle seam a separate worker process implements later
+    without changing business execution contracts (decision1.md §1.1).
+
+func NewRunner(pool *pgxpool.Pool, cfg Config) (Runner, error)
+    NewRunner validates config, wires the fencing middleware, and builds the
+    River client. It dials nothing (River connects on Start); all failures are
+    configuration errors.
+
+type StudioTenantAuth struct {
+	Pool *pgxpool.Pool
+}
+    StudioTenantAuth verifies tenants against studio.operators.
+
+func (a StudioTenantAuth) VerifyTenant(ctx context.Context, tenantID string) error
+    VerifyTenant implements TenantAuth: unknown/inactive tenants get
+    ErrTenantUnknown (permanent); infrastructure failures pass through.
+
+type SweepArgs struct {
+	TenantArgs
+	Limit int `json:"limit"`
+}
+    SweepArgs triggers one due-wakeup sweep. Registered as a periodic job
+    (SweepPeriodic); the host stamps TenantID at registration — periodic
+    insertion bypasses Enqueue, so no per-fire verification happens. That is
+    safe, not a hole: the sweep's only power is enqueueing per-workflow resumes,
+    each stamped and verified under its OWN workflow tenant. A forged sweep
+    merely hurries a pass that is idempotent and self-correcting.
+
+func SweepArgsFor(hostTenant string, limit int) SweepArgs
+    SweepArgsFor builds a sweep args value stamped with the host tenant.
+    Exported (and unit-tested) so the periodic constructor's contents stay
+    observable without running a River client.
+
+func (SweepArgs) Kind() string
+    Kind implements riverqueue.JobArgs (stable across deploys).
+
+type SweepWorker struct {
+	riverqueue.WorkerDefaults[SweepArgs]
+	Runtime DurableRuntime
+	// EnqueueResume wakes one workflow (host wires river.Enqueue over
+	// its client + auth; tests record calls).
+	EnqueueResume func(ctx context.Context, tenant, id string) error
+	// DriverLive reports whether a live River driver job exists for the
+	// workflow (host wires LiveDriverFor; tests stub it). Required:
+	// without it the stuck pass cannot run.
+	DriverLive func(ctx context.Context, tenant, id string) (bool, error)
+	// StuckAfter bounds the stuck scan to workflows untouched longer
+	// than this (0 takes DefaultStuckAfter). Scan hygiene only: the
+	// driver check is authoritative, so small values are safe.
+	StuckAfter time.Duration
+	// Now overrides the sweep instant (nil means time.Now).
+	Now func() time.Time
+}
+    SweepWorker lists due workflows and enqueues one resume per row, each under
+    its own row tenant (never the sweep's host tenant). At-least-once: a crash
+    between enqueues re-sweeps the same due set on retry; resumes are fenced,
+    so duplicates snooze or no-op, never double-run.
+
+    Recovery pass (F2): after due wakeups, the sweep also lists stuck RUNNING
+    workflows and redrives the ones with no live River driver. Invariant:
+    every non-terminal RUNNING workflow eventually has a valid driver or is
+    detected and safely redriven. Detection lives here (the delivery side owns
+    retry authority); the runtime stays scheduler-free.
+
+func (w *SweepWorker) Work(ctx context.Context, job *riverqueue.Job[SweepArgs]) error
+    Work implements riverqueue.Worker[SweepArgs].
+
+type TenantArgs struct {
+	TenantID string `json:"tenant_id"`
+}
+    TenantArgs carries tenant identity inside job arguments. Embed it in every
+    job args struct; Enqueue stamps TenantID from the verified tenant parameter
+    (the parameter wins — pre-set values never launder through), and the fencing
+    middleware reads tenant_id back from the encoded JSON.
+
+func (t *TenantArgs) SetTenantID(id string)
+    SetTenantID implements the stamping contract Enqueue requires.
+
+type TenantAuth interface {
+	// VerifyTenant returns nil when tenantID exists and is active,
+	// ErrTenantUnknown when it does not, and any other error for
+	// infrastructure failures (which retry; unknown never does).
+	VerifyTenant(ctx context.Context, tenantID string) error
+}
+    TenantAuth verifies tenant ownership against authoritative records.
+
+===== PACKAGE ./runlib =====
+package runlib // import "github.com/PithomLabs/miniapp-studio/t1/runlib"
+
+Package runlib holds bounded execution helpers and shared runtime conventions
+(including absorbed safe-Go utilities).
+
+Package runlib: implementation. Bounded concurrency helpers; see doc.go for the
+contract.
+
+FUNCTIONS
+
+func All(ctx context.Context, limit int, ops ...Op) []error
+    All runs ops with at most limit concurrent, returning one error slot per
+    op in input order (nil slot = success). limit < 1 clamps to 1. Parent ctx
+    cancellation fails pending (not started) slots with ctx.Err; started ops run
+    to completion.
+
+func Backoff(attempt int, base, max time.Duration) time.Duration
+    Backoff computes exponential backoff base*2^attempt capped at max (pure
+    computation — sleeping is the caller's Runner/lease domain). Negative
+    attempts yield base. Deterministic by design (no jitter — callers add it
+    where thundering-herd matters).
+
+func First(ctx context.Context, ops ...Op) error
+    First runs ops concurrently and returns the first completed result,
+    canceling the rest. Siblings observe cancellation via their ctx (no
+    goroutine may outlive a well-behaved First). Zero ops returns nil.
+
+
+TYPES
+
+type Op func(ctx context.Context) error
+    Op is one cancellable unit of work.
+
+===== PACKAGE ./webauth =====
+package webauth // import "github.com/PithomLabs/miniapp-studio/t1/webauth"
+
+Package webauth provides session management and web security for human-facing
+Miniapp authentication. App-local mechanics only; never a second K3.
+
+Package webauth: implementation. Stateful sessions (random tokens, hashed
+storage) + secure cookies; see doc.go.
+
+CONSTANTS
+
+const CookieName = "t1sess"
+    CookieName is the session cookie.
+
+
+VARIABLES
+
+var ErrInvalidSession = errors.New("webauth: invalid session")
+    ErrInvalidSession reports unknown, revoked, or expired tokens (all three are
+    indistinguishable by design).
+
+
+FUNCTIONS
+
+func FromRequest(r *http.Request) (string, error)
+    FromRequest extracts the session token (missing/empty fails).
+
+func SetCookie(w http.ResponseWriter, token string)
+    SetCookie writes the session cookie (Secure + HttpOnly + Strict SameSite +
+    root path — no knobs, no weak mode).
+
+
+TYPES
+
+type Memory struct {
+	// Has unexported fields.
+}
+    Memory is the reference in-process Store.
+
+func NewMemory() *Memory
+    NewMemory returns an empty reference store.
+
+func (m *Memory) Create(ctx context.Context, in SessionIn) (Session, string, error)
+
+func (m *Memory) Revoke(ctx context.Context, token string) error
+    Revoke kills a token (unknown tokens fail — callers learn nothing beyond
+    their own bookkeeping).
+
+func (m *Memory) Rotate(ctx context.Context, token string) (Session, string, error)
+    Rotate issues a fresh token for a live session and revokes the old one
+    atomically (fixation defense on privilege change).
+
+func (m *Memory) Validate(ctx context.Context, token string) (Session, error)
+    Validate resolves a live session (unknown/revoked/expired all fail
+    identically — no oracle).
+
+type Session struct {
+	ID        string
+	Principal string
+	Tenant    string
+	Values    map[string]string
+	ExpiresAt time.Time
+}
+    Session is one authenticated human session. Tokens are random 256-bit
+    values; only their hashes persist (a store dump yields no usable sessions).
+
+type SessionIn struct {
+	Principal string
+	Tenant    string
+	Values    map[string]string
+	TTL       time.Duration
+}
+    SessionIn carries creation parameters (TTL required).
+
+type Store interface {
+	Create(ctx context.Context, in SessionIn) (Session, string, error)
+	Validate(ctx context.Context, token string) (Session, error)
+	Revoke(ctx context.Context, token string) error
+	Rotate(ctx context.Context, token string) (Session, string, error)
+}
+    Store persists sessions. Apps implement this over their own database and
+    prove parity via the Memory conformance behavior.
+

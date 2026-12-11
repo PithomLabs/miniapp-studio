@@ -1,0 +1,69 @@
+# F1/F2 dispatch remediations — evidence v1
+
+Base: 8666cea (G2-01). Review: plans/prompt82/adv_review.md §E.
+
+## F2 — CasDispatch (from,to) allowlist
+
+- Added legalDispatchCAS mirroring dispatchTransition's legal
+  edges; CasDispatch errors on machine-illegal pairs
+  (programming error, never contention). won=false now means
+  lost-race ONLY. Doc updated accordingly.
+- 3 pre-existing test call sites used illegal pairs (stale
+  claim NotDispatched→Dispatched; two direct
+  NotDispatched→Unknown plants) — moved to legal paths
+  (stale-claim now contends legally; Unknown plants walk
+  claim→ambiguous, mirroring production's receipt-lost path).
+  Strengthened, not weakened: same assertions, legal pairs.
+- New hermetic TestDispatchIllegalCAS: 8 illegal pairs error
+  on a nil pool (check precedes SQL — no DB contact on
+  refusal); 8 legal pairs pinned open; corrupt states still
+  fail first.
+
+## F1 — ReconcileDispatch + journal cross-check
+
+- dispatchTransition extended: Dispatching + EvReconciled*
+  exits (Applied→Dispatched/Replay, NotApplied→
+  NotDispatched/Proceed, Failed→hold-in-place). Battery
+  amended (28 pairs re-pinned — deliberate, reviewed).
+  legalDispatchCAS + F2 test updated for the new
+  Dispatching→NotDispatched edge.
+- New exported ReconcileDispatch(pool, journal.Store, ...):
+  journal verdict by the same stable triple; CONFIRMED or
+  terminal FAILED → replay (evidence names the state;
+  FAILED replays surface the outcome, denied-FAILED still
+  restores); absent/PENDING → safe-to-dispatch with recorded
+  safety assertion; ATTEMPTING/UNKNOWN/unreadable → hold
+  (unreadable also returns the cause); settled states are
+  no-ops without journal contact; lost CAS reloads and
+  reports the winner. Race safety documented (journal-keyed
+  idempotence, not the dispatch row).
+- Crash-semantics doc updated ("holds forever" replaced by
+  reconciler exits). No automatic caller yet — stated with
+  the G4 sweeper-wiring pointer (F3).
+
+## Freeze impact (deliberate, reviewed)
+
+- runtime golden: CasDispatch doc reword + ReconcileDispatch
+  addition ONLY (35+/4-, every line intended). Freeze green.
+
+## Gates (this session, worktree)
+
+- Hermetic: battery + IllegalCAS + ReconcileVerdict green.
+- Full runtime:test:db on disposable Docker PG18: every
+  package ok; the single FAIL was the pre-regen freeze
+  golden (fixed + verified green after).
+- Targeted observed legs on disposable PG18 (-race, -v):
+  TestDispatchRecordLifecycle, TestDispatchConcurrentClaim,
+  TestDispatchExecuteMarksAndReplays,
+  TestDispatchUncertainHolds,
+  TestDispatchUnknownExitRedispatches,
+  TestReconcileDispatchDB — all PASS (container reaped;
+  no sprawl).
+- gofmt/vet clean.
+
+## Guardrail status
+
+- F1/F2 LANDED: new dispatch callers are now safe to add
+  (illegal-by-construction CAS + journal-backed reconcile).
+- F5/F10 still open: no new identity-sensitive or bind
+  callers until they land.

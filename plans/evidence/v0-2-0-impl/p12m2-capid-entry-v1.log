@@ -1,0 +1,44 @@
+# P12-M2 CapID entry consistency check — evidence v1
+
+Base: 093cfe7 (vision/v02-impl, after N-06 commit)
+Finding: adv_review_prompt12 P12-M2 (MINOR), design §C.2 pin
+
+## Change
+
+- runtime/fx/fx.go: checkCapID(call) invoked in Execute
+  immediately after checkUses/checkDecl (fx.go entry block),
+  strictly before limits/restore/dispatchGate and any journal
+  or dispatch mutation.
+- Rule: CapID=="" passes unchanged (legacy unframed-envelope
+  + bare-driver compatibility); CapID set with nil Cap fails
+  closed; CapID != Cap.Ref().ID fails closed naming both.
+  Envelope continues to consume call.CapID exactly as before
+  (fx.go envelopeResponse) once entry-pinned — one authority
+  (Ref().ID), no replay-path changes.
+
+## Compat investigation (pre-implementation)
+
+execb erasureCap.Ref() returns decl.Name (execb.go:442) while
+CapID comes from the Effect ref (execb.go:431); all exercised
+wirings set Decl.Name == cap Ref().ID == Uses ID == ref ID
+(e.g. test.mailer). Proved empirically post-change: full
+runtime:test:db (fx+execa+execb) PASS on disposable PG18 —
+entry check breaks no exercised host path. Residual
+convention (no bind-time Decl.Name==Ref().ID equality
+enforcement) recorded for G2-08, not introduced here.
+
+## Tests
+
+- New TestCapIDMismatchRefusedAtEntry (PG18 leg):
+  mismatch -> error "does not match", cap.calls==0, journal
+  ErrNoEffect (no mutation), dispatch state absent;
+  matching CapID -> executes, calls==1.
+  Observed PASS 0.18s on disposable PG18 (targeted verbose).
+- task runtime:test: clean pass=55 skip=243 pkskip=6
+  (pin 242->243 curated: new PG18-skipping test func).
+- task runtime:test:db: PASS all packages (fx, execa, execb
+  incl. — CapID check compat proven on real host paths).
+
+## Status
+
+P12-M2 LANDED. Next: CredentialMinter seam (Commit 3).

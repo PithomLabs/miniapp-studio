@@ -32,14 +32,14 @@ func submit(t *testing.T, st *Memory) Request {
 func TestApprovals_ApproveFlow(t *testing.T) {
 	st, _ := newTestStore()
 	r := submit(t, st)
-	got, err := st.Decide(context.Background(), r.ID, "owner-1", true, "looks good")
+	got, err := st.Decide(context.Background(), "acme", r.ID, "owner-1", true, "looks good")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.State != StateApproved || got.DecidedBy != "owner-1" {
 		t.Fatalf("decided = %+v", got)
 	}
-	if _, err := st.Decide(context.Background(), r.ID, "owner-2", false, "x"); err == nil {
+	if _, err := st.Decide(context.Background(), "acme", r.ID, "owner-2", false, "x"); err == nil {
 		t.Fatal("double decide accepted")
 	}
 }
@@ -47,22 +47,22 @@ func TestApprovals_ApproveFlow(t *testing.T) {
 func TestApprovals_DenyAndCancel(t *testing.T) {
 	st, _ := newTestStore()
 	r := submit(t, st)
-	if _, err := st.Decide(context.Background(), r.ID, "owner-1", false, "no"); err != nil {
+	if _, err := st.Decide(context.Background(), "acme", r.ID, "owner-1", false, "no"); err != nil {
 		t.Fatal(err)
 	}
-	got, err := st.Get(context.Background(), r.ID)
+	got, err := st.Get(context.Background(), "acme", r.ID)
 	if err != nil || got.State != StateDenied {
 		t.Fatalf("get = %+v, %v", got, err)
 	}
 	r2 := submit(t, st)
-	if _, err := st.Cancel(context.Background(), r2.ID, "op-1"); err != nil {
+	if _, err := st.Cancel(context.Background(), "acme", r2.ID, "op-1"); err != nil {
 		t.Fatal(err)
 	}
-	got, _ = st.Get(context.Background(), r2.ID)
+	got, _ = st.Get(context.Background(), "acme", r2.ID)
 	if got.State != StateCanceled {
 		t.Fatalf("canceled = %+v", got)
 	}
-	if _, err := st.Decide(context.Background(), r2.ID, "o", true, "x"); err == nil {
+	if _, err := st.Decide(context.Background(), "acme", r2.ID, "o", true, "x"); err == nil {
 		t.Fatal("decide-after-cancel accepted")
 	}
 }
@@ -73,14 +73,14 @@ func TestApprovals_WaitUnblocksOnDecision(t *testing.T) {
 	done := make(chan Request, 1)
 	errc := make(chan error, 1)
 	go func() {
-		got, err := st.Wait(context.Background(), r.ID)
+		got, err := st.Wait(context.Background(), "acme", r.ID)
 		if err != nil {
 			errc <- err
 			return
 		}
 		done <- got
 	}()
-	if _, err := st.Decide(context.Background(), r.ID, "owner-1", true, "yes"); err != nil {
+	if _, err := st.Decide(context.Background(), "acme", r.ID, "owner-1", true, "yes"); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -100,7 +100,7 @@ func TestApprovals_WaitRespectsCtx(t *testing.T) {
 	r := submit(t, st)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { _, err := st.Wait(ctx, r.ID); done <- err }()
+	go func() { _, err := st.Wait(ctx, "acme", r.ID); done <- err }()
 	cancel()
 	select {
 	case err := <-done:
@@ -122,11 +122,11 @@ func TestApprovals_LazyExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	clk.Advance(2 * time.Minute) // no sweeper; expiry is lazy
-	got, err := st.Get(context.Background(), r.ID)
+	got, err := st.Get(context.Background(), "t", r.ID)
 	if err != nil || got.State != StateExpired {
 		t.Fatalf("get = %+v, %v, want expired", got, err)
 	}
-	if _, err := st.Decide(context.Background(), r.ID, "o", true, "late"); !errors.Is(err, ErrExpired) {
+	if _, err := st.Decide(context.Background(), "t", r.ID, "o", true, "late"); !errors.Is(err, ErrExpired) {
 		t.Fatalf("decide-after-expiry = %v, want ErrExpired", err)
 	}
 }
@@ -143,7 +143,7 @@ func TestApprovals_Validation(t *testing.T) {
 			t.Fatalf("submit %+v accepted", bad)
 		}
 	}
-	if _, err := st.Decide(context.Background(), "missing", "o", true, "x"); err == nil {
+	if _, err := st.Decide(context.Background(), "acme", "missing", "o", true, "x"); err == nil {
 		t.Fatal("decide unknown id accepted")
 	}
 }

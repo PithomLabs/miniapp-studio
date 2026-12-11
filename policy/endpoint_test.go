@@ -107,3 +107,18 @@ func TestScanDir_SkipsTestsAndDotDirs(t *testing.T) {
 		t.Errorf("expected only server/evil.go; got %+v", sites)
 	}
 }
+
+// TestFindPoolSites_FlagsPgstoreOpen pins R-TB7-1 lint
+// coverage: direct kernel pgstore.Open (unvalidated DSN
+// constructor) is a flagged pool site; OpenWithPool is not.
+func TestFindPoolSites_FlagsPgstoreOpen(t *testing.T) {
+	src := "package s\n\nimport kpgstore \"github.com/PithomLabs/miniapp-studio/kernel/pgstore\"\n\nfunc f(ctx context.Context, dsn string) { _, _ = kpgstore.Open(ctx, dsn) }\n"
+	sites := FindPoolSites("s/a.go", []byte(src))
+	if len(sites) != 1 || !strings.Contains(sites[0].Call, "pgstore.Open") {
+		t.Fatalf("pgstore.Open must be flagged; got %+v", sites)
+	}
+	ok := "package s\n\nimport kpgstore \"github.com/PithomLabs/miniapp-studio/kernel/pgstore\"\n\nfunc f(ctx context.Context, p any) { _, _ = kpgstore.OpenWithPool(ctx, p) }\n"
+	if sites := FindPoolSites("s/b.go", []byte(ok)); len(sites) != 0 {
+		t.Fatalf("OpenWithPool must not be flagged; got %+v", sites)
+	}
+}

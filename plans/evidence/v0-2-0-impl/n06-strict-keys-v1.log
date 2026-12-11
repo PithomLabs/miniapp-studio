@@ -1,0 +1,32 @@
+# N-06 strict LoadSpec nil-keys guard — evidence v1
+
+Base: 669fdb6 (vision/v02-impl)
+Finding: adv_review_prompt10 N-06 / O-02; prerequisite per
+owner execution decision 2026-12-11 (first G2-02 impl item)
+
+## Change
+
+- t1/config/config.go LoadSpec: after spec.Validate(), nil
+  keys fail closed with explicit error ("strict load requires
+  a complete key set (keys=nil would disable unknown-key
+  rejection)"). Empty-but-non-nil keys remain legitimate
+  (genuinely key-less environment).
+- LoadEnvSpec: keys initialized []string{} so an empty
+  process env passes non-nil (previously nil slice).
+- loadCore/rejectUnknown unchanged; legacy Load path
+  (strict=false) unaffected.
+
+## Tests
+
+- New TestLoadSpec_NilKeysRefuse: nil -> error naming keys=nil;
+  empty non-nil + lookup-provided required value -> loads.
+- reload_test.go nil-keys caller updated to []string{}.
+- Red-proven: guard disabled temporarily -> test FAIL;
+  restored -> PASS.
+- task t1:test: clean pass=215 skip=22 pkskip=0
+  (pin 214 -> 215 curated, +1 test).
+
+## Status
+
+N-06/O-02 CLOSED. Strict config reliance now safe for the
+G2-02 caller path.

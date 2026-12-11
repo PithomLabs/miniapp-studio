@@ -1,0 +1,86 @@
+# G1-06 — supervisor REPLACE + EX-04 battery
+
+Date: 2026-12-11. Branch: vision/v02-impl.
+Card: V0-G1-06 (plan §19): role-aware supervision helper
+(B1 REPLACE decision) + EX-04 bounded-lifetime/supervision
+battery (kill-tree/timeout/cancel/supervisor-failure/orphan)
++ admit detection + worker drain rules. Live-creds: no.
+
+## Decision: extend-with-role (not extract-shared)
+
+The supervisor mechanism (identity drop, env projection, group
+kill, reap, registry) is role-agnostic and proven; only the
+credential profile + inbox assumption were agent-shaped. G1-06
+extends in place: `Role` type (agent/2a/2b/operator), per-role
+`Roles` profiles, `StartAs` (absent role refuses, no fallback),
+`Process.Role` tagging, and conditional IOGID (zero = no inbox;
+non-agent roles must not fabricate membership). `Start` keeps
+exact legacy behavior (default agent profile). No package move
+(G1-05 freeze undisturbed — no new packages tripped).
+
+## Bounded primitives (new API)
+
+- `WaitTimeout(d)`: bounded lifetime — expiry SIGKILLs the whole
+  tree and reaps, returning code + wrapped ErrTimeout (new
+  sentinel, errors.Is-distinguishable from natural exit/failure).
+  Non-positive d = documented unbounded escape for operator
+  lifetimes only.
+- `Drain(d)`: worker drain rule — SIGTERM group, bounded wait,
+  SIGKILL escalation; idempotent; natural/SIGTERM codes pass
+  through, escalation wraps ErrTimeout.
+- Explicit ctx semantics preserved: admission-only ctx (M3);
+  bounds are explicit params, never ctx-derived.
+
+## EX-04 battery (all real processes, unprivileged)
+
+- kill-tree: pre-existing grandchild-reap test retained.
+- timeout: WaitTimeout kills tree incl. grandchildren (group
+  survivors asserted empty via /proc).
+- cancel/drain: graceful trap-exit (code 3, no escalation) +
+  stuck-worker escalation (ErrTimeout, no survivors).
+- supervisor-failure/resilience: SIGKILLed child reports
+  promptly, registry unblocked (dup still refused), next Start
+  works.
+- role profiles: StartAs launches under Role2b (zero IOGID),
+  unconfigured role refuses, default stays RoleAgent.
+- orphan boundary: setsid escapee SURVIVES group kill — pinned
+  as documented out-of-scope (consistent with the child-process
+  failure-boundary model; mitigation is code-selection policy).
+  Escapee cleaned up (no leaked sleeps).
+- Admit detected leg: os/exec refused in Miniapp handlers via
+  transport/denied-import (pre-existing); NEW TestEX04-
+  UnsupervisedSpawnDenied names the binding so transport-
+  rationale edits cannot silently drop supervision enforcement.
+
+## Forensics note (test flakiness, root-caused)
+
+Early drain tests flaked: group signals hit CURRENT members only,
+and tests signaled immediately on READY — before `sleep` forked —
+letting it escape and hold pipes past the bound. Fixed with
+/proc membership gates (signal only after the expected group
+forms) + single-process graceful choreography. Suite green 2×
+consecutively; inherent Unix semantics, not a product bug.
+
+## Files
+
+- gateway/supervisor.go (Role/Roles/StartAs/Process.Role/
+  conditional IOGID/WaitTimeout/Drain/ErrTimeout).
+- gateway/supervisor_ex04_test.go (NEW: 6 battery tests +
+  /proc helpers).
+- admit/admit_test.go (EX-04 binding test; no admit/ code
+  change — enforcement pre-existed).
+
+## Gates (observed)
+
+- gateway suite (incl. 6 new): green 2×, exit 0.
+- Admit suite: green (incl. EX-04 binding).
+- dev:check + policy:check: green.
+- Root hermetic: clean (49 classified, 0 failures).
+- P7 NOT rerun (no DB-touching changes; hermetic + package
+  suites cover gateway/admit fully).
+
+## Residuals
+
+- setsid escape out of scope (pinned + documented).
+- No production multi-role supervisor deployment exists yet
+  (profiles ready; wiring lands with 2a/2b launchers).

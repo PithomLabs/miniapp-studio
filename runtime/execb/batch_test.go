@@ -494,8 +494,17 @@ func TestBatchVersionSkewHolds(t *testing.T) {
 	bw := newBatchWorld(t, map[string][]batchRec{"2026-07": {{Name: "a"}}}, 10)
 	ctx := context.Background()
 	putBatchIntake(t, bw.pool, "ten1", "t.reconcile", "rec:2026-07", "fp1", "u1", 1)
-	// Rebind at v2 BEFORE any run (deploy skew, no race).
-	if err := BindBatch(bw.host, bw.app, BatchBinding[batchIn, batchQ, batchRec]{Ref: bw.bref,
+	// Rebind at v2 BEFORE any run (deploy skew, no race). The v2
+	// binary registers v2 (F10 forbids divergent-literal binds,
+	// so the skew leg binds against its own v2 registry — skew
+	// is intake-vs-worker, never within one binary).
+	app2 := sdk.New("batchv2")
+	bref2 := sdk.Batch[batchIn](app2, "t.reconcile",
+		sdk.Spec[batchIn]{Permission: "t.reconcile",
+			LogicalKey: func(in batchIn) string { return "rec:" + in.Month }, Version: 2},
+		bw.source,
+		func(ctx sdk.Item, r sdk.Record[batchRec]) error { return nil })
+	if err := BindBatch(bw.host, app2, BatchBinding[batchIn, batchQ, batchRec]{Ref: bref2,
 		Spec: sdk.Spec[batchIn]{Permission: "t.reconcile",
 			LogicalKey: func(in batchIn) string { return "rec:" + in.Month },
 			Uses:       []sdk.CapabilityRef{{ID: "test.batchmailer"}}, Version: 2},
@@ -623,6 +632,14 @@ func TestBatchBindRefusals(t *testing.T) {
 	bad.Spec.Permission = "wrong"
 	if err := BindBatch(bw.host, app, bad); err == nil {
 		t.Error("permission mismatch accepted")
+	}
+	// F10: version mismatch between registry (v1) and bind
+	// literal. (The Version>=1 floor mirrors BindFlow as
+	// defense-in-depth; unreachable via sdk registration.)
+	bad = good
+	bad.Spec.Version = 2
+	if err := BindBatch(bw.host, app, bad); err == nil {
+		t.Error("version mismatch accepted")
 	}
 	bad = good
 	bad.Spec.LogicalKey = nil

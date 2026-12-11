@@ -263,3 +263,31 @@ func TestHTTPBound_ServeTLSRequiresValidPair(t *testing.T) {
 		t.Fatal("expected error for unreadable cert/key")
 	}
 }
+
+// TestReadyHandler pins G2-09d readiness semantics: 503
+// before ready, 200 when ready (Manager.Ready wiring shape).
+func TestReadyHandler(t *testing.T) {
+	s := NewServer(Config{ReadTimeout: time.Second, WriteTimeout: time.Second, IdleTimeout: time.Second, MaxBodyBytes: 1024})
+	ready := false
+	s.HandleReady(func() bool { return ready })
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/readyz") //nolint:gosec // httptest loopback
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("unready status = %d, want 503", resp.StatusCode)
+	}
+	ready = true
+	resp, err = http.Get(srv.URL + "/readyz") //nolint:gosec // httptest loopback
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("ready status = %d, want 200", resp.StatusCode)
+	}
+}

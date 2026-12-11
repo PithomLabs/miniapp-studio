@@ -215,11 +215,11 @@ func TestListProdDeps_RealTreeClean(t *testing.T) {
 
 func TestRun_BoundaryViolationFails(t *testing.T) {
 	dir := writeGateTree(t, gateCleanMod)
-	coreDir := filepath.Join(dir, "server")
+	coreDir := filepath.Join(dir, "broker")
 	if err := os.MkdirAll(coreDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	evil := "package server\n\nimport _ \"github.com/slack-go/slack\"\n\nvar X = 1\n"
+	evil := "package broker\n\nimport _ \"github.com/slack-go/slack\"\n\nvar X = 1\n"
 	if err := os.WriteFile(filepath.Join(coreDir, "evil.go"), []byte(evil), 0o644); err != nil {
 		t.Fatal(err)
 	}

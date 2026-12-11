@@ -1,0 +1,41 @@
+# G2-06 Step 0: catalog pin + app-role harness foundation — evidence v1
+
+Base: 034033d (vision/v02-impl, after design-note corrections)
+Design: plans/prompt82/g206-forced-rls-design.md §§3-4 (corrected)
+
+## Deliverables
+
+1. Catalog meta-test (runtime/rls_catalog_test.go,
+   TestRLSCatalogPins): applies framework baseline + all
+   chains (grants, broker, kernel, fx, execa, execb, t1
+   durable/approvals/evidence) on a disposable PG18 and pins
+   relrowsecurity/relforcerowsecurity for 25 tenant tables
+   (studio-schema tables remain golden-pinned in pgutil's
+   dev:test-lane test) + rolbypassrls/rolsuper=false for
+   studio_app/studio_app_test/studio_lookup where present.
+   Expected flags flip per step commit deliberately.
+   Observed PASS (0.47s, disposable PG18).
+2. mtest.AppDSN (runtime/internal/mtest): test-only app-role
+   DSN derivation — verifies loopback literal host +
+   explicit sslmode=disable (disposable-lane contract),
+   rewrites ONLY credentials to dbenv.TestRoleName/
+   TestRolePassword. Destination unchanged; NOT a bypass of
+   testdb.AppDSN's run-pattern gate (different lane:
+   runtime disposable DB is named "testdb").
+3. mtest.EnsureAppTestRole (idempotent CREATE ROLE ...
+   LOGIN NOBYPASSRLS NOSUPERUSER via owner pool) +
+   mtest.GrantAppTestDML (validated identifiers; CONNECT +
+   schema USAGE + DML on listed tables + sequence usage).
+
+## Honest labels
+
+- Catalog test hermetic SKIP (no DSN) / PG18 PASS observed.
+- Worlds (drvWorld et al.) NOT yet rewired — steps 1-4
+  switch each harness to owner/app split as its chain lands;
+  until then superuser pools mask RLS (documented, step 0
+  exists precisely to close this per-chain).
+
+## Next
+
+Step 1 kernel pilot (migration 000008 + pgstore GUC
+rewiring, 53 sites, app-role legs).

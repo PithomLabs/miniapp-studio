@@ -1,0 +1,44 @@
+# G2-08 slice 1: entry identity fence + business authorization seam — evidence v1
+
+Base: 111d99a (vision/v02-impl; + owner-inputs commit 1c2fd50)
+Scope: V3 G2-08 authorization boundary (first slice)
+
+## Changes
+
+1. Forged-identity fence (runtime/fx/fx.go Execute entry,
+   after checkCapID, before limits/journal/dispatch):
+   Perm.Subject != Actor (both non-empty) refuses fail-closed.
+   Rationale: grants evaluate Perm.Subject while journal/
+   audit record Actor — divergence means one was forged or
+   mis-bound. Empty Subject keeps legacy bare-driver shape
+   (subject resolves to Actor downstream, as before).
+2. BusinessAuthorizer seam (runtime/fx/credential.go):
+   BusinessRequest carries only fx-derived fields (tenant,
+   principal, subjectID, capability, operation, target,
+   EffectID — never payload); evaluated in mintAndConsume
+   after descriptor gate, BEFORE Mint; denial = tryTerminal
+   + noSendMarker (business refusals are decisions, not
+   transients). Nil = no-op compat. Driver.Business field +
+   execb Host.BindBusinessAuthorizer.
+3. Runtime export golden regenerated (+32: BusinessRequest,
+   BusinessAuthorizer, Driver.Business, Host.BindBusinessAuthorizer).
+
+## Tests
+
+- Hermetic TestExecuteForgedIdentityRefused PASS (mismatch
+  refused pre-pool with zero Cap calls; zero Driver usable
+  because check precedes limits).
+- PG18 TestBusinessAuthorizationGate PASS: deny -> terminal,
+  zero mints, zero sends, request fields verified; allow ->
+  full credentialed send.
+- task runtime:test: clean 62/257/6 (pin curated +1 pass
+  hermetic, +1 skip PG18).
+- task runtime:test:db: PASS all packages (execb/execa/fx
+  suites incl. identity fence compat on all host wirings).
+
+## Remaining G2-08 (tracked)
+
+Structured descriptor Grants scope (frozen-contract
+amendment decision), trusted workload attestation beyond
+host-installed identity (D-01/G4 manifest), fuller
+wrong-role/target battery at integrated-G2. Card stays open.

@@ -17,15 +17,17 @@ contract; loopback and private hosts are refused outright.
 |---|---|---|
 | `dev:setup` | `studio dev setup` | Neon preflight: metadata, endpoint binding, TLS, live version (provisions nothing) |
 | `dev:doctor` | `studio dev doctor` | Diagnose toolchain, endpoint, database, migrations; fails loudly on any violated invariant |
-| `dev:init` | `studio dev init` | Ensure the shared dev database, idempotent (explicit `--db-name` provisions scratch instead) |
-| `dev:serve-init` / `dev:serve` | `studio dev serve-init` / `serve` | One-time local server setup, then loopback API serving (see `docs/dev-serve.md`) |
 | `dev:reset` | `studio dev reset` | Drop stale run databases (`--dry-run` previews, `--yes` executes) |
-| `dev:migrate` | `studio migrate` | Migrations on the bound branch (binding required; refuses production) |
 | `dev:test` | `studio dev test --db-only` | Database-touching test packages, serially |
-| `dev:test-full` | `studio dev test` | Complete suite, exactly as CI runs it |
 | `dev:fingerprint` | `studio dev fingerprint` | Machine-readable environment record (JSON, R312 fields) |
-| `dev:bootstrap` | chain | setup → doctor → init → test for a fresh environment |
+| `dev:bootstrap` | chain | setup → doctor → test for a fresh environment |
 | `dev:parity-capture` | `studio dev fingerprint` | Capture the fingerprint for cross-environment comparison |
+
+(Retired in v0.2.0 G0: `dev:init`, `dev:serve-init`/`dev:serve`,
+`dev:migrate`, `dev:test-full` — the shared-dev-database, local-serve,
+branch-migrate, and full-suite entry points died with the v1 control
+plane. Local verification is `task dev:test` on disposable Docker
+PG18; hosted proof is the narrow `dev:test:neon`.)
 
 Branch binding arrives via `NEON_PROJECT_ID`, `NEON_BRANCH_ID`,
 `NEON_PARENT_BRANCH` (optional), `NEON_ENDPOINT_HOSTS`, `NEON_BRANCH_NAME`,

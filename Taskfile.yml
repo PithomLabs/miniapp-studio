@@ -5,21 +5,15 @@ version: "3"
 
 includes:
   dev: ./Taskfile.dev.yml
-  ops: ./Taskfile.ops.yml
   op: ./Taskfile.op.yml
-  w0: ./Taskfile.w0.yml
-  cred: ./Taskfile.cred.yml
-  w1: ./Taskfile.w1.yml
-  w2: ./Taskfile.w2.yml
-  miniapp1: ./Taskfile.miniapp1.yml
   # mompop: moved to PithomLabs/miniapps (P1-later D-P1-08); Studio CI
   # invokes the pinned checkout (see .github/workflows/ci.yml).
   t1: ./Taskfile.t1.yml
   release: ./Taskfile.release.yml
   kernel: ./Taskfile.kernel.yml
-  mcp: ./Taskfile.mcp.yml
   policy: ./Taskfile.policy.yml
   live: ./Taskfile.live.yml
-  vision: ./Taskfile.vision.yml
   sdk: ./Taskfile.sdk.yml
   runtime: ./Taskfile.runtime.yml
+# Removed in v0.2.0 G0 (control-plane/agent-product scope): ops, w0, w1,
+# w2, cred, miniapp1, mcp, vision. History preserves their definitions.

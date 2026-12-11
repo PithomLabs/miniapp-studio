@@ -1,0 +1,41 @@
+# G2-04 slice: ConnectorClient minimization hardening — evidence v1
+
+Base: fe64cd7 (vision/v02-impl, after G2-03 registry slice)
+Scope: fly/connectors.go custody/minimization (local only;
+live Fly verification remains owner-terminal NOT RUN)
+
+## Changes
+
+- Token-provider seam: ConnectorClient.token string →
+  tokenFn resolved per call (NewConnectorClientWithTokenProvider;
+  static constructor delegates). Rotation = provider swap,
+  no rebuild, no long-lived retained copy beyond provider
+  storage. Empty resolution fails closed per call (zero hits).
+- Default-deny policy: CreateCustomAPI with nil
+  AccessPolicy synthesizes explicit allow_all:false on the
+  wire (previously omitted = server default unknown);
+  explicit AllowAll:true refused on Create and Update.
+- TestCustomAPI result Message redacted against management
+  token AND the supplied AccessToken (raw + escaped forms)
+  — previously verbatim server text.
+- UpdateCustomAPI honors ClearAccessToken
+  (clear_access_token:true; wire key unverified against
+  live endpoint — docs-derived shape, flagged in code);
+  Clear+set simultaneously refused fail-fast.
+
+## Tests
+
+TestConnectorClientMinimization PASS: nil-policy wire
+default-deny captured; allow_all refused with zero provider
+hits; test-message sentinel redacted; clear flag sent;
+contradictory clear+set refused; provider rotation
+(tok-one->tok-two across calls); empty provider refused
+with zero hits. Full fly suite PASS (existing contract
+tests unchanged).
+
+## Remaining G2-04 (tracked)
+
+Live Fly endpoint verification (update shape, token scopes)
+— owner-terminal. Production wiring of ConnectorClient
+(operator-env composition) — no prod callers exist yet;
+custody hardening landed before first wiring by design.

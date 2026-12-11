@@ -205,7 +205,12 @@ func TestGrantTenancyMigrationQuarantine(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Downgrade to the pre-tenancy shape: old 3-col PK, no tenant.
+	// G2-06: the 000006 tenant_isolation policy depends on the
+	// tenant column — drop it (and disable RLS) first; restored
+	// by re-applying schema000006 at the end of this test.
 	for _, ddl := range []string{
+		`DROP POLICY IF EXISTS tenant_isolation ON miniapp_effect_grants`,
+		`ALTER TABLE miniapp_effect_grants DISABLE ROW LEVEL SECURITY`,
 		`ALTER TABLE miniapp_effect_grants DROP CONSTRAINT miniapp_effect_grants_pkey`,
 		`ALTER TABLE miniapp_effect_grants DROP CONSTRAINT miniapp_effect_grants_tenant_check`,
 		`ALTER TABLE miniapp_effect_grants DROP COLUMN tenant`,
@@ -252,5 +257,9 @@ VALUES ('u1', 'op:leg', 'leg.exec', 3)`,
 	_ = pool.QueryRow(bare, `SELECT count(*) FROM miniapp_effect_grants_quarantine`).Scan(&q)
 	if q != 1 {
 		t.Fatalf("re-apply quarantined live rows (q=%d)", q)
+	}
+	// Restore G2-06 RLS (dropped above for the downgrade).
+	if _, err := pool.Exec(bare, schema000006); err != nil {
+		t.Fatalf("000006 restore: %v", err)
 	}
 }

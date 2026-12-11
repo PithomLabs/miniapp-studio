@@ -1,0 +1,54 @@
+# G1-07 — outbox-family forced decision: REMOVE (ratified)
+
+Date: 2026-12-11. Branch: vision/v02-impl.
+Card: V0-G1-07 (plan §19): extract an authority-free Role-2b
+durable-dispatch primitive OR remove with the Gateway. Forced
+choice — no third option, no silent drift.
+
+## Decision: REMOVE (no extraction)
+
+The B1 condition fails: Role 2b durable dispatch already has a
+complete, proven, tested owner — Effect-over-Postgres (fx driver
++ minirun journal + K5–K8 + River delivery). Extracting a second
+"outbox primitive" from the Gateway family would duplicate that
+authority (two dispatch engines = split-brain risk). P6-C proved
+the Effect path owns durability before A2 deleted the family;
+nothing since has weakened that verdict.
+
+## Removal completeness (observed vs HEAD)
+
+- gateway/ holds supervisor.go + proc files + 5 test files ONLY
+  (outbox/deliver/recover/dedup/events + adapter gone in A2).
+- Zero `miniapp-studio/gateway.Outbox|Deliver|Recover|Dedup`
+  references repo-wide (code + tests + fixtures).
+- Zero case-insensitive "outbox" hits in ANY Go file.
+- Live docs scrubbed this card: AGENTS.md invariant +
+  GUIDELINES state-machine/failure checklists re-homed to
+  dispatch records/redrive (3 edits). Historical docs/evidence/
+  ADRs keep mentions legitimately (frozen records).
+
+## Ownership map (where each outbox-family responsibility lives)
+
+- Durable dispatch records → minirun journal (kernel) + fx
+  dispatch-certainty record (G1-01, runtime/fx).
+- At-least-once delivery + retries → River queues + K7 retry
+  policy (runtime/execa + t1/river seam, G1-02 ruling).
+- Dedup/same-identity convergence → K6 idempotency + journal
+  replay (fx recordedResponse; collision test G1-03).
+- Recovery/reconciliation → reconcile-or-hold paths (fx,
+  execb redrive, operator sweeps).
+- Crash-window atomicity → journal transactions + dispatch
+  gate CAS (never blind redispatch).
+
+## Gates (observed)
+
+- scripts suite (drift gate incl.): green, exit 0.
+- runtime:test hermetic: clean (Effect path live).
+- No code changes: removal predates this card (A2); this card
+  ratifies + scrubs + records. P7/hermetic carry.
+
+## Residuals
+
+- None. The family is gone; the authority map above is final
+  for v0.2.0. A future durable-dispatch need reuses these
+  primitives (never a resurrected outbox).

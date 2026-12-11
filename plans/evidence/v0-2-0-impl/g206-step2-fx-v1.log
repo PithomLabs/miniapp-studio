@@ -1,0 +1,52 @@
+# G2-06 Step 2: runtime/fx forced RLS — evidence v1
+
+Base: b0cd0c9 (vision/v02-impl, after kernel pilot)
+Design: plans/prompt82/g206-forced-rls-design.md §4.2
+
+## Migration
+
+runtime/fx/migrations/000006_rls.sql (+ schema.go concat +
+MigrateTestDB list + migrate/manifest.json deliberate entry
+fx v6 sha256-pinned): ENABLE+FORCE+tenant_isolation on
+miniapp_effect_grants (tenant), miniapp_effect_attempt_authz
+(tenant), miniapp_fx_dispatch (tenant_id). Exempt documented
+in header: miniapp_fx_rate/conc/slots (scope-prefixed, no
+tenant column), miniapp_effect_grants_quarantine (pre-tenancy
+snapshot). Policies idempotent-guarded (DROP IF EXISTS
+before CREATE) because MigrateTestDB re-applies on shared
+test DBs; release migrator version-tracks.
+
+## GUC rewiring (pgutil.InTenantTx)
+
+- grantstore: Grant/Revoke/Allows wrapped in tenant txs
+  (tenant explicit; Allows tenant from trusted ctx).
+  CheckTxVersioned unchanged (caller-armed contract).
+- AuthorizeAttempt: set_config armed immediately after
+  Begin, before CheckTxVersioned row lock.
+- PriorAttemptAuth: InTenantTx read.
+- dispatch: LoadDispatch/EnsureDispatchRow/CasDispatch
+  (both branches) inside InTenantTx; signatures unchanged.
+- fx retentionHold: kernel_attempts read inside
+  InTenantTx(op.Tenant) (step-1 kernel table).
+- Literal tenant predicates retained everywhere.
+
+## Tests (PG18 disposable, observed PASS)
+
+- TestFxRLSAppRoleIsolation: app-role GrantStore Allows
+  (own tenant true / cross false), AuthorizeAttempt
+  (own ok / cross denied), CasDispatch claim + LoadDispatch
+  asymmetry (ten2 absent), unarmed conn reads 0 rows.
+- Full fx suite PASS (12.7s) incl. tenancy-quarantine test
+  (updated: drops policy before downgrade, restores
+  schema000006 after — reviewed, not weakened).
+- TestRLSCatalogPins PASS with fx flips (catalog test in
+  runtime root pkg).
+- task runtime:test clean 61/252/6 (pins curated: +1 PG18
+  skip from step-2 test; manifest test restored pass).
+- runtime:test:db full-suite re-run deferred to step close
+  (fx package + catalog observed; execb/execa untouched by
+  this step except shared DB schema — see step 3 gates).
+
+## Status
+
+Step 2 LANDED. Next: step 3 execa+execb.

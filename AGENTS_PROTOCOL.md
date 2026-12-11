@@ -1,9 +1,9 @@
 # Agent-Driven Miniapp Development and Delivery Protocol
 
 **Document ID:** AMDP-001  
-**Version:** 0.1  
+**Version:** 0.2 (v0.2.0 G0-08 reconciliation: hosted control plane, MCP transport, and Builder/Agent-Gateway premises retired; framework + two-role posture)  
 **Status:** Proposed — for architectural adoption  
-**Scope:** Miniapp Studio, coding agents, CLI, MCP, HTTP API, local development, and environment promotion
+**Scope:** Miniapp Studio framework, coding agents, CLI, typed SDK, Skills, admission, local development, and environment promotion
 
 ## 1. Purpose
 
@@ -13,20 +13,25 @@ The goal is to make Miniapp Studio easy for coding agents to operate without req
 
 The agent should describe the intended outcome. Miniapp Studio should orchestrate the process, enforce policy, resolve dependencies, manage environments, and provide actionable feedback.
 
-This protocol governs the **authoring, validation, and delivery lifecycle**. It does not introduce another business-process primitive or replace the existing Automation, Capability, Connector, Connection, Gate, Effect, and Evidence architecture.
+This protocol governs the **authoring, validation, and delivery lifecycle**. It does not introduce another business-process primitive or replace the existing Capability, Connector, Connection, Effect, grants/broker, and Evidence architecture.
 
 ## 2. Governing architecture
 
-Four interfaces expose one authoritative Studio application:
+Four agent-facing surfaces expose one Miniapp Studio framework.
+There is no hosted Studio backend: the framework is libraries,
+contracts, checks, and operator tooling — authority lives in each
+Miniapp's Role 2b Core plus explicit owner processes.
 
-| Interface | Responsibility |
+| Surface | Responsibility |
 |---|---|
 | Studio CLI | Canonical operational interface for coding agents; deterministic, scriptable, location-independent |
-| Studio MCP | Complementary interface for agent tool discovery and invocation |
-| Studio HTTP API | Versioned remote contract used by CLI, MCP, and other authorized clients |
-| Studio UI | Human-facing interface for management, review, authorization, and oversight |
+| Typed SDK | Authoring surface for Miniapp operations (Query/Command/Job/Batch/Flow) with registration and site contracts |
+| Skills | Versioned teaching catalog (correct use, never enforcement authority) |
+| Admission + diagnostics | Static/derived-contract verification with actionable remediation |
 
-All four interfaces must use the same application services, domain rules, authorization policies, and authoritative state.
+All agent-facing surfaces must agree on the same contracts,
+policies, and evidence; none may bypass a restriction imposed
+through another.
 
 No interface may bypass another interface's security or governance requirements.
 
@@ -34,15 +39,15 @@ No interface may bypass another interface's security or governance requirements.
 
 Three locations must remain independent:
 
-1. **Agent location:** developer machine, Fly Sprite, or another supported workspace.
-2. **Studio location:** local development instance or authoritative Fly Machine-hosted Control Plane.
+1. **Agent location:** the coding agent's own environment (developer machine or sandbox). External coding agents are not deployed Miniapp roles.
+2. **Miniapp target:** local/Docker development, Fly Machine (Role 2b authority + durable Core), or dedicated Fly Sprite (Role 2a conversational runtime).
 3. **Execution environment:** local, preview, staging, or production.
 
-The Studio CLI operates regardless of these locations. It selects the appropriate authenticated Studio endpoint and execution target from explicit configuration and authorization.
+The Studio CLI operates regardless of these locations. It selects the appropriate target from explicit configuration and authorization.
 
-A Fly Sprite is primarily an agent workspace. It may host the Studio CLI and a local MCP bridge. It does not become an independent Studio backend or acquire business authority merely by hosting the agent.
+A Fly Sprite hosts exactly one Miniapp's Role 2a runtime within its trust boundary. It is not an agent workspace, not a coding environment, and acquires no business authority beyond its scoped Core interfaces.
 
-The Control Plane remains authoritative for identity, authorization, Miniapp registration, capability availability, deployments, approvals, and evidence.
+Each Miniapp's Role 2b Core remains authoritative for identity, authorization, Miniapp registration, capability availability, deployments, approvals, and evidence — never the framework, never Role 2a output.
 
 ## 3. Domain boundaries
 
@@ -74,7 +79,7 @@ The agent establishes an authenticated Studio session and discovers:
 - Tenant and project context.
 - Available workspaces and environments.
 - Supported Miniapp templates and development capabilities.
-- Available CLI operations and complementary MCP tools.
+- Available CLI operations, SDK contracts, and Skills.
 
 The agent must not guess the tenant, project, or target environment.
 
@@ -122,7 +127,7 @@ Studio should expose the required development context and validation operations 
 
 The agent may request contract documentation, examples, test fixtures, and validation feedback.
 
-The agent must not receive owner-level Fly credentials, database credentials, raw tenant provider credentials, or unrestricted Control Plane access.
+The agent must not receive owner-level Fly credentials, database credentials, raw tenant provider credentials, or unrestricted Miniapp Core access.
 
 ### Stage 5 — Validate locally
 
@@ -198,9 +203,9 @@ The same artifact should be promoted between environments. Configuration and Con
 
 A production deployment is distinct from production activation of an Automation.
 
-### Stage 9 — Register and expose Capabilities
+### Stage 9 — Verify Capability availability
 
-After a successful deployment and required verification, Studio may register the Miniapp's declared Capabilities.
+After a successful deployment and required verification, the Miniapp's declared Capabilities are verified against the supported catalog (descriptors derive from code; no runtime registry — availability is declared intent plus live grants, never a separate registry write).
 
 A Capability must not become available for invocation merely because its code compiled or its artifact was deployed.
 
@@ -240,9 +245,9 @@ After deployment, agents and authorized operators should be able to inspect:
 
 Rollback must identify the exact prior artifact and deployment state. It must not blindly reverse external business effects or retry an operation whose outcome is UNKNOWN.
 
-## 5. CLI and MCP operational contract
+## 5. CLI operational contract
 
-The Studio CLI is the canonical operational interface.
+The Studio CLI is the canonical operational interface. (The MCP agent-tool transport was retired in v0.2.0 G0; agent integration is the CLI plus the typed SDK, Skills, and admission diagnostics.)
 
 Its logical operation families should include:
 
@@ -256,16 +261,16 @@ Its logical operation families should include:
 | Package | Produce an immutable artifact |
 | Dry-run | Produce a side-effect-free execution plan |
 | Deploy/promote | Deploy and promote authorized artifacts |
-| Register | Register or update Capability availability |
+| Verify | Verify Capability availability against the supported catalog |
 | Observe/recover | Inspect results, diagnose failures, and request safe recovery |
 
 These are logical operation families, not assertions that the existing CLI already implements every command.
 
 Actual commands should reuse the existing `cmd/studio` CLI conventions. Do not introduce a second CLI framework or duplicate existing development verbs.
 
-MCP exposes complementary agent-oriented tools for discovery and invocation. It may provide more conversational interaction, but it must delegate to the same application services and policies.
-
-The CLI and MCP should not independently implement Miniapp lifecycle logic.
+Skills teach discovery and invocation; admission diagnostics explain
+violations. Neither implements Miniapp lifecycle logic — the CLI,
+SDK, and runtime contracts own it.
 
 ## 6. Stable machine-readable responses
 
@@ -307,7 +312,7 @@ The following invariants are mandatory:
 6. Agents cannot read raw credentials or bypass the broker.
 7. Agents cannot approve their own effectful actions.
 8. Production and live effects require explicit policy authorization.
-9. CLI, MCP, HTTP API, and UI cannot be used to bypass a restriction imposed through another interface.
+9. CLI, SDK, Skills, and admission diagnostics cannot be used to bypass a restriction imposed through another surface.
 10. Every material operation is auditable.
 11. Failed authorization and invalid context fail closed.
 12. Cross-tenant isolation is tested at every relevant boundary.
@@ -368,7 +373,7 @@ The protocol defines the intended end-to-end experience. It does not mean every 
 - Automated remote CLI authentication and client lifecycle.
 - General-purpose Miniapp scaffold catalog.
 - Fully automated preview and staging provisioning.
-- Workspace bootstrap and MCP bridge packaging.
+- Workspace bootstrap and scaffold packaging.
 - Cross-agent bootstrap compatibility.
 - Generalized artifact promotion and rollback experience.
 - Richer deployment orchestration and environment management.
@@ -379,10 +384,10 @@ The existing W1 critical path must not be expanded merely to deliver the entire 
 
 The protocol is considered correctly implemented only when tests demonstrate:
 
-1. A coding agent can operate Studio through the CLI without relying on MCP.
-2. The same CLI workflow works with local and remote Studio endpoints.
-3. MCP invokes the same authorized application operations.
-4. CLI and MCP cannot bypass one another's authorization restrictions.
+1. A coding agent can operate Studio through the CLI without relying on any retired transport.
+2. The same CLI workflow works with local targets and explicitly authorized remote targets.
+3. Skills teach the same authorized operations the CLI performs (never a divergent procedure).
+4. No agent surface can bypass another surface's authorization restrictions.
 5. An agent can discover contracts and scaffold a Miniapp.
 6. An agent can validate a Miniapp and obtain structured results.
 7. A dry-run produces an inspectable plan without external writes.
@@ -392,7 +397,7 @@ The protocol is considered correctly implemented only when tests demonstrate:
 11. Production deployment and Automation activation require their separate policy checks.
 12. An agent cannot access another tenant's source, credentials, artifacts, or deployments.
 13. Expired and revoked identities fail closed.
-14. A Sprite restart does not destroy authoritative Studio state.
+14. A Sprite restart does not destroy authoritative Miniapp state (durable state lives in Neon; Sprite holds no authority).
 15. Failed and UNKNOWN operations are reported without unsafe automatic retries.
 16. Every material operation produces auditable evidence.
 
@@ -405,10 +410,10 @@ Keep the responsibilities distinct:
 - R0 freezes platform runtime semantics and policy contracts.
 - AMDP defines how coding agents use Studio to author, validate, and deliver Miniapps.
 - CLI provides the canonical operational interface.
-- MCP provides complementary native agent-tool integration.
-- HTTP API provides the shared remote contract.
-- UI provides human management and authorization.
-- Fly Machines host the authoritative Studio Control Plane.
-- Fly Sprites host replaceable agent workspaces.
+- SDK provides the typed authoring surface with registration contracts.
+- Skills teach correct use (never enforcement authority).
+- Admission verifies source against contracts with diagnostics.
+- Fly Machines host each Miniapp's authoritative Role 2b Core.
+- Fly Sprites host dedicated Role 2a runtimes (no business authority).
 
 **The intended user experience is outcome-oriented:** an agent should be able to request, implement, validate, dry-run, test, and prepare a Miniapp for promotion through a small, stable set of Studio operations. Miniapp Studio—not the agent—must manage the underlying contracts, environments, authorization, infrastructure, and execution details.

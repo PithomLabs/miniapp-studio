@@ -44,11 +44,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
 	"github.com/PithomLabs/miniapp-studio/kernel/authz"
 	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/runtime/execa"
 	"github.com/PithomLabs/miniapp-studio/runtime/fx"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
@@ -138,6 +140,10 @@ func BindBatch[I, Q, T any](h *Host, app *sdk.App, op BatchBinding[I, Q, T]) err
 			if r.Permission != op.Spec.Permission {
 				return fmt.Errorf("execb: permission mismatch for %q", name)
 			}
+			if r.Version != op.Spec.Version {
+				return fmt.Errorf("execb: version mismatch for %q (registry %d, bind %d — bind the same Spec literal)",
+					name, r.Version, op.Spec.Version)
+			}
 		}
 	}
 	if !found {
@@ -145,6 +151,9 @@ func BindBatch[I, Q, T any](h *Host, app *sdk.App, op BatchBinding[I, Q, T]) err
 	}
 	if op.Spec.LogicalKey == nil {
 		return fmt.Errorf("execb: Batch %q without LogicalKey", name)
+	}
+	if op.Spec.Version < 1 {
+		return fmt.Errorf("execb: Batch %q needs Version >= 1 (v3 §14.1 immutable pin)", name)
 	}
 	decl := op.Source.Declaration()
 	if err := admitBatchSource(name, decl); err != nil {
@@ -343,10 +352,13 @@ func (w *BatchWorker) Work(ctx context.Context, job *river.Job[execa.BatchArgs])
 	var fp, initiatedBy string
 	var pinned int
 	var shape *string
-	err := w.pool.QueryRow(ctx, `SELECT fingerprint, initiated_by, callee_version, input_shape
+	// G2-06: intake gate reads under RLS (armed tenant tx).
+	err := pgutil.InTenantTx(ctx, w.pool, args.Tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT fingerprint, initiated_by, callee_version, input_shape
 FROM miniapp_job_intake
 WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`,
-		args.Tenant, args.Operation, args.Key).Scan(&fp, &initiatedBy, &pinned, &shape)
+			args.Tenant, args.Operation, args.Key).Scan(&fp, &initiatedBy, &pinned, &shape)
+	})
 	if err != nil {
 		return river.JobCancel(fmt.Errorf("execb: no intake for %s/%s (Start-only ingress)", args.Operation, args.Key))
 	}
@@ -434,9 +446,12 @@ func (w *BatchWorker) run(ctx context.Context, tenant, principal string, perm au
 	// BatchPermission names the key, and keys are runtime data —
 	// no operator can pre-provision them.
 	obj := minirun.BatchObject(tenant, batchNamespace(op), key)
-	if _, err := w.pool.Exec(ctx, `INSERT INTO miniapp_effect_grants
+	if err := pgutil.InTenantTx(ctx, w.pool, tenant, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO miniapp_effect_grants
 (tenant, subject, object, operation, version, revoked_at) VALUES ($1, $2, $3, $4, 1, NULL)
-ON CONFLICT DO NOTHING`, tenant, principal, obj, minirun.OpBatchExecute); err != nil {
+ON CONFLICT DO NOTHING`, tenant, principal, obj, minirun.OpBatchExecute)
+		return err
+	}); err != nil {
 		return err
 	}
 	pol := minirun.BatchPolicy{

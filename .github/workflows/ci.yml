@@ -67,6 +67,7 @@ jobs:
           version: 3.x
       # Hermetic module gates (DB legs skip without bindings).
       - run: task kernel:test
+      - run: task kernel:check
       - run: task t1:test
       # Lane hermetic suite lives in PithomLabs/miniapps (P1-later move);
       # run it from a pinned checkout (pin: .miniapps-pin, A-29 mechanism).
@@ -79,7 +80,6 @@ jobs:
           ref: ${{ steps.pin.outputs.sha }}
           path: miniapps
       - run: task --dir miniapps mompop:test
-      - run: task mcp:test
       - run: task runtime:test
       - run: task sdk:test
       - run: task sdk:offline

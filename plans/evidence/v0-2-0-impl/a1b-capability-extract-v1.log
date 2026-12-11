@@ -1,0 +1,39 @@
+# A1b — capability contract extraction (P6-B proof artifact)
+
+Date: 2026-12-10. Branch: vision/v02-impl. Parent: 12f3df4 (A1).
+Purpose: satisfy R2 literally — the reusable Capability contract exists
+as committed, tested code BEFORE capability/ is deleted in A2.
+
+## Extracted (connector/availability.go + availability_test.go)
+
+From capability/capability.go, decoupled from tools./attest./store/:
+- States: implemented/unavailable/failed/stale (exact strings preserved).
+- Shapes: Entry/Snapshot/SourceProvenance (JSON tags byte-identical).
+- Rules: IsStale (read-time staleness, non-positive bound never stale);
+  JoinAttested (live-claim join: matched→attested+detail, unmatched→
+  failed drift entry, non-connection subjects skipped, tools untouched).
+- Dropped with reason: Service/collector (Studio-manifest-bound),
+  ToolLister default (tools.Registry died), AttestationReader coupling
+  (attest/ died; replaced by minimal local Attestation shape),
+  snapshot persistence (capability_snapshots table dies with store/),
+  ErrNoSnapshot (read-semantics of the deleted store).
+
+## Placement rationale (P6-D input, decided here)
+
+connector/ wins: minimal contract package (58 lines, stdlib-only, no DB),
+domain-right (availability answers which Connections exist/are usable),
+same layer as Connection/Registry. sdk/ rejected (execution verbs;
+reporting is not execution).
+
+## Callers
+
+- Sole live caller devrefresh.go dies in A2 with its verb+task.
+- Zero Miniapp callers (verified: miniapps P1 checkout + fly-live
+  distance/ tree import neither capability/ nor gateway/ nor tools/).
+- No migration needed; contract exists for future Miniapp use.
+
+## Verification
+
+- `go test ./connector/` PASS (round-trip, states, staleness, join).
+- gofmt/vet clean. Hermetic gate clean (434/0, exit 0).
+- P6-B verdict: PASS (recorded in p6-addendum-v1.log).

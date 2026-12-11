@@ -56,7 +56,7 @@ Do not assume that two processes share a host, loopback interface, filesystem, D
 
 ### Example: host Docker versus an isolated agent shell
 
-A successful `docker ps` in the owner's terminal proves that the Docker daemon is reachable from that terminal. It does not prove that an agent process can reach the same daemon. Likewise, PostgreSQL listening at `127.0.0.1:5434` on the host is not necessarily reachable at `127.0.0.1:5434` inside an isolated network namespace: loopback refers to the current namespace.
+A successful `docker ps` in the owner's terminal proves that the Docker daemon is reachable from that terminal. It does not prove that an agent process can reach the same daemon. Likewise, PostgreSQL listening at `127.0.0.1:5432` on the host is not necessarily reachable at `127.0.0.1:5432` inside an isolated network namespace: loopback refers to the current namespace.
 
 If the agent reports an inaccessible Docker socket or an isolated network namespace while the owner can use Docker normally, do not recommend reinstalling Docker or PostgreSQL. Investigate the execution boundary and the intended way for agent-run tests to use host-managed services.
 
@@ -84,7 +84,7 @@ Prefer tests that distinguish hypotheses. For example, a host-side `docker ps` a
 
 For Miniapp Studio and similar systems:
 
-- Keep the control plane, lifecycle contracts, authorization, persistence, and deterministic adapters functional locally.
+- Keep the framework contracts, lifecycle, authorization, persistence, and deterministic adapters functional locally.
 - Test pure logic and provider contracts without requiring live cloud services.
 - Run database integration tests against the real supported local database engine; a fake is not evidence of PostgreSQL behavior.
 - Keep cloud adapters behind explicit interfaces and verify provider behavior only in separately authorized live proofs.

@@ -29,11 +29,17 @@ type EndpointConfig struct {
 // imports (aliases honored), never bare identifier names — so an aliased
 // pgxpool cannot evade and an unrelated same-named package cannot trip it.
 var poolPkgs = map[string]map[string]bool{
-	"github.com/jackc/pgx/v5/pgxpool": {"New": true, "NewWithConfig": true},
-	"github.com/jackc/pgx/pgxpool":    {"New": true, "NewWithConfig": true},
-	"github.com/jackc/pgx/v5":         {"Connect": true, "ConnectConfig": true},
-	"github.com/jackc/pgx":            {"Connect": true, "ConnectConfig": true},
-	"database/sql":                    {"Open": true, "OpenDB": true},
+	// R-TB7-1 (G2-06): the kernel DSN constructor performs no
+	// endpoint validation (kernel cannot import dbenv);
+	// production composition wraps policy-checked pools via
+	// OpenWithPool. Direct Open calls outside audited files
+	// (test harnesses) fail the gate.
+	"github.com/PithomLabs/miniapp-studio/kernel/pgstore": {"Open": true},
+	"github.com/jackc/pgx/v5/pgxpool":                     {"New": true, "NewWithConfig": true},
+	"github.com/jackc/pgx/pgxpool":                        {"New": true, "NewWithConfig": true},
+	"github.com/jackc/pgx/v5":                             {"Connect": true, "ConnectConfig": true},
+	"github.com/jackc/pgx":                                {"Connect": true, "ConnectConfig": true},
+	"database/sql":                                        {"Open": true, "OpenDB": true},
 }
 
 // FindPoolSites parses one Go source file and reports direct pool/connector
@@ -197,8 +203,7 @@ func ScanDir(root string) ([]PoolSite, error) {
 func DefaultEndpointConfig() EndpointConfig {
 	return EndpointConfig{Audited: map[string]string{
 		"dbenv/neon.go":             "blessed contract-path constructor (policy-enforced, TLS-pinned)",
-		"store/pool.go":             "audited base constructor (tenant hook) + NewPoolChecked policy path",
-		"server/server.go":          "audited: DSNs validated at CLI boundary before server.New (TB7)",
+		"pgutil/pool.go":            "audited base constructor (tenant hook) + NewPoolChecked policy path (A1 relocation of store/pool.go; store/ + server/ retired in A2)",
 		"kernel/pgstore/pgstore.go": "by design caller-validates: kernel cannot import dbenv (stdlib+pgx-only); Studio callers validate; Miniapp boot must validate (template rule)",
 		"migratedb/driver.go":       "takes validated ConnConfig; callers store/migrate.go + dbenv/provision.go route via PoolConfig",
 		// prompt8 audited 2026-12-05: reconcile-only one-shot pools

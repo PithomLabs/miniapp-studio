@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+	"syscall"
+	"time"
 
 	"github.com/PithomLabs/miniapp-studio/agentenv"
 )
@@ -17,20 +19,73 @@ import (
 // launch-failure reports; the rest is discarded as it streams.
 const maxStderrTail = 32 * 1024
 
-// AgentCredential is the OS identity the agent runs as. Every spawn drops
+// Proc is one supervised child process, real or scripted. The
+// supervisor's *Process satisfies this; scripted doubles drive
+// supervisor tests.
+// (v0.2.0 G0: relocated verbatim from the removed adapter.go — the
+// supervision contract stays with the supervisor. Agent-specific
+// wording is historical; G1-06 reshapes this file role-aware.)
+type Proc interface {
+	// Stdout streams the child's standard output; EOF arrives on
+	// child exit. The supervisor NEVER closes it (an eager close
+	// destroys buffered output for readers starting after exit);
+	// the caller MUST Close when done (HTTP-body pattern).
+	Stdout() io.ReadCloser
+	Stderr() io.Reader
+	Wait() (exitCode int, err error)
+	Signal(sig os.Signal) error
+	Kill() error
+	Pid() int
+}
+
+// Runner starts supervised processes. *Supervisor is the production
+// implementation; scripted doubles feed canned transcripts in tests.
+// Contract: a Start error means no child exists (the supervisor's
+// cmd.Start guarantee; doubles return no proc on error), so the caller
+// may treat Start failure as dispatch-never-began. Anything failing
+// after a successful Start is ambiguous by definition.
+// (v0.2.0 G0: relocated verbatim from the removed adapter.go.)
+type Runner interface {
+	Start(ctx context.Context, id, dir, name string, args []string, env []string) (Proc, error)
+}
+
+// Role selects which credential profile supervises a child (G1-06
+// role-aware extension). The mechanism (identity drop, env
+// projection, group kill, reap) is role-agnostic; the profile
+// (uid/gid/groups/inbox) is per-role. RoleAgent preserves the
+// original agent-child behavior exactly.
+type Role string
+
+const (
+	// RoleAgent supervises agent child processes (default profile).
+	RoleAgent Role = "agent"
+	// Role2a supervises Role 2a runtime helpers (proposal-side,
+	// no business authority, no production credentials).
+	Role2a Role = "role-2a"
+	// Role2b supervises Role 2b worker processes (deterministic
+	// authority; production data only via scoped grants).
+	Role2b Role = "role-2b"
+	// RoleOperator supervises owner-terminal tooling children.
+	RoleOperator Role = "operator"
+)
+
+// AgentCredential is the OS identity the child runs as. Every spawn drops
 // to it via SysProcAttr.Credential — there is no code path that launches
-// the agent as the gateway user. The zero value is invalid: spawning
-// without explicit identity refuses. IOGID is the inbox group; it must be
-// among the agent's memberships or the spawn refuses (an agent that
-// cannot use the inbox is a misconfiguration, not a runtime surprise).
+// the child as the supervisor user. The zero value is invalid: spawning
+// without explicit identity refuses. IOGID is the inbox group; when
+// nonzero it must be among the child's memberships or the spawn refuses
+// (a child that cannot use the inbox is a misconfiguration, not a
+// runtime surprise). Zero IOGID means the role uses no inbox — the
+// membership check is skipped (G1-06: non-agent roles must not
+// fabricate inbox membership to satisfy an agent-shaped check).
 //
 // Same-uid spawns are forbidden unless AllowSameUID is set (tests and
-// single-user development only; serve() never sets it): a production
-// gateway spawning its own uid would silently recreate the B1
-// vulnerability. Same-uid spawns keep the caller's groups (setgroups is
-// meaningless without a user change and EPERMs unprivileged); every
-// different-uid spawn pins explicit non-empty groups so the child can
-// never inherit the gateway's memberships.
+// single-user development only): a production supervisor spawning its
+// own uid would silently recreate the B1 vulnerability. Same-uid spawns
+// keep the caller's groups (setgroups is meaningless without a user
+// change and EPERMs unprivileged); every different-uid spawn pins
+// explicit non-empty groups so the child can never inherit the
+// supervisor's memberships.
 type AgentCredential struct {
 	UID          uint32
 	GID          uint32
@@ -53,9 +108,13 @@ type Supervisor struct {
 	procs map[string]*Process
 	// Agent is the mandatory drop identity; Start refuses when unset.
 	Agent AgentCredential
+	// Roles holds per-role credential profiles for StartAs. Absent
+	// role refuses (no silent fallback to Agent — a role's identity
+	// must be configured deliberately).
+	Roles map[Role]AgentCredential
 	// BaseEnv is the mandatory explicit child-environment base; Start
 	// refuses when PATH or HOME is absent. Children never inherit the
-	// gateway's environment (agentenv policy: no secret can cross).
+	// supervisor's environment (agentenv policy: no secret can cross).
 	BaseEnv agentenv.Vars
 }
 
@@ -63,6 +122,7 @@ type Supervisor struct {
 // event translation; Wait reaps it exactly once.
 type Process struct {
 	ID     string
+	Role   Role
 	cmd    *exec.Cmd
 	replay *replayBuffer
 	copied chan struct{}
@@ -179,6 +239,22 @@ func (b *tailBuffer) Snapshot() []byte {
 // explicit Cancel path stops a run. A missing binary fails fast via
 // PATH lookup before any process starts.
 func (s *Supervisor) Start(ctx context.Context, id, dir, name string, args []string, env []string) (Proc, error) {
+	return s.startWith(ctx, s.Agent, RoleAgent, id, dir, name, args, env)
+}
+
+// StartAs launches under a role profile (G1-06). Absent or unset
+// role refuses — no fallback to the default identity.
+func (s *Supervisor) StartAs(ctx context.Context, role Role, id, dir, name string, args []string, env []string) (Proc, error) {
+	s.mu.Lock()
+	cred, ok := s.Roles[role]
+	s.mu.Unlock()
+	if !ok || !cred.Set {
+		return nil, fmt.Errorf("gateway: role %q has no configured identity (refusing unprofiled spawn)", role)
+	}
+	return s.startWith(ctx, cred, role, id, dir, name, args, env)
+}
+
+func (s *Supervisor) startWith(ctx context.Context, cred AgentCredential, role Role, id, dir, name string, args []string, env []string) (Proc, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, dup := s.procs[id]; dup {
@@ -187,16 +263,16 @@ func (s *Supervisor) Start(ctx context.Context, id, dir, name string, args []str
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if !s.Agent.Set {
-		return nil, fmt.Errorf("gateway: agent identity unconfigured (refusing same-user spawn)")
+	if !cred.Set {
+		return nil, fmt.Errorf("gateway: child identity unconfigured (refusing same-user spawn)")
 	}
-	if !memberOf(s.Agent.IOGID, s.Agent.GID, s.Agent.Groups) {
-		return nil, fmt.Errorf("gateway: agent identity lacks inbox-group membership")
+	if cred.IOGID != 0 && !memberOf(cred.IOGID, cred.GID, cred.Groups) {
+		return nil, fmt.Errorf("gateway: child identity lacks inbox-group membership")
 	}
-	if s.Agent.UID == uint32(os.Geteuid()) && !s.Agent.AllowSameUID {
-		return nil, fmt.Errorf("gateway: same-user agent spawn forbidden (no fallback)")
+	if cred.UID == uint32(os.Geteuid()) && !cred.AllowSameUID {
+		return nil, fmt.Errorf("gateway: same-user child spawn forbidden (no fallback)")
 	}
-	if s.Agent.UID != uint32(os.Geteuid()) && len(s.Agent.Groups) == 0 {
+	if cred.UID != uint32(os.Geteuid()) && len(cred.Groups) == 0 {
 		return nil, fmt.Errorf("gateway: different-user spawn needs explicit groups")
 	}
 	if _, err := exec.LookPath(name); err != nil {
@@ -214,7 +290,7 @@ func (s *Supervisor) Start(ctx context.Context, id, dir, name string, args []str
 		return nil, fmt.Errorf("gateway: child environment refused: %w", err)
 	}
 	cmd.Env = childEnv
-	if err := applyChildIdentity(cmd, s.Agent); err != nil {
+	if err := applyChildIdentity(cmd, cred); err != nil {
 		return nil, err
 	}
 	stdout, err := cmd.StdoutPipe()
@@ -232,7 +308,7 @@ func (s *Supervisor) Start(ctx context.Context, id, dir, name string, args []str
 		return nil, fmt.Errorf("gateway: start %s: %w", name, err)
 	}
 	p := &Process{
-		ID: id, cmd: cmd,
+		ID: id, Role: role, cmd: cmd,
 		replay: newReplayBuffer(), copied: make(chan struct{}),
 		ring: &tailBuffer{max: maxStderrTail}, drain: make(chan struct{}),
 		done: make(chan struct{}), code: -1,
@@ -324,6 +400,48 @@ func (p *Process) Kill() error {
 func (p *Process) Wait() (int, error) {
 	<-p.done
 	return p.code, p.err
+}
+
+// ErrTimeout reports a bounded wait that expired: the tree was
+// force-terminated (kill-tree) and reaped. Callers distinguish
+// timeout from natural exit/failure via errors.Is.
+var ErrTimeout = errors.New("gateway: process wait timed out (tree killed)")
+
+// WaitTimeout bounds one supervised lifetime (EX-04): it waits up
+// to d for natural exit; on expiry it force-terminates the whole
+// process group (grandchildren included — same kill-tree as Kill)
+// and reaps, returning the exit code with ErrTimeout wrapped.
+// Non-positive d waits unbounded (documented escape for
+// operator-driven lifetimes — bounded callers pass positive).
+func (p *Process) WaitTimeout(d time.Duration) (int, error) {
+	if d <= 0 {
+		return p.Wait()
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-p.done:
+		return p.code, p.err
+	case <-timer.C:
+		_ = p.Kill()
+		<-p.done
+		return p.code, fmt.Errorf("%w: %s", ErrTimeout, p.ID)
+	}
+}
+
+// Drain cancels gracefully with escalation (EX-04 worker drain
+// rule): SIGTERM the group, wait up to d, then SIGKILL on expiry.
+// It returns the exit result (codes from natural/SIGTERM exit pass
+// through; escalation wraps ErrTimeout). Idempotent: draining an
+// exited process returns its recorded result.
+func (p *Process) Drain(d time.Duration) (int, error) {
+	select {
+	case <-p.done:
+		return p.code, p.err
+	default:
+	}
+	_ = p.Signal(syscall.SIGTERM)
+	return p.WaitTimeout(d)
 }
 
 func (p *Process) reap() {

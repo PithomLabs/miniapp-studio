@@ -7,7 +7,7 @@ tasks:
     cmds:
       - test -z "$(gofmt -l .)"
       - go vet ./...
-      - go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label sdk --expect-pass 27 --expect-skip 0 --expect-pkskip 0
+      - go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label sdk --expect-pass 29 --expect-skip 0 --expect-pkskip 0
   offline:
     desc: SDK offline proof (empty module cache + GOPROXY=off — stdlib-only enforced)
     dir: sdk

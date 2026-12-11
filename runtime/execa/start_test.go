@@ -365,6 +365,25 @@ func TestBindJobRefusals(t *testing.T) {
 	if err := BindJob(e, j, sdk.Spec[jobIn]{Permission: "t.followup", Version: 1}); !errors.Is(err, ErrInternal) {
 		t.Fatalf("keyless bind err = %v", err)
 	}
+	// F10: version mismatch between registry and bind literal.
+	if err := BindJob(e, j, sdk.Spec[jobIn]{Permission: "t.followup",
+		LogicalKey: func(in jobIn) string { return in.ID }, Version: 2}); !errors.Is(err, ErrInternal) {
+		t.Fatalf("version-mismatch bind err = %v", err)
+	}
+	// F10 floor: a Version-0 registry entry (unreachable via sdk
+	// registration, which panics — planted directly so the
+	// mismatch passes and the floor must fire).
+	e0 := *e
+	e0.ops = map[string]sdk.Registration{}
+	for k, v := range e.ops {
+		e0.ops[k] = v
+	}
+	e0.ops[j.Name()] = sdk.Registration{Name: j.Name(), Kind: sdk.OpJob, Permission: "t.followup"}
+	if err := BindJob(&e0, j, sdk.Spec[jobIn]{Permission: "t.followup",
+		LogicalKey: func(in jobIn) string { return in.ID }}); !errors.Is(err, ErrInternal) ||
+		!strings.Contains(err.Error(), "Version >= 1") {
+		t.Fatalf("zero-version bind err = %v", err)
+	}
 }
 
 func TestJobArgsKindStable(t *testing.T) {
@@ -430,6 +449,23 @@ func TestBindBatchRefusals(t *testing.T) {
 	if err := BindBatch(e, ref, sdk.Spec[jobIn]{Permission: "t.reconcile", Version: 1}); !errors.Is(err, ErrInternal) {
 		t.Fatalf("keyless err = %v", err)
 	}
+	// F10: version mismatch between registry and bind literal.
+	if err := BindBatch(e, ref, sdk.Spec[jobIn]{Permission: "t.reconcile",
+		LogicalKey: func(in jobIn) string { return in.ID }, Version: 2}); !errors.Is(err, ErrInternal) {
+		t.Fatalf("version-mismatch err = %v", err)
+	}
+	// F10 floor via planted Version-0 registry entry.
+	e0 := *e
+	e0.ops = map[string]sdk.Registration{}
+	for k, v := range e.ops {
+		e0.ops[k] = v
+	}
+	e0.ops[ref.Name()] = sdk.Registration{Name: ref.Name(), Kind: sdk.OpBatch, Permission: "t.reconcile"}
+	if err := BindBatch(&e0, ref, sdk.Spec[jobIn]{Permission: "t.reconcile",
+		LogicalKey: func(in jobIn) string { return in.ID }}); !errors.Is(err, ErrInternal) ||
+		!strings.Contains(err.Error(), "Version >= 1") {
+		t.Fatalf("zero-version err = %v", err)
+	}
 }
 
 func TestBatchArgsKindStable(t *testing.T) {
@@ -475,6 +511,23 @@ func TestBindFlowRefusals(t *testing.T) {
 	}
 	if err := BindFlow(e, ref, sdk.Spec[jobIn]{Permission: "t.approve", Version: 1}); !errors.Is(err, ErrInternal) {
 		t.Fatalf("keyless err = %v", err)
+	}
+	// F10: version mismatch between registry and bind literal.
+	if err := BindFlow(e, ref, sdk.Spec[jobIn]{Permission: "t.approve",
+		LogicalKey: func(in jobIn) string { return in.ID }, Version: 2}); !errors.Is(err, ErrInternal) {
+		t.Fatalf("version-mismatch err = %v", err)
+	}
+	// F10 floor via planted Version-0 registry entry.
+	e0 := *e
+	e0.ops = map[string]sdk.Registration{}
+	for k, v := range e.ops {
+		e0.ops[k] = v
+	}
+	e0.ops[ref.Name()] = sdk.Registration{Name: ref.Name(), Kind: sdk.OpFlow, Permission: "t.approve"}
+	if err := BindFlow(&e0, ref, sdk.Spec[jobIn]{Permission: "t.approve",
+		LogicalKey: func(in jobIn) string { return in.ID }}); !errors.Is(err, ErrInternal) ||
+		!strings.Contains(err.Error(), "Version >= 1") {
+		t.Fatalf("zero-version err = %v", err)
 	}
 }
 

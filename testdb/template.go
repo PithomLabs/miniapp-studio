@@ -40,7 +40,7 @@ func provisionFromTemplate(t *testing.T, base string, pol dbenv.EndpointPolicy, 
 	if want == "" {
 		return "", fmt.Errorf("testdb: template %q provided without %s (runner bug: refusing to clone an unattested template)", name, TemplateFPEnv)
 	}
-	got, err := storeMigrationFingerprint()
+	got, err := frameworkMigrationFingerprint()
 	if err != nil {
 		return "", err
 	}
@@ -81,12 +81,27 @@ func provisionFromTemplate(t *testing.T, base string, pol dbenv.EndpointPolicy, 
 	return parsed.String(), nil
 }
 
-// storeMigrationFingerprint hashes the Studio migration chain from
-// the working tree (same input the runner hashed at build time).
-func storeMigrationFingerprint() (string, error) {
+// frameworkMigrationFingerprint hashes the Studio migration chains
+// from the working tree (same inputs the runner hashed at build
+// time: grants + broker + receipts, colon-joined, mirroring
+// buildTemplate).
+func frameworkMigrationFingerprint() (string, error) {
 	_, thisFile, _, ok := runtime.Caller(0)
 	if !ok {
 		return "", fmt.Errorf("testdb: cannot locate package source")
 	}
-	return dbenv.MigrationFingerprint(filepath.Join(filepath.Dir(thisFile), "..", "store", "migrations"))
+	root := filepath.Join(filepath.Dir(thisFile), "..")
+	fpGrants, err := dbenv.MigrationFingerprint(filepath.Join(root, "grants", "migrations"))
+	if err != nil {
+		return "", err
+	}
+	fpBroker, err := dbenv.MigrationFingerprint(filepath.Join(root, "broker", "migrations"))
+	if err != nil {
+		return "", err
+	}
+	fpReceipts, err := dbenv.MigrationFingerprint(filepath.Join(root, "receipts", "migrations"))
+	if err != nil {
+		return "", err
+	}
+	return fpGrants + ":" + fpBroker + ":" + fpReceipts, nil
 }

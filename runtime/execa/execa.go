@@ -29,6 +29,7 @@ import (
 
 	"github.com/PithomLabs/miniapp-studio/kernel/authz"
 	"github.com/PithomLabs/miniapp-studio/kernel/identity"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/agglock"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/ids"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/pgxadapt"
@@ -347,8 +348,12 @@ func (e *Executor) reconcile(ctx context.Context, tenant, op, key, fp string, co
 	defer cancel()
 	var recorded []byte
 	var storedFp string
-	err := e.pool.QueryRow(rctx, `SELECT input_fingerprint, result FROM miniapp_command_results
+	// G2-06: RLS-armed read (tenant tx) — a bare pool read
+	// would see zero rows under forced RLS.
+	err := pgutil.InTenantTx(rctx, e.pool, tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(rctx, `SELECT input_fingerprint, result FROM miniapp_command_results
 WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`, tenant, op, key).Scan(&storedFp, &recorded)
+	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, timeoutOr(ctx, commitErr)

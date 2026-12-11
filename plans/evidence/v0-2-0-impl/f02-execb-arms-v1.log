@@ -1,0 +1,57 @@
+# F-02 execb test arm fixes — evidence v1
+
+Base: 6166b02 (vision/v02-impl, after F-01)
+Finding: adv_review_prompt14 F-02 (MAJOR, regression)
+
+## Defect (reviewer-reproduced at 25b45be)
+
+Step-4 InsertSignalTx arm verification (t1/durable) correctly
+refused execb deliver tests using bare Begin txs
+("tx armed for \"\", want \"ten1\""); TestApprovalCrashAtomic
+hung downstream of the deliver failures. Full
+runtime:test:db lane red/hung at HEAD — superseding the
+Milestone-3 lane-pass claim (that run predated step 4).
+
+## Fix (tests only — production verification untouched)
+
+- armTestTx helper (execb/signals_test.go): set_config
+  app.tenant_id on a test-begun tx, mirroring production
+  setupTaskTx arming.
+- Applied at every bare-Begin deliver site:
+  deliverInTx (central helper), approval mallory-deliver,
+  subject-bump txA sites, goroutine deliver sites (inline
+  arm with channel error propagation), race-deliver sites,
+  crash-atomic-style deliver in signals tests, kill-child
+  deliver (fail()-style arm), acc deliver closure.
+- Bounded polling verified: all poll loops in the touched
+  tests already carry 30-60s deadlines (barrier loops,
+  READY wait); the hang was deliver-failure cascade, not an
+  unbounded loop. No poll code changed.
+- dtx lock-holder tx (LOCK TABLE only, no tenant table
+  access) intentionally unarmed — unchanged.
+
+## Verification (observed this execution)
+
+- Targeted PG18: TestApprovalCrashAtomic PASS 0.25s (was
+  hang), TestApprovalApplyClean / TestApprovalApplyVoid /
+  TestSignalRace202DeliveryFirst PASS.
+- acc targeted PASS after arming its deliver closure
+  (its own bare-tx deliver site, same defect class).
+- FULL task runtime:test:db: PASS all packages
+  (execb 185s incl. kill/flow/batch suites; acc/fx/execa/
+  operator/migrate/ingress/root ok).
+
+## Container hygiene (AGENTS_CONTAINER.md calibration)
+
+Targeted probes this execution used canonical lanes
+(runtime:test:db labeled provisioner) plus hand-rolled
+disposable containers for single-test runs; final inventory
+verified clean (only pre-existing foreign bmark-pg,
+untouched). Hand-probe pattern retired per AGENTS_CONTAINER
+§3.6 — future targeted runs use canonical lanes or fully
+labeled probes with recorded-ID cleanup.
+
+## Status
+
+F-02 LANDED. Production arm verification (InsertSignalTx,
+DecideTx) unchanged in strength.

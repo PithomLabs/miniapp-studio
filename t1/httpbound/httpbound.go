@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"time"
@@ -48,6 +49,23 @@ func NewServer(cfg Config) *Server {
 
 // Mux exposes route registration (net/http ServeMux patterns).
 func (s *Server) Mux() *http.ServeMux { return s.mux }
+
+// HandleReady registers GET /readyz reporting the ready
+// predicate (G2-09d): 200 "ready" when true, 503 "not ready"
+// otherwise. Wire it to lifecycle.Manager.Ready at
+// composition roots so readiness is true only after startup
+// completes and false from the moment drain begins (§25.6.7).
+func (s *Server) HandleReady(ready func() bool) {
+	s.mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		if ready() {
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, "ready\n")
+			return
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = io.WriteString(w, "not ready\n")
+	})
+}
 
 // Handler returns the middleware chain: recover → security
 // headers → body limit → mux.

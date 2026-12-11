@@ -25,8 +25,18 @@ func (st *CursorStore) Load(ctx context.Context, k minirun.CursorKey) (minirun.C
 	if err := k.Validate(); err != nil {
 		return zero, err
 	}
+	tx, err := beginTenantTx(ctx, st.pool, k.Tenant)
+	if err != nil {
+		return zero, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	return st.loadTx(ctx, tx, k)
+}
+
+func (st *CursorStore) loadTx(ctx context.Context, tx pgx.Tx, k minirun.CursorKey) (minirun.Cursor, error) {
+	var zero minirun.Cursor
 	var out minirun.Cursor
-	err := st.pool.QueryRow(ctx,
+	err := tx.QueryRow(ctx,
 		`SELECT "offset", status, report, version, items_digest FROM kernel_cursors
 		 WHERE tenant = $1 AND namespace = $2 AND batch = $3`,
 		k.Tenant, k.Namespace, k.Batch).Scan(&out.Offset, &out.Status, &out.Report, &out.Version, &out.ItemsDigest)
@@ -58,9 +68,14 @@ func (st *CursorStore) Save(ctx context.Context, k minirun.CursorKey, c minirun.
 	if c.Status == minirun.CursorCancelRequested || c.Status == minirun.CursorCanceled {
 		return fmt.Errorf("kernel: cursor cancel states require the lifecycle bundle")
 	}
+	tx, err := beginTenantTx(ctx, st.pool, k.Tenant)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	if c.Version == 0 {
 		var version int64
-		err := st.pool.QueryRow(ctx, `
+		err := tx.QueryRow(ctx, `
 INSERT INTO kernel_cursors AS c (tenant, namespace, batch, "offset", status, report, version, items_digest)
 VALUES ($1, $2, $3, $4, $5, $6, 1, $7)
 ON CONFLICT (tenant, namespace, batch) DO NOTHING
@@ -70,11 +85,11 @@ RETURNING version`,
 			if err != pgx.ErrNoRows {
 				return err
 			}
-			return st.reconcileCursorMiss(ctx, k)
+			return st.reconcileCursorMissTx(ctx, tx, k)
 		}
-		return nil
+		return tx.Commit(ctx)
 	}
-	tag, err := st.pool.Exec(ctx, `
+	tag, err := tx.Exec(ctx, `
 UPDATE kernel_cursors AS c
 SET "offset" = $4, status = $5, report = $6, items_digest = $7,
     version = c.version + 1, updated_at = now()
@@ -85,17 +100,17 @@ WHERE c.tenant = $1 AND c.namespace = $2 AND c.batch = $3
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return st.reconcileCursorMiss(ctx, k)
+		return st.reconcileCursorMissTx(ctx, tx, k)
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 // reconcileCursorMiss classifies a no-row save: missing rows are
 // stale (strict — a nonzero expectation never forks a fresh chain),
 // terminal rows (completed/canceled/requested) are terminal, live
 // rows are stale.
-func (st *CursorStore) reconcileCursorMiss(ctx context.Context, k minirun.CursorKey) error {
-	cur, err := st.Load(ctx, k)
+func (st *CursorStore) reconcileCursorMissTx(ctx context.Context, tx pgx.Tx, k minirun.CursorKey) error {
+	cur, err := st.loadTx(ctx, tx, k)
 	if err != nil {
 		if err == minirun.ErrNoCursor {
 			return minirun.ErrStaleCursor

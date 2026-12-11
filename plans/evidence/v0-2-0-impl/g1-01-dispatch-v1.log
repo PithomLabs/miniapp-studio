@@ -1,0 +1,72 @@
+# G1-01 — dispatch-certainty machine (G1-1)
+
+Date: 2026-12-11. Branch: vision/v02-impl.
+Card: V0-G1-01 (plan §19): states/owners/evidence/actions + reconcile
+paths + tests. Live-creds: no.
+
+## Design (from D1 gap + fx grounding)
+
+The DISPATCH dimension (was this effect handed to execution?) never
+existed — execb/fx track EXECUTION outcomes only (D1 grep-verified).
+A dispatcher crash between "decide" and "journal" left redelivery
+unable to distinguish never-dispatched (safe) from
+dispatched-outcome-unknown (reconcile-first). Blind redispatch in
+the second case double-executes.
+
+Machine (runtime/fx/dispatch.go, pure core + durable record):
+- States: NotDispatched (zero; absent row reads the same),
+  Dispatching, Dispatched, Unknown. Keyed by stable identity
+  (tenant, namespace, key) — never attempt/time/random.
+- Legal transitions (28-pair battery pins ALL): claim, handoff,
+  ambiguity→Unknown, Unknown exits by reconcile verdict
+  (Applied→Dispatched/replay; NotApplied→NotDispatched/proceed;
+  unresolvable→Unknown/hold), idempotent pickup mark.
+- Illegal-by-construction: re-dispatch from Dispatched or Unknown
+  (the exact blind-redispatch hazard), plus all nonsense pairs.
+- Owners: dispatcher (claim/handoff), worker (dispatched),
+  operator (held-Unknown), reconciler (exits).
+- Durability: miniapp_fx_dispatch (fx migration 000005, manifest
+  pinned) + compare-and-swap transitions (concurrent dispatchers
+  converge; losers hold). Evidence durable per state (claim actor,
+  handoff receipt class, ambiguity rationale).
+- Execute wiring: gate after all pre-handoff checks, immediately
+  before DoEffect; finish-mark after the engine was invoked (any
+  outcome). Marking is best-effort and never overrides the
+  execution outcome (journal stays the execution source of truth);
+  a lost mark degrades to hold-on-redelivery. Crashed-Dispatching
+  holds on redelivery (no auto-reset — holder liveness needs the
+  G1-04 fencing primitives; designed residual, safe direction).
+
+## Files
+
+- runtime/fx/migrations/000005_dispatch.sql (NEW) + manifest.json
+  fx/v5 entry (deliberate sha256 pin).
+- runtime/fx/schema.go (embed + Schema + MigrateTestDB extended).
+- runtime/fx/dispatch.go (NEW: machine + record ops + gate).
+- runtime/fx/fx.go (gate + finish-mark + receipt classes).
+- runtime/fx/dispatch_test.go (NEW: 28-pair battery + roles +
+  5 DB legs).
+- Truncate lists extended (fx_test.go, acc_test.go worlds).
+- Taskfile.runtime.yml hermetic pins 45/230/6 → 47/235/6
+  (+2 pass/+5 skip = exactly the 7 new tests; verified, no drift).
+
+## Gates (observed)
+
+- Hermetic transition battery: 28/28 PASS (exit 0).
+- Dispatch DB legs per-test (targeted Docker PG18 run, reaped):
+  7/7 PASS — TransitionBattery, Roles, RecordLifecycle,
+  ConcurrentClaim (exactly-1-winner), ExecuteMarksAndReplays
+  (no resend, evidence stable), UncertainHolds (Dispatching +
+  Unknown subtests, zero sends), UnknownExitRedispatches.
+- runtime:test:db full suite (Docker PG18, -race): exit 0 —
+  acc, execa, execb, fx, ingress, ids, migrate, operator all ok
+  (execb 174s; fx 11.5s incl. the 5 dispatch DB legs; manifest
+  v5 + migration 000005 applied clean).
+- runtime:test hermetic: 47/235/6 clean, exit 0 (pins updated
+  deliberately for the 7 new tests).
+
+## Residuals
+
+- Dispatching-crash auto-adoption needs G1-04 fencing (holds today).
+- Call-site stability rules harden in G1-04 (G1-01 consumes the
+  existing EffectID derivation: tenant/op/key/site).

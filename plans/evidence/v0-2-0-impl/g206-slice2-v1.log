@@ -1,0 +1,52 @@
+# G2-06 slice 2: admit Managed rule + checked-pool unification — evidence v1
+
+Base: b1e41e6 (vision/v02-impl, after G2-06 slice 1)
+Audit source: G2-06 explore pass (session record)
+
+## Changes
+
+1. dbenv.IsManagedPostgresHost exported (slice-1 deny helper
+   shared with admit; single definition of managed shapes).
+2. admit config/no-managed-postgres (in checkConfig):
+   - postgres:// DSN literals with managed-shape hosts
+     (fly.dev/fly.io/.internal/.local/.svc.cluster.local)
+     fail admission;
+   - os.Getenv/LookupEnv reads of FLY_POSTGRES*/
+     MANAGED_POSTGRES* fail;
+   - _test.go carve-out + admit:allow escape inherited from
+     checkConfig plumbing; framework self-scan
+     (TestFrameworkDotenvClean over sdk/runtime/t1/kernel)
+     stays clean — framework internals unaffected.
+   - Residual (documented in code): computed/concatenated
+     DSNs evade literal detection; runtime backstop is
+     dbenv.CheckEndpoint at pool construction.
+3. admit substrate/database: managed values (mpg,
+   fly-managed-postgres, managed-postgres, fly-postgres)
+   refused BY NAME with prohibition message (generic
+   non-neon refusal unchanged otherwise).
+4. pgutil.NewPoolChecked unified: RequireNeon guard kept;
+   construction now via dbenv.PoolConfig (endpoint policy +
+   PINNED TLSConfigFor) + MaxConns (default 4) +
+   TenantResetHook — previously raw ParseConfig trusting
+   the DSN sslmode string despite the policy check.
+
+## Tests
+
+- admit TestConfigNoManagedPostgres: 3 reject DSN shapes +
+  2 env shapes, neon-shaped + DATABASE_URL pass, escape
+  passes. TestSubstrate_ManagedPostgresNamed PASS.
+  Full admit suite PASS 11.2s (incl framework self-scan).
+- pgutil TestNewPoolCheckedPinsTLS PASS (MaxConns explicit
+  7 + default 4, AfterRelease set, TLS ServerName bound to
+  branch host); TestNewPoolCheckedRefusals PASS (pinned
+  managed host refused, weak TLS refused, local-test policy
+  refused on checked path).
+- dbenv endpoint tests PASS (rename only).
+
+## Remaining G2-06 (tracked)
+
+R-TB7-1 OpenWithPool + operator switch + Open lint;
+forced-RLS design for kernel/runtime/t1 (interim exception
+documented slice 1); policy-v2/prereq stale-line docs;
+NewPoolChecked has zero prod callers yet — adoption rides
+R-TB7-1/template boot slice. Card stays open.

@@ -1,0 +1,267 @@
+# Live checklist — v0.2.0 implementation planning (prompt4)
+
+Track: `plans/miniapp-studio-v0.2.0/`. Evidence: `plans/evidence/v0-2-0-plan/`.
+
+Current proposed plan: `implementation-plan-v2.md` (PG18-only per prompt5 §2;
+v1 preserved unchanged). Stages A–F below are the completed prompt4 planning
+record; Amendment P5 is the prompt5 delta.
+
+## Stage A — Phase 0 baseline (§5)
+
+Verdict: PASS (A1–A5 done with evidence; see logs).
+
+## Stage A closeout
+
+Stage A exit met: baseline + governing docs + 13-area inventory +
+downstream inspection + provider docs all on disk. Carried forward:
+G7 absent from HEAD+main (G0 base-tree decision); amended-ADR-004
+citation unchased (Stage B); GAP-1..4 provider gaps (Stages C–D).
+
+- [x] Record repo truth (root/branch/HEAD/time/status) [agent] — `phase0-baseline-v1.log`
+- [x] Read governing docs (AGENTS_*, Skills, roadmap3, prompt3_review) [agent] — `a2-governing-docs-v1.log` + `a2-reference-resolution-v1.log`
+- [x] Complete Studio §5.1 inventory with evidence labels [agent] — `a3-studio-inventory-v1.log`
+- [x] Complete downstream §5.2 inspection + legacy Role-1 list [agent] — `a4-downstream-v1.log`
+- [x] Complete provider docs §5.4 with lookup dates [agent] — `a5-provider-docs-v1.log`
+
+## Stage B — Phases 1–2 (§6–7)
+
+Verdict: PASS (B1–B4 done with evidence; see logs).
+
+- [x] Build legacy disposition table [agent] — `b1-disposition-v1.log` (21 RETAIN / 40+ REMOVE / 6 REPLACE / 5 OD)
+- [x] Draw package/dependency map + forbidden imports [agent] — `b2-packagemap-v1.log`
+- [x] Map enforcement-without-third-role [agent] — `b3-enforcement-v1.log`
+- [x] Build Dapr applicability matrix [agent] — `b4-dapr-v1.log`
+
+## Stage B closeout
+
+Exit met. Carried forward: gateway outbox-family forced G0 decision;
+grants/orch + webauth/server + t1/approvals coupling audits; amended-ADR-004
+hygiene item (OD-G0-5); G7 base-tree decision (OD-G0-4).
+
+## Stage C — Phases 3–5 (§8–10)
+
+Verdict: PASS (C1–C4 done with evidence; see logs).
+
+- [x] Close twelve-factor matrix + Factor III 14 items [agent] — `c1-twelvefactor-v1.log`
+- [x] Close role→target binding + Sprite/Machine/one-shot contracts [agent] — `c2-targets-v1.log`
+- [x] Close Neon contract + Managed-Postgres exclusion [agent] — `c3-neon-v1.log`
+- [x] Close principal×credential×target matrix + Connector verification [agent] — `c4-credentials-v1.log`
+
+## Stage C closeout
+
+Exit met. Carried forward: G2-1..G2-5 credential gaps (esp. Mint caller);
+t1/approvals + webauth G0 coupling audits; R-TB7-1 caller-validation rule;
+TB-policy v2 + prereq v3 + dev-contract rewrites as G0 items.
+
+## Stage D — Phases 6–8 (§11–13)
+
+Verdict: PASS (D1–D3 done with evidence; see logs).
+
+- [x] Close durability: identity, dispatch/outcome machines, fencing, River/DBOS [agent] — `d1-durability-v1.log`
+- [x] Close LC-1..LC-10 coverage matrix [agent] — `d2-lifecycle-v1.log`
+- [x] Close EX-01..EX-13 registry + negative tests [agent] — `d3-policy-v1.log`
+
+## Stage D closeout
+
+Exit met. Big honest findings: dispatch-certainty machine MISSING (G1-1);
+two River seams (G1-2); DBOS runtime never implemented (G1-3 DEFER);
+C5 resolved (EX provenance cited). Carried forward: G1-1..G1-5.
+
+## Stage E — Phases 9–10 (§14–15, §17)
+
+Verdict: PASS (E1–E3 done with evidence; see logs).
+
+- [x] Close PG18/PG19 lanes + container lifecycle + downstream discrepancy [agent] — `e1-pglanes-v1.log`
+- [x] Write canonical `implementation-plan-v1.md` (24 sections) + gates/cards [agent] — file on disk (4,030 words)
+- [x] Run adversarial review (12 checks) + write `prompt_adv.md` [agent] — `e3-adversarial-v1.log` + `prompt_adv.md`
+
+## Stage E closeout
+
+Exit met. E3 verdict: APPROVE (1 fix applied E3-F1, 2 notes). Suggested
+owner audit: b1/d1/c4 logs + §19 cards before accepting v1.
+
+## Stage F — Completion (§19)
+
+Verdict: PASS (F1–F2 done with evidence; see logs).
+
+- [x] Deliver 17-item completion report + verdict [agent] — `f1-completion-v1.log` + chat report
+- [x] Confirm no-mutation (worktree diff vs A1, containers untouched) [agent] — `f2-no-mutation-v1.log`
+
+## Stage F closeout
+
+Track complete. All 6 stages PASS. Plan v1 proposed (not accepted —
+owner review next; suggested audit: b1/d1/c4 logs + §19 cards).
+
+## Amendment P5 — PG18-only scope (prompt5)
+
+Verdict: PASS (P5-A–E done; v2 awaiting owner approval; no implementation started).
+
+- [x] Re-read inputs + classify roadmap3.1 + open amendment log [agent] — `amendment-pg18-v1.log` (P5-A section)
+- [x] Copy v1→v2 + PG19 sweep (16 hits + related terms) + rewrite §§1,2,4,17–20,22–24 [agent] — `implementation-plan-v2.md` + `amendment-pg18-v1.log` (P5-B section)
+- [x] Reconcile tracker to v2 + PG18 scope (no second tracker) [agent] — this section + `amendment-pg18-v1.log` (P5-C section)
+- [x] Focused 7-item adversarial check [agent] — `amendment-pg18-v1.log` (P5-D section)
+- [x] §8 report + verdict, stop for approval (no implementation) [agent] — chat report
+
+## Implementation — V3 GOVERNING (v2/v1 immutable history), G1 executing (worktree: studio-v02-impl @ b50ae16)
+
+Verdict: V3 adopted; G0 done; G1-01..11 + F1–F10 + R-05 LANDED; G2-01 + R-01/R-02/R-03/R-05/R-06 LANDED; standing mandate adopted (deb5528, AGENTS.md §6); G2-02 design amended (538b6ce) + prompt12 APPROVE; G2-02 IMPLEMENTATION LANDED (093cfe7 N-06, aff0632 P12-M2, 2fc1d83 seam, cd2cb78 integration). Count pins (kernel 202, t1 215, runtime 58/248, sdk 29). Next: G2-03..09 continuous per mandate; integrated-G2 checkpoint review after G2; post-G3 review.
+
+- [x] Confirm implementation base: origin/main @ b50ae16 in a new clean worktree (dirty checkout preserved) [owner] — GO received; worktree created, canonical untouched
+- [x] V0-G0-01 base freeze + G7-identity proof + inventory re-verify at base [agent] — worktree commit 99f15ab + `plans/evidence/v0-2-0-impl/g0-01-base-v1.log`
+- [x] V0-G0-02 leaf removals (hostexec, sandbox, spike, api-docs; r0→G0-03) [agent] — worktree commit 9b64dcb + `g0-02-leaves-v1.log` (hermetic green)
+- [x] V0-G0-03 agent-product removal [agent] — worktree commit 9755163 (A2, one green deletion commit) + `a2-removal-v1.log` (nine-step, G0-03 split)
+- [x] V0-G0-04 control-plane removal [agent] — worktree commit 9755163 (A2) + `a2-removal-v1.log` (nine-step, G0-04 split)
+- [x] V0-G0-05 coupling audits [agent] — worktree commit 5b4a334 + `g0-05-coupling-v1.log` (5 guards migrated to policy/, 4 retired)
+- [x] V0-G0-06 doc drafts + V0-G0-07 pin verify [agent] — worktree commits 38ab905 (docs) + 31d1511 (exit) + `g0-07-exit-v1.log` (pins verified, full battery green)
+- [x] V0-G0-08 instruction/authority reconciliation [agent] — worktree commit 5b81323 + `g0-08-instructions-v1.log` (6 docs reconciled, 24-source drift gate built + mutation-proven, capability.md pointer fixed; role-boundary doc is merge-time).
+- [x] V0-G0-09 charter/policy alignment [agent prep DONE; owner approval PENDING] — draft `charter-amendment-pg18-capability-DRAFT.md` (12 PG18 line-items + 3 Capability/freeze insertions + companion checklist + approval block; history preserved). Owner approval required before G6 (V0-G5-07 gate).
+- [x] V0-G0-10 Capability preservation audit [agent] — worktree commit 25682d7 + `g0-10-capability-audit-v1.log` (full checklist revalidated vs HEAD: extraction diffs identical, removals zero-ref, Ref/primitives/manifest retained; attestation production → G2-08). PASS, no remediation.
+- [x] V0-G1-01 dispatch-certainty machine [agent] — worktree commit 4eacfa1 + `g1-01-dispatch-v1.log` (28-pair battery + 7/7 live legs + full runtime suite green)
+- [x] V0-G1-02 River seam ruling + implementation [agent] — worktree commit 41714c7 + `g1-02-riverseam-v1.log` (documented split + 3 enforcement tests; pins 50/235/6)
+- [x] V0-G1-03 call-site identity rules + enforcement [agent] — worktree commit d50bf03 + `g1-03-identity-v1.log` (rules v1, dead-trap removal, admit rule, collision leg; pins 49/236/6)
+- [x] V0-G1-04 fencing primitives + hard-budget wiring [agent] — worktree commit ad5fe69 + `g1-04-fencing-budgets-v1.log` (sentinel+conformance+line, budget v2+gate+bind; P7 242 green)
+- [x] V0-G1-05 package freeze [agent] — worktree commit 14ee8a9 + `g1-05-freeze-v1.log` (5 goldens + internal map + 4 repo guards + t1 allowlist + 11/11 denial; all gates green).
+- [x] V0-G1-06 supervisor REPLACE + EX-04 battery [agent] — worktree commit b5b6810 + `g1-06-supervisor-v1.log` (extend-with-role, WaitTimeout/Drain/ErrTimeout, 6-test battery, EX-04 admit binding; all green).
+- [x] V0-G1-07 outbox-family forced decision [agent] — worktree commit d07c291 + `g1-07-outbox-decision-v1.log` (REMOVE ratified: Effect owns dispatch; zero stragglers; 3 doc mentions re-homed).
+- [x] V0-G1-08 DBOS DEFER ratification + gate-retention proof [agent] — worktree commit edcb8b3 + `g1-08-dbos-defer-v1.log` (w1pilot entry removed, empty gate enforced, fixtures re-homed, substrate/dryrun retained; all green).
+- [x] V0-G1-09 Dapr component contracts [agent] — worktree commit 5550494 + `g1-09-dapr-v1.log` (17-row versioned registry + validation + M13 denial; all gates green).
+- [x] V0-G1-10 API versioning scheme (sdk/runtime/t1 consts + compat tests) [agent] — worktree commit 690044f + `g1-10-apiversion-v1.log` (APIVersion=3 lockstep + agreement test + async floor + Rule-5 golden pin; sdk/t1/runtime suites green).
+- [x] V0-G1-11 Capability layering and public contract [agent] — worktree commit 5e71cc5 + `g1-11-capability-contract-v1.log` (descriptor v1 + version pin + stdlib-purity pin + 7-step live thread; P7 242 + hermetic 49/0 + runtime DB 9/9 green). Contract ratified — G1-05 freeze UNBLOCKED.
+- [x] G1 exit adversarial review [owner-accepted] — `plans/prompt82/adv_review.md` (8 reviewers + synthesis @ 690044f). Verdict: PASS WITH REMEDIATIONS, no structural blockers; G2-01 cleared. G1 NOT an unconditional clean exit until F1–F10 repaired. Limits honestly recorded: some DB legs/mutation probes/negative-skew not re-run by reviewers; live CI unobserved (§G). Next integrated review after G3.
+- [x] F1 reconcile paths (G1-01) [agent] — worktree commit 0b72fed + `f1f2-dispatch-v1.log` (ReconcileDispatch + journal verdicts + machine exits + 7-leg PG18 battery; no auto caller yet, G4 sweeper per F3). LANDED. R-05 follow-up (prompt8 review): Dispatching hold self-edge `f5baa7c` + `r05-dispatch-hold-v1.log` (PG18 legs observed).
+- [x] F2 CasDispatch allowlist (G1-01) [agent] — worktree commit 0b72fed + `f1f2-dispatch-v1.log` (illegal pairs error; illegal test plants legalized; hermetic IllegalCAS). LANDED.
+- [x] F3 sweep disposition (G1-02) [agent] — worktree commit 2e93eb1 + `f3f8-split-ci-v1.log` (ruling records per-runtime owners + G4 rule; seam test pins kinds/queue/shapes + unwired; probe-verified). LANDED (G4 wiring still gated on the ruling).
+- [x] F4 constructor-needle evasion (G1-02) [agent] — worktree commit abe25b5 + `f6f7f4f9-gates-v1.log` (import-scoped needle; alias probe trips). LANDED.
+- [x] F5 identity bypass (G1-03) [agent] — worktree commit b521485 + `f5f10-identity-binds-v1.log` (13 verb site args covered: literal-or-Site(); 19 fixtures; full admit green; branded-type stays G3-07 option). LANDED.
+- [x] F6 kernel.Version unfrozen (G1-05) [agent] — worktree commit abe25b5 + `f6f7f4f9-gates-v1.log` (root in frozen set +29 golden). LANDED.
+- [x] F7 sdk enumeration leg (G1-05+G1-10) [agent] — worktree commit abe25b5 + `f6f7f4f9-gates-v1.log` (leg grafted; probe package trips). LANDED.
+- [x] F8 kernel:check wiring (G1-05) [agent] — worktree commit 2e93eb1 + `f3f8-split-ci-v1.log` (Go import pin stdlib+self+pgx, probe-verified; kernel:check in CI; pin 202). LANDED (no G3 follow-up needed).
+- [x] F9 catalogue-lock.sh false positive (G1-05) [agent] — worktree commit abe25b5 + `f6f7f4f9-gates-v1.log` (non-package dirs skipped; 15/15 + probe-verified; script kept). LANDED.
+- [x] F10 bind floors (G1-10) [agent] — worktree commit b521485 + `f5f10-identity-binds-v1.log` (5 binds check version-match + floor; 2 skew tests refactored faithful; full execa+execb PG18 green). LANDED.
+- [x] V0-G2-01 Factor III implementation (14 items, §9) [agent] — worktree commit 8666cea + `g2-01-factor3-v1.log` (versioned specs, typed fields, opaque secret refs, provenance, Reload, downgrade rule, CheckRole, admit no-dotenv/no-secret-default, framework self-guard; t1 30/30 -race + admit full green). Item-12 admit binding waits on G4 manifest role.
+- [x] R-01 secret validation errors echo plaintext (prompt8) [agent] — worktree commit 1596a3e + `r01r06-secret-safety-v1.log` (Secret-branch errors value-free, load+Reload; red-proven). LANDED.
+- [x] R-06 Snapshot has no redacting formatter [agent] — worktree commit 1596a3e + `r01r06-secret-safety-v1.log` (String/GoString/MarshalJSON render Redacted only). LANDED.
+- [x] R-02 legacy Load/LoadEnv bypass [agent] — worktree commit 8cd3729 + `r02r03-legacy-uiedge-v1.log` (Deprecated shims + admit config/no-legacy-load; zero prod callers; removal at freeze). LANDED.
+- [x] R-03 CheckRole ui-edge authority acceptance [agent] — worktree commit 8cd3729 + `r02r03-legacy-uiedge-v1.log` (ui-edge rejects Authority fields like 2a; D-01 G4 binding deferred). LANDED.
+- [x] R-05 Dispatching hold-leg illegal CAS [agent] — worktree commit f5baa7c + `r05-dispatch-hold-v1.log` (deliberate hold self-edge only; persisted evidence; PG18 legs). LANDED. R-04/O-02 tracked only (low; design §I).
+- [x] V0-G2-02 DESIGN Mint-caller + 2b-boundary wiring (G2-1) [agent] — worktree commit bd47c04 + `plans/prompt82/g2-02-design.md` + `g2-02-design-v1.log` (§12 A–I; c4-credentials-v1.log ABSENT from repo, C4 from V3 §12+prompt4; design only, fx.Conn untouched). DONE.
+- [x] V0-G2-02 IMPLEMENTATION (fx CredentialMinter seam per design §C) [agent] — worktree commits 093cfe7 (N-06) + aff0632 (P12-M2) + 2fc1d83 (seam/adapter) + cd2cb78 (per-send integration/injection/tests); prompt12 APPROVE (adv_review_prompt12.md, P12-M1/M2 folded in); runtime:test 58/248/6 + runtime:test:db PASS. LANDED under standing mandate (AGENTS.md §6, deb5528); design amendment 538b6ce.
+- [x] V0-G2-03 grant→Connector runtime checks + Grant type split (G2-2/5) [agent] — CLOSED as scoped (947e70f descriptor gate + mapping + decision record plans/prompt82/g2-03-design.md; fe64cd7 MapRegistry + fx cross-check; 818a7af golden chore; g203-registry-v1.log + g2-closeout-audit-v1.log: type-split → G2-08/D-01 decision record, GrantStore merge → G2-08 reconciliation, structured Grants → G3-08).
+- [x] V0-G2-04 ConnectorClient custody + token minimization (G2-3) [agent] — CLOSED as scoped (349312b fail-closed custody; baa3745 token-provider seam + default-deny synthesis + redaction + ClearAccessToken; g204-minimization-v1.log + g2-closeout-audit-v1.log: live Fly leg owner-terminal G6-03, production wiring rides G4 composition — no prod callers yet).
+- [x] V0-G2-05 GAP-2/3 residuals + broker guarantees + tests (G2-4) [agent] — CLOSED as scoped (7274660 rotation persistence; 9443d3e rotation CAS + receipt attribution/failure receipts + Consume re-Evaluate, P13-04/P13-06; be29d4a KEK keyring dual-read + RotateKEK; g205-ab-v1.log + g205-c-v1.log + g2-closeout-audit-v1.log: keyring host wiring rides G4 composition — no Miniapp-boot root in-repo, bulk re-seal sweep is a future operator verb).
+- [x] V0-G2-06 Neon enforcement (R-TB7-1 upgrade, roles/RLS, pools) + versioning (§9.13) [agent] — CLOSED as scoped, code complete (slices 1-3 b1e41e6/31bb4e4/112d4ed; Forced RLS steps 0-5 97e7196..4ddf0ef; prompt14 PWM → F-01/F-02/F-03 6166b02/9d6cc4d/dd58506 → prompt15 APPROVE; R15-01 ad00da3; g2-closeout-audit-v1.log: TB policy-v2 docs+approval → G5-03/G5-07 owner track, template boot seam OpenWithPool ready (no template DB-boot code exists), hosted Neon legs owner-terminal G6-02).
+- [x] V0-G2-07 factor-gap closure (I–XII per §8) [agent] — CLOSED as scoped (954cb3e Factor IV, 6c1306e Factor XI, g207-factor8-doctrine.md; remainders owned by G3/G4/G5/G6 per c1 matrix). Evidence g207-closeout-v1.log.
+- [x] V0-G2-08 Capability authorization boundary [agent] — CLOSED as scoped (slice 1 3be4bfc entry identity fence + BusinessAuthorizer seam; closeout assessment g208-closeout-v1.log: declaration≠grant enforced, oracle-resolved subjectType, RLS tenant scope, Targets resource gate, expiry/revocation/budget legs, denial battery inventoried. Structured descriptor Grants → G3-08; workload attestation source → G4 D-01.)
+- [x] V0-G2-09 Capability execution adapters + lifecycle composition [agent] — CLOSED as scoped (a8558ad P13-01 authorized-path credentialed reconcile; f7594d3 read-cap ctx+bounds g209a; 6ef6183 deadline/cancel legs g209b; 4a1840a observability g209c; 06c7214+5e3fb1e readiness/lifecycle g209d; g2-closeout-audit-v1.log honest inventory: zero prod Capability impls — typed operations beyond evidence fakes belong to G3-08 catalog / G4 lifecycle).
+- [ ] V0-G3-01 EX policy registry site+schema [agent] — V3 NEW (EX-01..13 records + admit consumption; no registry exists yet, foundations only).
+- [ ] V0-G3-02 Skill generation + drift CI [agent] — V3 NEW (skills/catalog exists; no generator/drift task yet).
+- [ ] V0-G3-03 Manifest role/target extension + EX-08 matrix [agent] — V3 NEW (no 2a/2b role manifest constants yet).
+- [ ] V0-G3-04 CI meta-tests + divergence fixture [agent] — V3 NEW (policy meta-tests exist; no EX registry to bind yet).
+- [ ] V0-G3-05 Provenance + tightening semantics [agent] — foundations landed (admit digest/verify, t1 evidence); tightening classes + admission record wiring remain.
+- [ ] V0-G3-06 Conformance suites [agent] — V3 NEW (restart/fencing/residue/egress/rotation/upgrade batteries; per-package tests only today).
+- [ ] V0-G3-07 API v3 agent-authoring enforcement [agent] — V3 NEW (scaffold, extraction, static rules, derived-vs-miniapp.json, snapshot binding, runtime split, malformed/dynamic fail-closed).
+- [ ] V0-G3-08 Capability catalog/conformance [agent] — V3 NEW (eight-area inventory, descriptors, ID/version/role/target/EX/effect/lifecycle validation, unknown fail-closed, no duplicate registry).
+- [ ] V0-G3-09 Framework contract manifest + public-surface freeze [agent] — V3 NEW (framework-contract/v0.2.0.json, snapshots, `task framework:check`, drift-failure proof).
+- [ ] V0-G3-10 Growth Gate + drift meta-tests [agent] — V3 NEW (eight-criterion template, ADR/approval path, negative divergence tests; governance, not a policy engine).
+- [ ] V0-G4-01 2b Machine contract [agent] — V3 NEW (pre-existing fly/machines adapter only; no V3 card work).
+- [ ] V0-G4-02 2a Sprite contract [agent] — V3 NEW (pre-existing fly/sprites + deploy/sprite adapters only).
+- [ ] V0-G4-03 One-shot contract OR documented DEFER [agent] — V3 NEW (no one-shot surface; kill-switch decision unrecorded).
+- [ ] V0-G4-04 Deploy binding audit + first-boot verify [agent] — V3 NEW (deploy bundle/releaser exist; no exact-API binding yet).
+- [ ] V0-G4-05 Rolling update + rollback [agent] — V3 NEW (not implemented).
+- [ ] V0-G4-06 Drain/shutdown + teardown/decommission [agent] — V3 NEW (generic t1 drain exists; no teardown).
+- [ ] V0-G4-07 GAP-4 Machine egress resolution [agent] — V3 NEW (no resolution record).
+- [ ] V0-G5-01 PG19 lane — REMOVED FROM SCOPE [owner decision] — V3 NEW (PG18-only for v0.2.0; PG19 deferred post-v0.2.0; ID retained for traceability, no work).
+- [ ] V0-G5-02 PG18 lane hardening + pins [agent] — lane + pins live (dev:test Docker PG18, countcheck pins); formal card acceptance remains.
+- [ ] V0-G5-03 Doc REPLACE batch [agent + owner TB-v2 approval] — README, SKILLS, GUIDELINES §2, PROTOCOL, dev-contract, TB policy v2 track.
+- [ ] V0-G5-04 Downstream alignment proposal (SHOULD) [agent] — V3 NEW (owner-authorized downstream change).
+- [ ] V0-G5-05 Release docs [agent] — V3 NEW (notes/ops/gates/migration guide).
+- [ ] V0-G5-06 freeze and agent guidance [agent] — V3 NEW (capability.md→V3 alignment, freeze/growth policy, API v3 workflow, escalation path, compat rules, framework:check usage).
+- [ ] V0-G5-07 framework manifest and charter cut [agent prep + owner approval] — V3 NEW (finalize manifest/digests, obtain charter amendment approval, verify doc agreement; no release on contradiction).
+- [ ] V0-G6-01 RC cut + full local matrix + evidence pack [agent] — V3 NEW (depends G0–G5).
+- [ ] V0-G6-02 Neon hosted acceptance [owner] — V3 NEW (owner-terminal PG18 hosted proof).
+- [ ] V0-G6-03 Fly hosted acceptance [owner] — V3 NEW (owner-terminal 2a/2b/one-shot per inclusion).
+- [ ] V0-G6-04 framework freeze verification [agent prep] — V3 NEW (framework:check on RC, identity/snapshot/digest/battery verification, immutable evidence record, owner approves freeze).
+- [ ] V0-G6-05 owner go/no-go + release + tag [owner] — RENAMED from V2 G6-04 (same authority + evidence pack; any MUST red = NO-GO).
+
+## Prompt6 — Capability addendum (APPROVED with 5 refinements; runs alongside A1)
+
+Verdict: P6 COMPLETE (A/B/C/D/E all PASS; addendum written; A2 unblocked).
+
+- [x] P6-A primitive inventory: every reusable responsibility in every A2-deleted package dispositioned (R1 general gate) [agent] — `p6-addendum-v1.log` (16 rows @ 9b64dcb+A1)
+
+- [ ] P6-A primitive inventory: every reusable responsibility in every A2-deleted package dispositioned (R1 general gate) [agent] — `p6-addendum-v1.log`
+- [x] P6-B Capability preservation: canonical replacement + public usability + caller migration + contract tests PROVEN [agent] — PASS @ 5335058; `capability/` deletion UNBLOCKED
+- [x] P6-C Effect/outbox durability: atomicity + dedup + retry + reconciliation PROVEN by existing tests [agent] — PASS (15/15 battery green on PG18); outbox deletion UNBLOCKED
+- [x] P6-D Capability contract placement finalized before deletion [agent] — PASS: connector/ (implemented @ 5335058); G1-05 freezes exports
+- [x] P6-E addendum file + tracker card-deltas + 13-item check (v2 untouched) [agent] — `capability-contract-addendum-v1.md` (13/13 PASS)
+
+## G1 thread delta (from P6-E; V3 ADOPTION NOTE: the V0-G1-11 ID now belongs to V3's "Capability layering and public contract" card — see Implementation section. The P6-E acceptance thread below is PRESERVED as acceptance criteria, not a competing card.)
+
+- [ ] P6-E acceptance thread (was: V0-G1-11; addendum §11): ONE versioned Capability end-to-end on fakes (descriptor + grants-bound-but-separately-issued + Effect path or documented pure reason + role/target fit + allow/deny/expiry/revocation/scope + race/failure/UNKNOWN + admission coverage + docs/Skills) [agent] — FOLDED INTO: V3 G1-11 (contract/descriptor/role-target-effect criteria) + G2-08 (grant/expiry/revocation/scope/budget denials) + G2-09 (Effect path/adapters/lifecycle) + G3-08 (catalog/conformance/admission). Satisfied when those four cards' acceptance closes it; tracked here until then.
+- G2-02/03 += Capability Mint/Consume binding bullet; G3-01/03 += registry ID + admission matrix bullet; G4-01/02/04 += target binding bullet; G6-01 += thread end-to-end bullet (addendum §11; applied at gate kickoff).
+
+## Activity log
+
+- 2026-12-10: track opened; A1 done (`phase0-baseline-v1.log`).
+- 2026-12-10: A2 done (16 doc sets read; 5 conflicts pre-flagged for G0).
+- 2026-12-10: A3 done (13-area inventory; C1/C2/C3 resolved; G7 absent from HEAD+main).
+- 2026-12-10: A4 done (placement/purity/clean-imports verified @3368d40; PG18-only confirmed; 12 downstream legacy files listed).
+- 2026-12-10: A5 done (provider docs verified; PG19 GA confirmed; GAP-1..4 recorded). Stage A PASS.
+- 2026-12-10: Stage B PASS (disposition + package map + enforcement + Dapr).
+- 2026-12-10: Stage C PASS (12-factor/Factor III + targets + Neon + credentials).
+- 2026-12-10: Stage D PASS (durability + LC + EX; dispatch-certainty gap found).
+- 2026-12-10: Stage E PASS (PG lanes + 24-section plan + adversarial APPROVE).
+- 2026-12-10: Stage F PASS (§19 report + verdict + no-mutation proof). Track complete.
+- 2026-12-10: P5-A done (inputs re-read; roadmap3.1 classified historical; charter conflict recorded).
+- 2026-12-10: P5-B done (v2 written; 16-hit sweep verified; v1 untouched).
+- 2026-12-10: P5-C done (tracker on v2; history preserved; PG18 evidence cited).
+- 2026-12-10: P5-D done (7/7 PASS; diff-confined; no blocker).
+- 2026-12-10: P5-E done (§8 report delivered; READY FOR OWNER APPROVAL).
+- 2026-12-10: Prompt6 approved with 5 refinements (R1 general preservation gate; R2/R3 proof standards; R4 A2 gating; R5 v2-frozen + P6-E). P6-A starting alongside A1.
+- 2026-12-10: A1 committed (12f3df4; pgutil + chains + golden proof; dev:test 1178/0 + hermetic clean). P6-A PASS (16-row matrix). P6-B extraction (A1b) in progress.
+- 2026-12-10: A1b committed (5335058; availability contract + tests). P6-B/C/D PASS (15/15 durability battery observed green). P6-E done (addendum + 13/13 + V0-G1-11 thread). ALL A2 GATES GREEN.
+- 2026-12-10: Correction applied (2 owner-found + 1 self-found PG-scope misses in §§20/22); hardened re-sweep clean. v2 stands by for approval.
+- 2026-12-10: OD-G0-4 finding: G7 already merged on origin (b50ae16 tip verified); base confirmation requested, G0 not started.
+- 2026-12-10: Base approved (b50ae16); worktree + branch vision/v02-impl created; V0-G0-01 done (99f15ab, base green).
+- 2026-12-10: V0-G0-02 done (9b64dcb; 4 leaves + gate curation; hermetic green).
+- 2026-12-10: G0-03/04 prep done: full coupling graph mapped (store/ = schema+runner+helpers shared with RETAIN grants/broker/tests/template). Execution reshaped (same scope): A1 pgutil+chains+switches (additive), A2 full deletion (one green commit), evidence split per card. No architecture change.
+- 2026-12-11: A2 committed (9755163; 669 files retired; NEW receipts/ chain for the audit ledger; dev:test 238/0/3 + hermetic clean + all module gates green). Nine-step evidence in `a2-removal-v1.log`.
+- 2026-12-11: G0-05 committed (5b4a334; deploy/webauth/approvals/testrun clean; 5 provision guards migrated to policy/, 4 retired with rationale).
+- 2026-12-11: G0-06 committed (38ab905; operator docs reconciled; 4 orphaned docs deleted; G1 residuals recorded: broker-verb DB prep, app-role rotation).
+- 2026-12-11: G0 EXIT (31d1511; pins verified: fed0cc0 + G7 tags→2b1b3c79; full battery green incl. kernel:test 200/53/8). G0 acceptance met; G1 entry direct.
+- 2026-12-11: G1-01 done (4eacfa1; dispatch-certainty machine + 28-pair battery + 7/7 live legs + full runtime suite green).
+- 2026-12-11: G1-02 done (41714c7; River seam documented-split ruling + 3 enforcement tests; pins 50/235/6).
+- 2026-12-11: G1-03 done (d50bf03; Identity Rules v1 + dead-trap removal + admit site-literal rule + collision leg; pins 49/236/6).
+- 2026-12-11: G1-04 done (ad5fe69; fencing sentinel+conformance+line, broker budgets v2 + fx gate + host bind; P7 242/0/3 + full runtime DB green).
+- 2026-12-11: V3 ADOPTED as governing baseline (v3-adoption-v1.log; V1/V2 frozen). All completed work preserved. G0-08/09/10 assessed (08+10 need work passes, 09 needs agent draft + owner approval). G1-11 ID collision resolved (V3 card owns ID; P6-E thread folded as criteria). G1-01 four-state deviation noted (compatible refinement). Next: G0-08/10, then G1-11 → G1-05, one card at a time.
+- 2026-12-11: Prompt9 executed (owner-approved): R-01/R-06 1596a3e, R-05 f5baa7c, R-02/R-03 8cd3729, G2-02 design bd47c04 (all vision/v02-impl, no push). Ref()≠broker-ref (O-01) documented; c4-credentials-v1.log missing recorded in design §0. Next: G2-02 implementation pending owner authorization.
+- 2026-12-11: Standing mandate adopted (deb5528); G2-02 amendment (538b6ce) + prompt12 APPROVE; G2-02 implementation LANDED (093cfe7/aff0632/2fc1d83/cd2cb78: N-06 guard, CapID entry check, CredentialMinter seam+adapter, per-send Mint/Consume+Conn injection, crash-window + concurrent-redelivery legs PG18 PASS). Autonomous continuation per AGENTS.md §6; next: G2-03.
+- 2026-12-11: G2-03 first slice landed (descriptor gate at mint, fail-closed; distinct grant object/operation mapping; type-split deferred to G2-08/D-01 with decision record). Next: G2-04.
+- 2026-12-11: G2-04 first slice landed (ConnectorClient custody hardening, hermetic PASS; hosted Fly leg NOT RUN owner-terminal). Next: G2-05 broker residuals.
+- 2026-12-11: G2-05 first slice landed (refresh-token rotation persistence; broker focused gate 29/0 PASS). Next: G2-06 Neon enforcement scoping.
+- 2026-12-11: Independent G2-02 IMPLEMENTATION review checkpoint opened (prompt13, range 669fdb6..7274660; P7 re-run required). Execution paused at checkpoint per mandate §6.3; G2-03/04/05 slices remain open cards. On APPROVE: auto-resume G2-06.
+- 2026-12-11: Prompt13 PASS WITH REMEDIATIONS accepted (adv_review_prompt13.md); P13-01 guard (9d7fd19), P13-02/03/05 (3efb76f) landed; G2-06 slice 1 landed (Managed deny + RLS ENABLE). P13-01 authorized-path routing remains integrated-G2 gate. Next: G2-06 slices 2+ (admit/pools/R-TB7-1).
+- 2026-12-11: G2-06 slice 2 landed (admit no-managed-postgres + substrate named ban; NewPoolChecked TLS unification). Next: R-TB7-1 slice.
+- 2026-12-11: G2-06 slice 3 landed (R-TB7-1 OpenWithPool, operator switch, pgstore.Open lint). Next: forced-RLS design slice for kernel/runtime/t1 chains.
+- 2026-12-11: P13-01 guard (9d7fd19) + P13-02/03/05 (3efb76f) landed; G2-06 slices 1-3 landed (b1e41e6/31bb4e4/112d4ed); forced-RLS design note recorded (plans/prompt82/g206-forced-rls-design.md), impl sequence queued. Next: catalog meta-test (step 0), then kernel pilot.
+- 2026-12-11: Forced RLS steps 0-5 LANDED (97e7196/b0cd0c9/f925dee/43a8c95/d2ffdb2/4ddf0ef); focused independent Forced-RLS review checkpoint opened (prompt14, range 38df079..4ddf0ef). Execution pauses here per mandate; on APPROVE auto-continue G2-07.
+- 2026-12-11: Prompt14 PASS WITH REMEDIATIONS accepted by owner; F-01 landed (guarded grants + default privileges + fresh-DB lifecycle PASS; execb standalone repro green). Next: F-02 execb test arms, F-03 catalog body pins, then prompt15 narrow re-review. Tracker now canonical HERE (consolidated 4ca27b9); main-worktree copy untouched.
+- 2026-12-11: F-02 landed (9d6cc4d: execb/acc test tx arms, full runtime:test:db PASS); F-03 landed (catalog policy-body pins + mutation proof). Next: prompt15 narrow re-review checkpoint.
+- 2026-12-11: Prompt14 remediations landed (4ca27b9 tracker consolidation HERE, 6166b02 F-01, 9d6cc4d F-02, dd58506 F-03); prompt15 narrow re-review checkpoint opened. Full runtime:test:db + P7 freshly PASS at dd58506. On APPROVE auto-resume G2-07.
+- 2026-12-11: R15-01 CLOSED (sweep_select exact role-set pin + mutation variants; full runtime PG18 lane PASS). Prompt15 APPROVE stands; Forced RLS APPROVED with R15-01 closed. G2-06 remains open (policy-v2 docs + owner-controlled hosted legs). Push of fix commit held for owner approval of diff.
+- 2026-12-11: G2-07 Factor IV slice landed (admit config/no-embedded-dsn; framework scan clean). Next: Factor XI observe value-scrubbing slice.
+- 2026-12-11: G2-07 Factor XI slice landed (observe value scrubbing + api_key denylist + doctrine; t1 clean 216). G2-07 audit: remaining factors owned by later workstreams per c1 matrix (I/V→G3, VI/VII/IX/XII→G4+, X→G5/G6, VIII doctrine noted at closeout).
+- 2026-12-11: G2-07 CLOSED as scoped (IV+X1 landed this execution, VIII doctrine recorded; I/V/VI/VII/IX/X/XII remainders matrix-owned by G3/G4/G5/G6). Next: G2-08.
+- 2026-12-11: G2-08 slice 1 implemented locally (entry identity fence + business-authorization seam; targeted PG18 PASS, full lane pending at commit). Tracker synced: canonical here + prompt82 copy + main-worktree mirror (AGENTS_TODO one-live-tracker format preserved).
+- 2026-12-11: G2-09 slice 1 landed (a8558ad: P13-01 authorized-path credentialed reconcile; PG18 legs PASS); G2-08 CLOSED as scoped (g208-closeout-v1.log). Next: G2-09 remainder (adapters/lifecycle), then integrated-G2 checkpoint.
+- 2026-12-11: G2-09a landed (read-capability ctx threading + adapter output bounds; hermetic legs PASS). Next: fx deadline/cancel legs.
+- 2026-12-11: G2-09c landed (fx Execute observability wrapper; policy:check PASS with otel deps). Next: G2-09d lifecycle composition + readiness probe.
+- 2026-12-11: G2-09d landed (httpbound /readyz + Manager/Runner/pool composition order proven PG18). Next: G2-03 reals Registry slice.
+- 2026-12-11: G2-03 slice 2 landed (MapRegistry + fx cross-check; PG18 denials PASS). Next: G2-04 hardening slice.
+- 2026-12-11: G2-04 slice landed (token-provider seam, default-deny synthesis + allow_all refusal, TestCustomAPI redaction, ClearAccessToken; fly suite PASS). Live Fly verification owner-terminal NOT RUN; card stays open.
+- 2026-12-11: G2-05a/b landed (rotation CAS + receipt attribution/failure receipts + Consume re-Evaluate; broker focused 31/0 PASS). Next: KEK keyring slice.
+- 2026-12-11: G2-05c landed (KEK keyring dual-read + RotateKEK CAS re-seal; broker focused 32/0 PASS, policy:check PASS after golden chore 818a7af). Residuals: host keyring wiring + bulk sweep verb + live legs. Card stays open pending integrated-G2 checkpoint.
+- 2026-12-11: Tracker reconciled (missing V3 card lines G3-01..06, G4-01..07, G5-01..05, G6-01..03 added per Prompt17 assessment §14.5; three tracker copies synced). Fresh P7 PASS 249/0/3 at 9f5bd14 (transcript localgate-20261211T103110Z-p2098108).
+- 2026-12-11: G2-03/04/05/06/09 CLOSED as scoped (g2-closeout-audit-v1.log: every remainder mapped to named downstream owner or owner-terminal leg; G2-01/02/07/08 already closed). Integrated-G2 checkpoint OPENED (plans/prompt82/prompt18.md, range ad00da3..HEAD); execution paused at checkpoint per AGENTS.md §6.3 — independent review must run dev:test + runtime:test:db fresh. On APPROVE: auto-resume G3. No push (owner range approval only).
+- 2026-12-11: Prompt18 verdict PASS WITH REMEDIATIONS (adv_review_prompt18.md, preserved 7693523): 10/11 areas closed; F-01 lifecycle test data race blocked APPROVE. F-01 FIXED test-only (shared eventRecorder + release/started barrier, poll deleted, exact-order assertion kept + pre-drain prefix assert; g2-f01-lifecycle-race-v1.log): task runtime:test:db PASS exit 0 at fix base 7693523 (execb ok under -race; focused single-test invocation NOT SUPPORTED by provisioner scripts/runtime/test-db.sh:57 — full-lane package evidence is the approved fallback, labeled as such). Managed-container inventory empty after lane. Integrated-G2 checkpoint PENDING narrow re-review (prompt19) — NOT approved yet. Carried: O-01 broker hardening, O-02 taxonomy decision, O-04 G5-03/G5-07, O-05 G3-08/G6, O-07 G3-09 manifest. O-06 deletion preserved unstaged/untouched. Tracker updated ONLY here per owner amendment (prompt82/main-mirror copies intentionally not synced this commit). No push/merge.
+- 2026-12-11: Narrow F-01 re-review COMMISSIONED (plans/prompt82/prompt19.md; deliverable adv_review_prompt19.md). Execution stops at integrated-G2 checkpoint pending that verdict per AGENTS.md §6.3/§6.4(4). On APPROVE: submit exact range ad00da3..HEAD for owner publication assessment (push/merge owner-only; G3 per owner sequence after merge authorization).

@@ -1,0 +1,59 @@
+# G2-08 closeout assessment — evidence v1
+
+Base: a8558ad (vision/v02-impl, after G2-09 P13-01 routing)
+Card: V0-G2-08 Capability authorization boundary
+
+## Requirement disposition
+
+1. **Declaration distinct from grant** — CLOSED. Descriptor
+   (declaration) and grants (authorization) are separate
+   objects enforced at separate points: descriptor gate
+   (ID/role/targets) in mintAndConsume; grants.Evaluate
+   (object=CapabilityID-or-override, operation=Decl.Name-
+   or-override) inside the adapter. Neither substitutes for
+   the other; both must pass (G2-03 design §C.4, landed).
+2. **Trusted workload identity binding** — CLOSED as far as
+   in-repo sources allow: tenantctx installed only at
+   trust boundaries (VerifyInstall at Execute entry),
+   subjectType resolved by the grants oracle (workload ->
+   operator on subject-denial only), subjectID from trusted
+   Perm.Subject/Actor. Full workload ATTESTATION (proving
+   the host principal itself) has no authoritative in-repo
+   source until the G4 role manifest (D-01) — tracked
+   there, not fabricated here (precedent: prompt8/12/13).
+3. **App/tenant scope** — CLOSED: RLS forced on all tenant
+   tables + GUC arming + tenantctx verification (G2-06).
+4. **Resource scope** — CLOSED for G2: descriptor Targets
+   gate (effective target ∈ Targets) + grant object binding.
+   Structured descriptor Grants field remains free-text
+   (frozen CapabilityContractVersion=1); structured scope
+   semantics are G3-08 catalog work — binding registry is
+   the runtime truth meanwhile (no competing source).
+5. **Expiry/revocation** — CLOSED: Evaluate DB-clock expiry
+   + state; broker credential version at Consume; revocation
+   residuals documented (in-flight ≤TTL, P13-07 spend).
+6. **Budgets** — CLOSED: CheckBudget pre-send hold +
+   RecordSpend post-applied (metered explicitness, G2-02).
+7. **Business authorization** — CLOSED (seam): BusinessAuthorizer
+   pre-Mint terminal deny, nil no-op compat (slice 1).
+8. **Denial battery** — CLOSED inventory:
+   wrong-role (descriptor 2a-only leg), wrong-target
+   (Targets leg), missing grant (Evaluate no-grant leg),
+   expired (grants suite), revoked grant + revoked
+   credential (terminal classify + legs), cross-tenant
+   (RLS legs every chain), forged identity (entry fence
+   hermetic + PG18 business gate), business deny (PG18).
+
+## Remaining tracked (not G2-08 blockers)
+
+- Structured descriptor Grants scope → G3-08 catalog.
+- Trusted workload attestation source → G4 D-01 manifest.
+- P13-04 broker receipt attribution → G2-05 remainder.
+- P13-01 authorized reconcile: LANDED (a8558ad); verification
+  at integrated-G2 checkpoint per owner decision.
+
+## Status
+
+G2-08 CLOSED as scoped. Next: G2-09 remainder (adapters/
+lifecycle composition beyond P13-01 routing), then
+integrated-G2 checkpoint.

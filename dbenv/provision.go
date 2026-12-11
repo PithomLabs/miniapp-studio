@@ -190,87 +190,24 @@ func ensureRoleWithPassword(ctx context.Context, owner *pgxpool.Pool, role, pass
 	return nil
 }
 
-// studioTables mirrors the studio_app DML grant set from migrations
-// 000002 (apps, app_specs, deployments, runs), 000011 (conversations,
-// messages), 000012 (builds, turns, questions), 000013 (commands,
-// events), 000014 (conversation_stream, artifacts, approvals),
-// 000021 (artifact_blobs, artifact_verifications, artifact_test_runs),
-// 000024 (checkpoints), 000025 (sprite_lifecycle_receipts).
-// Deliberately absent: sessions, operators (no table access by design).
-var studioTables = []string{
-	"apps", "app_specs", "deployments", "runs",
-	"conversations", "messages", "builds", "turns", "questions",
-	"commands", "events", "conversation_stream", "artifacts", "approvals",
-	"artifact_blobs", "artifact_verifications", "artifact_test_runs",
-	"checkpoints", "sprite_lifecycle_receipts",
-	"broker_credentials", "broker_leases",
-	"invitations", "capability_snapshots",
-	"attestations",
-	"automations",
-	"pilot_waits", "pilot_markers",
-	// W2 mirror: orch full-verb tables (000037/000038+000044/000040
-	// grant SELECT/INSERT/UPDATE/DELETE to studio_app).
-	"orch_outbox", "orch_leases", "orch_freeze",
-}
-
-// f0NoDeleteTables are F0/R1 tables without a DELETE grant (F35-14
-// revocations in 000031/000032, never-granted in 000033/000034/000035):
-// no code path deletes from them, so the mirror grants
-// SELECT/INSERT/UPDATE only.
-var f0NoDeleteTables = []string{
-	"broker_credentials", "broker_leases",
-	"invitations", "capability_snapshots",
-	"attestations",
-	"automations",
-	"pilot_waits", "pilot_markers",
-	// W2 mirror: live grants are SELECT/INSERT/UPDATE exactly
-	// (000041/000042/000043/000045/000046).
-	"orch_budgets", "orch_unknown", "bridge_lifecycle",
-	"poll_cursors", "prompt_bundles",
-	// K2 mirror: capability grants, same shape, no DELETE ever.
+// fwNoDeleteTables mirrors the studio_app DML grant set on the transcribed
+// framework tables (v0.2.0 G0): SELECT/INSERT/UPDATE exactly, never DELETE
+// (terminal rows are retained history; nothing deletes). Operators +
+// workload bindings + ceremonies carry no application grant by design
+// (lookup-owned or function-mediated), so they are deliberately absent.
+var fwNoDeleteTables = []string{
+	"broker_credentials", "broker_leases", "broker_budgets",
 	"capability_grants",
-	// v2.2 SOS mirror: live grants are SELECT/INSERT/UPDATE
-	// exactly (000055/000058/000061); history rows supersede,
-	// never delete.
-	"projects", "intents", "plans", "approval_requests",
-	"skill_versions", "validation_runs", "webauthn_credentials",
-}
-
-// w2AppendTables mirrors SELECT/INSERT-only live grants (journal and
-// bundle pins are never updated or deleted through the app role).
-var w2AppendTables = []string{
-	"orch_journal", "prompt_bundle_blobs",
-	// v2.2 SOS mirror: live grants are SELECT/INSERT exactly
-	// (000060 immutable snapshots; 000061 check rows are
-	// insert-only evidence).
-	"source_snapshots", "snapshot_files", "validation_checks",
-}
-
-// w2NoUpdateTables mirrors SELECT/INSERT/DELETE live grants (dedup
-// rows are swept, never updated).
-var w2NoUpdateTables = []string{
-	"orch_dedup",
-}
-
-// w2ReadTables mirrors SELECT-only live grants (bindings are
-// owner-seeded; runtime reads only).
-var w2ReadTables = []string{
-	"slack_actor_bindings",
-}
-
-// frameworkTables mirrors the 000002 app.* DML grant set, minus
-// audit_events (000054 revokes its UPDATE/DELETE from the app role;
-// the mirror carries the narrowed SELECT/INSERT set instead).
-var frameworkTables = []string{
-	"invocations", "approvals", "effect_records", "kill_switches",
 }
 
 // GrantTestPrivileges applies the exact studio_app privilege mirror to
 // the test role on the current database. pool must be a maintainer
 // connection ON a run database; anything else is refused (invariant 7).
-// Every grant below names a fixed migration-derived object; the
-// privilege-parity test in the store package fails the suite if the
-// mirror ever drifts from the live role.
+// Every grant below names a fixed migration-derived object from the
+// surviving grants/broker/receipts chains (v0.2.0 G0/A2: dead app.*
+// framework tables retired with store/; the audit ledger survives via
+// the framework baseline + receipts chain, minus the unreferenced
+// hash-chain machinery).
 func GrantTestPrivileges(ctx context.Context, pool *pgxpool.Pool) error {
 	var dbname string
 	if err := pool.QueryRow(ctx, `SELECT current_database()`).Scan(&dbname); err != nil {
@@ -283,16 +220,9 @@ func GrantTestPrivileges(ctx context.Context, pool *pgxpool.Pool) error {
 	stmts := []string{
 		`GRANT CONNECT ON DATABASE ` + quoteIdent(dbname) + ` TO ` + role,
 		`GRANT USAGE ON SCHEMA studio, app TO ` + role,
-		`GRANT SELECT, INSERT, UPDATE, DELETE ON ` + studioDeletableList() + ` TO ` + role,
-		`GRANT SELECT, INSERT, UPDATE ON ` + f0NoDeleteList() + ` TO ` + role,
-		`GRANT SELECT, INSERT ON ` + w2List(w2AppendTables) + ` TO ` + role,
-		`GRANT SELECT, INSERT, DELETE ON ` + w2List(w2NoUpdateTables) + ` TO ` + role,
-		`GRANT SELECT ON ` + w2List(w2ReadTables) + ` TO ` + role,
-		`GRANT SELECT, INSERT, UPDATE, DELETE ON ` + frameworkObjectList() + ` TO ` + role,
+		`GRANT SELECT, INSERT, UPDATE ON ` + fwList(fwNoDeleteTables) + ` TO ` + role,
 		`GRANT SELECT, INSERT ON app.audit_events TO ` + role,
-		`GRANT SELECT, INSERT, UPDATE ON app.audit_chain_head TO ` + role,
-		// 000010 grants the version table unqualified; resolve identically.
-		`GRANT SELECT ON studio_schema_migrations TO ` + role,
+		`GRANT SELECT ON grants_schema_migrations, broker_schema_migrations, receipts_schema_migrations TO ` + role,
 		`GRANT USAGE, SELECT ON SEQUENCE app.audit_events_id_seq TO ` + role,
 	}
 	for _, s := range stmts {
@@ -325,14 +255,6 @@ func grantTestFunctionExec(ctx context.Context, pool *pgxpool.Pool, role string)
 		return fmt.Errorf("dbenv: set role for function grants: %w", err)
 	}
 	for _, s := range []string{
-		`GRANT EXECUTE ON FUNCTION studio.session_lookup(TEXT) TO ` + role,
-		`GRANT EXECUTE ON FUNCTION studio.session_create(TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ) TO ` + role,
-		`GRANT EXECUTE ON FUNCTION studio.session_revoke(TEXT) TO ` + role,
-		`GRANT EXECUTE ON FUNCTION studio.invitation_accept(TEXT) TO ` + role,
-		`GRANT EXECUTE ON FUNCTION studio.slack_binding_for_actor(TEXT, TEXT) TO ` + role,
-		`GRANT EXECUTE ON FUNCTION studio.workload_identity_lookup(TEXT) TO ` + role,
-		`GRANT EXECUTE ON FUNCTION studio.workload_identity_issue(TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ) TO ` + role,
-		`GRANT EXECUTE ON FUNCTION studio.workload_identity_revoke(TEXT) TO ` + role,
 		`GRANT EXECUTE ON FUNCTION studio.grant_subject_check(TEXT, TEXT, TEXT) TO ` + role,
 		`GRANT EXECUTE ON FUNCTION studio.ceremony_consume(TEXT, TEXT, TEXT) TO ` + role,
 	} {
@@ -346,43 +268,11 @@ func grantTestFunctionExec(ctx context.Context, pool *pgxpool.Pool, role string)
 	return nil
 }
 
-// studioDeletableList qualifies the studio tables that keep the
-// DELETE grant; f0NoDeleteList qualifies the F0 remainder whose
-// DELETE grant was revoked (F35-14).
-func studioDeletableList() string {
-	noDelete := map[string]bool{}
-	for _, t := range f0NoDeleteTables {
-		noDelete[t] = true
-	}
-	var qualified []string
-	for _, t := range studioTables {
-		if !noDelete[t] {
-			qualified = append(qualified, "studio."+t)
-		}
-	}
-	return strings.Join(qualified, ", ")
-}
-
-func f0NoDeleteList() string {
-	qualified := make([]string, len(f0NoDeleteTables))
-	for i, t := range f0NoDeleteTables {
-		qualified[i] = "studio." + t
-	}
-	return strings.Join(qualified, ", ")
-}
-
-func w2List(tables []string) string {
+// fwList qualifies framework tables with the studio schema.
+func fwList(tables []string) string {
 	qualified := make([]string, len(tables))
 	for i, t := range tables {
 		qualified[i] = "studio." + t
-	}
-	return strings.Join(qualified, ", ")
-}
-
-func frameworkObjectList() string {
-	qualified := make([]string, len(frameworkTables))
-	for i, t := range frameworkTables {
-		qualified[i] = "app." + t
 	}
 	return strings.Join(qualified, ", ")
 }

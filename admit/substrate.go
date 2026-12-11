@@ -58,8 +58,13 @@ func checkSubstrate(m Manifest, srcDir string) []Finding {
 				Message: fmt.Sprintf("workflow %q declares no database substrate", w.ID),
 				Fix:     `declare "database": "neon" (the only supported value)`})
 		} else if w.Database != "neon" {
+			msg := fmt.Sprintf("workflow %q declares database %q; only neon is supported", w.ID, w.Database)
+			switch w.Database {
+			case "mpg", "fly-managed-postgres", "managed-postgres", "fly-postgres":
+				msg = fmt.Sprintf("workflow %q declares database %q; Fly Managed Postgres is prohibited by name (Neon only, ADR-004)", w.ID, w.Database)
+			}
 			out = append(out, Finding{File: "miniapp.json", Rule: "substrate/database",
-				Message: fmt.Sprintf("workflow %q declares database %q; only neon is supported", w.ID, w.Database),
+				Message: msg,
 				Fix:     "use Neon PostgreSQL or request an Owner policy amendment"})
 		}
 		switch w.Substrate {

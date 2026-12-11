@@ -1,0 +1,1613 @@
+===== PACKAGE . =====
+package runtime // import "github.com/PithomLabs/miniapp-studio/runtime"
+
+Package runtime is the Miniapp execution runtime: durable execution over
+Postgres (execb), the fx Effect boundary, Flow/Task mechanics, and capability
+components. Miniapp framework modules (sdk authoring, t1 mechanics, runtime
+execution) implement the same API contract generation.
+
+Contract generation: APIVersion is the API v3 contract generation this
+module implements. A cross-module test asserts sdk, t1, and runtime agree.
+Per-operation Version routes async compatibility WITHIN a generation (execb
+binds per-operation versions; skew parks with VersionHoldSnooze) and MUST NOT
+scope invocation digests (Identity Rule 5, pinned by ids golden vectors).
+
+CONSTANTS
+
+const APIVersion = 3
+    APIVersion is the implemented API contract generation (3 = API v3,
+    interface_consolidated_v3.md). Framework modules evolve the contract in
+    lockstep; any generation bump is an owner-approved breaking change recorded
+    with a compat analysis, never a silent edit.
+
+===== PACKAGE ./acc =====
+package acc // import "github.com/PithomLabs/miniapp-studio/runtime/acc"
+
+===== PACKAGE ./execa =====
+package execa // import "github.com/PithomLabs/miniapp-studio/runtime/execa"
+
+Package execa is the Miniapp-side Class A runtime (plan AP1-A-01,
+v3 §2.1/§5.1/§17): engine-owned transactions for Query/Command. It runs IN the
+Miniapp process (the data plane), composed over frozen K1/K2/K3 + pgx. No second
+authority: identity, authz, and the database do what they have always done;
+this package owns ONLY the v3 wiring (tx shape, permission mapping, KeyedBy
+placement, dedup record, bound enforcement, taxonomy).
+
+Lock ordering (global, deadlock-free by construction — each invocation
+holds at most one lock of each kind, always in this order): BEGIN → tenant
+GUC + timeouts (engine setup) → identity advisory lock (Command same-key
+serialization, engine-internal) → aggregate advisory lock (KeyedBy;
+the first APPLICATION-VISIBLE op per v3 §4.6) → business reads/writes.
+Single-lock-per-kind means no wait cycle can form.
+
+CONSTANTS
+
+const QueueFlows = "flows"
+    QueueFlows is the D-start queue (D-04 topology — the fenced D client
+    consumes it; B/C kinds stay on the default queue).
+
+
+VARIABLES
+
+var (
+	ErrDenied      = errors.New("execa: denied")
+	ErrConflict    = errors.New("execa: same key with conflicting input")
+	ErrTimeout     = errors.New("execa: transaction bound exceeded")
+	ErrUnavailable = errors.New("execa: store unavailable")
+	ErrInternal    = errors.New("execa: internal wiring error")
+)
+    Outcome taxonomy (v3 §19: definite errors only, never UNKNOWN/
+    fencing/cursor internals to business code). Handler errors pass through
+    as the definite business result, EXCEPT bound-triggered failures, which
+    normalize to ErrTimeout (mapHandlerErr).
+
+
+FUNCTIONS
+
+func BindBatch[I any](e *Executor, ref sdk.AsyncOperationRef[I], spec sdk.Spec[I]) error
+    BindBatch registers a Batch as a Start target (AP1-C). Same re-verification
+    discipline as BindJob; the source is bound host-side (execb BindBatch
+    carries the typed source + query, like handlers).
+
+func BindFlow[I any](e *Executor, ref sdk.AsyncOperationRef[I], spec sdk.Spec[I]) error
+    BindFlow registers a Flow as a Start target (AP1-D). Same re-verification
+    discipline as BindJob/BindBatch (registry + permission + LogicalKey + class
+    pin for River-kind routing). Prefer BindFlowManifest (pins the definition
+    fingerprint at Start); plain BindFlow leaves intake unpinned (auto-pinned on
+    first sight — first-driver-wins, then strict).
+
+func BindFlowManifest[I any](e *Executor, ref sdk.AsyncOperationRef[I], spec sdk.Spec[I], manifestFp string) error
+    BindFlowManifest registers a Flow Start target with its bound manifest
+    fingerprint (D-04 §20.7: recorded at Start; same version + changed
+    fingerprint is rejected, never silently reinterpreted).
+
+func BindJob[I any](e *Executor, ref sdk.AsyncOperationRef[I], spec sdk.Spec[I]) error
+    BindJob registers a Job as a Start target. The spec SHOULD be the same
+    literal passed to sdk.Job; registry + permission + LogicalKey presence are
+    re-verified (fail-closed).
+
+func InvokeCommand[I, O any](ctx context.Context, e *Executor, op CommandOp[I, O], tenant, principal string, in I) (O, error)
+    Command invokes a registered Command: RW transaction, KeyedBy serialization,
+    atomic business write + logical-result record, same-key convergence +
+    conflict rejection (v3 §2.1/§4.4).
+
+func InvokeQuery[I, O any](ctx context.Context, e *Executor, op QueryOp[I, O], tenant, principal string, in I) (O, error)
+    Query invokes a registered Query: RO transaction, no dedup record (read-only
+    cannot write one), no KeyedBy (refused). Pure ingress-resolved inputs:
+    tenant + principal come from the trusted binding, never the payload.
+
+func MigrateTestDB(ctx context.Context, pool *pgxpool.Pool) error
+    MigrateTestDB applies the embedded DDL idempotently. TEST-ONLY.
+
+func MigrationFiles() embed.FS
+    MigrationFiles exposes the versioned migration dir for the release migrator
+    (runtime/migrate). Single source: the same files MigrateTestDB applies.
+
+func Schema() string
+    Schema returns the embedded DDL text (release tooling copies it).
+
+func TenantFromContext(ctx context.Context) string
+    TenantFromContext returns the executor-installed tenant ("" before ingress
+    resolution — policies must deny on empty).
+
+
+TYPES
+
+type BatchArgs struct {
+	Tenant      string          `json:"tenant" river:"unique"`
+	Operation   string          `json:"operation" river:"unique"`
+	Key         string          `json:"key" river:"unique"`
+	Fingerprint string          `json:"fingerprint" river:"unique"`
+	Input       json.RawMessage `json:"input"`
+}
+    BatchArgs is the River payload for one v3 Batch start. Same shape as
+    JobArgs (the worker decodes per the callee schema); the KIND differs so
+    Batch executions route to the Batch worker (RunBatch driver), never the Job
+    worker.
+
+func (BatchArgs) Kind() string
+    Kind is the single River kind for v3 Batch runs.
+
+type CommandHandler[I, O any] func(ctx sdk.Writer, in I) (O, error)
+    CommandHandler is Miniapp Command logic: one atomic transaction.
+
+type CommandOp[I, O any] struct {
+	Ref     sdk.SyncOperationRef[I]
+	Spec    sdk.Spec[I]
+	Handler CommandHandler[I, O]
+}
+    CommandOp binds a registered Command to its spec + handler. The Spec SHOULD
+    be the same literal passed to sdk.Command; the executor re-verifies it
+    against the registry (fail-closed on mismatch — a hand-built spec never
+    widens authority).
+
+type Config struct {
+	Pool    *pgxpool.Pool
+	Pol     policy.Profile
+	Auth    authz.Policy
+	App     *sdk.App
+	River   *river.Client[pgx.Tx]
+	Deliver func(tx pgx.Tx, tenant, principal string) sdk.DeliverHook
+}
+    Config wires an Executor. Pool is the Miniapp database pool; Pol is the
+    R12-validated runtime profile; Auth is the Miniapp's K3 policy (static
+    table or store-backed — userland-owned); App is the validated sdk
+    registry (dup-checked at build); River is the delivery client (optional:
+    nil executors run Commands fine but refuse Start with ErrInternal);
+    Deliver builds the per-tx signal-delivery hook (optional: nil leaves Writers
+    delivery-unbound — Deliver panics loudly).
+
+type Executor struct {
+	// Has unexported fields.
+}
+    Executor runs Class A operations. Fail-closed construction: any missing
+    piece refuses to boot (no half executor).
+
+func New(cfg Config) (*Executor, error)
+    New validates config + policy and fails closed. R12: no valid finite policy
+    ⇒ no executor (this IS the startup refusal).
+
+func (e *Executor) StartDetached(ctx context.Context, tenant, targetName string, in any, src TriggerSource) (string, error)
+    StartDetached starts a Job without a caller Writer (trigger fires).
+    The trigger principal ("trigger:"+id) is authorized EXACTLY like a user
+    principal (K3 start-grant on the callee; revoking the grant disables
+    the trigger — uniform, no special trigger authority). Own-tx with
+    commit-ambiguity reconcile (v3 §2.1 rule).
+
+func (e *Executor) StartHook(tenant, principal, callerOp, callerKey string) sdk.StarterHook
+    StartHook builds the StarterHook for a caller transaction (AP1-B: Task-Tx
+    Writers bind this; Command Writers bind it in Invoke). Same-tx Start for B
+    targets; C/D targets resolve when their hosts land (unbound targets refuse
+    with ErrInternal — never silently dropped).
+
+type FlowArgs struct {
+	t1river.TenantArgs
+	Tenant      string          `json:"tenant" river:"unique"`
+	Operation   string          `json:"operation" river:"unique"`
+	Key         string          `json:"key" river:"unique"`
+	Fingerprint string          `json:"fingerprint" river:"unique"`
+	Input       json.RawMessage `json:"input"`
+}
+    FlowArgs is the River payload for one v3 Flow start/drive. Same shape
+    as JobArgs/BatchArgs; the KIND routes to the Flow worker (durable Resume
+    driver), never the Job/Batch workers.
+
+func (FlowArgs) Kind() string
+    Kind is the single River kind for v3 Flow runs.
+
+type JobArgs struct {
+	Tenant      string          `json:"tenant" river:"unique"`
+	Operation   string          `json:"operation" river:"unique"`
+	Key         string          `json:"key" river:"unique"`
+	Fingerprint string          `json:"fingerprint" river:"unique"`
+	Input       json.RawMessage `json:"input"`
+}
+    JobArgs is the River payload for one v3 Job start. Identity fields carry
+    river:"unique" (dedup backstop); Input is opaque to River (worker decodes
+    per the callee schema).
+
+func (JobArgs) Kind() string
+    Kind is the single River kind for v3 Jobs (routing by Operation in the B1
+    worker). Stable across deploys by River contract.
+
+type QueryHandler[I, O any] func(ctx sdk.Reader, in I) (O, error)
+    QueryHandler is Miniapp Query logic: read-only, no effects.
+
+type QueryOp[I, O any] struct {
+	Ref     sdk.SyncOperationRef[I]
+	Spec    sdk.Spec[I]
+	Handler QueryHandler[I, O]
+}
+    QueryOp binds a registered Query to its spec + handler.
+
+type TriggerSource struct {
+	Kind       string // "schedule" | "webhook"
+	TriggerID  string
+	Occurrence string
+}
+    TriggerSource identifies a non-Writer Start source (schedule or webhook
+    trigger). Occurrence is the atomic occurrence identity (fire timestamp
+    / delivery ID) — StartDetached namespaces the execution key by it (see
+    detachedKey).
+
+===== PACKAGE ./execb =====
+package execb // import "github.com/PithomLabs/miniapp-studio/runtime/execb"
+
+Package execb is the Miniapp-side Class B host (plan AP1-B1): Task contexts
+bound to the fx driver, Job handler bindings, capability bindings, and the River
+worker. Single-effect slice: Task exposes Effect ONLY (Load/Tx arrive with
+AP1-B step journaling); the worker executes at-most-once per logical Job with
+held/terminal redelivery discipline.
+
+CONSTANTS
+
+const (
+	QueueResumes = "resumes"
+	QueueSweep   = "sweep"
+)
+    D sweep queues (see topology above; flows queue lives with FlowArgs in execa
+    — single definition per value).
+
+const (
+	// SweepInterval paces the periodic sweep job (expiry-wake
+	// latency bound ≈ interval + turn time).
+	SweepInterval = 30 * time.Second
+	// SweepStuckAfter bounds stuck-turn redrive lag (RUNNING
+	// untouched longer than this gets a driver).
+	SweepStuckAfter = 5 * time.Minute
+	// SweepBatchLimit caps candidates per sweep tick (bounded
+	// work per tick; the next tick continues).
+	SweepBatchLimit = 100
+)
+    Provisional sweep numerics (guard-pinned; deployment-tuned later).
+
+const FacadeProtocolVersion = "facade/1"
+    FacadeProtocolVersion stamps T1 definitions + rows (D-04): T1's version
+    check guards FACADE-PROTOCOL skew across processes (its documented purpose
+    — duplicate defs fail, skewed rows hold). FLOW versions route ENTIRELY in
+    the facade via the intake pin (multi-version registry below) — T1 never sees
+    them, so one def serves all bound versions and frozen T1 needs no change.
+    NEVER derive this from a flow version (that reintroduces T1-level flow holds
+    and breaks multi-version routing).
+
+const JobSnooze = 30 * time.Second
+    JobSnooze bounds held-work rechecks. MUST exceed the fx K6 lease
+    (DefaultLeaseTTL) by a wide margin: a snoozed wake before lease lapse just
+    re-holds (correct but noisy); the guard test pins the coupling (fails loudly
+    if the lease ever grows near).
+
+const MaxWebhookBody = 1 << 20
+    MaxWebhookBody caps webhook request bodies (1MiB, mirrors the ingress input
+    cap — same rationale).
+
+const StepKeyNamespace = "v3step"
+    StepKeyNamespace is the K6 namespace for step claims (constant — the StepID
+    hex already binds tenant/op/key/site).
+
+const VersionHoldSnooze = 5 * time.Minute
+    VersionHoldSnooze parks version-skewed jobs (v3 §20.7 hold).
+
+
+VARIABLES
+
+var ErrSubjectRowMissing = fmt.Errorf("execb: approval subject row missing")
+    ErrSubjectRowMissing reports a lock target with no row (the subject vanished
+    — approving nothing is fail-closed reject).
+
+
+FUNCTIONS
+
+func BindApproval[I, D, V any](h *Host, op string, b ApprovalBinding[I, D, V]) error
+    BindApproval registers an approval signal (same mirror discipline + binder
+    presence enforced).
+
+func BindBatch[I, Q, T any](h *Host, app *sdk.App, op BatchBinding[I, Q, T]) error
+    BindBatch registers a Batch operation + its source. Admission (v3 §12.1):
+    registry + permission + LogicalKey re-verified; the source declaration
+    re-admitted (sdk admitted it at registration; the host re-admits the
+    BOUND value — the two may differ by operator error, and the bound one is
+    what reads); every declared connection must resolve (factory bound via
+    BindSourceConn — unresolvable refs refuse here, not mid-run).
+
+func BindCapability[Req, Resp any](h *Host, cap sdk.Capability[Req, Resp], decl sdk.CapabilityDeclaration, conn *fx.Conn) error
+    BindCapability registers a capability implementation with its declaration
+    (fail-fast on declaration violations).
+
+func BindFlow[I, O any](h *Host, app *sdk.App, op FlowBinding[I, O]) error
+    intake-pinned binding per step (see DefinitionFor). Bind all versions BEFORE
+    DefinitionFor (later binds are refused).
+
+func BindJob[I any](h *Host, app *sdk.App, op JobBinding[I]) error
+    BindJob registers a Job handler (fail-fast on spec mismatch).
+
+func BindReadCapability[Req, Resp any](h *Host, cap sdk.ReadCapability[Req, Resp], decl sdk.CapabilityDeclaration, conn *fx.Conn) error
+    BindReadCapability registers a read-only adapter (ReadOnly decl enforced —
+    mutating adapters rejected at bind time, not call).
+
+func BindSchedule(h *Host, client *river.Client[pgx.Tx], id, tenant, target string, sched river.PeriodicSchedule, inputFn func(occurrence string) (any, error)) error
+    BindSchedule declares a schedule trigger (tenant-bound, static config).
+    The River periodic loop enqueues fire jobs; the trigger worker starts the
+    target per fire.
+
+func BindSignal[T any](h *Host, op string, b SignalBinding[T]) error
+    BindSignal registers a general signal (mirror-checked against the sdk
+    declaration: mode/permission/expiry/authorizer-identity MUST match — fail
+    closed on operator drift (a wrong authorizer is an access-control bypass
+    risk, so this check is load-bearing)).
+
+func BindSourceConn(h *Host, name string, f sourceConnFactory) error
+    BindSourceConn registers a connection factory under a declared name (called
+    before BindBatch for every declared ref).
+
+func CompleteStep(ctx context.Context, k6 idempotency.Store, key idempotency.Key) error
+    CompleteStep marks the K6 claim terminal after the marker commit.
+    Convergence is STATE-based (Lookup shows Completed), not string- based:
+    duplicate Complete has no exported sentinel, so on ANY Complete error
+    we re-read — Completed ⇒ success (somebody's marker commit won; ours is
+    identical by PK), else the error stands (redelivery converges on the
+    marker — present ⇒ skip — so a Complete failure degrades to adopt-churn,
+    never incorrectness).
+
+func HandleWebhook(mux *http.ServeMux, pattern string, h *Host, exec *execa.Executor, cfg WebhookConfig) error
+    HandleWebhook routes POST pattern → authenticated StartDetached. 202 +
+    exec ref on success (replays converge: same ref); 401 bad/ missing token;
+    400 missing occurrence or undecodable body; 409 same-occurrence conflicting
+    body; 405 otherwise.
+
+func MigrateTestDB(ctx context.Context, pool *pgxpool.Pool) error
+    MigrateTestDB applies the embedded DDL idempotently. TEST-ONLY.
+
+func MigrationFiles() embed.FS
+    MigrationFiles exposes the versioned migration dir for the release migrator
+    (runtime/migrate). Single source: the same files MigrateTestDB applies.
+
+func Schema() string
+    Schema returns the embedded DDL text (release tooling copies it).
+
+func StepKey(tenant, op, logicalKey, site string, recordID *string) (idempotency.Key, string)
+    StepKey derives the K6 claim key for one step. recordID must be present for
+    Batch items and nil otherwise (ids record discipline — per-item SG-1 markers
+    share this ONE protocol).
+
+func SweepPeriodicJob(sched river.PeriodicSchedule) *river.PeriodicJob
+    SweepPeriodicJob builds the River periodic entry (ops client).
+
+func ValidateDeclaration(d sdk.CapabilityDeclaration) error
+    ValidateDeclaration enforces v3 §11.1–11.3 declaration rules (fail-fast at
+    host wiring, never at call time).
+
+
+TYPES
+
+type ApprovalBinding[I, D, V any] struct {
+	Name       string
+	Permission string
+	Binder     sdk.ApprovalBinder[I, V]
+	Authorize  sdk.SignalAuthorizer[D]
+	Expiry     time.Duration
+	NoExpiry   bool
+}
+    ApprovalBinding is the host-side approval mirror.
+
+type ApprovalInadmissibleError struct{ Reason string }
+    ApprovalInadmissibleError reports an approval that cannot meet the
+    serialization contract (no lockable subject row — terminal at wait-park;
+    a deterministic Miniapp bug, never self-healing).
+
+func (e *ApprovalInadmissibleError) Error() string
+
+type ApprovalVoidError struct{ Reason string }
+    ApprovalVoidError reports a stale approval at apply time: the subject moved
+    after acceptance, so the accepted decision authorizes nothing (terminal —
+    the flow must obtain a new approval; redriving the same decision is futile,
+    never retried).
+
+func (e *ApprovalVoidError) Error() string
+
+type BatchBinding[I, Q, T any] struct {
+	Ref     sdk.AsyncOperationRef[I]
+	Spec    sdk.Spec[I]
+	Source  sdk.Source[Q, T]
+	QueryOf func(I) Q
+	Handler func(sdk.Item, sdk.Record[T]) error
+}
+    BatchBinding[I, Q, T] is the host-side Batch wiring: the typed source, the
+    input→query mapping, and the item handler. I is the Start input (LogicalKey
+    derives from it); Q is the source query; T is the record value.
+
+type BatchWorker struct {
+	river.WorkerDefaults[execa.BatchArgs]
+
+	// Has unexported fields.
+}
+    BatchWorker executes Batch runs (miniapp.batch kind).
+
+func NewBatchWorker(host *Host, pool *pgxpool.Pool, stores *minirun.Stores) (*BatchWorker, error)
+    NewBatchWorker builds the worker. stores MUST carry Cursors + Lifecycle
+    (kernel fails those paths loudly without them); the operator builds them
+    from the kernel store alongside the fx driver stores.
+
+func (w *BatchWorker) Work(ctx context.Context, job *river.Job[execa.BatchArgs]) error
+    Work executes one Batch run: intake/version gates, source materialization,
+    RunBatch, disposition mapping.
+
+type DeliveryConflict struct{ Reason string }
+    DeliveryConflict reports same-identity/different-value (repeat) or
+    already-consumed (one-shot scope hit).
+
+func (e *DeliveryConflict) Error() string
+
+type DeliveryHeld struct{ Reason string }
+    DeliveryHeld reports a transient hold (policy mismatch — retry after
+    alignment; D-04's registry routes these).
+
+func (e *DeliveryHeld) Error() string
+
+type DeliveryRejected struct{ Reason string }
+    DeliveryRejected reports a terminal validation refusal (revalidate on
+    redelivery — rejections record nothing).
+
+func (e *DeliveryRejected) Error() string
+
+type FlowBinding[I, O any] struct {
+	Ref      sdk.AsyncOperationRef[I]
+	Spec     sdk.Spec[I]
+	Manifest flowtranslate.Manifest
+	Handler  func(sdk.Run, I) (O, error)
+}
+    FlowBinding[I, O] is the host-side Flow wiring: the verified manifest +
+    the handler value. I is the Start input (LogicalKey derives from it);
+    O is the workflow output (JSON-encoded by the return step, bounded like verb
+    results).
+
+type FlowRuntime interface {
+	Register(d tdurable.Definition) error
+	Resume(ctx context.Context, tenant, id string) error
+	Create(ctx context.Context, tenant, kind, id string, input []byte) error
+}
+    FlowRuntime is the narrow durable-runtime surface the facade drives
+    (interface keeps the facade testable; *tdurable.Runtime satisfies it —
+    asserted below).
+
+type FlowStore interface {
+	GetWorkflow(ctx context.Context, tenant, id string) (tdurable.Workflow, error)
+	ListSteps(ctx context.Context, tenant, id string) ([]tdurable.StepRecord, error)
+	CompareAndSwapStatus(ctx context.Context, tenant, id string, fence int64, from []tdurable.Status, to tdurable.Status) error
+}
+    FlowStore is the narrow durable-store surface the facade uses (reads +
+    supervisory transitions; turns stay runtime-owned).
+
+type FlowWorker struct {
+	river.WorkerDefaults[execa.FlowArgs]
+
+	// Has unexported fields.
+}
+    FlowWorker executes Flow turns (miniapp.flow kind): intake gates (Start-only
+    ingress, fingerprint, §20.7 version hold), CreateWorkflow-if-absent-converge
+    (durable ID = intake key), DriveFlow, disposition mapping (nil → ack;
+    Held → snooze; BusyError/transient → River redelivery).
+
+func NewFlowWorker(host *Host, pool *pgxpool.Pool) (*FlowWorker, error)
+    NewFlowWorker builds the worker (flow runtime must already be bound — turns
+    cannot drive without the engine).
+
+func (w *FlowWorker) Work(ctx context.Context, job *river.Job[execa.FlowArgs]) error
+    Work executes one Flow turn for the River job.
+
+type HMACConfig struct {
+	Secret []byte
+	// Header carries the signature ("X-Sig" style). Scheme selects
+	// the construction: "plain" signs the raw body (hex, optional
+	// "sha256=" prefix tolerated — GitHub shape); "timestamped"
+	// signs "<unix-seconds>.<body>" with value "t=<ts>,v1=<hex>"
+	// (Stripe shape) and enforces Tolerance on |now-ts|.
+	Header string
+	Scheme string // "plain" | "timestamped"
+	// Now overrides wall-clock (tests pin time; nil ⟹ time.Now).
+	Now       func() time.Time
+	Tolerance time.Duration // timestamped replay window (required then)
+}
+    HMACConfig verifies provider webhook signatures (D-04 callback registry
+    — schemes are config, not code: domain-agnostic). Secret is static here
+    (tests) / secrets-loaded in production (same precedent as Tokens — never
+    logged, never echoed).
+
+type Host struct {
+	// Has unexported fields.
+}
+    Host wires Jobs + capabilities to the fx driver (River worker entry +
+    direct invocation for tests). pol is the validated runtime profile (verb
+    bounds/timeouts); k6 fences steps; commander (optional) enables same-tx
+    Start from Task transactions (nil ⇒ Start panics loudly — no delivery).
+
+func NewHost(driver *fx.Driver, pool *pgxpool.Pool, k6 idempotency.Store, pol policy.Profile) (*Host, error)
+    NewHost builds the host (policy validated — R12 everywhere).
+
+func (h *Host) AdoptVersion(ctx context.Context, tenant, op, key string, fromVer, toVer int, actor, reason string) error
+    AdoptVersion migrates one execution's pin (see package doc for the full
+    contract). Resumable + idempotent (see above).
+
+func (h *Host) BindBudgets(pool *pgxpool.Pool)
+    BindBudgets arms the effect-time hard-budget gate: every fx provider send
+    checks (tenant, capability) against the broker budget rows on pool (absent
+    row = unbounded; spent >= cap = hold, never send). Unbound Hosts skip the
+    gate (nil checker).
+
+func (h *Host) BindBusinessAuthorizer(b fx.BusinessAuthorizer)
+    BindBusinessAuthorizer arms the G2-08 business-authorization seam on the fx
+    driver (nil clears it back to no-op).
+
+func (h *Host) BindCommander(e *execa.Executor)
+    BindCommander enables Start from Task transactions (same delivery semantics
+    as Command Start, same-tx for B targets).
+
+func (h *Host) BindConnections(r connector.Registry)
+    BindConnections arms the G2-03 connection registry cross-check.
+
+func (h *Host) BindCredentials(minter fx.CredentialMinter, bindings map[string]fx.CredentialBinding) error
+    BindCredentials arms credentialed dispatch (G2-02): registers the
+    per-capability credential bindings and the minter on the fx driver
+    (fail-fast validation). Hosts that never call it keep the legacy
+    unauthenticated path; hosts that bind a minter fail closed for any
+    capability without an explicit binding (credentialed or explicitly
+    uncredentialed).
+
+func (h *Host) BindDescriptors(descriptors map[string]connector.Descriptor) error
+    BindDescriptors registers connector descriptors for the G2-03 runtime gate
+    (fx.Driver.BindDescriptors).
+
+func (h *Host) BindFlowRuntime(rt *tdurable.Runtime, store FlowStore, au audit.Sink)
+    BindFlowRuntime attaches the durable engine (runtime + the SAME store handle
+    — the facade reads ListSteps/GetWorkflow and transitions divergence/failure
+    through it; no second store, no second engine). Mirrors BindCommander.
+
+func (h *Host) BindGrants(g *fx.GrantStore)
+    BindGrants installs the K3 policy delivery permission checks evaluate
+    against (in-tx, row-locked — the revocation linearization peer). Required
+    before any guarded delivery.
+
+func (h *Host) BindRiverClient(c *river.Client[pgx.Tx])
+    BindRiverClient enables Deliver from Task/Run transactions (the client is
+    transport for the atomic resume enqueue — River's delivery authority, not a
+    second one; nil leaves Tx writers delivery-unbound — Deliver panics loudly).
+
+func (h *Host) DefinitionFor(op string) (tdurable.Definition, error)
+    DefinitionFor builds the durable Definition for a bound flow: one RESOLVING
+    step per longest-version site + one resolving return slot. Each closure
+    resolves the PINNED binding per step from the intake pin (multi-version
+    routing — D-04): idx < len(pinned) runs the pinned verb; idx == len runs
+    the pinned return; idx > len pads (framed no-op — mixed-length completion,
+    see padStep). T1 drives positionally; the facade maps position ⟷ pinned
+    meaning per step (D1 composition). Call AFTER binding all versions (later
+    binds are refused — the def length freezes at define time; re-registering
+    would fork T1 positional truth).
+
+func (h *Host) DeliverHookFor(tx pgx.Tx, client *river.Client[pgx.Tx], tenant, principal string) sdk.DeliverHook
+    DeliverHookFor builds the sdk.DeliverHook over one caller tx (tenant +
+    principal from the trusted invocation; river client for the atomic resume
+    enqueue). All validation reads run in tx (consistent snapshot; the tx
+    holds the approval subject row FOR SHARE via binder-declared coordinates —
+    engine-held, not Miniapp-held).
+
+func (h *Host) DriveFlow(ctx context.Context, tenant, id string) error
+    DriveFlow resumes one workflow through the facade wrapper (single
+    outcome mapping — see flowRuntime; nil covers parked, held, completed,
+    and recorded-terminal outcomes; BusyError and other turn errors propagate
+    for the D worker to map).
+
+func (h *Host) DurableRuntimeForRiver() t1river.DurableRuntime
+    DurableRuntimeForRiver exposes the wrapper as T1's delivery seam (production
+    wiring: t1river.ResumeWorker{Runtime: ...} over a fenced client).
+
+func (h *Host) EnqueueResumeFor(client *river.Client[pgx.Tx]) func(ctx context.Context, tenant, id string) error
+    EnqueueResumeFor builds the durable Config.EnqueueResume closure over
+    client: enqueues a T1 durable-resume job (NOT a FlowArgs — wakes are T1
+    delivery; starts are facade delivery; the kind split keeps exactly one
+    worker per role). The tenant stamps from the WORKFLOW ROW (trusted store
+    read, never caller input). InsertSignal stays committed if the enqueue fails
+    (loud error; the sweep converges the wake later).
+
+func (h *Host) Invoke(ctx context.Context, op, tenant, principal string, perm authz.Permission, in any) error
+    Invoke runs one Job locally (worker entry + tests): resolves the binding,
+    builds the bound Task, and runs the handler. Tenant/ principal/authority
+    arrive per invocation (worker: from the intake row; tests: explicit).
+
+func (h *Host) OutputFor(ctx context.Context, tenant, op, key string) ([]byte, bool, error)
+    OutputFor reads one execution's recorded output (return-marker truth —
+    survives mixed-length record aliasing; absent ⟹ the return never ran).
+
+func (h *Host) WrappedRuntime() FlowRuntime
+    WrappedRuntime exposes the facade wrapper for T1 delivery (ResumeWorker
+    drives turns through the same mapping).
+
+type JobBinding[I any] struct {
+	Ref     sdk.AsyncOperationRef[I]
+	Spec    sdk.Spec[I]
+	Handler TaskHandler[I]
+}
+    JobBinding binds a registered Job to its spec + handler.
+
+type SignalBinding[T any] struct {
+	Name       string
+	Mode       sdk.DeliveryMode
+	Permission string
+	Authorize  sdk.SignalAuthorizer[T]
+	Expiry     time.Duration
+	NoExpiry   bool
+}
+    SignalBinding is the host-side signal declaration mirror (values MUST equal
+    the sdk-registered decl — BindSignal enforces).
+
+type StepClaim struct {
+	Outcome    StepOutcome
+	Recorded   []byte // valid iff Outcome == StepRecorded
+	Key        idempotency.Key
+	Generation int64
+}
+    StepClaim is the fencing prologue's verdict. Generation is valid iff Outcome
+    == StepExecute (the caller renews it during work).
+
+func ClaimStep(ctx context.Context, k6 idempotency.Store, pool *pgxpool.Pool, key idempotency.Key, stepID string, ttl time.Duration) (*StepClaim, error)
+    ClaimStep runs the fencing prologue: MARKER FIRST, then K6. Committed truth
+    short-circuits fencing entirely (a recorded marker returns regardless of
+    lease state — the business outcome is durable, so who holds the lease
+    is irrelevant). Unrecorded steps fence via claim/adopt/decided lookup.
+    Infra failures return (nil, err) — NEVER mapped to StepHeld (a store
+    outage is not a live lease). On StepExecute the caller MUST run renewWhile
+    during execution and Complete after the marker commits. Complete itself
+    is best-effort everywhere (marker-first makes redelivery converge with or
+    without it — wait/load/tx share this rule, M-02).
+
+type StepOutcome int
+    StepOutcome is the claim protocol's verdict for one step.
+
+const (
+	// StepExecute means this worker owns the step (held or adopted).
+	StepExecute StepOutcome = iota
+	// StepRecorded means a marker row already exists (return it).
+	StepRecorded
+	// StepHeld means another live lease owns it (timed redelivery).
+	StepHeld
+)
+type SweepArgs struct{}
+    SweepArgs is the periodic sweep job (system-wide, tenantless by design —
+    runs on the UNFENCED client (the fencing middleware would cancel unstamped
+    jobs); it only reads + unique-enqueues tenant-stamped resumes, which
+    re-fence at consumption).
+
+func (SweepArgs) Kind() string
+
+type SweepWorker struct {
+	river.WorkerDefaults[SweepArgs]
+
+	// Has unexported fields.
+}
+    SweepWorker runs one sweep tick (see package doc).
+
+func NewSweepWorker(host *Host, client *river.Client[pgx.Tx]) (*SweepWorker, error)
+    NewSweepWorker builds the worker (host for store+versions, client for resume
+    enqueue — any client on the shared DB).
+
+func (w *SweepWorker) Work(ctx context.Context, job *river.Job[SweepArgs]) error
+    Work sweeps the three wake sources (errors retry via River; periodic ticks
+    make every sweep redundant-safe). M-17: each source progresses independently
+    — one source's failure is collected, never starves the others; per-resume
+    failures likewise collect. Partial ticks report what ran (enqueued count
+    + per-source errors); everything retried is idempotent (unique resumes
+    converge), and River stays the sole scheduling authority (the sweep only
+    enqueues).
+
+type TaskHandler[I any] func(ctx sdk.Task, in I) error
+    TaskHandler is Miniapp Job logic (B1: single Effect site).
+
+type TriggerFireArgs struct {
+	TriggerID  string `json:"trigger_id"`
+	Source     string `json:"source"` // "schedule" | "webhook"
+	Tenant     string `json:"tenant"`
+	Target     string `json:"target"`
+	Occurrence string `json:"occurrence"`
+}
+    TriggerFireArgs is the River payload for one trigger fire (kind
+    miniapp.trigger.fire). The trigger worker resolves the binding and calls
+    StartDetached — the intake row (not this job) is the convergence record.
+
+func (TriggerFireArgs) Kind() string
+    Kind is the single trigger-fire kind (routing by TriggerID).
+
+type TriggerWorker struct {
+	river.WorkerDefaults[TriggerFireArgs]
+
+	// Has unexported fields.
+}
+    TriggerWorker executes trigger fires: resolve binding → build input →
+    StartDetached. Unknown trigger (binding removed) fails terminally — a fire
+    for a deleted trigger is a wiring bug, and retrying it cannot help.
+
+func NewTriggerWorker(host *Host, exec *execa.Executor) (*TriggerWorker, error)
+    NewTriggerWorker builds the trigger worker.
+
+func (w *TriggerWorker) Work(ctx context.Context, job *river.Job[TriggerFireArgs]) error
+    Work fires one trigger occurrence.
+
+type WebhookConfig struct {
+	HookID   string
+	Tenant   string
+	Target   string
+	Tokens   map[string]bool // valid bearer tokens (static in B scope)
+	HMAC     *HMACConfig     // provider-signature arm (nil ⟺ bearer)
+	Header   string          // occurrence header (exactly one of Header/BodyPath)
+	BodyPath string          // dot-separated JSON path to occurrence string
+}
+    WebhookConfig binds one webhook route (static token map for B scope —
+    production loads tokens from secrets; the constant-time compare + 401 shape
+    are identical either way). D-04 adds the HMAC arm (provider callbacks —
+    Stripe/GitHub schemes) + Flow targets: exactly one of Tokens/HMAC (ambiguous
+    auth fails closed at bind).
+
+type Worker struct {
+	river.WorkerDefaults[execa.JobArgs]
+
+	// Has unexported fields.
+}
+    Worker is the River worker for v3 Jobs (kind miniapp.job).
+
+func NewWorker(host *Host, pool *pgxpool.Pool) (*Worker, error)
+    NewWorker builds the River worker (intake checks need pool).
+
+func (w *Worker) Work(ctx context.Context, job *river.Job[execa.JobArgs]) error
+    Work executes one Job: intake-gated, handler-bound, with River disposition
+    mapping (nil=ack, snooze=held, cancel=terminal, error=transient redelivery).
+
+===== PACKAGE ./fx =====
+package fx // import "github.com/PithomLabs/miniapp-studio/runtime/fx"
+
+
+CONSTANTS
+
+const ConcSlotTTL = 10 * time.Minute
+    ConcSlotTTL bounds leaked-slot lifetime (provisional, guard-pinned:
+    attempts realistically end far sooner (turn leases/statement timeouts kill
+    them first); a slot expiring mid-attempt transiently over-admits by one —
+    accepted bound).
+
+const DefaultLeaseTTL = 5 * time.Second
+    DefaultLeaseTTL is the provisional K6 lease for fx attempts (5s; renewal at
+    ttl/3 covers genuine attempts; redrives adopt past expiry). execb's snooze
+    MUST exceed it (guard-tested coupling).
+
+const DefaultMintTTL = 5 * time.Minute
+    DefaultMintTTL bounds a minted lease when binding.TTL is 0.
+
+
+VARIABLES
+
+var ErrAttemptDenied = errors.New("fx: effect attempt denied")
+    ErrAttemptDenied reports an authorization refusal for one effect attempt (no
+    provider call was made — zero-call proof lives in the journal attempt record
+    + the driver's denied evidence).
+
+
+FUNCTIONS
+
+func CasDispatch(ctx context.Context, pool *pgxpool.Pool, tenant, namespace, key string, from, to DispatchState, owner, evidence string) (bool, error)
+    CasDispatch atomically moves (tenant, namespace, key) from→to, recording
+    owner + evidence. It reports won=false when the row is in any other
+    state (lost race — the caller holds; the machine never force-moves).
+    Machine-illegal (from,to) pairs fail with an error (programming error,
+    never contention). Absent rows read as NotDispatched: a from=NotDispatched
+    CAS inserts-or-moves.
+
+func DefaultRetryPolicy() retry.Policy
+    DefaultRetryPolicy is the provisional engine K7 policy (decided here under
+    B1 scope; flagged for owner visibility like all engine numerics): 4 total
+    attempts, 1s→2s→4s backoff, 30s cap, no deadline (the caller's ctx bounds
+    the run), deterministic (jitter 0 — seeded jitter is an AP1-B refinement).
+
+func EnsureDispatchRow(ctx context.Context, pool *pgxpool.Pool, tenant, namespace, key string) error
+    EnsureDispatchRow creates the NotDispatched row if absent (idempotent;
+    concurrent creators converge on the conflict).
+
+func Execute[Req, Resp any](ctx context.Context, d *Driver, conn *Conn, call Call[Req, Resp]) (Resp, error)
+    Execute runs the effect to a terminal-or-held outcome. Protocol (ADR-0021):
+    Uses/kind checks → restore-if-denied-FAILED → ONE DoEffect whose attempt
+    wrapper runs the INNER K7 loop (per-try authorization + provider tries +
+    backoff) → classify → at most one inline reconcile step.
+
+    Why the K7 loop lives INSIDE the attempt (not across DoEffect calls):
+    the winner's K6 lease stays live after a FAILED decision (leases pace
+    redrives BY DESIGN — a second immediate DoEffect hits EffectInProgressError,
+    proven by test). Provider-level retries therefore share one journal attempt;
+    journal-level retries happen only via restore redrive (denied→restored)
+    or operator action. K7 bounds the inner tries; the outer flow is
+    strictly bounded (one reconcile-driven extra attempt max). Execute runs
+    one logical Effect invocation with observability framing (G2-09c):
+    a span + terminal outcome event carrying correlation + sanitized attrs
+    (tenant/op/capability/site/ effect/outcome-class). Nil-safe without
+    observe.Setup (the facade records nothing and changes no behavior);
+    audit/ journal evidence remains the authoritative record — telemetry never
+    substitutes for it.
+
+func IsHeld(err error) bool
+    IsHeld reports held outcomes (driver parks; operator may redrive).
+
+func MigrateTestDB(ctx context.Context, pool *pgxpool.Pool) error
+    MigrateTestDB applies the embedded DDL idempotently. TEST-ONLY.
+
+func MigrationFiles() embed.FS
+    MigrationFiles exposes the versioned migration dir for the release migrator
+    (runtime/migrate). Single source: the same files MigrateTestDB applies.
+
+func ReconcileDispatch(ctx context.Context, pool *pgxpool.Pool, store journal.Store, tenant, namespace, key, actor string) (DispatchState, DispatchAction, error)
+    ReconcileDispatch exits a held dispatch record via the minirun journal
+    cross-check (F1). The journal key is the same stable triple (tenant,
+    namespace, key) the dispatcher claimed, so the verdict is authoritative for
+    this identity:
+
+      - Journal absent / PENDING → the engine never decided the attempt:
+        EvReconciledNotApplied (safe to dispatch again). The safety assertion is
+        recorded as CAS evidence.
+      - Journal CONFIRMED, or terminal FAILED → the handoff landed:
+        EvReconciledApplied (replay; never re-dispatch). FAILED replays surface
+        the terminal outcome (denied-FAILED still restores via the Execute
+        path); the evidence names the journal state so applied-vs-terminal stays
+        visible.
+      - Journal ATTEMPTING / UNKNOWN, or an unreadable journal →
+        EvReconcileFailed (hold in place; never guess). Crash recovery deeper
+        than journal state belongs to adapter reconcile (reconcileOnce) and
+        operator action.
+
+    NotDispatched/Dispatched records are no-ops returning their natural action
+    (proceed/replay) without touching the journal. A lost reconcile CAS (holder
+    or redelivery moved first) reloads and reports the current state — the
+    winner's truth, never a stale verdict.
+
+    Race safety with a live holder rests on journal-keyed idempotence, not on
+    the dispatch row: if the reconciler exits to NotDispatched while an attempt
+    is in flight, redelivery re-enters DoEffect under the same journal key,
+    which replays instead of forking. The dispatch row decides WHO proceeds;
+    the journal decides WHAT ran.
+
+func Schema() string
+    Schema returns the embedded DDL text (release tooling copies it; same
+    ownership rule as execa.Schema).
+
+func ValidateLimits(lim sdk.Limits) error
+    ValidateLimits enforces §11.3 declaration rules (fail-fast at host wiring
+    via ValidateDeclaration, never at call time).
+
+
+TYPES
+
+type Authorization struct {
+	Tenant    string
+	Namespace string
+	OpKey     string
+	Attempt   int
+	Principal string
+	Version   int
+}
+    Authorization is the durable authorization handle: the committed attempt
+    row's identity. It proves THIS attempt was authorized under a recorded
+    principal + policy version; it confers no execution rights (K6/journal gate
+    execution — the row is evidence).
+
+func AuthorizeAttempt(ctx context.Context, pool *pgxpool.Pool, store *GrantStore,
+	perm authz.Permission, tenant, namespace, opKey string, attemptSeq int,
+) (*Authorization, error)
+    AuthorizeAttempt commits one authorization (or denies). attemptSeq SHOULD
+    be journal-attempt-count+1 (see ADR-0021 on adopt-path numbering drift —
+    safety-unaffecting, audit-visible). The row insert is idempotent-convergent
+    (UNIQUE + re-read): crash retry re-authorizes the same sequence without
+    forking.
+
+type BindingKind string
+    BindingKind classifies a capability's credential requirement. The
+    classification is explicit host registration data (2b binary wiring),
+    never request data.
+
+const (
+	// BindingCredentialed: sends require grant evaluation,
+	// Mint, and Consume before provider contact.
+	BindingCredentialed BindingKind = "credentialed"
+	// BindingUncredentialed: host explicitly attests this
+	// capability's provider needs no credential (the only
+	// legitimate bypass of the mint path in credentialed mode).
+	BindingUncredentialed BindingKind = "uncredentialed"
+)
+type BudgetChecker interface {
+	CheckBudget(ctx context.Context, tenant, scope string) error
+}
+    BudgetChecker gates cost-bearing sends. Implementations must be cheap,
+    read-only, and safe to call per try; a nil error spends, any error holds
+    with its evidence.
+
+func BrokerBudgets(pool *pgxpool.Pool) BudgetChecker
+    BrokerBudgets builds the broker-backed checker over pool.
+
+type BusinessAuthorizer interface {
+	AuthorizeBusiness(ctx context.Context, req BusinessRequest) error
+}
+    BusinessAuthorizer is the host business-authorization seam (G2-08):
+    application-owned rules (e.g. account standing, feature entitlements)
+    evaluated inside the credentialed send, after the descriptor gate and before
+    Mint. Nil = no-op (hosts without business rules keep prior behavior).
+    A denial is terminal for this Effect (tryTerminal, noSendMarker) — business
+    refusals are decisions, not transients. Implementations must not embed
+    secrets in returned errors (evidence persists outcome text).
+
+type BusinessRequest struct {
+	Tenant       string
+	Principal    string // installed actor (tenantctx)
+	SubjectID    string // grants subject (Perm.Subject else Actor)
+	CapabilityID string // call.Cap.Ref().ID (canonical)
+	Operation    string // call.Decl.Name
+	Target       string // effective binding target
+	EffectID     string // call.Key
+}
+    BusinessRequest carries the fully-derived invocation identity for host
+    business authorization (G2-08). Every field is fx-derived from the bound
+    Call + trusted context — never request payload.
+
+type Call[Req, Resp any] struct {
+	Tenant string
+	Op     string // operation name (minirun namespace)
+	Key    string // EffectID hex (ids.EffectID)
+	Site   string
+	Actor  string // executing principal
+	Perm   authz.Permission
+	Uses   []sdk.CapabilityRef
+	Cap    sdk.Capability[Req, Resp]
+	Req    Req
+	Decl   sdk.CapabilityDeclaration // bound declaration (kind checked)
+	// CapID names the bound capability (provenance for the
+	// response envelope; empty in bare-driver tests).
+	CapID string
+}
+    Call is one logical effect invocation (generic over the capability's
+    request/response types).
+
+type Conn struct {
+	// Has unexported fields.
+}
+    Conn is the engine-constructed, tenant-bound provider transport.
+
+func NewConn(client *http.Client, origin string, maxBody int64) (*Conn, error)
+    NewConn builds a transport pinned to origin (absolute https URL,
+    or http ONLY for loopback test/demo origins). client must carry a positive
+    Timeout (fail-closed: unbounded provider calls do not exist). maxBody bounds
+    request+response bodies.
+
+func (c *Conn) Do(ctxAny any, req sdk.ProviderRequest) (sdk.ProviderResponse, error)
+    Do issues one constrained provider call.
+
+type CredentialBinding struct {
+	Kind BindingKind
+	// Provider is the broker provider identity (required for
+	// credentialed bindings). It is a label resolved by the
+	// host's broker enrollment, recorded at bind time.
+	Provider string
+	// Target optionally names the authorized target identity;
+	// empty means origin-bound (target identity := Provider).
+	Target string
+	// ConnectionID is an opaque audit identifier (the spec
+	// connection ID); never a secret, never authorization.
+	ConnectionID string
+	// HeaderName/Scheme select the injected auth header
+	// (defaults: "Authorization" / "Bearer").
+	HeaderName string
+	Scheme     string
+	// TTL bounds the lease (0 = DefaultMintTTL; broker caps
+	// at its MaxLeaseTTL regardless).
+	TTL time.Duration
+	// GrantObject/GrantOperation override the defaults used
+	// for grants.Evaluate (CapabilityID / Decl.Name) when a
+	// capability's grant vocabulary differs (G2-03 mapping).
+	// Empty = default. Explicit override keeps distinct
+	// object/operation grant rows usable without collapsing
+	// the two dimensions into one string.
+	GrantObject    string
+	GrantOperation string
+	// Metered marks spend-tracked credentialed sends:
+	// Metered=true requires SpendMinor > 0 (validated at bind
+	// time); Metered=false is the EXPLICIT unmetered
+	// classification — zero is never an accidental default
+	// for a metered capability.
+	Metered    bool
+	SpendMinor int64
+}
+    CredentialBinding is the host-registered, per-capability credential contract
+    (approved engine-side binding, P12-O1: recorded at BindCapability-equivalent
+    wiring time; never derived from origins, payloads, or runtime strings).
+
+type CredentialMinter interface {
+	MintForEffect(ctx context.Context, req MintRequest) (MintedLease, error)
+	ConsumeLease(ctx context.Context, req MintRequest, lease MintedLease) error
+}
+    CredentialMinter mints (and consumes) per-send credentials for the Role 2b
+    Effect boundary. Implementations must be safe for concurrent use (Execute
+    sends may race across Effects; per-Effect serialization is the dispatch
+    gate's).
+
+func NewBrokerMinter(b *broker.Broker, g GrantEvaluator) CredentialMinter
+    NewBrokerMinter builds the canonical minter. Nil inputs yield nil (host
+    then runs uncredentialed-legacy mode only if it never binds credentialed
+    capabilities; a credentialed binding without a minter is refused at
+    BindCredentials).
+
+type DispatchAction string
+    DispatchAction is the machine's instruction to the caller.
+
+const (
+	// ActProceed: perform the handoff (fresh dispatch).
+	ActProceed DispatchAction = "proceed"
+	// ActReplay: the effect was already dispatched — proceed to
+	// the idempotent execution path WITHOUT re-dispatching (no
+	// evidence reset, no second handoff).
+	ActReplay DispatchAction = "replay"
+	// ActHold: park for redelivery/operator (never blind-retry).
+	ActHold DispatchAction = "hold"
+	// ActIllegal: the (state, event) pair is forbidden — callers
+	// must hold; the machine never auto-recovers.
+	ActIllegal DispatchAction = "illegal"
+)
+type DispatchEvent string
+    DispatchEvent is one machine input.
+
+const (
+	// EvDispatch: a dispatcher claims the effect for handoff.
+	EvDispatch DispatchEvent = "dispatch"
+	// EvHandedOff: the attempt reached the execution engine
+	// (DoEffect invoked), with a handoff receipt as evidence.
+	EvHandedOff DispatchEvent = "handed_off"
+	// EvAmbiguous: the handoff receipt was lost (mark error);
+	// the attempt may or may not have landed.
+	EvAmbiguous DispatchEvent = "ambiguous"
+	// EvReconciledApplied: stable-identity reconcile proved the
+	// effect applied — converge, replay, never re-dispatch.
+	EvReconciledApplied DispatchEvent = "reconciled_applied"
+	// EvReconciledNotApplied: reconcile proved non-application
+	// with a safety assertion — dispatch is safe again.
+	EvReconciledNotApplied DispatchEvent = "reconciled_not_applied"
+	// EvReconcileFailed: reconcile could not establish outcome —
+	// hold for the operator.
+	EvReconcileFailed DispatchEvent = "reconcile_failed"
+	// EvPickedUp: a worker took up the dispatched effect
+	// (idempotent owner mark; execution owns from here).
+	EvPickedUp DispatchEvent = "picked_up"
+)
+type DispatchRecord struct {
+	Tenant    string
+	Namespace string
+	Key       string
+	State     DispatchState
+	Owner     string
+	Evidence  string
+}
+    DispatchRecord is one durable dispatch row.
+
+func LoadDispatch(ctx context.Context, pool *pgxpool.Pool, tenant, namespace, key string) (DispatchRecord, error)
+    LoadDispatch reads the dispatch record for a stable identity. An absent row
+    reads as NotDispatched (same zero value). Corrupt states fail closed.
+
+type DispatchRole string
+    DispatchRole names the owner responsible for a state.
+
+const (
+	// RoleDispatcher owns the claim and the handoff.
+	RoleDispatcher DispatchRole = "dispatcher"
+	// RoleWorker owns a dispatched effect (execution dimension).
+	RoleWorker DispatchRole = "worker"
+	// RoleOperator owns held-Unknown records (redrive decisions).
+	RoleOperator DispatchRole = "operator"
+)
+func RoleForDispatch(s DispatchState) DispatchRole
+    RoleForDispatch maps a state to its responsible role.
+
+type DispatchState string
+    DispatchState is one dispatch-certainty state. The zero value is
+    NotDispatched, matching an absent record row.
+
+const (
+	DispatchNotDispatched DispatchState = "not_dispatched"
+	DispatchDispatching   DispatchState = "dispatching"
+	DispatchDispatched    DispatchState = "dispatched"
+	DispatchUnknown       DispatchState = "unknown"
+)
+type Driver struct {
+	Stores *minirun.Stores
+	Pool   *pgxpool.Pool
+	Grants *GrantStore
+	Pol    policy.Profile
+	Retry  retry.Policy
+	Clock  retry.Clock
+	Sleep  retry.Sleeper
+	Lease  time.Duration
+	// Budgets gates cost-bearing sends (nil = unchecked).
+	Budgets BudgetChecker
+	// Minter mints per-send credentials when bound (nil =
+	// legacy unauthenticated compatibility mode; a configured
+	// minter makes binding omission fail closed — see
+	// credential.go). Registered via BindCredentials.
+	Minter CredentialMinter
+
+	// Business optionally gates credentialed sends on host
+	// business authorization (G2-08; nil = no-op).
+	Business BusinessAuthorizer
+	// Connections optionally resolves spec connection IDs to
+	// provider records for the G2-03 cross-check (nil = no
+	// registry bound, binding Provider trusted as-is).
+	Connections connector.Registry
+
+	// Has unexported fields.
+}
+    Driver executes logical effects. Stores/Authz are the frozen kernel
+    authorities; Pool backs the authz-tx + grant store; Grants is the reference
+    (or Miniapp-substitute, §20.12 re-proven) TxPolicy; Pol is the R12-validated
+    runtime profile (result bounds — single source, no shadow constants);
+    Retry/Clock/Sleep tune the K7 loop (tests inject determinism).
+
+func NewDriver(stores *minirun.Stores, pool *pgxpool.Pool, grants *GrantStore, prof policy.Profile, rpol retry.Policy) (*Driver, error)
+    NewDriver validates wiring (fail-closed; no half driver).
+
+func (d *Driver) BindCapResp(id string, shape wireschema.Schema)
+    BindCapResp records one capability's deployed Resp shape (called by the
+    host's BindCapability — the bind-time truth erased Execute calls compare
+    replays against).
+
+func (d *Driver) BindCredentials(minter CredentialMinter, bindings map[string]CredentialBinding) error
+    BindCredentials registers the host's credential bindings and (optionally)
+    the minter on the driver. Validation is fail-fast: malformed bindings,
+    or a credentialed binding without a minter, refuse registration. Re-binding
+    an ID replaces its entry (host wiring is constructor-time only; concurrent
+    Execute reads after bind are safe).
+
+func (d *Driver) BindDescriptors(descriptors map[string]connector.Descriptor) error
+    BindDescriptors registers per-capability connector descriptors for the G2-03
+    runtime gate (replace semantics: the passed map becomes the registry).
+    Each descriptor is Validate()d and must key-match its ID (fail-fast at
+    bind time). Registration is host wiring data — not a runtime catalog:
+    no lookup beyond the bound capability's own entry, no discovery. Descriptor
+    consultation at mint is the grant→Connector runtime check (G2-03);
+    the full Capability authorization boundary (trusted workload attestation,
+    forged-identity and business-authorization denials) stays G2-08-owned.
+
+type FailedError struct {
+	Evidence string
+}
+    FailedError reports a terminal definite failure with evidence.
+
+func (e *FailedError) Error() string
+
+type GrantEvaluator interface {
+	Evaluate(ctx context.Context, tenant, subjectType, subjectID, object, operation string) error
+}
+    GrantEvaluator is the fx-local seam over grants.Store (satisfied directly by
+    *grants.Store).
+
+type GrantStore struct {
+	// Has unexported fields.
+}
+    GrantStore is a PG-backed K3 policy (reference implementation).
+
+func NewGrantStore(pool *pgxpool.Pool) (*GrantStore, error)
+    NewGrantStore builds the reference policy over pool.
+
+func (g *GrantStore) Allows(ctx context.Context, p authz.Permission) (bool, error)
+    Allows answers from a plain read (non-transactional second gate; the tx gate
+    in CheckTx is authoritative). Tenant from trusted context; missing identity
+    denies.
+
+func (g *GrantStore) AllowsTx(ctx context.Context, tx pgx.Tx, p authz.Permission) (bool, error)
+    AllowsTx answers inside the caller's tx WITH a row lock (the linearization
+    peer of Revoke's UPDATE). Tenant from trusted context; missing identity
+    denies.
+
+func (g *GrantStore) CheckTx(ctx context.Context, tx pgx.Tx, tenant string, p authz.Permission) (bool, error)
+    CheckTx is the explicit-tenant check for engine call sites that hold a
+    trusted tenant (attempt path, delivery path, detached starts). It ALSO
+    verifies context consistency: a present but mismatched ambient tenant denies
+    (confused-deputy guard); absent context is accepted (the explicit tenant
+    governs).
+
+func (g *GrantStore) CheckTxVersioned(ctx context.Context, tx pgx.Tx, tenant string, p authz.Permission) (bool, int, error)
+    CheckTxVersioned is CheckTx plus the grant version (for attempt-row
+    attribution).
+
+func (g *GrantStore) Grant(ctx context.Context, tenant, subject, object, operation string) error
+    Grant inserts (or re-activates) a grant at a new version. Re-grant after
+    revocation bumps version (old attempt rows keep pointing at the version they
+    were authorized under). Tenant is explicit and required: there is no tenant
+    inference.
+
+func (g *GrantStore) PriorAttemptAuth(ctx context.Context, tenant, namespace, opKey string,
+	attemptSeq int, principal string) (bool, error)
+    PriorAttemptAuth reports whether an authorization row already exists for
+    this attempt sequence (F-02 re-call gate). A row means a previous try
+    reached pre-send authorization — the provider Call may have executed (crash
+    between authorize and Call return leaves exactly this state) — so the
+    provider is possibly-sent. No row means this sequence never reached pre-send
+    (denials and authz-infra failures write nothing, and both are provably
+    send-free). Journal growth (Retry re-open) moves later attempts to new
+    sequences, so a reconciled NotApplied re-open never trips on the old row.
+    Query failure is an error (callers fail closed — hold, never resend).
+
+func (g *GrantStore) Revoke(ctx context.Context, tenant, subject, object, operation string) error
+    Revoke marks the grant revoked (row lock implicit in UPDATE — this is the
+    linearization peer of CheckTx's SELECT FOR UPDATE). Revoking an absent grant
+    is a no-op success (idempotent). Revocation is tenant-local: other tenants'
+    same-named grants are untouched (different rows by construction).
+
+type HeldError struct {
+	Reason   string
+	Evidence string
+}
+    HeldError reports parked work: denied authorization, unresolvable UNKNOWN,
+    or exhausted reconciliation. The driver/worker must park (snooze/redrive),
+    never blind-retry. Evidence explains why.
+
+func (e *HeldError) Error() string
+
+type MintRequest struct {
+	EffectID       string // call.Key (ids.EffectID)
+	Seq            int    // per-try attempt sequence (nextAttemptSeq)
+	IntentHash     string // mintIntentHash output (fx-computed)
+	Provider       string // binding.Provider
+	CapabilityID   string // call.Cap.Ref().ID (canonical)
+	Operation      string // call.Decl.Name
+	Target         string // binding.Target, or Provider when origin-bound
+	ConnectionID   string // binding.ConnectionID (audit identifier only)
+	SubjectID      string // trusted identity: Perm.Subject else Actor (fx-filled)
+	GrantObject    string // binding override or CapabilityID (fx-filled)
+	GrantOperation string // binding override or Decl.Name (fx-filled)
+	TTL            time.Duration
+}
+    MintRequest is assembled inside fx (oneProviderTry) from the bound Call.
+    Tenant/principal are deliberately absent: they are read from tenantctx/Perm
+    by the adapter, never carried as settable fields.
+
+type MintedLease struct {
+	LeaseID   string
+	ExpiresAt time.Time
+	// CredentialVersion is informational only: broker.Mint
+	// does not return the credential generation; enforcement
+	// happens server-side at Consume. Zero = not reported.
+	CredentialVersion int64
+	// Has unexported fields.
+}
+    MintedLease is the recordable result of a Mint. The access token field
+    is unexported: only the fx-internal adapter can set it, and only the Conn
+    injection carrier reads it.
+
+type RetryableError struct {
+	Err error
+}
+    RetryableError wraps a definite-not-applied failure the adapter asserts is
+    safe to retry (e.g. 429/503 with idempotent semantics). Definite failures
+    WITHOUT this wrapper are terminal. This wrapper is the retryability channel
+    (v3 has no separate flag — see ADR).
+
+func (e *RetryableError) Error() string
+
+func (e *RetryableError) Unwrap() error
+
+type SpendRecorder interface {
+	RecordSpend(ctx context.Context, tenant, scope string, amountMinor int64) error
+}
+    SpendRecorder is the optional write side of the budget gate (G2-02):
+    after a metered credentialed send applies, the driver records spend exactly
+    once for that send. Recorded below from the broker budgets rows; replay of a
+    CONFIRMED journal attempt never re-enters the send path, so recording cannot
+    double-count an applied operation.
+
+===== PACKAGE ./ingress =====
+package ingress // import "github.com/PithomLabs/miniapp-studio/runtime/ingress"
+
+Package ingress binds Class A operations to HTTP (plan AP1-A-02). Provided
+CONVENIENCE, not the only path: Miniapps may build custom ingress over
+execa.Invoke* (the executor is transport-free). POST with a JSON body for
+both Query and Command (uniform; GET query- param decoding is out of scope).
+Identity comes from a Miniapp- wired resolver (session cookie, token, test stub
+— the adapter never invents tenant/principal).
+
+Status contract (engine convention v1, documented not v3-mandated): resolver
+failure → 401; wrong method → 405; malformed body → 400; oversized body → 413;
+ErrDenied → 403; ErrConflict → 409; business/handler error → 422 (definite
+semantic failure — the engine worked, the business rejected); ErrTimeout → 504;
+ErrUnavailable → 503; ErrInternal → 500. Success → 200 with the bare JSON
+result (errors use {"error": msg, "request_id": id}). Request bodies cap at
+MaxBodyBytes (exactly one JSON value; trailing non-whitespace rejected — M-09).
+Error text is sanitized: infra failures get stable messages, business text
+passes redacted, diagnostics log server-side with the request ID (M-10 — never
+raw PG/business internals to clients).
+
+CONSTANTS
+
+const MaxBodyBytes = 1 << 20
+    MaxBodyBytes caps request bodies (1MiB v1 — matches the result cap;
+    revisited if inputs legitimately need more).
+
+
+FUNCTIONS
+
+func HandleCommand[I, O any](mux *http.ServeMux, pattern string, e *execa.Executor, op execa.CommandOp[I, O], resolve IdentityResolver)
+    HandleCommand routes POST pattern → typed Command invocation.
+
+func HandleQuery[I, O any](mux *http.ServeMux, pattern string, e *execa.Executor, op execa.QueryOp[I, O], resolve IdentityResolver)
+    HandleQuery routes POST pattern → typed Query invocation.
+
+
+TYPES
+
+type IdentityResolver func(r *http.Request) (tenant, principal string, err error)
+    IdentityResolver maps a request onto the trusted (tenant, principal)
+    binding. Any error denies with 401.
+
+===== PACKAGE ./migrate =====
+package migrate // import "github.com/PithomLabs/miniapp-studio/runtime/migrate"
+
+Package migrate owns versioned release/runtime migration for the Miniapp runtime
+schema (v3 §24.6, F-05). It is the ONLY production migration authority for
+`miniapp_*` tables owned by runtime modules (fx, execa, execb).
+
+Design:
+  - One registry, three module sequences. Each migration is (module, version,
+    name, sql, sha256). Versions are dense per module starting at 1; filenames
+    are NNNNNN_name.sql.
+  - History table `miniapp_schema_migrations(module, version)` records applied
+    migrations with checksums. Editing an applied migration is detected
+    (checksum drift) and fails closed; so do unknown-applied rows and missing
+    history on non-empty schema (explicit `Baseline` required).
+  - One advisory session lock serializes migrators.
+  - Each migration applies in its own transaction (DDL is transactional in
+    PostgreSQL; CONCURRENTLY is rejected at registration).
+  - Test helpers (`MigrateTestDB`) call this same engine on disposable databases
+    — single definition source, but test helpers never own production migration
+    and production entry points never call them.
+
+FUNCTIONS
+
+func Baseline(ctx context.Context, pool *pgxpool.Pool, reg *Registry, module string, through int, actor, reason string) error
+    Baseline records history rows without applying DDL, for pre-history
+    databases whose schema is attested to match. It requires explicit actor +
+    reason (audited intent), only fills a wholly-empty per-module history (never
+    papers over a partial state), and records baselined=true so later drift
+    checks still pin content.
+
+func HoldTx(ctx context.Context, tx pgx.Tx) error
+    HoldTx exposes the migrator lock for tests proving mutual exclusion.
+
+func Verify(ctx context.Context, pool *pgxpool.Pool, reg *Registry) error
+    Verify fails closed on any inconsistency: checksum drift on applied
+    migrations, applied-but-unknown rows (binary older than DB), or Miniapp
+    tables present with empty history (pre-history database needing explicit
+    Baseline).
+
+
+TYPES
+
+type Migration struct {
+	Module  string
+	Version int
+	Name    string
+	SQL     string
+	Sum     string // sha256 hex of SQL bytes
+}
+    Migration is one immutable versioned step.
+
+func Migrate(ctx context.Context, pool *pgxpool.Pool, reg *Registry) ([]Migration, error)
+    Migrate applies pending migrations in order (each in its own transaction,
+    history row committed atomically with its DDL). It verifies first and holds
+    the migrator lock throughout.
+
+func (m Migration) ID() string
+    ID renders module/version for messages.
+
+type ModuleFS struct {
+	Module string
+	FS     fs.ReadDirFS
+	Dir    string // path inside FS, e.g. "migrations"
+}
+    ModuleFS binds one module name to its migrations dir. FS is fs.ReadDirFS
+    (embed.FS in production; fstest.MapFS in tests) so registry validation stays
+    unit-testable without fixtures.
+
+type Registry struct {
+	Migrations []Migration
+}
+    Registry is the validated, ordered migration set.
+
+func NewRegistry(mods []ModuleFS) (*Registry, error)
+    NewRegistry builds the registry from module migration files. It fails closed
+    on any structural problem: bad filenames, version gaps, duplicate versions,
+    empty bodies, unknown modules, or non-transactional statements.
+
+type Status struct {
+	Migration Migration
+	Applied   bool
+	Drift     bool // applied checksum differs from known
+}
+    Status describes one known migration against a database.
+
+func Inspect(ctx context.Context, pool *pgxpool.Pool, reg *Registry) ([]Status, error)
+    Inspect loads per-migration status without mutating (except ensuring the
+    history table exists, which is itself idempotent).
+
+===== PACKAGE ./operator =====
+package operator // import "github.com/PithomLabs/miniapp-studio/runtime/operator"
+
+Package operator implements the T-150 operator surface (v3 §15): Explain,
+ListHeld, Resolve, Redrive, Cancel, ContractCheck, ContractDiff over the
+SAME authorities as execution (no parallel control system), every action
+tenant-scoped (where the work is tenant-scoped), role-scoped, attributed,
+and audited.
+
+PLACEMENT (boundary-forced, not incidental): this package lives in
+runtime/ because the policy gate forbids riverqueue imports outside
+t1/river (boundary/engine-direct) and Redrive/Cancel REQUIRE River job
+operations (retry/cancel by ID) — root-owned code cannot legally touch them.
+runtime/ is gate-exempt and already River-integrated. Serving is CLI-first
+(runtime/cmd/studio-op + Taskfile op:* tasks — zero-CLI compliant); MCP/server
+serving is a deferred follow-up (it needs an operator RPC seam, not an authority
+invention).
+
+HOSTLESS BY DESIGN: the operator holds no host bindings (it runs disconnected,
+from any process with DB access). It never judges version servability (that's
+the in-process sweep's job); Redrive enqueues and lets the fleet route
+(wrong-deploy consumes back off self-healing; the right deploy serves).
+
+TRUSTED TENANT DISCIPLINE (§20.9): every tenant-scoped action takes the tenant
+as an explicit trusted parameter (the CLI passes the authenticated tenant;
+there are NO payload tenant fields anywhere in this API — structurally immune
+to tenant smuggling). Reference resolution (exec refs, job rows) verifies
+row-tenant == trusted tenant (mismatch denies). ContractCheck/ContractDiff are
+CODE-scoped (per §20.9's suite they carry no tenant isolation requirement);
+ContractDiff still REQUIRES a tenant for affected-work listing (fail-closed —
+platform-wide work listing is refused).
+
+OUTPUT DISCIPLINE (D-OP1, A16 by construction): Explain and ListHeld emit
+identities + engine errors + counts/shapes — NEVER raw business bytes (no
+inputs/outputs/payloads/args). "Last progress" is step names + statuses +
+attempts + byte counts. Secrets cannot appear because the fields that could
+carry them are never selected.
+
+TYPES
+
+type Config struct {
+	Pool *pgxpool.Pool
+	Auth authz.Policy
+}
+    Config builds an Operator. Pool reaches the Miniapp database; Auth is
+    the operator ROLE policy (static, deploy-configured — separate from
+    business Permissions). The River client is built internally (insert-only —
+    redrive/cancel job operations; the fleet's fenced/unfenced clients consume).
+
+type ContractChange struct {
+	Severity string `json:"severity"` // breaking | additive | migration
+	Subject  string `json:"subject"`  // op or signal name
+	Detail   string `json:"detail"`
+}
+    ContractChange is one classified derived-contract delta.
+
+type ContractDiffResult struct {
+	Changes      []ContractChange `json:"changes"`
+	AffectedWork []string         `json:"affected_work"` // op/key refs (tenant-scoped)
+}
+    ContractDiffResult is the classified diff + affected work.
+
+type Explanation struct {
+	Ref       string `json:"ref"`
+	Tenant    string `json:"tenant"`
+	Operation string `json:"operation"`
+	Key       string `json:"key"`
+	Class     string `json:"class"`
+	// Provenance (intake truth).
+	InitiatedBy string `json:"initiated_by"`
+	InputFp     string `json:"input_fingerprint"`
+	Version     int    `json:"pinned_version"`
+	DefFp       string `json:"def_fingerprint"`
+	// Current authority (D rows; empty when not-D).
+	WorkflowStatus string     `json:"workflow_status,omitempty"`
+	Pointer        int        `json:"pointer,omitempty"`
+	WaitChannel    string     `json:"wait_channel,omitempty"`
+	WaitTimer      *time.Time `json:"wait_timer,omitempty"`
+	Updated        *time.Time `json:"updated_at,omitempty"`
+	// Last progress (shapes only).
+	Steps     []StepProgress `json:"steps,omitempty"`
+	Jobs      []JobProgress  `json:"jobs,omitempty"`
+	Signals   map[string]int `json:"unconsumed_signals,omitempty"`
+	Expiries  []string       `json:"expiry_signals,omitempty"`
+	Adoptions []string       `json:"adoptions,omitempty"`
+}
+    Explanation is the full read-only picture (D-OP1 shaped).
+
+type HeldItem struct {
+	Kind    string `json:"kind"` // held | stuck | uncreated | expired
+	Op      string `json:"operation"`
+	Key     string `json:"key"`
+	Ref     string `json:"ref,omitempty"`
+	Since   string `json:"since"`
+	Detail  string `json:"detail"`
+	Version int    `json:"pinned_version,omitempty"`
+}
+    HeldItem is one unresolved unit (shapes only — D-OP1).
+
+type JobProgress struct {
+	ID       int64  `json:"id"`
+	Kind     string `json:"kind"`
+	Queue    string `json:"queue"`
+	State    string `json:"state"`
+	Attempts int    `json:"attempts"`
+	Error    string `json:"error,omitempty"`
+}
+    JobProgress is one River job's shape (never its args).
+
+type ListHeldOptions struct {
+	// StuckOlderThan bounds stuck-turn lag (default: 5m, the
+	// sweep's bound — same definition of stuck, one rule).
+	StuckOlderThan time.Duration
+	// Limit caps rows per source (default 100).
+	Limit int
+}
+    ListHeldOptions bounds the scan (operator-paced defaults).
+
+type Operator struct {
+	// Has unexported fields.
+}
+    Operator is the T-150 action surface (hostless — see package doc).
+
+func New(ctx context.Context, cfg Config) (*Operator, error)
+    New validates + wires (fail-closed construction — any missing piece refuses
+    to boot, like the executors).
+
+func (o *Operator) Cancel(ctx context.Context, tenant, actor, locator, reason string) error
+    Cancel cancels one execution (tenant-scoped via target()). Terminal
+    executions succeed idempotently (already stopped).
+
+func (o *Operator) Close()
+    Close releases operator-owned handles (not the pool/client).
+
+func (o *Operator) ContractCheck(ctx context.Context, actor, dir string) ([]admit.Finding, error)
+    ContractCheck runs full admission over a Miniapp dir (manifest + source) and
+    returns the findings (empty = MATCH).
+
+func (o *Operator) ContractDiff(ctx context.Context, actor, oldDir, newDir, tenant string) (*ContractDiffResult, error)
+    ContractDiff derives both contracts, classifies every delta, and lists
+    affected in-flight work for the trusted tenant.
+
+    Classification (breaking/additive/migration):
+      - op/signal removed, permission/key/source/auth/mode changed,
+        site removed, site verb/cap/signal changed, site inserted mid-list
+        (positional shift), same-version changed fingerprint ⟹ BREAKING.
+      - op/signal/site appended (end-only), anything purely new ⟹ ADDITIVE.
+      - version bump (any fingerprint) ⟹ MIGRATION (old executions hold until
+        bound/adopted — compatible, not silent).
+
+func (o *Operator) Explain(ctx context.Context, tenant, actor, locator string) (*Explanation, error)
+    Explain resolves the locator under the trusted tenant and renders the
+    explanation (pure reads — no mutation).
+
+func (o *Operator) ListHeld(ctx context.Context, tenant, actor string, opts ListHeldOptions) ([]HeldItem, error)
+    ListHeld returns tenant-scoped unresolved work (no mutation).
+
+func (o *Operator) Redrive(ctx context.Context, tenant, actor, locator string) error
+    Redrive re-enters one execution (tenant-scoped via target()).
+
+func (o *Operator) Resolve(ctx context.Context, tenant, actor string, key journal.Key, outcome ResolveOutcome, evidence string) error
+    Resolve resolves one UNKNOWN journaled effect (tenant-scoped: the key's
+    tenant MUST equal the trusted tenant).
+
+type ResolveOutcome string
+    ResolveOutcome selects the resolution target (kernel vocabulary).
+
+const (
+	ResolveConfirmed ResolveOutcome = "CONFIRMED"
+	ResolveFailed    ResolveOutcome = "FAILED"
+)
+type StepProgress struct {
+	Name     string `json:"name"`
+	Status   string `json:"status"`
+	Attempts int    `json:"attempts"`
+	Bytes    int    `json:"result_bytes"`
+}
+    StepProgress is one step's shape (never its result bytes).
+

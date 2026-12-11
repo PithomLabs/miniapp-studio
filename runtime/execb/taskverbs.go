@@ -39,6 +39,7 @@ type loadReader struct {
 	idBase []byte // H-domain prefix material (tenant/op/key/site)
 	seq    uint64
 	host   *Host
+	invCtx context.Context // invocation ctx (G2-09: threaded into reads)
 }
 
 var _ sdk.LoadReader = (*loadReader)(nil)
@@ -68,13 +69,36 @@ func (r *loadReader) Read(cap sdk.CapabilityRef, req any) (any, error) {
 	if conn == nil {
 		return nil, fmt.Errorf("execb: read capability %q has no transport", cap.ID)
 	}
-	return bc.read(r.ctx(), conn, req)
+	rctx := r.ctx()
+	if err := rctx.Err(); err != nil {
+		return nil, err
+	}
+	out, err := bc.read(rctx, conn, req)
+	if err != nil {
+		return nil, err
+	}
+	// G2-09 output bounds at the adapter boundary (parity with
+	// the Effect path): serializable + within MaxResultBytes +
+	// wireshape-able, else fail closed before the handler sees it.
+	if _, err := marshalBounded(out, r.host.pol.MaxResultBytes); err != nil {
+		return nil, err
+	}
+	if _, err := wireschema.OfValue(out); err != nil {
+		return nil, fmt.Errorf("execb: read result %q not shapeable: %w", cap.ID, err)
+	}
+	return out, nil
 }
 
-// ctx returns a background context for reads (Load carries no
-// invocation ctx into readFn today — the tx bounds the work;
-// cancellation threading is an AP1-X follow-up).
-func (r *loadReader) ctx() context.Context { return context.Background() }
+// ctx returns the invocation context for reads (G2-09:
+// cancellation/deadline threading — the tx and caller ctx now
+// bound read work end-to-end). Direct-construction tests
+// without a ctx fall back to Background.
+func (r *loadReader) ctx() context.Context {
+	if r.invCtx != nil {
+		return r.invCtx
+	}
+	return context.Background()
+}
 
 // readCapability is a bound read-only adapter (type-erased).
 type readCapability struct {
@@ -205,7 +229,7 @@ func (h *Host) loadVerb(ctx context.Context, tenant, op, jobKey, site string, re
 	case StepRecorded:
 		// F-04: replay compares recorded-vs-current result
 		// shape (same deploy-skew semantics as inputs).
-		if herr := h.checkMarkerReplay(ctx, stepID, fv); herr != nil {
+		if herr := h.checkMarkerReplay(ctx, tenant, stepID, fv); herr != nil {
 			return nil, herr
 		}
 		return claim.Recorded, nil
@@ -234,7 +258,7 @@ func (h *Host) loadVerb(ctx context.Context, tenant, op, jobKey, site string, re
 		return nil, err
 	}
 	reader := &loadReader{db: pgxadapt.New(tx), now: now.UTC(),
-		idBase: idBase(tenant, op, jobKey, site), host: h}
+		idBase: idBase(tenant, op, jobKey, site), host: h, invCtx: workCtx}
 	out, err := callValidated(fv, reader, "Load")
 	if err != nil {
 		return nil, err // definite business error; nothing recorded
@@ -250,7 +274,7 @@ func (h *Host) loadVerb(ctx context.Context, tenant, op, jobKey, site string, re
 		markerSchema, resultShapeOf(out)); rerr != nil {
 		return nil, rerr
 	} else if !mine {
-		if herr := h.checkMarkerReplay(workCtx, stepID, fv); herr != nil {
+		if herr := h.checkMarkerReplay(workCtx, tenant, stepID, fv); herr != nil {
 			return nil, herr
 		}
 		return rec, nil
@@ -282,7 +306,7 @@ func (h *Host) txVerb(ctx context.Context, tenant, principal, op, jobKey, site s
 	case StepRecorded:
 		// F-04: replay compares recorded-vs-current result
 		// shape (same deploy-skew semantics as inputs).
-		if herr := h.checkMarkerReplay(ctx, stepID, fv); herr != nil {
+		if herr := h.checkMarkerReplay(ctx, tenant, stepID, fv); herr != nil {
 			return nil, herr
 		}
 		return claim.Recorded, nil
@@ -344,7 +368,7 @@ func (h *Host) txVerb(ctx context.Context, tenant, principal, op, jobKey, site s
 		markerSchema, resultShapeOf(out)); rerr != nil {
 		return nil, rerr
 	} else if !mine {
-		if herr := h.checkMarkerReplay(workCtx, stepID, fv); herr != nil {
+		if herr := h.checkMarkerReplay(workCtx, tenant, stepID, fv); herr != nil {
 			return nil, herr
 		}
 		return rec, nil
@@ -363,8 +387,8 @@ func (h *Host) txVerb(ctx context.Context, tenant, principal, op, jobKey, site s
 // the recorded result shape must consumer-match the current
 // fn OUT type, else hold (deploy skew — align or migrate).
 // NULL/unrecorded shapes grandfather (pre-enforcement rows).
-func (h *Host) checkMarkerReplay(ctx context.Context, stepID string, fv reflect.Value) error {
-	shape, err := readMarkerShape(ctx, h.pool, stepID)
+func (h *Host) checkMarkerReplay(ctx context.Context, tenant, stepID string, fv reflect.Value) error {
+	shape, err := readMarkerShape(ctx, h.pool, tenant, stepID)
 	if err != nil {
 		return err
 	}

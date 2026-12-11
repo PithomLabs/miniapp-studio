@@ -84,7 +84,7 @@ func newAccWorld(t *testing.T) *accWorld {
 	for _, tbl := range []string{"miniapp_command_results", "miniapp_job_intake", "miniapp_start_attribution",
 		"miniapp_exec_refs", "miniapp_delivery_identities", "miniapp_approval_bindings",
 		"miniapp_version_adoptions", "miniapp_wait_expiries", "miniapp_step_markers",
-		"miniapp_fx_rate", "miniapp_fx_conc", "miniapp_fx_slots",
+		"miniapp_fx_rate", "miniapp_fx_conc", "miniapp_fx_slots", "miniapp_fx_dispatch",
 		"river_job", "kernel_audit_events", "kernel_idempotency", "kernel_effects", "kernel_attempts",
 		"kernel_receipts", "miniapp_effect_attempt_authz", "miniapp_effect_grants",
 		"durable_workflows", "durable_steps", "durable_signals", "acc_probe"} {
@@ -517,6 +517,10 @@ func TestACCA01Forgery(t *testing.T) {
 	deliver := func(principal, event, value string) error {
 		tx, err := w.pool.Begin(ctx)
 		if err != nil {
+			t.Fatal(err)
+		}
+		// G2-06 F-02: arm test tx (production arms via setupTaskTx).
+		if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', 'ten1', true)"); err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(ctx) }()

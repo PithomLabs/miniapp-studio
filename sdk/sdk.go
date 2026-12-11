@@ -19,8 +19,18 @@
 // replace it with the Studio checkout (see templates/class-a;
 // a `studio miniapp scaffold` command composing this is
 // tracked future UX, not invented here).
+//
+// Contract generation: APIVersion is the API v3 contract
+// generation this module implements. t1 and runtime declare
+// the same generation; a cross-module test asserts all three
+// agree. Per-operation Version (Spec.Version) routes async
+// compatibility WITHIN a generation and MUST NOT scope
+// invocation digests (Identity Rule 5).
 package sdk
 
+// APIVersion is the implemented API contract generation (3 =
+// API v3, interface_consolidated_v3.md). Framework modules
+// (sdk, t1, runtime) evolve the contract in lockstep; any
 import (
 	"context"
 	"fmt"
@@ -28,6 +38,13 @@ import (
 	"sync"
 	"time"
 )
+
+// APIVersion is the implemented API contract generation (3 =
+// API v3, interface_consolidated_v3.md). Framework modules
+// (sdk, t1, runtime) evolve the contract in lockstep; any
+// generation bump is an owner-approved breaking change
+// recorded with a compat analysis, never a silent edit.
+const APIVersion = 3
 
 // CapabilityRef identifies one provider capability (opaque to
 // the framework; meaning attaches in userland).

@@ -123,6 +123,26 @@ func TestAdmitClassAClean(t *testing.T) {
 	}
 }
 
+// TestEX04UnsupervisedSpawnDenied pins EX-04's detected leg (G1-06):
+// os/exec in Miniapp handler files is refused (transport/denied-
+// import), so unsupervised child-process spawn has no Miniapp-side
+// path — supervised execution goes through the gateway Supervisor
+// (bounded lifetime + group kill + reap). This test names the
+// EX-04 binding explicitly so a future transport-rationale edit
+// cannot silently drop the supervision enforcement.
+func TestEX04UnsupervisedSpawnDenied(t *testing.T) {
+	fs := checkFixture(t, "fail-transport-exec")
+	found := false
+	for _, f := range fs {
+		if f.Rule == "transport/denied-import" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("os/exec handler import not denied (EX-04 detected leg broken): %v", fs)
+	}
+}
+
 // TestAdmitTransportMatrix pins the closure-2 transport boundary:
 // direct http.Post, net.Dial, exec'd curl, and a third-party HTTP
 // client import are all rejected with the rule named.
@@ -461,7 +481,6 @@ func TestAdmitSymlinkEscape(t *testing.T) {
 func TestStudioImportAllowed(t *testing.T) {
 	for path, want := range map[string]bool{
 		"github.com/PithomLabs/miniapp-studio/spec":          true,
-		"github.com/PithomLabs/miniapp-studio/genbuild":      true,
 		"github.com/PithomLabs/miniapp-studio":               false,
 		"github.com/PithomLabs/miniapp-studio/spec/sub":      false,
 		"github.com/PithomLabs/miniapp-studio/spec-evil":     false,
@@ -516,11 +535,12 @@ func TestImportBoundaryCarveOut(t *testing.T) {
 }
 
 // TestAdmitAuthorityImports pins the per-authority boundary: every
-// named authority package flags imports/denied (9 imports, 9
-// findings, nothing else).
+// named authority package flags imports/denied (11 imports, 11
+// findings, nothing else) — including root + nested internal/
+// trees (G1-05 internal map enforcement).
 func TestAdmitAuthorityImports(t *testing.T) {
 	fs := checkFixture(t, "fail-authority-imports")
-	if len(fs) != 9 {
+	if len(fs) != 11 {
 		t.Fatalf("findings: %v", fs)
 	}
 	for _, f := range fs {
@@ -532,7 +552,7 @@ func TestAdmitAuthorityImports(t *testing.T) {
 
 // TestM13Completeness pins default-deny for new packages: every
 // root-module package must classify — contract-pinned (exact) or
-// denied-by-segment. A new top-level area, or a new spec/genbuild
+// denied-by-segment. A new top-level area, or a new spec/sdk
 // subpackage, fails this suite until explicitly classified.
 // (Nested modules kernel/ and t1/ are invisible to root `go list`
 // and gated separately: kernel by its own suite, t1 by the
@@ -549,24 +569,27 @@ func TestM13Completeness(t *testing.T) {
 		t.Fatalf("go list ./...: %v (toolchain required for the completeness gate)", err)
 	}
 	// Known-denied top-level areas (everything except the contract
-	// triple: spec, genbuild, sdk). A package here must be denied;
+	// pair: spec, sdk — genbuild removed in v0.2.0 G0). A package here
+	// must be denied;
 	// anything unlisted fails. (river/ and durable/ left the root
 	// module with WU-RIVER-MOVE; they now live under t1/.)
+	// v0.2.0 G0/A2: 33 control-plane/agent-product areas removed with
+	// their packages (server, store, gateway agent paths, mcp/tools,
+	// generate/*, intake, wizard, agentlaunch, control, orch, models,
+	// invite, automation, r0, availability, runner, preflight, capability,
+	// envelope, artifact, clicontract, pr, testrun(ner), apps, e2e,
+	// approve, attest, proxy). What remains denied is framework-
+	// internal surface Miniapps must never import. gateway/ keeps its
+	// supervisor proc/Runner remnant (denied: Studio-internal).
 	deniedTop := map[string]bool{
-		"admit": true, "agentenv": true, "agentlaunch": true, "approve": true,
-		"apps": true, "artifact": true, "attest": true, "automation": true,
-		"availability": true, "broker": true, "capability": true, "clicontract": true,
-		"cmd": true, "connector": true, "control": true, "dbenv": true,
-		"deploy": true, "e2e": true, "envelope": true, "fly": true,
-		"flowtranslate": true,
-		"gateway":       true, "generate": true, "geninput": true, "grants": true,
-		"hostexec": true, "intake": true, "internal": true, "invite": true,
-		"mcp": true, "migratedb": true, "models": true, "orch": true, "pr": true, "preflight": true,
-		"proxy": true, "r0": true, "receipts": true, "runner": true,
-		"sandbox": true, "scripts": true, "secrets": true, "secretspan": true,
-		"server": true, "spike": true, "store": true, "testdb": true, "policy": true,
-		"testrun": true, "testrunner": true, "tools": true, "w1pilot": true,
-		"wireschema": true, "wizard": true,
+		"admit": true, "agentenv": true, "broker": true,
+		"cmd": true, "connector": true, "dapr": true,
+		"dbenv": true, "deploy": true, "fly": true,
+		"flowtranslate": true, "gateway": true, "grants": true,
+		"internal": true, "migratedb": true, "pgutil": true,
+		"receipts": true, "scripts": true, "secrets": true,
+		"secretspan": true, "testdb": true, "policy": true,
+		"wireschema": true,
 	}
 	seen := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
@@ -590,7 +613,7 @@ func TestM13Completeness(t *testing.T) {
 		}
 		seen[top] = true
 		switch top {
-		case "spec", "genbuild", "sdk":
+		case "spec", "sdk":
 			if !studioContractPkgs[p] {
 				t.Fatalf("unpinned %s subpackage %q (classify explicitly)", top, p)
 			}
@@ -968,5 +991,219 @@ func TestClassBindSkippedWithoutSpec(t *testing.T) {
 func TestClassBindBadSpec(t *testing.T) {
 	if _, err := checkFixtureEx(t, "pass-basic", CheckOptions{SpecRaw: []byte("{bad")}); err == nil {
 		t.Fatal("bad spec silently accepted")
+	}
+}
+
+// identityFixture writes one Miniapp source file to a temp dir for
+// the rule unit tests (checkIdentity takes explicit file lists —
+// no manifest/contract/module machinery involved).
+func identityFixture(t *testing.T, src string) (string, []string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir, []string{"main.go"}
+}
+
+func identityRules(fs []Finding) []string {
+	var out []string
+	for _, f := range fs {
+		if f.Rule == "identity/site-literal" {
+			out = append(out, f.File)
+		}
+	}
+	return out
+}
+
+// TestIdentitySiteLiteral pins rule 1 both directions: literal
+// fixed parts pass (any import alias), computed ones fail,
+// dynamic SiteFor KEYS pass by design, and admit:allow escapes.
+func TestIdentitySiteLiteral(t *testing.T) {
+	pkg := "github.com/PithomLabs/miniapp-studio/sdk"
+	cases := map[string]struct {
+		src  string
+		want int
+	}{
+		"literal-site": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _ = miniapp.Site(\"step\")\n",
+			0,
+		},
+		"literal-prefix-dynamic-key": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _ = miniapp.SiteFor(\"line\", recordID)\n",
+			0,
+		},
+		"computed-site": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _ = miniapp.Site(\"step-\" + suffix)\n",
+			1,
+		},
+		"computed-prefix": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _ = miniapp.SiteFor(prefixVar, \"k\")\n",
+			1,
+		},
+		"dot-import-computed": {
+			"package main\n\nimport . \"" + pkg + "\"\n\nvar _ = Site(nameVar)\n",
+			1,
+		},
+		"dot-import-literal": {
+			"package main\n\nimport . \"" + pkg + "\"\n\nvar _ = SiteFor(\"p\", k)\n",
+			0,
+		},
+		"aliased-ctor": {
+			"package main\n\nvar _ = other.Site(dynamicSite)\n",
+			0, // unattributable (no sdk import) — not our call
+		},
+		"escape": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _ = miniapp.Site(siteConst) // admit:allow const-declared stable site\n",
+			0,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir, files := identityFixture(t, tc.src)
+			if got := identityRules(checkIdentity(dir, files)); len(got) != tc.want {
+				t.Fatalf("findings = %d, want %d", len(got), tc.want)
+			}
+		})
+	}
+}
+
+// TestIdentityAliasingClose pins the evasion close: a bare
+// sdk.Site/SiteFor reference outside call position fails (it
+// would dodge the arg check); direct literal calls stay quiet.
+func TestIdentityAliasingClose(t *testing.T) {
+	pkg := "github.com/PithomLabs/miniapp-studio/sdk"
+	src := "package main\n\nimport miniapp \"" + pkg + "\"\n\nvar ctor = miniapp.Site\n\nvar _ = ctor\n"
+	dir, files := identityFixture(t, src)
+	if got := identityRules(checkIdentity(dir, files)); len(got) != 1 {
+		t.Fatalf("findings = %d, want 1", len(got))
+	}
+}
+
+// TestIdentityWiredIntoCheck proves the rule fires through the
+// full admission path (other findings tolerated — filtered).
+func TestIdentityWiredIntoCheck(t *testing.T) {
+	pkg := "github.com/PithomLabs/miniapp-studio/sdk"
+	dir := t.TempDir()
+	manifest := `{"id":"identity-wire","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}],"allow_modules":["` + pkg + `"]}`
+	if err := os.WriteFile(filepath.Join(dir, "miniapp.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	src := "package main\n\nimport miniapp \"" + pkg + "\"\n\nfunc main() { _ = miniapp.Site(\"s-\" + dyn) }\n"
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module fixture.local/identity-wire\n\ngo 1.24\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "miniapp.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := Check(raw, dir)
+	if err != nil {
+		t.Fatalf("check error: %v", err)
+	}
+	found := false
+	for _, f := range fs {
+		if f.Rule == "identity/site-literal" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no identity finding through Check (got %v)", fs)
+	}
+}
+
+// TestIdentityVerbSites pins F5: sdk verb site args (every verb,
+// every alias form, generic or plain) must be string literals or
+// Site()/SiteFor() calls; computed raw strings fail (they would
+// silently fork the effect's EffectID).
+func TestIdentityVerbSites(t *testing.T) {
+	pkg := "github.com/PithomLabs/miniapp-studio/sdk"
+	cases := map[string]struct {
+		src  string
+		want int
+	}{
+		"start-literal": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Start(w, \"s1\", ref, in)\n",
+			0,
+		},
+		"start-computed": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Start(w, \"s-\"+suffix, ref, in)\n",
+			1,
+		},
+		"start-site-call": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Start(w, miniapp.Site(\"s1\"), ref, in)\n",
+			0,
+		},
+		"start-sitefor-call": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Start(w, miniapp.SiteFor(\"ord\", key), ref, in)\n",
+			0,
+		},
+		"start-nested-computed-site": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Start(w, miniapp.Site(prefix), ref, in)\n",
+			1, // inner Site flagged; outer passes (it IS a Site call)
+		},
+		"start-generic-computed": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Start[In](w, siteVar, ref, in)\n",
+			1,
+		},
+		"deliver-literal": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _ = miniapp.Deliver(w, exec, \"s1\", sig, v)\n",
+			0,
+		},
+		"deliver-computed": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _ = miniapp.Deliver(w, exec, siteVar, sig, v)\n",
+			1,
+		},
+		"deliverevent-computed": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _ = miniapp.DeliverEvent(w, exec, siteVar, sig, eid, v)\n",
+			1,
+		},
+		"effect-computed": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Effect(ctx, siteVar, ref, in)\n",
+			1,
+		},
+		"load-computed": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Load(ctx, siteVar, fn)\n",
+			1,
+		},
+		"tx-computed": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Tx(ctx, siteVar, fn)\n",
+			1,
+		},
+		"wait-computed": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Wait(ctx, siteVar, sig)\n",
+			1,
+		},
+		"sleep-computed": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _ = miniapp.Sleep(ctx, siteVar, d)\n",
+			1,
+		},
+		"dot-import-computed": {
+			"package main\n\nimport . \"" + pkg + "\"\n\nvar _, _ = Effect(ctx, siteVar, ref, in)\n",
+			1,
+		},
+		"dot-import-literal": {
+			"package main\n\nimport . \"" + pkg + "\"\n\nvar _, _ = Effect(ctx, \"s1\", ref, in)\n",
+			0,
+		},
+		"unrelated-method": {
+			"package main\n\nvar _, _ = store.Effect(siteVar, ref, in)\n",
+			0, // not sdk-attributed — not our call
+		},
+		"escape": {
+			"package main\n\nimport miniapp \"" + pkg + "\"\n\nvar _, _ = miniapp.Effect(ctx, siteConst, ref, in) // admit:allow const-declared stable site\n",
+			0,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir, files := identityFixture(t, tc.src)
+			if got := identityRules(checkIdentity(dir, files)); len(got) != tc.want {
+				t.Fatalf("findings = %d, want %d", len(got), tc.want)
+			}
+		})
 	}
 }

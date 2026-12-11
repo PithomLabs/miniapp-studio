@@ -154,6 +154,12 @@ func TestSiteFor(t *testing.T) {
 	if a != b || a == "" {
 		t.Fatalf("stability: %q vs %q", a, b)
 	}
+	// Frozen bytes (Identity Rules v1 rule 3; v0.1.3-compat):
+	// prefix + \x1f + key. Any reframing re-keys recorded
+	// EffectIDs — change only via versioned rule amendment.
+	if got := SiteFor("p", "k"); got != "p\x1fk" {
+		t.Fatalf("framing = %q, want %q", got, "p\x1fk")
+	}
 	if SiteFor("line-discount", "L2") == a {
 		t.Fatal("distinct keys collide")
 	}
@@ -175,4 +181,49 @@ func TestSiteFor(t *testing.T) {
 			_ = SiteFor(tc[0], tc[1])
 		}()
 	}
+}
+
+func TestAsyncVersionFloor(t *testing.T) {
+	// G1-10: async operations (Job/Batch/Flow) require
+	// Spec.Version >= 1; sync operations accept Version 0.
+	key := func(in In) string { return in.ID }
+	cases := map[string]func(*App){
+		"job": func(a *App) {
+			Job[In](a, "j", Spec[In]{Permission: "j", LogicalKey: key}, nil)
+		},
+		"batch": func(a *App) {
+			Batch[In](a, "b", Spec[In]{Permission: "b", LogicalKey: key}, nil)
+		},
+		"flow": func(a *App) {
+			Flow[In, string](a, "f", Spec[In]{Permission: "f", LogicalKey: key}, nil)
+		},
+	}
+	for name, fn := range cases {
+		func() {
+			defer func() {
+				r := recover()
+				if r == nil {
+					t.Fatalf("%s: no panic", name)
+				}
+				msg, _ := r.(string)
+				if !strings.Contains(msg, "Version >= 1") {
+					t.Fatalf("%s: wrong panic %q", name, r)
+				}
+			}()
+			fn(New("demo"))
+		}()
+	}
+	// Sync operations accept a zero Version.
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Fatalf("sync zero version panicked: %v", r)
+			}
+		}()
+		a := New("demo")
+		Query[In, string](a, "q", Spec[In]{Permission: "q"}, Unkeyed(),
+			func(ctx Reader, q In) (string, error) { return "", nil })
+		Command[In, string](a, "c", Spec[In]{Permission: "c", LogicalKey: key},
+			func(ctx Writer, in In) (string, error) { return "", nil })
+	}()
 }

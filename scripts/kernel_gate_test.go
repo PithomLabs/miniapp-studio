@@ -83,7 +83,7 @@ func TestNestedCountcheckWired(t *testing.T) {
 // every Linux/macOS runner).
 func TestTaskfilesUseCommandNotCmd(t *testing.T) {
 	root := repoRoot(t)
-	for _, f := range []string{"Taskfile.kernel.yml", "Taskfile.miniapp1.yml"} {
+	for _, f := range []string{"Taskfile.kernel.yml"} {
 		raw, err := os.ReadFile(filepath.Join(root, f))
 		if err != nil {
 			t.Fatal(err)

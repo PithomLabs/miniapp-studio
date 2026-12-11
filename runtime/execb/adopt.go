@@ -68,6 +68,10 @@ func (h *Host) AdoptVersion(ctx context.Context, tenant, op, key string, fromVer
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", tenant); err != nil {
+		return err
+	}
+
 	var pin int
 	var recordedFp string
 	if err := tx.QueryRow(ctx, `SELECT callee_version, callee_def_fp FROM miniapp_job_intake
@@ -104,7 +108,7 @@ WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3 FOR UPDATE`,
 	// is version-agnostic pads (the new postlude is skipped via
 	// the same marker — see runFlowReturn) ⟹ adoptable without
 	// frontier checks.
-	if _, found, err := readMarker(ctx, h.pool, flowStepID(tenant, op, key, returnSiteName)); err != nil {
+	if _, found, err := readMarker(ctx, h.pool, tenant, flowStepID(tenant, op, key, returnSiteName)); err != nil {
 		return err
 	} else if found {
 		// Fall through to the pin move (frontier moot).

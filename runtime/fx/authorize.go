@@ -12,9 +12,11 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 )
 
 // ErrAttemptDenied reports an authorization refusal for one effect
@@ -54,6 +56,11 @@ func AuthorizeAttempt(ctx context.Context, pool *pgxpool.Pool, store *GrantStore
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	// G2-06: arm tenant GUC before any protected statement or
+	// row lock (CheckTxVersioned reads grants under RLS).
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", tenant); err != nil {
+		return nil, fmt.Errorf("fx: arm tenant tx: %w", err)
+	}
 	// F-01: explicit trusted tenant (the attempt row's tenant —
 	// the SAME value recorded below, so lookup and evidence can
 	// never disagree; ambient mismatch additionally denies).
@@ -99,9 +106,12 @@ WHERE tenant = $1 AND namespace = $2 AND op_key = $3 AND attempt = $4 AND princi
 func (g *GrantStore) PriorAttemptAuth(ctx context.Context, tenant, namespace, opKey string,
 	attemptSeq int, principal string) (bool, error) {
 	var prior bool
-	if err := g.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM miniapp_effect_attempt_authz
+	err := pgutil.InTenantTx(ctx, g.pool, tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM miniapp_effect_attempt_authz
 WHERE tenant = $1 AND namespace = $2 AND op_key = $3 AND attempt = $4 AND principal = $5)`,
-		tenant, namespace, opKey, attemptSeq, principal).Scan(&prior); err != nil {
+			tenant, namespace, opKey, attemptSeq, principal).Scan(&prior)
+	})
+	if err != nil {
 		return false, err
 	}
 	return prior, nil

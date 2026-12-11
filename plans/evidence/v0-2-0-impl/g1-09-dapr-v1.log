@@ -1,0 +1,62 @@
+# G1-09 — Dapr component contracts (B4 rows)
+
+Date: 2026-12-11. Branch: vision/v02-impl.
+Card: V0-G1-09 (plan §19): component contract per adopted row.
+Concepts only — no runtime/sidecar/mesh exists or is planned.
+The §25 eight-area catalog (G3-08) is primary; this registry is
+the secondary cross-reference (descriptors referenced by name,
+never redefined — no competing catalogs).
+
+## Registry (dapr/ package, NEW, contract v1 pinned)
+
+17 rows: 2 ADOPT + 11 ADAPT + 3 REJECT + 1 DEFER. Each adopted
+row records: type/version, typed metadata schema, role/app
+scope, required capabilities, opaque secret refs, lifecycle,
+health, timeout/retry rules, observability, failure semantics,
+conformance bindings. Reject/defer rows record rationale +
+revisit bar + absence enforcement. Validation fails closed
+(empty/unknown/duplicate); version amends only deliberately.
+
+Corrections applied vs B4 draft (verified against HEAD):
+- Pub/sub: "existing outbox primitive (if retained)" REMOVED —
+  outbox is gone (G1-07); River queues only.
+- Workflow: DBOS-per-class legs marked matrix-future (G1-08
+  DEFER — no adapter, no code).
+- Health: first-boot self-verify marked G4-owned gap (lifecycle
+  Manager + httpbound server verified present; self-verify
+  absent — explicit, not silent).
+- Cited APIs verified present: t1/config Field/Snapshot,
+  resilience Breaker/Bulkhead/Run, river Periodic config,
+  secrets registry/dotenv/materialize, broker/crypto.go
+  (internal, DEFER rationale holds), K1–K8, webauth (decoupled).
+
+## Enforcement bindings (observed, not aspirational)
+
+Each row names suites that PASS in this card's gates: sdk,
+httpbound, identity, river (+ G1-02 seam), execa/execb/fx/durable
+(+ G1-01 battery), pgstore, grants/broker (+ golden + RLS),
+connector/fly/providerkit, secrets, config, resilience/retry,
+lifecycle, observe/evidence, K1–K3/webauth/fencing, budgets.
+REJECT rows enforced by the G1-05 package-set freeze (no code
+can appear silently); crypto by internal-only coverage.
+
+## Files
+
+- dapr/components.go + validate.go + components_test.go (NEW).
+- admit/admit_test.go (dapr/ classified denied in M13).
+- M13 map: dapr/ denied (framework-internal record).
+
+## Gates (observed)
+
+- dapr suite (registry + validation battery): green, exit 0.
+- M13 + admit suite: green (dapr/ denied).
+- dev:check + policy:check: green.
+- kernel 201/53/7, t1 180/22/0, sdk 28/0/0, runtime 51/241/6:
+  all clean (named conformance suites observed green).
+- Root hermetic: clean (49 classified, 0 failures), exit 0.
+- P7 NOT rerun (no DB-touching changes; 242 carried).
+
+## Residuals
+
+- First-boot self-verify → G4 (recorded gap).
+- §25 catalog (G3-08) derives FROM these contracts.

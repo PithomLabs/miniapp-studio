@@ -1,0 +1,50 @@
+# G2-06 slice 3: R-TB7-1 OpenWithPool + lint coverage — evidence v1
+
+Base: 31bb4e4 (vision/v02-impl)
+Requirement: neon-branch-prerequisites-v2 R-TB7-1 (kernel
+pgstore takes DSN as given — kernel cannot import dbenv;
+boot MUST CheckEndpoint before Store open; V3 §11 upgrades
+to enforced in G2/G3)
+
+## Changes
+
+1. kernel/pgstore.OpenWithPool(ctx, pool): wraps a
+   caller-validated pool (ping + wrap; nil refused). Open
+   (DSN) doc now AUDITED-ONLY with the R-TB7-1 contract.
+   Kernel stays stdlib+pgx-only (import pin unaffected);
+   golden regenerated (+15 OpenWithPool lines, reviewed).
+2. runtime/operator: sole production pgstore.Open caller
+   switched to OpenWithPool(cfg.Pool) — no ConnString
+   re-open; one pool, validated once at composition.
+   Shutdown semantics: Store.Close closes the shared pool
+   (documented on OpenWithPool); operator error paths
+   already terminate the process.
+3. policy endpoint lint: kernel/pgstore path added to
+   poolPkgs {Open} — direct pgstore.Open outside audited
+   files now fails endpoint/unvalidated-pool (test
+   harnesses skipped by scan convention). OpenWithPool is
+   the sanctioned path and is not flagged.
+4. admit dbenv-import confinement respected: managed-host
+   mirror kept local to admit with parity test vs
+   dbenv.IsManagedPostgresHost (test-only import) —
+   TestNoProdDbenvImport stays green without weakening.
+
+## Tests
+
+- kernel TestOpenWithPoolRefusals PASS hermetic (nil +
+  unreachable ping fail-closed).
+- policy TestFindPoolSites_FlagsPgstoreOpen PASS (Open
+  flagged, OpenWithPool clean); full policy suite PASS
+  (after parity fix); policy/cmd/check gates pass text.
+- task kernel:test clean 203/53/7 (pin 202->203 curated,
+  +1 test); task kernel:check MODULE-BOUNDARY-OK.
+- runtime/operator PG18 targeted PASS (disposable PG18).
+- admit managed-parity + framework self-scan PASS.
+
+## Remaining G2-06
+
+Forced-RLS design for kernel/runtime/t1 chains (interim
+exception documented slice 1); TB policy v2 + prereq stale
+lines (docs, owner approval G5/G6); template DB-boot wiring
+when templates gain boot code (OpenWithPool is the seam).
+Card stays open.

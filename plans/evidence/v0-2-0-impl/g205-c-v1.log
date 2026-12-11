@@ -1,0 +1,62 @@
+# G2-05c: KEK keyring dual-read + RotateKEK — evidence v1
+
+Base: 9443d3e (vision/v02-impl, after G2-05a/b)
+Companion chore: 818a7af (exports golden regen for fe64cd7 MapRegistry)
+
+## Changes
+
+- broker.Broker: single kek/kekID replaced by keyring
+  (mu + keys map[id][]byte + curID). Guarded by RWMutex;
+  RotateKEK registration/current-swap vs concurrent
+  Mint/Enroll.
+- New(kek,...) unchanged API: ring-of-one (backward
+  compatible; existing rows' kek_id == KeyID(single key)).
+- NewWithKeyRing(keys, currentID,...): validates non-empty
+  ring, 32-byte keys, fingerprint==ID for every entry,
+  current present; copies key material.
+- Reads (refreshFor) open by the row's stored kek_id
+  (dual-read across generations); unknown kek_id fails
+  closed as a provisioning error (Mint load_error class).
+- Writes seal with current key: Enroll; Mint rotation
+  persist now also writes kek_id=current (fixes latent
+  stale-kek_id under dual-KEK rotation).
+- RotateKEK(tenant, provider, newID, newKey): registers
+  key, SELECT...FOR UPDATE, opens under old kek_id,
+  re-seals + CAS on (refresh_ct, kek_id) -> loser gets
+  ErrCredentialSuperseded; current key switches ONLY on
+  idempotent-already-current or successful CAS (failure
+  paths leave curID untouched — pinned by test). Emits
+  credential.rotated receipt atomically (new allowlisted
+  action, details provider+kek_id fingerprint only).
+
+## Tests (observed, this session)
+
+- task dev:test:focused PKGS='./broker/...' (canonical
+  localgate lane): pass=32 fail=0 exit 0
+  (transcript localgate-20261211T102828Z-p2096230).
+  New leg TestBrokerKEKRotationDualRead: K1-enrolled row
+  dual-read by K2-current ring; rotation persist writes
+  kek_id=K2; RotateKEK idempotent on current; K2-only
+  ring mints after re-seal; tampered kek_id fails closed
+  at Mint and at RotateKEK without switching current.
+- task policy:check: PASS (after companion golden regen
+  818a7af; was FAIL on 9443d3e from pre-existing fe64cd7
+  MapRegistry golden drift, +16 lines exactly).
+- go build ./... : PASS. go vet ./broker/... ./receipts/...:
+  PASS (clean).
+
+## Residuals (honest)
+
+- Host-composition wiring of NewWithKeyRing (operator
+  keyring provisioning) not yet done: fx/host still
+  construct single-key brokers; dual-read is broker-layer
+  ready, provisioning is deployment work.
+- RotateKEK is a per-credential primitive; bulk sweep
+  across tenants/providers is a future operator verb
+  (caller iterates credentials), not implemented here.
+- Live/provider legs remain owner-terminal NOT RUN.
+
+## Status
+
+G2-05c LANDED at broker layer. G2-05 card stays open
+pending host wiring + integrated-G2 checkpoint assessment.

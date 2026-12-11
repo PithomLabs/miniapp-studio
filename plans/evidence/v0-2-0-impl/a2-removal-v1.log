@@ -1,0 +1,219 @@
+# A2 — destructive removal (control-plane/agent-product retirement)
+
+Date: 2026-12-10/11. Branch: vision/v02-impl. Parent: 5335058 (A1b).
+Rule: no destructive removal until every reusable responsibility of the
+removed package is preserved, migrated, or proven unnecessary (R1); P6-A
+traceability + P6-B Capability PASS + P6-C Effect PASS gate the commit.
+Evidence shape follows capability.md §10 nine-step removal process
+(inventory→classify→replacement→migrate→deprecate→revoke/cleanup→
+references→absence+safety→compatibility), split by G0-03/G0-04.
+
+Totals (observed `git status` + `git diff HEAD --stat` pre-commit):
+669 deleted files, 43 modified, 3 added (+1 dir); 712 files changed,
+438 insertions, 102202 deletions.
+
+## Step 1 — inventory
+
+G0-03 package deletions (whole Go areas removed with all files):
+store (167), server (57), gateway agent paths (45 of 48; supervisor
+proc/Runner remnant stays), tools (42), intake (28), mcp (27), orch (21),
+envelope (16), runner (12), control (11), pr (10), artifact (10),
+approve (10), proxy (8), testrunner (7), testrun (7), geninput (7),
+agentlaunch (6), w1pilot (5), r0 (5), wizard (4), genbuild (4),
+capability (3), availability (3), automation (3), attest (3), apps (3),
+invite (3), preflight (2), models (2), generate (2), e2e (2),
+clicontract (2). deploy/ partial (6: broker/run/release-runner paths;
+bundle.go trusted-broker core stays). cmd/studio partial (57 verb/test
+files; dev/fingerprint/test-runner core stays). testdb partial (2:
+truncate.go + truncate_test.go; verifyClosure relocated to testdb.go).
+
+G0-04 interface deletions: 8 Taskfiles (w0/w1/w2/vision/ops/miniapp1/mcp/
+cred), 59 scripts/ files (bootstrap, vision, cred, mcp, hosted-runner
+dispatch, others), 11 cmd/studio verb files (serve, login-token, invite*,
+delegate, config-*, capability-refresh, offboard, serve-init/seed-ui
+pairs), CI legs (mcp/test matrix entries), MCP/tool surface (mcp/ + tools/
+whole), e2e/ + apps/ whole.
+
+## Step 2 — classify
+
+Whole-remove: every area above except five curated survivors —
+template/ (validate/attest/entrypoint/provenance/docsurgery retained
+per G0-03; tested surface re-pinned), deploy/ (bundle.go + tests),
+cmd/studio/ (dev + test-runner + fingerprint core), gateway/ (supervisor
+proc/Runner only), connector/ (availability contract + Registry seam).
+Curations (modified, not removed): gate pins (counts, allowlists,
+inventories), privilege mirror, fingerprint schema, runner + testdb
+template paths, fingerprints, audit-registry entries, CI checker,
+Taskfile descs/vars/sequences.
+
+## Step 3 — replacement (R2: proven replacement for every retained need)
+
+- pgutil (A1): pool/migrate/tenant/tx/rand primitives; canonical pool
+  constructor re-registered in the TB audited-file map (replaces
+  store/pool.go + server/server.go entries, both files deleted).
+- grants/ + broker/ chains (A1): four tables + subject registries +
+  ceremonies + functions; golden-schema proof still green post-A2.
+- connector/availability (A1b): Capability availability contract shapes;
+  provider-neutrality proven (see §neutrality below).
+- receipts/ chain (NEW IN A2 — third per-package chain): audit-ledger
+  privileges (USAGE on schema app; SELECT+INSERT on app.audit_events;
+  USAGE+SELECT on its id sequence; append-only postconditions),
+  transcribed net-exact from store 000002/000005/000006/000054. The
+  tables themselves are framework-baseline-owned (miniapp 000001, still
+  applied); only the Studio-side grants needed a new home. The audit
+  hash-chain machinery (000062/000064/000065) is NOT transcribed: zero
+  surviving readers/writers (verified by repo-wide grep over receipts,
+  grants, broker, cmd, runtime — empty).
+- verifyClosure + Execer relocated testdb/truncate.go → testdb.go (the
+  conversation-subgraph TRUNCATE had zero surviving callers; the generic
+  catalog probe stays, pinned by TestClosureProbe_CatchesEscapee).
+- orch.ValidTenantID inlined into grants/checkTenant (same semantics:
+  non-empty, != "global"; grants-local rule).
+
+## Step 4 — migrate (callers switched to replacements)
+
+- MigrateOnce wrappers added (grants/broker, as A1 deferred): test
+  setups converge per-(DSN,chain) once per process.
+- grants.Migrate(+Once) and broker.Migrate(+Once) converge the receipts
+  prerequisite chain first (every mutation emits audit receipts).
+- Runner buildTemplate: framework baseline → roles → receipts → grants
+  → broker, with per-chain version verification at file-derived maxima.
+- testdb template fingerprint: grants+broker+receipts colon-joined
+  (env-safe; a NUL join cannot cross the process boundary — found and
+  fixed during A2: t.Setenv rejects NUL).
+- grants 000001 reordered (role creation ahead of first GRANT): the
+  merged file is self-contained now that no earlier chain pre-creates
+  the cluster-global studio_lookup (found via template-build failure;
+  A1 passed only because store.Migrate ran first cluster-wide).
+- Scratch-DB golden test applies FrameworkBaseline explicitly (receipts
+  prerequisite needs app.* present).
+- dbenv.GrantTestPrivileges mirror: studio+app schema USAGE, fw tables,
+  audit SELECT/INSERT + seq, three migration-table SELECTs, two function
+  EXECUTEs. Dead app.* framework tables (invocations/approvals/
+  effect_records/kill_switches) dropped from the mirror — zero surviving
+  code references (English-word matches only).
+
+## Step 5 — deprecate
+
+N/A by design: v2-approved clean-tree cutover, no compatibility window.
+No deprecated shims, no dual paths. (t1/ keeps working against its
+PUBLISHED root pin, which still carries store/ — the t1 pin-advance +
+store→grants live-test switch is explicit future work, not silent
+drift; see step 9.)
+
+## Step 6 — revoke/cleanup
+
+- 8 Taskfiles deleted; Taskfile.dev.yml curated (serve/init/seed-ui/
+  invite/capability tasks + SERVE_* vars + mcp:t2 release step removed;
+  stale ./store/... examples → ./grants/...; two dropped task headers
+  restored: setup, check).
+- 59 scripts deleted; skip-allowlist 439→47 (all 7 remaining owner
+  packages survive; hermetic floor test re-pinned 400→40, invariant kept).
+- ci-parity.sh mcp-gate expectation removed (CI leg already gone).
+- go.mod/go.sum tidied: dbos-transact + MCP SDK + transitives dropped
+  (exact deleted surface); inventory-v1.json re-synced (7 direct modules).
+- TB audited-file registry: store/pool.go + server/server.go entries
+  replaced by pgutil/pool.go (relocated audited constructor).
+- M13 deniedTop: genbuild pin removed (admit.go rule + map); gateway
+  re-added (supervisor remnant stays denied: Studio-internal).
+- Fingerprint schema: studio_migrations key retired (struct carries
+  framework_migrations only); shape test re-pinned.
+- F0 verb no-panic table: 7 dead-verb cases removed, count pin 10→3.
+- Canonical-image test: vision provisioner + Go-sandbox halves retired
+  with their only homes.
+- poolredact/doctor/bind/config tests curated to surviving verbs/flags.
+
+## Step 7 — references (code + doc pointers updated)
+
+- admit.go: genbuild contract-pin removal (comment + map).
+- connector/ comments: server-side/P3-era wording → Studio-side/real
+  (no code change; the deleted server/ package is no longer referenced).
+- buildTemplate + testdb comments: three-chain shape documented.
+- grants 000001 header: self-containment note at the reorder site.
+- Golden-test comment: A1-era template note corrected.
+- CI workflows: dead task refs removed (verified: no mcp:t2/vision/
+  miniapp1/w0/w1/w2/cred/ops refs remain in .github/ + Taskfiles).
+- P6-A traceability matrix + P6-B/P6-C verdicts: recorded in
+  p6-addendum (planning evidence, canonical checkout); A2 commit
+  conditioned on all three PASS.
+
+## Step 8 — absence + safety proof (observed, pre-commit)
+
+- `go list ./...` census (exit 0): 29 surviving packages —
+  admit agentenv broker cmd/od5prove cmd/studio connector dbenv deploy
+  deploy/creds flowtranslate fly fly/machines fly/machines/secrets
+  gateway grants internal/schemaeval internal/testlifecycle migratedb
+  pgutil policy policy/cmd/check receipts scripts secrets secretspan
+  spec testdb wireschema (+ module root).
+- Deleted-import sweep over 33 removed areas (server store mcp tools
+  intake wizard agentlaunch control orch models invite automation r0
+  availability runner preflight capability envelope artifact clicontract
+  pr testrun testrunner apps e2e approve attest proxy generate genbuild
+  geninput w1pilot): ZERO live imports. Remaining hits are intentional
+  negative-fixture strings only — admit/testdata/fail-imports,
+  admit/testdata/fail-authority-imports, denial-map entries and
+  allow-escape test data in admit_test.go, one boundary-fixture entry
+  in policy/boundary_test.go (`go vet ./...` clean proves none is a
+  real import).
+- M13 completeness gate green: every surviving area classified
+  (spec/sdk contract-pinned, rest denied), no vanished pins.
+- Hermetic gate: `skipcheck: clean (45 classified skips, 0 failures)`
+  (exit 0). All 45 skips allowlisted; no unclassified skip.
+- Privilege safety: mirror grants only existing objects (proven live —
+  the gate's GrantTestPrivileges runs on every grants/broker setup);
+  receipts postconditions pin append-only (SELECT+INSERT present,
+  UPDATE+DELETE absent) on every fresh migrate.
+
+## Step 9 — compatibility
+
+- Golden-schema equivalence STILL GREEN post-A2 (reorder + receipts
+  prerequisite change no catalog bytes in the pinned surface).
+- kernel/: untouched, MODULE-BOUNDARY-OK (kernel:check exit 0).
+- runtime/ (replace → ../, imports admit/flowtranslate/secretspan/
+  wireschema — all survive): runtime:test 45/230/6 clean; runtime:test:db
+  exit 0, all packages ok (observed tail: pgxadapt/tenantctx no test
+  files; migrate + operator ok).
+- t1/: pins PUBLISHED root (no ../ replace) — insulated; t1:test
+  178/22/1 clean. FUTURE: t1 pin-advance must switch
+  t1/river/live_test.go store.MigrateOnce → grants.MigrateOnce
+  (operators table survives transcribed; recorded, not done here).
+- sdk/: standalone (zero PithomLabs imports); sdk:test 27/0/0 clean.
+- P7 local gate: pass=238 fail=0 skip=3 pkgs=5 (19→5 pkgs is honest
+  deletion fallout: dbTestPackages completeness test enforces every
+  testdb-importing package is listed; hermetic covers the rest).
+
+## Connector neutrality proof (owner check, G0 closeout)
+
+connector/ non-test imports: context, fmt, time (stdlib-only; `go list`
+observed). Provider appears ONLY as an opaque string label
+(Connection.Provider "for diagnostics and policy"; Entry.Provider in
+CapabilityRef shape) — no provider types, no provider enumeration, no
+per-provider behavior, no Fly/Neon/LLM names in non-test code
+(grep observed empty). JoinAttested/IsStale are pure functions over
+strings. Dependency direction: provider implementations will implement
+the narrow Registry interface; the abstraction depends on nothing.
+Zero production callers yet (only the admit negative fixture) — the
+seam is preserved for G1 consumers, not wired to any implementation.
+
+## Gate table (all observed pre-commit on the A2 tree)
+
+- task dev:test → pass=238 fail=0 skip=3 pkgs=5, exit 0
+  (proof plans/evidence/test-overhaul/localgate-20261210T162940Z-p1310857/,
+  committed with this log)
+- hermetic-gate.sh → clean (45 classified, 0 failures), exit 0
+- task dev:check → gofmt+vet+build, exit 0
+- task policy:check → deps+boundary+endpoint passed, exit 0
+- task kernel:check → MODULE-BOUNDARY-OK, exit 0
+- task runtime:test → 45/230/6 clean, exit 0
+- task runtime:test:db → exit 0, all packages ok
+- task t1:test → 178/22/1 clean, exit 0
+- task sdk:test → 27/0/0 clean, exit 0
+- kernel:test → NOT RUN (kernel/ byte-identical; prior A1 green
+  200/53/8 carries; boundary re-proven by kernel:check)
+
+## Residuals
+
+- t1 pin-advance + live-test switch (above) — future card, not A2.
+- G0-05 coupling audits, G0-06/07 doc+pin reconciliation — follow A2.
+- 14 superseded localgate proof bundles left untracked on disk (failed
+  intermediate runs); only the final green bundle is committed.

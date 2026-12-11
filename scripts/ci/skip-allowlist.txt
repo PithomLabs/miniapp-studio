@@ -18,13 +18,18 @@
 # CI semantics: URL set, no binding. Verified equivalent against
 # CI's exact pinned postgres service image.)
 # Generated 2026-12-07: 436 skips + 3 whole-package skips (no test
-# files), all binding/env/tool-gated (verified).
+# files), all binding/env/tool-gated (verified). Curated 2026-12-10
+# (G0-02): 427 skips + 2 whole-package skips (hostexec/sandbox/spike
+# removals; toolchain-image CLASS retired with its last entries; 7
+# pre-existing prompt80 DB-gated skips classified per g7_imp.md record).
+# Curated (A1): 428 skips (pgutil golden test DB gate).
+# Curated (A2): 45 skips + 2 whole-package skips (control-plane/agent-
+# product removals; 7 empty CLASSes retired with their last entries).
 #
-# CLASS (3): whole-package skip — package ships no test files. A new
+# CLASS (2): whole-package skip — package ships no test files. A new
 # entry here means new untested code (acknowledge explicitly); if the
 # package gains tests, its line goes stale and fails until removed.
 github.com/PithomLabs/miniapp-studio
-github.com/PithomLabs/miniapp-studio/cmd/hostexec
 github.com/PithomLabs/miniapp-studio/internal/schemaeval
 
 # CLASS (1): SIGKILL-orphan regression — local-gate-only by design
@@ -45,31 +50,16 @@ github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestSigintReapsAndReports
 github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestConcurrentRunsIsolated
 github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestRepeatedKillsDoNotAccumulate
 
-# CLASS (1) [expect: SOS_BOOTSTRAP_DSN unset]: run via task vision:sos:bootstrap
-github.com/PithomLabs/miniapp-studio/scripts/vision TestVisionSOSBootstrap
 
-# CLASS (1) [expect: Neon compat needs a bound Neon branch]: T2 hosted-only
-github.com/PithomLabs/miniapp-studio/store TestSOSNeonCompatDB
 
-# CLASS (1) [expect: Neon rehearsal needs a bound branch]: T2 hosted-only
-github.com/PithomLabs/miniapp-studio/store TestPromotionRehearsalNeon
 
-# CLASS (1) [expect: dry-run needs a bound Neon branch]: T2 hosted-only
-github.com/PithomLabs/miniapp-studio/store TestPromotionDryRunDB
 
 # CLASS (3) [expect: live hosted proof needs a bound Neon branch]: T2 hosted-only
 github.com/PithomLabs/miniapp-studio/testdb TestLiveBranchBindingDB
 github.com/PithomLabs/miniapp-studio/testdb TestLiveSuspendScopeDocuments
 github.com/PithomLabs/miniapp-studio/testdb TestLiveTLSVerifiedConnectionDB
 
-# CLASS (4) [expect: owner-terminal verb needs a bound Neon branch]: T2 hosted-only
-github.com/PithomLabs/miniapp-studio/cmd/studio TestGatewayCommandRoundTrip
-github.com/PithomLabs/miniapp-studio/cmd/studio TestGatewayProvisionUnconfigured
-github.com/PithomLabs/miniapp-studio/cmd/studio TestProvisionFresh
-github.com/PithomLabs/miniapp-studio/cmd/studio TestProvisionRotationAndIdempotency
 
-# CLASS (1) [expect: boundary env unset]: manual boundary harness
-github.com/PithomLabs/miniapp-studio/e2e/boundary_b TestProvisionRun
 
 # CLASS (1) [expect: needs local gate binding (TLS probe needs the gate cluster)]
 github.com/PithomLabs/miniapp-studio/testdb TestPinnedTLSRefusesPlaintext
@@ -80,24 +70,8 @@ github.com/PithomLabs/miniapp-studio/testdb TestClosureProbe_CatchesEscapee
 # CLASS (1) [expect: needs local gate binding (template-existence refusal needs the gate cluster)]
 github.com/PithomLabs/miniapp-studio/testdb TestProvisionFromTemplate_RefusesMissingTemplate
 
-# CLASS (1) [expect: needs root to prove a real uid transition]
-github.com/PithomLabs/miniapp-studio/cmd/gateway TestCheckAgentSpawnRealDrop
 
-# CLASS (407) [expect: no database binding (need local Docker gate or Neon binding)]
-github.com/PithomLabs/miniapp-studio/attest TestAttestEvidenceHygiene
-github.com/PithomLabs/miniapp-studio/attest TestAttestExpiryAndIsolation
-github.com/PithomLabs/miniapp-studio/attest TestAttestLifecycle
-github.com/PithomLabs/miniapp-studio/attest TestAttestValidation
-github.com/PithomLabs/miniapp-studio/automation TestAutomationConcurrentActivate
-github.com/PithomLabs/miniapp-studio/automation TestAutomationConcurrentActivateRevoke
-github.com/PithomLabs/miniapp-studio/automation TestAutomationImmutable
-github.com/PithomLabs/miniapp-studio/automation TestAutomationIsolation
-github.com/PithomLabs/miniapp-studio/automation TestAutomationLifecycle
-github.com/PithomLabs/miniapp-studio/automation TestAutomationRevalidateAtActivation
-github.com/PithomLabs/miniapp-studio/automation TestAutomationTenantIsolatedRevocation
-github.com/PithomLabs/miniapp-studio/availability TestCredentialState
-github.com/PithomLabs/miniapp-studio/availability TestResolveLiveLadder
-github.com/PithomLabs/miniapp-studio/availability TestResolveTenantIsolatedLive
+# CLASS (35) [expect: no database binding (need local Docker gate or Neon binding)]
 github.com/PithomLabs/miniapp-studio/broker TestBrokerConcurrentMintRevokeStaysTyped
 github.com/PithomLabs/miniapp-studio/broker TestBrokerConsumeRefusals
 github.com/PithomLabs/miniapp-studio/broker TestBrokerEmitsReceipts
@@ -110,15 +84,10 @@ github.com/PithomLabs/miniapp-studio/broker TestBrokerRevokeBeforeConsumeRetires
 github.com/PithomLabs/miniapp-studio/broker TestBrokerRevokeDuringExchangeFailsMint
 github.com/PithomLabs/miniapp-studio/broker TestBrokerRowsHoldNoSecrets
 github.com/PithomLabs/miniapp-studio/broker TestBrokerStaleInvalidGrantKeepsReenrollment
-github.com/PithomLabs/miniapp-studio/capability TestCapabilityAttestationJoin
-github.com/PithomLabs/miniapp-studio/capability TestCapabilityConcurrentRefresh
-github.com/PithomLabs/miniapp-studio/capability TestCapabilityDriftIsDataNotBlocker
-github.com/PithomLabs/miniapp-studio/capability TestCapabilityEmitsReceipt
-github.com/PithomLabs/miniapp-studio/capability TestCapabilityFailureRetainsSnapshot
-github.com/PithomLabs/miniapp-studio/capability TestCapabilityRoundTrip
-github.com/PithomLabs/miniapp-studio/capability TestCapabilityTenantIsolationAndStale
-github.com/PithomLabs/miniapp-studio/capability TestCapabilityUnconfiguredManager
-github.com/PithomLabs/miniapp-studio/cmd/studio TestServeHappyPath
+github.com/PithomLabs/miniapp-studio/broker TestBudgetAbsentIsUnbounded
+github.com/PithomLabs/miniapp-studio/broker TestBudgetCapPauses
+github.com/PithomLabs/miniapp-studio/broker TestBudgetNegativeRefusals
+github.com/PithomLabs/miniapp-studio/broker TestBudgetTenantsSeparate
 github.com/PithomLabs/miniapp-studio/grants TestGrantActorAuditDB
 github.com/PithomLabs/miniapp-studio/grants TestGrantAuditCleanDB
 github.com/PithomLabs/miniapp-studio/grants TestGrantCeremonyDB
@@ -134,374 +103,8 @@ github.com/PithomLabs/miniapp-studio/grants TestGrantLifecycleDB
 github.com/PithomLabs/miniapp-studio/grants TestGrantLifecycleShapesDB
 github.com/PithomLabs/miniapp-studio/grants TestGrantMultiGrantDB
 github.com/PithomLabs/miniapp-studio/grants TestGrantRefusedDB
-github.com/PithomLabs/miniapp-studio/intake TestAssembleScanAmbiguousDB
-github.com/PithomLabs/miniapp-studio/intake TestAssembleScanHappyDB
-github.com/PithomLabs/miniapp-studio/intake TestAssembleSkipsParkedDB
-github.com/PithomLabs/miniapp-studio/intake TestClarifyOnceSkipsEmptyConfigDB
-github.com/PithomLabs/miniapp-studio/intake TestClarifyRoundTripDB
-github.com/PithomLabs/miniapp-studio/intake TestCommitPageDB
-github.com/PithomLabs/miniapp-studio/intake TestCommitPageParksOversizeDB
-github.com/PithomLabs/miniapp-studio/intake TestCommitPageStatementTimeoutDB
-github.com/PithomLabs/miniapp-studio/intake TestDeliverOnceHappyDB
-github.com/PithomLabs/miniapp-studio/intake TestDeliverOnceMissingBundleDB
-github.com/PithomLabs/miniapp-studio/intake TestFreezeBundleDB
-github.com/PithomLabs/miniapp-studio/intake TestIngestEventDedupsDB
-github.com/PithomLabs/miniapp-studio/intake TestJourneyAmbiguousDB
-github.com/PithomLabs/miniapp-studio/intake TestJourneyHappyDB
-github.com/PithomLabs/miniapp-studio/intake TestPollOnceCommitFailureRequeuesDB
-github.com/PithomLabs/miniapp-studio/intake TestPollOnceFatalBoundsUnknownDB
-github.com/PithomLabs/miniapp-studio/intake TestPollOnceFatalDB
-github.com/PithomLabs/miniapp-studio/intake TestPollOnceHappyDB
-github.com/PithomLabs/miniapp-studio/intake TestPollOnceRateLimitedDB
-github.com/PithomLabs/miniapp-studio/intake TestPostOnceDB
-github.com/PithomLabs/miniapp-studio/intake TestRecordBackoffDB
-github.com/PithomLabs/miniapp-studio/intake TestResolveActorDB
-github.com/PithomLabs/miniapp-studio/intake TestSecretAbsenceDB
-github.com/PithomLabs/miniapp-studio/intake TestServeFetchDB
-github.com/PithomLabs/miniapp-studio/intake TestSlackCanaryConfinementDB
-github.com/PithomLabs/miniapp-studio/intake TestTickBusyGuardDB
-github.com/PithomLabs/miniapp-studio/intake TestTickClaimsAtomicallyDB
-github.com/PithomLabs/miniapp-studio/intake TestTickEmptyDB
-github.com/PithomLabs/miniapp-studio/intake TestTickSkipsBackoffDB
-github.com/PithomLabs/miniapp-studio/intake TestVerifyAndBurnSingleUseDB
-github.com/PithomLabs/miniapp-studio/invite TestInviteAcceptFailureRollsBack
-github.com/PithomLabs/miniapp-studio/invite TestInviteConcurrentAccept
-github.com/PithomLabs/miniapp-studio/invite TestInviteEmitsReceipts
-github.com/PithomLabs/miniapp-studio/invite TestInviteFailedAcceptEmitsNothing
-github.com/PithomLabs/miniapp-studio/invite TestInviteLifecycle
-github.com/PithomLabs/miniapp-studio/invite TestInviteRefusals
-github.com/PithomLabs/miniapp-studio/invite TestInviteResendRotates
-github.com/PithomLabs/miniapp-studio/invite TestInviteRowsHoldNoTokens
-github.com/PithomLabs/miniapp-studio/invite TestOffboardAcceptRace
-github.com/PithomLabs/miniapp-studio/invite TestOffboardAcceptWinsSerializedFirst
-github.com/PithomLabs/miniapp-studio/invite TestOffboardActiveAcceptsValidInvite
-github.com/PithomLabs/miniapp-studio/invite TestOffboardFailedAcceptRollsBack
-github.com/PithomLabs/miniapp-studio/invite TestOffboardInactiveCannotAccept
-github.com/PithomLabs/miniapp-studio/invite TestOffboardRawSQLReactivationKillsInvite
-github.com/PithomLabs/miniapp-studio/invite TestOffboardReactivationDoesNotRevive
-github.com/PithomLabs/miniapp-studio/invite TestOffboardReactivationFreshInviteSucceeds
-github.com/PithomLabs/miniapp-studio/invite TestOffboardWinsSerialized
-github.com/PithomLabs/miniapp-studio/mcp TestLiveAgentCycle
-github.com/PithomLabs/miniapp-studio/mcp TestLiveAgentTenantIsolation
-github.com/PithomLabs/miniapp-studio/mcp TestLiveReadDelegation
-github.com/PithomLabs/miniapp-studio/mcp TestLiveTenantIsolation
-github.com/PithomLabs/miniapp-studio/orch TestBridgeGatewayOnly
-github.com/PithomLabs/miniapp-studio/orch TestBridgeRegisterCheckDB
-github.com/PithomLabs/miniapp-studio/orch TestBudgetConsumeDB
-github.com/PithomLabs/miniapp-studio/orch TestBudgetPrecheckDB
-github.com/PithomLabs/miniapp-studio/orch TestClaimKindFiltersDB
-github.com/PithomLabs/miniapp-studio/orch TestCrossTenantOrchNegativeDB
-github.com/PithomLabs/miniapp-studio/orch TestDedupConcurrentDB
-github.com/PithomLabs/miniapp-studio/orch TestDedupFirstWinsDB
-github.com/PithomLabs/miniapp-studio/orch TestFreezeTenantDB
-github.com/PithomLabs/miniapp-studio/orch TestJournalAppendListDB
-github.com/PithomLabs/miniapp-studio/orch TestJournalObservedAppendDB
-github.com/PithomLabs/miniapp-studio/orch TestJournalRecorderDB
-github.com/PithomLabs/miniapp-studio/orch TestLeaseAcquireFenceDB
-github.com/PithomLabs/miniapp-studio/orch TestLeaseConcurrentDB
-github.com/PithomLabs/miniapp-studio/orch TestOutboxClaimDB
-github.com/PithomLabs/miniapp-studio/orch TestOutboxConcurrentClaimDB
-github.com/PithomLabs/miniapp-studio/orch TestReaperDryRunPurgeDB
-github.com/PithomLabs/miniapp-studio/orch TestRestartReplayDB
-github.com/PithomLabs/miniapp-studio/orch TestResumePositionDB
-github.com/PithomLabs/miniapp-studio/orch TestUnknownRecordReconcileDB
-github.com/PithomLabs/miniapp-studio/pr TestStoreReader
-github.com/PithomLabs/miniapp-studio/runner TestRunnerInvokeEndToEnd
-github.com/PithomLabs/miniapp-studio/runner TestRunnerRejectsInvalidSpec
-github.com/PithomLabs/miniapp-studio/runner TestRunnerRejectsTenantMismatch
-github.com/PithomLabs/miniapp-studio/sandbox TestClaimRunLifecycle
-github.com/PithomLabs/miniapp-studio/sandbox TestClaimRunReconcilesStale
-github.com/PithomLabs/miniapp-studio/server TestApprovalComplete
-github.com/PithomLabs/miniapp-studio/server TestApprovalInvalidationOnChange
-github.com/PithomLabs/miniapp-studio/server TestApprovalRedTeamBattery/RT1_no_direct_recording_path
-github.com/PithomLabs/miniapp-studio/server TestApprovalRedTeamBattery/RT2_surface_automation_fails
-github.com/PithomLabs/miniapp-studio/server TestApprovalRedTeamBattery/RT3_digest_substitution_fails
-github.com/PithomLabs/miniapp-studio/server TestApprovalRedTeamBattery/RT4_replay_against_new_facts_fails
-github.com/PithomLabs/miniapp-studio/server TestApprovalRequestStatus
-github.com/PithomLabs/miniapp-studio/server TestAuditEventsIsolation
-github.com/PithomLabs/miniapp-studio/server TestAuditEventsPagination
-github.com/PithomLabs/miniapp-studio/server TestAuditEventsProjectScoped
-github.com/PithomLabs/miniapp-studio/server TestBareInvocationFailsClosed
-github.com/PithomLabs/miniapp-studio/server TestBudgetStatus
-github.com/PithomLabs/miniapp-studio/server TestCallbackConflictingQuestionIDWarns
-github.com/PithomLabs/miniapp-studio/server TestCallbackDuplicateQuestionIDFailsTerminally
-github.com/PithomLabs/miniapp-studio/server TestCallbackHappyPath
-github.com/PithomLabs/miniapp-studio/server TestCallbackKDFRejectsWrongSecret
-github.com/PithomLabs/miniapp-studio/server TestCallbackKDFWiring
-github.com/PithomLabs/miniapp-studio/server TestCallbackRejects
-github.com/PithomLabs/miniapp-studio/server TestCallbackUnconfigured
-github.com/PithomLabs/miniapp-studio/server TestCallbackViaGatewayOutbox
-github.com/PithomLabs/miniapp-studio/server TestCeremonyCompleteRoundTrip
-github.com/PithomLabs/miniapp-studio/server TestCeremonyFallbackVerify
-github.com/PithomLabs/miniapp-studio/server TestCeremonyPageAndLoopback
-github.com/PithomLabs/miniapp-studio/server TestCrossTenantStatusDenied
-github.com/PithomLabs/miniapp-studio/server TestGoldenDeterminism
-github.com/PithomLabs/miniapp-studio/server TestGoldenFullLoop
-github.com/PithomLabs/miniapp-studio/server TestGoldenTenantIsolation
-github.com/PithomLabs/miniapp-studio/server TestHealthzReadyz
-github.com/PithomLabs/miniapp-studio/server TestIntakeFetchRoundTrip
-github.com/PithomLabs/miniapp-studio/server TestIntakeFetchUnconfigured
-github.com/PithomLabs/miniapp-studio/server TestKeptRoutesLive
-github.com/PithomLabs/miniapp-studio/server TestNewRefusesUnmigratedDatabase
-github.com/PithomLabs/miniapp-studio/server TestProjectStateCrossTenantExplicit
-github.com/PithomLabs/miniapp-studio/server TestProjectStateLifecycle
-github.com/PithomLabs/miniapp-studio/server TestProjectStateResume
-github.com/PithomLabs/miniapp-studio/server TestReadyzDirtySchema
-github.com/PithomLabs/miniapp-studio/server TestReadyzSchemaGate
-github.com/PithomLabs/miniapp-studio/server TestRegisterCode
-github.com/PithomLabs/miniapp-studio/server TestRegisterWorkspace
-github.com/PithomLabs/miniapp-studio/server TestSenderAcksCancelWithoutProvisioning
-github.com/PithomLabs/miniapp-studio/server TestSenderAlreadyAssignedAdopts
-github.com/PithomLabs/miniapp-studio/server TestSenderAssignChain
-github.com/PithomLabs/miniapp-studio/server TestSenderAssignFreezesPromptAcrossAmbiguousRetry
-github.com/PithomLabs/miniapp-studio/server TestSenderAssignPassesModel
-github.com/PithomLabs/miniapp-studio/server TestSenderBusyRetriesSameID
-github.com/PithomLabs/miniapp-studio/server TestSenderCancelChain
-github.com/PithomLabs/miniapp-studio/server TestSenderCancelUnknownBuildAcks
-github.com/PithomLabs/miniapp-studio/server TestSenderContinueChain
-github.com/PithomLabs/miniapp-studio/server TestSenderContinueRequiresFrozenTurn
-github.com/PithomLabs/miniapp-studio/server TestSenderDefensiveBranches/assign_raced_retries
-github.com/PithomLabs/miniapp-studio/server TestSenderDefensiveBranches/desync_fails
-github.com/PithomLabs/miniapp-studio/server TestSenderDefensiveBranches/uncoded_conflict_fails
-github.com/PithomLabs/miniapp-studio/server TestSenderDefensiveBranches/undecodable_accept_adopts
-github.com/PithomLabs/miniapp-studio/server TestSenderExhaustsAttempts
-github.com/PithomLabs/miniapp-studio/server TestSenderFetchCompletionFailureKeepsBytes
-github.com/PithomLabs/miniapp-studio/server TestSenderFetchCompletionVerifies
-github.com/PithomLabs/miniapp-studio/server TestSenderFetchFailFast
-github.com/PithomLabs/miniapp-studio/server TestSenderFetchRoundTrip
-github.com/PithomLabs/miniapp-studio/server TestSenderFetchTamper
-github.com/PithomLabs/miniapp-studio/server TestSenderIndeterminateAssignReissuesWhenSessionless
-github.com/PithomLabs/miniapp-studio/server TestSenderIndeterminateContinueReissues
-github.com/PithomLabs/miniapp-studio/server TestSenderLifecycle
-github.com/PithomLabs/miniapp-studio/server TestSenderQuestionAnswerLoop
-github.com/PithomLabs/miniapp-studio/server TestSenderRestartResumesLoop
-github.com/PithomLabs/miniapp-studio/server TestSenderSettlementsStreamDispatchOutcomes
-github.com/PithomLabs/miniapp-studio/server TestSenderShutdownRequeuesWithoutBurn
-github.com/PithomLabs/miniapp-studio/server TestSenderSkipsDispatchForTerminalBuild
-github.com/PithomLabs/miniapp-studio/server TestSenderStaleReconcilesOnce
-github.com/PithomLabs/miniapp-studio/server TestSenderStaleTwiceFails
-github.com/PithomLabs/miniapp-studio/server TestSenderSweepRecoversOrphans
-github.com/PithomLabs/miniapp-studio/server TestSenderTenantIsolation
-github.com/PithomLabs/miniapp-studio/server TestSenderUnprovisionedGatewayWaits
-github.com/PithomLabs/miniapp-studio/server TestSenderWaitsWithoutBurning
-github.com/PithomLabs/miniapp-studio/server TestServiceInvocationTenantScoped
-github.com/PithomLabs/miniapp-studio/server TestSlackEventsAmbiguousActor
-github.com/PithomLabs/miniapp-studio/server TestSlackEventsChallenge
-github.com/PithomLabs/miniapp-studio/server TestSlackEventsIngestAndAnswer
-github.com/PithomLabs/miniapp-studio/server TestSlackEventsRefusals
-github.com/PithomLabs/miniapp-studio/server TestSubmitIntent
-github.com/PithomLabs/miniapp-studio/server TestSubmitIntentConcurrentSameKey
-github.com/PithomLabs/miniapp-studio/server TestSubmitPlan
-github.com/PithomLabs/miniapp-studio/server TestSubmitPlanBudgetFit
-github.com/PithomLabs/miniapp-studio/server TestSubmitPlanGrantStates
-github.com/PithomLabs/miniapp-studio/server TestValidateContractContinuity
-github.com/PithomLabs/miniapp-studio/server TestValidateParityStaticSubset/fail
-github.com/PithomLabs/miniapp-studio/server TestValidateParityStaticSubset/pass
-github.com/PithomLabs/miniapp-studio/server TestValidateRunDefault
-github.com/PithomLabs/miniapp-studio/server TestValidateRunFullBackend
-github.com/PithomLabs/miniapp-studio/server TestValidateRunJoin
-github.com/PithomLabs/miniapp-studio/spike TestApprovalDenySettlesTerminal
-github.com/PithomLabs/miniapp-studio/spike TestApprovalParkDecideResume
-github.com/PithomLabs/miniapp-studio/spike TestImportClassAInvoke
-github.com/PithomLabs/miniapp-studio/store TestApprovalPartialUnique
-github.com/PithomLabs/miniapp-studio/store TestArtifactBlobs
-github.com/PithomLabs/miniapp-studio/store TestArtifactEvidenceTablesReachAppRole
-github.com/PithomLabs/miniapp-studio/store TestAuditChainAppRoleChaining
-github.com/PithomLabs/miniapp-studio/store TestAuditChainAppRoleGucLessRefused
-github.com/PithomLabs/miniapp-studio/store TestAuditChainBackfillRefusesFork
-github.com/PithomLabs/miniapp-studio/store TestAuditChainConcurrentAppends
-github.com/PithomLabs/miniapp-studio/store TestAuditChainConcurrentTenants
-github.com/PithomLabs/miniapp-studio/store TestAuditChainCrossTenantIsolation
-github.com/PithomLabs/miniapp-studio/store TestAuditChainDetectsContentSwap
-github.com/PithomLabs/miniapp-studio/store TestAuditChainDetectsDelete
-github.com/PithomLabs/miniapp-studio/store TestAuditChainDetectsUpdate
-github.com/PithomLabs/miniapp-studio/store TestAuditChainEmpty
-github.com/PithomLabs/miniapp-studio/store TestAuditChainHappy
-github.com/PithomLabs/miniapp-studio/store TestAuditChainHeadMismatch
-github.com/PithomLabs/miniapp-studio/store TestAuditChainHeadMissing
-github.com/PithomLabs/miniapp-studio/store TestAuditChainHeadRollbackAtomic
-github.com/PithomLabs/miniapp-studio/store TestAuditChainLinkCarefulFork
-github.com/PithomLabs/miniapp-studio/store TestAuditChainLinkContentMismatch
-github.com/PithomLabs/miniapp-studio/store TestAuditChainLinkCrudeSecondRoot
-github.com/PithomLabs/miniapp-studio/store TestAuditChainLinkDuplicateHash
-github.com/PithomLabs/miniapp-studio/store TestAuditChainLinkInteriorDelete
-github.com/PithomLabs/miniapp-studio/store TestAuditChainLinkInversionPair
-github.com/PithomLabs/miniapp-studio/store TestAuditChainLinkInversionReversed
-github.com/PithomLabs/miniapp-studio/store TestAuditChainLinkInversionTwoPairs
-github.com/PithomLabs/miniapp-studio/store TestAuditChainLinkNullHole
-github.com/PithomLabs/miniapp-studio/store TestAuditChainLinkTipDeletion
-github.com/PithomLabs/miniapp-studio/store TestAuditChainLinkTrueReorder
-github.com/PithomLabs/miniapp-studio/store TestAuditChainPrologue
-github.com/PithomLabs/miniapp-studio/store TestAuditChainSameTxnMultiInsert
-github.com/PithomLabs/miniapp-studio/store TestAuditChainUpgrade64to65
-github.com/PithomLabs/miniapp-studio/store TestAuditChainWriterFailure
-github.com/PithomLabs/miniapp-studio/store TestAuditChainWriterLockOrder
-github.com/PithomLabs/miniapp-studio/store TestCascadeStaysInTenant
-github.com/PithomLabs/miniapp-studio/store TestCreateOnceNeverReplacesPassword
-github.com/PithomLabs/miniapp-studio/store TestCrossTenantReferenceRejected
-github.com/PithomLabs/miniapp-studio/store TestDirectSessionReadDenied
-github.com/PithomLabs/miniapp-studio/store TestFrameworkTablesReachableAsApp
-github.com/PithomLabs/miniapp-studio/store TestInTenantTxRollback
-github.com/PithomLabs/miniapp-studio/store TestLatestLifecyclePosition
-github.com/PithomLabs/miniapp-studio/store TestLifecycleReceiptCheckRefusal
-github.com/PithomLabs/miniapp-studio/store TestLifecycleReceiptDuplicateKey
-github.com/PithomLabs/miniapp-studio/store TestLifecycleReceiptMissing
-github.com/PithomLabs/miniapp-studio/store TestLifecycleReceiptTenantIsolation
-github.com/PithomLabs/miniapp-studio/store TestLookupNoResultCases
-github.com/PithomLabs/miniapp-studio/store TestMigrateDownRoundTrip
-github.com/PithomLabs/miniapp-studio/store TestMigrateIdempotent
-github.com/PithomLabs/miniapp-studio/store TestMigrateRequiresFramework
-github.com/PithomLabs/miniapp-studio/store TestMigrationDownUpBounded
-github.com/PithomLabs/miniapp-studio/store TestMigrationRefusesCrossTenantData
-github.com/PithomLabs/miniapp-studio/store TestPhaseARLSEnforced
-github.com/PithomLabs/miniapp-studio/store TestPoolDiscardsUnresettable
-github.com/PithomLabs/miniapp-studio/store TestPoolResetsTenantSetting
-github.com/PithomLabs/miniapp-studio/store TestPrivilegeParity
-github.com/PithomLabs/miniapp-studio/store TestPromotionBuildDeterministic
-github.com/PithomLabs/miniapp-studio/store TestPromotionChecksumMismatch
-github.com/PithomLabs/miniapp-studio/store TestPromotionConcurrentFreeze
-github.com/PithomLabs/miniapp-studio/store TestPromotionConflictPolicies
-github.com/PithomLabs/miniapp-studio/store TestPromotionExcludesWebauthn
-github.com/PithomLabs/miniapp-studio/store TestPromotionImportIdempotent
-github.com/PithomLabs/miniapp-studio/store TestPromotionPreflight
-github.com/PithomLabs/miniapp-studio/store TestPromotionRehearsalDocker
-github.com/PithomLabs/miniapp-studio/store TestPromotionResumeAfterInterruption
-github.com/PithomLabs/miniapp-studio/store TestPromotionTenantIsolation
-github.com/PithomLabs/miniapp-studio/store TestProvisionIdempotent
-github.com/PithomLabs/miniapp-studio/store TestRLSEnable000016
-github.com/PithomLabs/miniapp-studio/store TestRoleAttributes
-github.com/PithomLabs/miniapp-studio/store TestSameTenantReferenceAccepted
-github.com/PithomLabs/miniapp-studio/store TestSaveGetLifecycleReceipt
-github.com/PithomLabs/miniapp-studio/store TestSessionExpiryBounds
-github.com/PithomLabs/miniapp-studio/store TestSessionLifecycle
-github.com/PithomLabs/miniapp-studio/store TestSessionRejectsUnprovisioned
-github.com/PithomLabs/miniapp-studio/store TestStudioLookupSetRepair
-github.com/PithomLabs/miniapp-studio/store TestTenantContextRequired
-github.com/PithomLabs/miniapp-studio/store TestTenantIsolation
-github.com/PithomLabs/miniapp-studio/store TestTenantWriteChecked
-github.com/PithomLabs/miniapp-studio/store TestWorkloadDefinerOnlyDB
-github.com/PithomLabs/miniapp-studio/store TestWorkloadRefusedDB
-github.com/PithomLabs/miniapp-studio/store TestWorkloadRoundTripDB
-github.com/PithomLabs/miniapp-studio/store TestWorkloadSpoofDB
-github.com/PithomLabs/miniapp-studio/store TestWorkloadTenantBindingDB
+github.com/PithomLabs/miniapp-studio/pgutil TestGoldenSchemaEquivalence
 github.com/PithomLabs/miniapp-studio/testdb TestGrantRefusesNonRunDB
 github.com/PithomLabs/miniapp-studio/testdb TestRunDSNRejectsUnapprovedChild
 github.com/PithomLabs/miniapp-studio/testdb TestRunDSNSingleton
-github.com/PithomLabs/miniapp-studio/tools TestActivityList
-github.com/PithomLabs/miniapp-studio/tools TestActivityListExclude
-github.com/PithomLabs/miniapp-studio/tools TestActivityListSurvivesStreamPollFlood
-github.com/PithomLabs/miniapp-studio/tools TestActivityScrubbing
-github.com/PithomLabs/miniapp-studio/tools TestAgentAckDenials
-github.com/PithomLabs/miniapp-studio/tools TestAgentAssignmentStatus
-github.com/PithomLabs/miniapp-studio/tools TestAgentClaimNoWork
-github.com/PithomLabs/miniapp-studio/tools TestAgentClaimRound
-github.com/PithomLabs/miniapp-studio/tools TestAgentClaimSameKey
-github.com/PithomLabs/miniapp-studio/tools TestAgentClaimSingleWinnerDistinctKeys
-github.com/PithomLabs/miniapp-studio/tools TestAgentClaimSkipsGatewayOwned
-github.com/PithomLabs/miniapp-studio/tools TestAgentContentScrubbedOnRead
-github.com/PithomLabs/miniapp-studio/tools TestAgentFencingReclaim
-github.com/PithomLabs/miniapp-studio/tools TestAgentHeartbeatCancelAck
-github.com/PithomLabs/miniapp-studio/tools TestAgentPostExpirySelfRenew
-github.com/PithomLabs/miniapp-studio/tools TestAgentProgressRound
-github.com/PithomLabs/miniapp-studio/tools TestAgentSubmitDenials
-github.com/PithomLabs/miniapp-studio/tools TestAgentSubmitLifecycle
-github.com/PithomLabs/miniapp-studio/tools TestAgentSubmitRedelivery
-github.com/PithomLabs/miniapp-studio/tools TestAllToolsDenyUnauthorized
-github.com/PithomLabs/miniapp-studio/tools TestAllToolsRejectMalformed
-github.com/PithomLabs/miniapp-studio/tools TestAnswerAfterCancelRefused
-github.com/PithomLabs/miniapp-studio/tools TestAnswerAnswerConcurrency
-github.com/PithomLabs/miniapp-studio/tools TestAnswerFreezesNextTurn
-github.com/PithomLabs/miniapp-studio/tools TestAnswerYieldConcurrency
-github.com/PithomLabs/miniapp-studio/tools TestAppCRUD
-github.com/PithomLabs/miniapp-studio/tools TestArtifactDecideNotRegistered
-github.com/PithomLabs/miniapp-studio/tools TestArtifactStatus
-github.com/PithomLabs/miniapp-studio/tools TestArtifactVerifyEnvelopeAppBinding
-github.com/PithomLabs/miniapp-studio/tools TestArtifactVerifyMissingInputs
-github.com/PithomLabs/miniapp-studio/tools TestArtifactVerifyNegatives
-github.com/PithomLabs/miniapp-studio/tools TestArtifactVerifyTamperedBlob
-github.com/PithomLabs/miniapp-studio/tools TestArtifactVerifyValid
-github.com/PithomLabs/miniapp-studio/tools TestAuthorizationAnswerDecides
-github.com/PithomLabs/miniapp-studio/tools TestBuildCreateDefaultModelEmpty
-github.com/PithomLabs/miniapp-studio/tools TestBuildCreateRejectsBadModel
-github.com/PithomLabs/miniapp-studio/tools TestBuildCreateStoresModel
-github.com/PithomLabs/miniapp-studio/tools TestBuildLifecycle
-github.com/PithomLabs/miniapp-studio/tools TestBuildPacketIsolation
-github.com/PithomLabs/miniapp-studio/tools TestBuildPacketRoundTrip
-github.com/PithomLabs/miniapp-studio/tools TestBuildPacketTruncation
-github.com/PithomLabs/miniapp-studio/tools TestBuildPacketUnknownBuild
-github.com/PithomLabs/miniapp-studio/tools TestBuildProvisionAttachAndRetry
-github.com/PithomLabs/miniapp-studio/tools TestBuildProvisionDigestDriftRefuses
-github.com/PithomLabs/miniapp-studio/tools TestBuildProvisionEchoesDigest
-github.com/PithomLabs/miniapp-studio/tools TestBuildProvisionFlow
-github.com/PithomLabs/miniapp-studio/tools TestBuildProvisionInspectionErrorFailsClosed
-github.com/PithomLabs/miniapp-studio/tools TestBuildProvisionPreservesHealthyService
-github.com/PithomLabs/miniapp-studio/tools TestBuildProvisionRefusals
-github.com/PithomLabs/miniapp-studio/tools TestBuildProvisionSerializesAcrossSessions
-github.com/PithomLabs/miniapp-studio/tools TestBuildProvisionServicePinned
-github.com/PithomLabs/miniapp-studio/tools TestBuildProvisionUnconfigured
-github.com/PithomLabs/miniapp-studio/tools TestBuildProvisionUnhealthyFailsClosed
-github.com/PithomLabs/miniapp-studio/tools TestBuildUpgradeIdleReplaces
-github.com/PithomLabs/miniapp-studio/tools TestBuildUpgradeLiveRefuses
-github.com/PithomLabs/miniapp-studio/tools TestBuildUpgradeRefusals
-github.com/PithomLabs/miniapp-studio/tools TestBundleClaimCoherentOrNothing
-github.com/PithomLabs/miniapp-studio/tools TestBundleClaimLogsFetchRows
-github.com/PithomLabs/miniapp-studio/tools TestBundleReclaimRedrivesFetch
-github.com/PithomLabs/miniapp-studio/tools TestCommandsLogged
-github.com/PithomLabs/miniapp-studio/tools TestConnectorsList
-github.com/PithomLabs/miniapp-studio/tools TestConnectorsListUnconfigured
-github.com/PithomLabs/miniapp-studio/tools TestConversationCrossTenant
-github.com/PithomLabs/miniapp-studio/tools TestConversationFlow
-github.com/PithomLabs/miniapp-studio/tools TestConversationToolsAudited
-github.com/PithomLabs/miniapp-studio/tools TestCustomAttest
-github.com/PithomLabs/miniapp-studio/tools TestCustomAttestUnconfigured
-github.com/PithomLabs/miniapp-studio/tools TestDeployCollisionTriesCandidates
-github.com/PithomLabs/miniapp-studio/tools TestDeployCrossTenant
-github.com/PithomLabs/miniapp-studio/tools TestDeployFailureRecorded
-github.com/PithomLabs/miniapp-studio/tools TestDeployProvisionFlow
-github.com/PithomLabs/miniapp-studio/tools TestDeployProvisionRequiresSpec
-github.com/PithomLabs/miniapp-studio/tools TestDeployRetire
-github.com/PithomLabs/miniapp-studio/tools TestDeployStatusReconciles
-github.com/PithomLabs/miniapp-studio/tools TestDeployStatusTransientKeepsRow
-github.com/PithomLabs/miniapp-studio/tools TestDeployUnconfigured
-github.com/PithomLabs/miniapp-studio/tools TestIngestCrossTenant
-github.com/PithomLabs/miniapp-studio/tools TestIngestDefensiveTurnBranch
-github.com/PithomLabs/miniapp-studio/tools TestIngestDuplicatesAndTerminalAbsorb
-github.com/PithomLabs/miniapp-studio/tools TestIngestUnknownAndArtifacts
-github.com/PithomLabs/miniapp-studio/tools TestIngestYieldOnAssignedParks
-github.com/PithomLabs/miniapp-studio/tools TestLoadV4SourceMessages
-github.com/PithomLabs/miniapp-studio/tools TestLoadV4SourceMessagesCrossTenant
-github.com/PithomLabs/miniapp-studio/tools TestMessageSendAssignCarriesMessageID
-github.com/PithomLabs/miniapp-studio/tools TestQuestionAnswerRound
-github.com/PithomLabs/miniapp-studio/tools TestSpecSaveGet
-github.com/PithomLabs/miniapp-studio/tools TestSpecSaveRefusesV4
-github.com/PithomLabs/miniapp-studio/tools TestSpecValidateTool
-github.com/PithomLabs/miniapp-studio/tools TestStaleProvisioningRetry
-github.com/PithomLabs/miniapp-studio/tools TestTerminalEventOnAssignedCloses
-github.com/PithomLabs/miniapp-studio/tools TestTerminalWhileWaitingExpiresQuestion
-github.com/PithomLabs/miniapp-studio/tools TestWritePathCanariesAreSanitized
-github.com/PithomLabs/miniapp-studio/tools TestYieldSupersedes
-github.com/PithomLabs/miniapp-studio/w1pilot TestBootstrapMigratesAppDataSource
-github.com/PithomLabs/miniapp-studio/w1pilot TestDecideStepCoherence
-github.com/PithomLabs/miniapp-studio/w1pilot TestPilotConcurrentDoubleCancel
-github.com/PithomLabs/miniapp-studio/w1pilot TestPilotProcessKill
-github.com/PithomLabs/miniapp-studio/w1pilot TestPilotRedelivery
-github.com/PithomLabs/miniapp-studio/w1pilot TestPilotRestartRecovery
-github.com/PithomLabs/miniapp-studio/w1pilot TestPilotSignalAfterTimeout
-github.com/PithomLabs/miniapp-studio/w1pilot TestPilotTenantIsolation
-github.com/PithomLabs/miniapp-studio/w1pilot TestPilotThreeWaits
-github.com/PithomLabs/miniapp-studio/w1pilot TestPilotTimeoutAndCancel
-github.com/PithomLabs/miniapp-studio/w1pilot TestPilotVersionDraining
-
-# CLASS (11) [expect: toolchain image miniapp-phase-d-toolchain:local absent]
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonCanary
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonConformance
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonConformanceMissingExport
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonEnvScrub
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonFSConfinement
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonFailingRun
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonPidsCap
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonSecretRedaction
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonTimeoutCleanup
-github.com/PithomLabs/miniapp-studio/sandbox TestDaemonValidRun
-github.com/PithomLabs/miniapp-studio/sandbox TestToolchainImageContent
 
