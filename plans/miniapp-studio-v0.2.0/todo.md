@@ -169,7 +169,7 @@ Verdict: V3 adopted; G0 done; G1-01..11 + F1–F10 + R-05 LANDED; G2-01 + R-01/R
 - [ ] V0-G4-04 Deploy binding audit + first-boot verify [agent] — V3 NEW (deploy bundle/releaser exist; no exact-API binding yet).
 - [ ] V0-G4-05 Rolling update + rollback [agent] — V3 NEW (not implemented).
 - [ ] V0-G4-06 Drain/shutdown + teardown/decommission [agent] — V3 NEW (generic t1 drain exists; no teardown).
-- [ ] V0-G4-07 GAP-4 Machine egress resolution [agent] — V3 NEW (no resolution record).
+- [x] V0-G4-07 GAP-4 Machine egress resolution [agent] — LANDED as resolution + fail-closed admission (Sprites: owned NetworkPolicy validation/default-deny at adapter + provision-time application; Machines/local: egress-restricted workloads REJECTED at admission, no enforceable point exists; EX-05 registry gap narrowed, still bounded-gap ->G6, honestly not enforced; evidence g407-egress-v1.log; fly/admit/policy suites PASS).
 - [ ] V0-G5-01 PG19 lane — REMOVED FROM SCOPE [owner decision] — V3 NEW (PG18-only for v0.2.0; PG19 deferred post-v0.2.0; ID retained for traceability, no work).
 - [ ] V0-G5-02 PG18 lane hardening + pins [agent] — lane + pins live (dev:test Docker PG18, countcheck pins); formal card acceptance remains.
 - [ ] V0-G5-03 Doc REPLACE batch [agent + owner TB-v2 approval] — README, SKILLS, GUIDELINES §2, PROTOCOL, dev-contract, TB policy v2 track.
