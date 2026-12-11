@@ -193,6 +193,8 @@ were retired in v0.2.0 G0.
 - [docs/architecture/ex-traceability.md](docs/architecture/ex-traceability.md) — generated LC×EX and Twelve-Factor×EX matrices
 - [docs/architecture/growth-gate-template.md](docs/architecture/growth-gate-template.md) — Framework Growth Gate proposal template
 - [framework-contract/v0.2.0.json](framework-contract/v0.2.0.json) — generated release-contract candidate manifest (freeze is G6)
+- [docs/release-v0.2.0.md](docs/release-v0.2.0.md) — v0.2.0 release notes, ops pointers, v1→v0.2.0 migration guide
+- [docs/architecture/freeze-guidance.md](docs/architecture/freeze-guidance.md) — freeze policy, change classes, agent workflow
 - [docs/dev-contract.md](docs/dev-contract.md) — database-backed development contract
 - [docs/adr/](docs/adr/) — architecture decision records (incl. `kernel/0001-txpolicy-cancel-authz.md`)
 - [docs/roadmap-2026-11-25.md](docs/roadmap-2026-11-25.md) — historical phase roadmap snapshot

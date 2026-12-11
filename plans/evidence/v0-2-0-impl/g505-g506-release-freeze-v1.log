@@ -1,0 +1,40 @@
+# G5-05/G5-06 release docs + freeze guidance — evidence v1
+
+Base: 042735f (G5-03 follow-up). Bundled per Prompt23 batching.
+
+## Delivered
+
+- docs/release-v0.2.0.md (G5-05): release notes by milestone
+  (framework-only posture, contracts, kernel, Effects,
+  credentials, EX registry, catalog honesty, G4 lifecycle,
+  one-shot DEFER, Skills generation, manifest-candidate status),
+  ops pointers table (every entry a real task target), migration
+  guide (retired surfaces, PG18-only, forced RLS bootstrap order,
+  manifest role/target/egress/one-shot declarations, credential
+  custody, tightening classes, skills regen), honest limitations
+  (EX-05 Machine gap, hosted NOT RUN, TB-v2 draft status, charter
+  amendment pending G5-07).
+- docs/architecture/freeze-guidance.md (G5-06): freeze boundary
+  contents, framework:check composition + fail-closed semantics,
+  V3 §26.5 change-class table verbatim in effect, tightening/
+  deprecation rules, seven-step coding-agent workflow (V3 §27.1
+  condensed), missing-Capability escalation via Growth Gate.
+- plans/prompt82/capability.md: alignment note prepended
+  (normative artifacts named: catalog/registry/manifest; v2-era
+  conflicts resolve to V3/canonical artifacts). Design body
+  otherwise untouched (historical source).
+- README docs index: release + freeze-guidance entries added.
+
+## Tests (observed PASS)
+
+- task dev:test:scripts PASS (instruction-drift guard green over
+  new/edited docs — no banned claims introduced).
+- task skills:check PASS (no drift; docs batch touched no skill
+  bindings).
+- No code changes in this batch — suites beyond scripts not
+  rerun per risk-based discipline; full gate at G5 acceptance.
+
+## Status
+
+G5-05 + G5-06 COMPLETE. Remaining G5: E-1/E-2 hardening,
+G5-07 manifest/charter prep, acceptance + pre-G6 checkpoint.
