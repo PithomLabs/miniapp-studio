@@ -48,6 +48,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/ids"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
@@ -558,6 +559,12 @@ func (e *Executor) StartDetached(ctx context.Context, tenant, targetName string,
 	if err != nil {
 		return "", timeoutOr(ctx, err)
 	}
+	// G2-06: arm tenant GUC before startInTx statements (the
+	// detached path previously relied on caller-tx arming).
+	if err := setupTx(ctx, tx, e.pol, tenant); err != nil {
+		_ = tx.Rollback(ctx)
+		return "", timeoutOr(ctx, err)
+	}
 	committed := false
 	defer func() {
 		if !committed {
@@ -578,8 +585,10 @@ func (e *Executor) StartDetached(ctx context.Context, tenant, targetName string,
 		// Ambiguous commit: reconcile by intake (same v3 rule as
 		// commands — commit-won returns the ref as SUCCESS).
 		var stored string
-		rerr := e.pool.QueryRow(context.Background(), `SELECT fingerprint FROM miniapp_job_intake
+		rerr := pgutil.InTenantTx(context.Background(), e.pool, tenant, func(tx pgx.Tx) error {
+			return tx.QueryRow(context.Background(), `SELECT fingerprint FROM miniapp_job_intake
 WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`, tenant, targetName, key).Scan(&stored)
+		})
 		if rerr == nil && stored == fp {
 			return ref, nil
 		}

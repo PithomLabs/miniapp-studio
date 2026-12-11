@@ -51,6 +51,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
@@ -58,6 +59,7 @@ import (
 	"github.com/PithomLabs/miniapp-studio/kernel/audit"
 	"github.com/PithomLabs/miniapp-studio/kernel/authz"
 	"github.com/PithomLabs/miniapp-studio/kernel/journal"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/runtime/execa"
 	"github.com/PithomLabs/miniapp-studio/runtime/fx"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/ids"
@@ -560,9 +562,11 @@ func (h *Host) subscribedUnion(op string) map[string]bool {
 func (h *Host) resolvePinned(ctx context.Context, op, tenant, id string) (boundFlow, error) {
 	var pin int
 	var recorded string
-	err := h.pool.QueryRow(ctx, `SELECT callee_version, callee_def_fp FROM miniapp_job_intake
+	err := pgutil.InTenantTx(ctx, h.pool, tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT callee_version, callee_def_fp FROM miniapp_job_intake
 WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`,
-		tenant, op, id).Scan(&pin, &recorded)
+			tenant, op, id).Scan(&pin, &recorded)
+	})
 	if err != nil {
 		return boundFlow{}, fmt.Errorf("execb: flow %q has no intake (Start-only ingress): %w", op, err)
 	}
@@ -572,9 +576,14 @@ WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`,
 	}
 	want := b.manifest.Fingerprint
 	if recorded == "" {
-		tag, err := h.pool.Exec(ctx, `UPDATE miniapp_job_intake SET callee_def_fp = $1
+		var tag pgconn.CommandTag
+		err := pgutil.InTenantTx(ctx, h.pool, tenant, func(tx pgx.Tx) error {
+			var err error
+			tag, err = tx.Exec(ctx, `UPDATE miniapp_job_intake SET callee_def_fp = $1
 WHERE tenant_id = $2 AND operation = $3 AND logical_key = $4 AND callee_def_fp = ''`,
-			want, tenant, op, id)
+				want, tenant, op, id)
+			return err
+		})
 		if err != nil {
 			return boundFlow{}, err
 		}
@@ -582,9 +591,11 @@ WHERE tenant_id = $2 AND operation = $3 AND logical_key = $4 AND callee_def_fp =
 			return b, nil // pinned on first sight
 		}
 		// Lost the pin race: re-read and enforce.
-		if err := h.pool.QueryRow(ctx, `SELECT callee_def_fp FROM miniapp_job_intake
+		if err := pgutil.InTenantTx(ctx, h.pool, tenant, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT callee_def_fp FROM miniapp_job_intake
 WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`,
-			tenant, op, id).Scan(&recorded); err != nil {
+				tenant, op, id).Scan(&recorded)
+		}); err != nil {
 			return boundFlow{}, err
 		}
 	}
@@ -673,9 +684,11 @@ func (h *Host) prepareStep(sctx tdurable.StepCtx, op string, b boundFlow, idx in
 	// Start-gated so always present; multi-instance safe because
 	// read, never stashed).
 	var principal string
-	err = h.pool.QueryRow(sctx.Ctx, `SELECT initiated_by FROM miniapp_job_intake
+	err = pgutil.InTenantTx(sctx.Ctx, h.pool, sctx.Tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(sctx.Ctx, `SELECT initiated_by FROM miniapp_job_intake
 WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`,
-		sctx.Tenant, op, key).Scan(&principal)
+			sctx.Tenant, op, key).Scan(&principal)
+	})
 	if err != nil {
 		return nil, tdurable.StepOut{}, false, fmt.Errorf("execb: flow %q has no intake (Start-only ingress): %w", op, err)
 	}
@@ -725,7 +738,7 @@ func (h *Host) siteRecorded(ctx context.Context, fc *flowStepCtx, s sdk.SiteExpe
 	switch s.Verb {
 	case "Load", "Tx":
 		stepID := flowStepID(fc.tenant, fc.op, fc.key, s.Name)
-		_, found, err := readMarker(ctx, h.pool, stepID)
+		_, found, err := readMarker(ctx, h.pool, fc.tenant, stepID)
 		return found, err
 	case "Effect":
 		// Effects journal (K5), they don't mark: behind-pointer
@@ -753,7 +766,7 @@ func (h *Host) currentRecorded(ctx context.Context, fc *flowStepCtx, s sdk.SiteE
 	switch s.Verb {
 	case "Load", "Tx":
 		stepID := flowStepID(fc.tenant, fc.op, fc.key, s.Name)
-		raw, found, err := readMarker(ctx, h.pool, stepID)
+		raw, found, err := readMarker(ctx, h.pool, fc.tenant, stepID)
 		return found, raw, err
 	case "Effect":
 		// No fast path: re-invoke unconditionally. A CONFIRMED
@@ -1022,7 +1035,7 @@ func (h *Host) corrupt(op, key, site, why string) error {
 func (h *Host) sleepPark(fc *flowStepCtx, site string, d time.Duration) error {
 	stepID := flowStepID(fc.tenant, fc.op, fc.key, site)
 	ctx := fc.ctx
-	raw, found, err := readMarker(ctx, h.pool, stepID)
+	raw, found, err := readMarker(ctx, h.pool, fc.tenant, stepID)
 	if err != nil {
 		return err
 	}
@@ -1064,9 +1077,12 @@ func (h *Host) sleepPark(fc *flowStepCtx, site string, d time.Duration) error {
 		DurationNanos int64  `json:"duration_ns"`
 		Due           string `json:"due"`
 	}{int64(d), due.Format(time.RFC3339Nano)})
-	if _, err := h.pool.Exec(ctx, `INSERT INTO miniapp_step_markers
+	if err := pgutil.InTenantTx(ctx, h.pool, fc.tenant, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO miniapp_step_markers
 (step_id, tenant, operation, result, schema_id) VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT DO NOTHING`, stepID, fc.tenant, fc.op, raw, markerSchema); err != nil {
+ON CONFLICT DO NOTHING`, stepID, fc.tenant, fc.op, raw, markerSchema)
+		return err
+	}); err != nil {
 		return err
 	}
 	CompleteStep(ctx, h.k6, key)
@@ -1098,15 +1114,17 @@ func (h *Host) runFlowReturn(sctx tdurable.StepCtx, op string, b boundFlow) (tdu
 	// length defs record the return under positional names) —
 	// OutputFor reads the marker, never the T1 record.
 	retID := flowStepID(sctx.Tenant, op, key, returnSiteName)
-	if raw, found, err := readMarker(sctx.Ctx, h.pool, retID); err != nil {
+	if raw, found, err := readMarker(sctx.Ctx, h.pool, sctx.Tenant, retID); err != nil {
 		return tdurable.StepOut{}, err
 	} else if found {
 		return tdurable.StepOut{Result: raw}, nil
 	}
 	var principal string
-	err = h.pool.QueryRow(sctx.Ctx, `SELECT initiated_by FROM miniapp_job_intake
+	err = pgutil.InTenantTx(sctx.Ctx, h.pool, sctx.Tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(sctx.Ctx, `SELECT initiated_by FROM miniapp_job_intake
 WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`,
-		sctx.Tenant, op, key).Scan(&principal)
+			sctx.Tenant, op, key).Scan(&principal)
+	})
 	if err != nil {
 		return tdurable.StepOut{}, fmt.Errorf("execb: flow %q has no intake: %w", op, err)
 	}
@@ -1150,9 +1168,12 @@ WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`,
 	// tx): crash between ⟹ marker present, record absent ⟹ the
 	// re-run short-circuits above (same bytes — deterministic
 	// postlude; first-wins on conflict).
-	if _, err := h.pool.Exec(sctx.Ctx, `INSERT INTO miniapp_step_markers
+	if err := pgutil.InTenantTx(sctx.Ctx, h.pool, sctx.Tenant, func(tx pgx.Tx) error {
+		_, err := tx.Exec(sctx.Ctx, `INSERT INTO miniapp_step_markers
 (step_id, tenant, operation, result, schema_id) VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT DO NOTHING`, retID, sctx.Tenant, op, enc, markerSchema); err != nil {
+ON CONFLICT DO NOTHING`, retID, sctx.Tenant, op, enc, markerSchema)
+		return err
+	}); err != nil {
 		return tdurable.StepOut{}, err
 	}
 	return tdurable.StepOut{Result: enc}, nil
@@ -1162,7 +1183,7 @@ ON CONFLICT DO NOTHING`, retID, sctx.Tenant, op, enc, markerSchema); err != nil 
 // truth — survives mixed-length record aliasing; absent ⟹ the
 // return never ran).
 func (h *Host) OutputFor(ctx context.Context, tenant, op, key string) ([]byte, bool, error) {
-	return readMarker(ctx, h.pool, flowStepID(tenant, op, key, returnSiteName))
+	return readMarker(ctx, h.pool, tenant, flowStepID(tenant, op, key, returnSiteName))
 }
 
 // DriveFlow resumes one workflow through the facade wrapper
@@ -1268,9 +1289,12 @@ func (w *FlowWorker) Work(ctx context.Context, job *river.Job[execa.FlowArgs]) e
 	args := job.Args
 	var fp, initiatedBy string
 	var pinned int
-	err := w.pool.QueryRow(ctx, `SELECT fingerprint, initiated_by, callee_version FROM miniapp_job_intake
+	// G2-06: intake gate under RLS (armed tenant tx).
+	err := pgutil.InTenantTx(ctx, w.pool, args.Tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT fingerprint, initiated_by, callee_version FROM miniapp_job_intake
 WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`,
-		args.Tenant, args.Operation, args.Key).Scan(&fp, &initiatedBy, &pinned)
+			args.Tenant, args.Operation, args.Key).Scan(&fp, &initiatedBy, &pinned)
+	})
 	if err != nil {
 		return river.JobCancel(fmt.Errorf("execb: no intake for %s/%s (Start-only ingress)", args.Operation, args.Key))
 	}

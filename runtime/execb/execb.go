@@ -23,6 +23,7 @@ import (
 	"github.com/PithomLabs/miniapp-studio/kernel/audit"
 	"github.com/PithomLabs/miniapp-studio/kernel/authz"
 	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/runtime/execa"
 	"github.com/PithomLabs/miniapp-studio/runtime/fx"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/agglock"
@@ -421,6 +422,9 @@ func (h *Host) invokeLocked(ctx context.Context, tenant string, agg sdk.Aggregat
 	if err != nil {
 		return err
 	}
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", tenant); err != nil {
+		return err
+	}
 	committed := false
 	defer func() {
 		if !committed {
@@ -524,10 +528,14 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[execa.JobArgs]) error 
 	var fp, initiatedBy string
 	var pinned int
 	var shape *string
-	err := w.pool.QueryRow(ctx, `SELECT fingerprint, initiated_by, callee_version, input_shape
+	// G2-06: intake gate reads under RLS (armed tenant tx);
+	// a wrong-tenant claim finds no row and cancels below.
+	err := pgutil.InTenantTx(ctx, w.pool, args.Tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT fingerprint, initiated_by, callee_version, input_shape
 FROM miniapp_job_intake
 WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`,
-		args.Tenant, args.Operation, args.Key).Scan(&fp, &initiatedBy, &pinned, &shape)
+			args.Tenant, args.Operation, args.Key).Scan(&fp, &initiatedBy, &pinned, &shape)
+	})
 	if err != nil {
 		return river.JobCancel(fmt.Errorf("execb: no intake for %s/%s (Start-only ingress)", args.Operation, args.Key))
 	}

@@ -205,7 +205,7 @@ func (h *Host) loadVerb(ctx context.Context, tenant, op, jobKey, site string, re
 	case StepRecorded:
 		// F-04: replay compares recorded-vs-current result
 		// shape (same deploy-skew semantics as inputs).
-		if herr := h.checkMarkerReplay(ctx, stepID, fv); herr != nil {
+		if herr := h.checkMarkerReplay(ctx, tenant, stepID, fv); herr != nil {
 			return nil, herr
 		}
 		return claim.Recorded, nil
@@ -250,7 +250,7 @@ func (h *Host) loadVerb(ctx context.Context, tenant, op, jobKey, site string, re
 		markerSchema, resultShapeOf(out)); rerr != nil {
 		return nil, rerr
 	} else if !mine {
-		if herr := h.checkMarkerReplay(workCtx, stepID, fv); herr != nil {
+		if herr := h.checkMarkerReplay(workCtx, tenant, stepID, fv); herr != nil {
 			return nil, herr
 		}
 		return rec, nil
@@ -282,7 +282,7 @@ func (h *Host) txVerb(ctx context.Context, tenant, principal, op, jobKey, site s
 	case StepRecorded:
 		// F-04: replay compares recorded-vs-current result
 		// shape (same deploy-skew semantics as inputs).
-		if herr := h.checkMarkerReplay(ctx, stepID, fv); herr != nil {
+		if herr := h.checkMarkerReplay(ctx, tenant, stepID, fv); herr != nil {
 			return nil, herr
 		}
 		return claim.Recorded, nil
@@ -344,7 +344,7 @@ func (h *Host) txVerb(ctx context.Context, tenant, principal, op, jobKey, site s
 		markerSchema, resultShapeOf(out)); rerr != nil {
 		return nil, rerr
 	} else if !mine {
-		if herr := h.checkMarkerReplay(workCtx, stepID, fv); herr != nil {
+		if herr := h.checkMarkerReplay(workCtx, tenant, stepID, fv); herr != nil {
 			return nil, herr
 		}
 		return rec, nil
@@ -363,8 +363,8 @@ func (h *Host) txVerb(ctx context.Context, tenant, principal, op, jobKey, site s
 // the recorded result shape must consumer-match the current
 // fn OUT type, else hold (deploy skew — align or migrate).
 // NULL/unrecorded shapes grandfather (pre-enforcement rows).
-func (h *Host) checkMarkerReplay(ctx context.Context, stepID string, fv reflect.Value) error {
-	shape, err := readMarkerShape(ctx, h.pool, stepID)
+func (h *Host) checkMarkerReplay(ctx context.Context, tenant, stepID string, fv reflect.Value) error {
+	shape, err := readMarkerShape(ctx, h.pool, tenant, stepID)
 	if err != nil {
 		return err
 	}

@@ -72,6 +72,12 @@
     "sha256": "fc8abb60368bda981b2e308910e65ae9fd4c7875e598457a85f21a0bbe891cad"
   },
   {
+    "module": "execa",
+    "version": 7,
+    "name": "rls",
+    "sha256": "4548c5e04317dc6149acee8edf423ac19266c4701e15b3510220e450ac08e20b"
+  },
+  {
     "module": "execb",
     "version": 1,
     "name": "step_markers",
@@ -106,5 +112,11 @@
     "version": 6,
     "name": "marker_shapes",
     "sha256": "b1f18022b4214e086a26813713ce62032a654a5c6ba6afcaccbe1a2c04669af0"
+  },
+  {
+    "module": "execb",
+    "version": 7,
+    "name": "rls",
+    "sha256": "679ae91b345885660f005165833e771a2582b42e989947645057a1272fc55f1e"
   }
 ]

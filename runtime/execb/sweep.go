@@ -56,6 +56,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	t1river "github.com/PithomLabs/miniapp-studio/t1/river"
 )
 
@@ -201,6 +202,14 @@ func (w *SweepWorker) Work(ctx context.Context, job *river.Job[SweepArgs]) error
 type expiryCand struct{ tenant, op, id string }
 
 // dueExpiries lists due business deadlines over waiting rows.
+//
+// G2-06 note: this system-wide sweep scan remains bare-pool
+// until step 4 lands the SECURITY DEFINER candidate function
+// (dedicated NOLOGIN owner, EXECUTE-only to the app role) —
+// under forced RLS with an app-role pool it returns zero rows
+// (fail-closed: deadlines hold rather than leaking), so the
+// interim state is safe-direction. Do not "fix" by adding
+// BYPASSRLS or an unarmed scan with tenant predicates faked.
 func (w *SweepWorker) dueExpiries(ctx context.Context, now time.Time) ([]expiryCand, error) {
 	rows, err := w.host.pool.Query(ctx, `SELECT e.tenant_id, e.operation, e.flow_key
 FROM miniapp_wait_expiries e
@@ -226,9 +235,14 @@ LIMIT $2`, now, SweepBatchLimit)
 // (read-only — scanners never pin; resolvePinned pins on turns).
 func (h *Host) versionServable(ctx context.Context, op, tenant, id string) bool {
 	var pin int
-	if err := h.pool.QueryRow(ctx, `SELECT callee_version FROM miniapp_job_intake
+	// G2-06: per-candidate probe under RLS — tenant is known
+	// per candidate row, so arm per-candidate (the sweep scan
+	// itself goes through the step-4 definer function).
+	if err := pgutil.InTenantTx(ctx, h.pool, tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT callee_version FROM miniapp_job_intake
 WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`,
-		tenant, op, id).Scan(&pin); err != nil {
+			tenant, op, id).Scan(&pin)
+	}); err != nil {
 		return false
 	}
 	_, ok := h.flowVersion(op, pin)

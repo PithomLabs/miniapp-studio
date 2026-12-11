@@ -1,0 +1,62 @@
+# G2-06 Step 3: execa+execb forced RLS — evidence v1
+
+Base: f925dee (vision/v02-impl, after fx step 2)
+Design: plans/prompt82/g206-forced-rls-design.md §4.3
+
+## Migrations
+
+- execa 000007_rls.sql: ENABLE+FORCE+tenant_isolation on
+  miniapp_command_results, miniapp_job_intake,
+  miniapp_start_attribution, miniapp_exec_refs (tenant_id).
+- execb 000007_rls.sql: same on miniapp_step_markers
+  (tenant), miniapp_delivery_identities,
+  miniapp_approval_bindings, miniapp_version_adoptions,
+  miniapp_wait_expiries, miniapp_approval_accepts
+  (tenant_id). DROP-IF-EXISTS guards for MigrateTestDB
+  re-application on shared test DBs.
+- Registered in execa/execb schema.go (Schema + MigrateTestDB
+  lists) and runtime/migrate manifest.json (execa v7, execb
+  v7 sha256-pinned entries, deliberate).
+
+## Rewiring
+
+execa (smallest chain): StartDetached now arms setupTx
+(GUC+timeouts) before startInTx — previously the one unarmed
+tx; reconcile (execa.go) and commit-ambiguity read
+(start.go) wrapped in pgutil.InTenantTx. Everything else
+already GUC-armed via setupTx.
+
+execb: readMarker/readMarkerShape signatures thread tenant
+(bodies InTenantTx-wrapped; callers: ClaimStep key.Tenant,
+recordMarker tenant param, flow fc.tenant/sctx.Tenant/
+OutputFor tenant, adopt tenant, wait fc.tenant);
+checkMarkerReplay threads tenant (4 callers in
+loadVerb/txVerb); arms added at adopt.go Begin,
+waitTimeoutCheck, armWaitTx, invokeLocked (set_config
+immediately post-Begin); bare-pool wraps: intake gates
+(Job/Batch/Flow workers — arm-with-claim, wrong-tenant
+claim finds no row → existing cancel path), flow
+resolvePinned (3 sites), initiated_by selects (2),
+sleepPark/runFlowReturn marker inserts, batch lazy-grant
+insert, sweep versionServable per-candidate probe.
+DEFERRED to step 4 (documented at site): dueExpiries
+system-wide scan stays bare-pool until the SECURITY
+DEFINER candidate function lands with t1 durable (safe
+direction interim: zero rows under app-role RLS pools).
+
+## Tests
+
+- TestExecbRLSAppRoleIsolation PASS PG18 disposable:
+  readMarker ten1 found / ten2 absent; cross-tenant marker
+  INSERT refused (WITH CHECK); intake invisible cross-tenant.
+- TestRLSCatalogPins PASS with execa+execb flips.
+- task runtime:test clean 61/253/6 (pin curated +1 skip).
+- task runtime:test:db PASS all packages PG18
+  (execb 182s incl. kill/flow/batch suites on armed paths).
+
+## Honest labels
+
+Existing execa/execb suites run on superuser pools (RLS
+bypassed) — regression proof, not RLS proof; the app-role
+legs above + catalog are the isolation evidence. Sweep
+definer + t1 chains are step 4.
