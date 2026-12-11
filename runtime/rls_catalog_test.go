@@ -119,7 +119,7 @@ func checkTenantPolicies(t *testing.T, pool *pgxpool.Pool, schema, table, col st
 	t.Helper()
 	ctx := context.Background()
 	rows, err := pool.Query(ctx, `
-SELECT policyname, cmd, coalesce(roles::text, ''), coalesce(qual, ''), coalesce(with_check, '')
+SELECT policyname, cmd, roles, coalesce(qual, ''), coalesce(with_check, '')
 FROM pg_policies WHERE schemaname = $1 AND tablename = $2`, schema, table)
 	if err != nil {
 		t.Fatalf("policy query %s.%s: %v", schema, table, err)
@@ -128,7 +128,8 @@ FROM pg_policies WHERE schemaname = $1 AND tablename = $2`, schema, table)
 	var violations []string
 	foundIsolation := false
 	for rows.Next() {
-		var name, cmd, roles, qual, withCheck string
+		var name, cmd, qual, withCheck string
+		var roles []string
 		if err := rows.Scan(&name, &cmd, &roles, &qual, &withCheck); err != nil {
 			t.Fatal(err)
 		}
@@ -145,8 +146,13 @@ FROM pg_policies WHERE schemaname = $1 AND tablename = $2`, schema, table)
 				violations = append(violations, name+": WITH CHECK weakened: "+withCheck)
 			}
 		case "sweep_select":
-			if cmd != "SELECT" || !strings.Contains(roles, "miniapp_sweep_owner") {
-				violations = append(violations, name+": sweep policy must be SELECT TO miniapp_sweep_owner only, got cmd="+cmd+" roles="+roles)
+			// R15-01: exact role SET (catalog array, not
+			// substring): a widened list containing
+			// miniapp_sweep_owner PLUS studio_app/PUBLIC/any
+			// other role must fail — permissive policies
+			// OR-combine, so any extra role is a bypass.
+			if cmd != "SELECT" || len(roles) != 1 || roles[0] != "miniapp_sweep_owner" {
+				violations = append(violations, name+": sweep policy must be SELECT TO exactly {miniapp_sweep_owner}, got cmd="+cmd+" roles=["+strings.Join(roles, ",")+"]")
 			}
 		default:
 			violations = append(violations, name+": unexpected extra policy")
@@ -512,6 +518,55 @@ func TestCatalogCatchesWeakenedPolicy(t *testing.T) {
 		"tenant_id = current_setting('app.tenant_id', true)")
 	if v := checkTenantPolicies(t, owner, "public", tbl, "tenant_id"); len(v) != 0 {
 		t.Fatalf("correct policy flagged: %v", v)
+	}
+
+	// R15-01: sweep_select role-set exactness. Ensure the
+	// roles named below exist (disposable cluster; created
+	// test-locally, unexpected-role dropped at cleanup).
+	for _, q := range []string{
+		`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'studio_app') THEN CREATE ROLE studio_app NOLOGIN NOSUPERUSER NOBYPASSRLS; END IF; END $$`,
+		`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rls_probe_unexpected') THEN CREATE ROLE rls_probe_unexpected NOLOGIN NOSUPERUSER NOBYPASSRLS; END IF; END $$`,
+		`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'miniapp_sweep_owner') THEN CREATE ROLE miniapp_sweep_owner NOLOGIN NOSUPERUSER NOBYPASSRLS; END IF; END $$`,
+	} {
+		if _, err := owner.Exec(ctx, q); err != nil {
+			t.Fatalf("ensure probe role: %v", err)
+		}
+	}
+	t.Cleanup(func() { _, _ = owner.Exec(context.Background(), `DROP ROLE IF EXISTS rls_probe_unexpected`) })
+	sweepVariants := []struct {
+		name string
+		to   string // TO clause; "" = PUBLIC (no TO)
+		want bool   // expect violations?
+	}{
+		{"canonical", "miniapp_sweep_owner", false},
+		{"public-default", "", true},
+		{"sweep-plus-app", "miniapp_sweep_owner, studio_app", true},
+		{"app-only", "studio_app", true},
+		{"unexpected-only", "rls_probe_unexpected", true},
+		{"sweep-plus-unexpected", "miniapp_sweep_owner, rls_probe_unexpected", true},
+	}
+	for _, tc := range sweepVariants {
+		if _, err := owner.Exec(ctx, `DROP POLICY IF EXISTS sweep_select ON `+tbl); err != nil {
+			t.Fatal(err)
+		}
+		create := `CREATE POLICY sweep_select ON ` + tbl + ` FOR SELECT `
+		if tc.to != "" {
+			create += `TO ` + tc.to + ` `
+		}
+		create += `USING (true)`
+		if _, err := owner.Exec(ctx, create); err != nil {
+			t.Fatalf("%s: create sweep policy: %v", tc.name, err)
+		}
+		v := checkTenantPolicies(t, owner, "public", tbl, "tenant_id")
+		if tc.want && len(v) == 0 {
+			t.Errorf("%s: widened sweep role set NOT detected", tc.name)
+		}
+		if !tc.want && len(v) != 0 {
+			t.Errorf("%s: canonical sweep policy flagged: %v", tc.name, v)
+		}
+	}
+	if _, err := owner.Exec(ctx, `DROP POLICY IF EXISTS sweep_select ON `+tbl); err != nil {
+		t.Fatal(err)
 	}
 	// Missing policy entirely is also caught.
 	if _, err := owner.Exec(ctx, `DROP POLICY tenant_isolation ON `+tbl); err != nil {
