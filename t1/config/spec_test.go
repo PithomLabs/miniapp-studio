@@ -248,6 +248,25 @@ func TestLoadSpec_BadSpecRefuses(t *testing.T) {
 	}
 }
 
+// TestLoadSpec_NilKeysRefuse pins N-06/O-02: a nil allowed-key
+// set must fail closed (it would silently disable unknown-key
+// rejection), while an empty-but-non-nil set (genuinely
+// key-less environment) loads normally.
+func TestLoadSpec_NilKeysRefuse(t *testing.T) {
+	env := map[string]string{"APP_DATABASE_URL": "x"}
+	if _, err := LoadSpec(validSpec(), mapLookup(env), nil, Source{}); err == nil ||
+		!strings.Contains(err.Error(), "keys=nil") {
+		t.Fatalf("nil keys must fail closed naming the cause, got: %v", err)
+	}
+	snap, err := LoadSpec(validSpec(), mapLookup(env), []string{}, Source{})
+	if err != nil {
+		t.Fatalf("empty non-nil keys rejected: %v", err)
+	}
+	if got := snap.Get("PORT"); got != "8080" {
+		t.Fatalf("PORT default = %q, want 8080", got)
+	}
+}
+
 func TestProvenance_DigestBindsNonSecretsOnly(t *testing.T) {
 	env := map[string]string{"APP_PORT": "9090", "APP_DATABASE_URL": "secret-A"}
 	a, err := LoadSpec(validSpec(), mapLookup(env), mapKeys(env), Source{Env: "dev"})

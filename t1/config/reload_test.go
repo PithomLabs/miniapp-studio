@@ -79,7 +79,7 @@ func TestReload_ReRunsChecks(t *testing.T) {
 		}
 		return nil
 	}}
-	snap, err := LoadSpec(s, mapLookup(nil), nil, Source{})
+	snap, err := LoadSpec(s, mapLookup(nil), []string{}, Source{}) // N-06: strict load requires non-nil keys
 	if err != nil {
 		t.Fatal(err)
 	}

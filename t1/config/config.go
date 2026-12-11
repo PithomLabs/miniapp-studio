@@ -105,6 +105,14 @@ func LoadSpec(spec Spec, lookup Lookup, keys []string, src Source) (Snapshot, er
 	if err := spec.Validate(); err != nil {
 		return Snapshot{}, err
 	}
+	// N-06/O-02: a nil key set would silently disable
+	// unknown-key rejection (rejectUnknown iterates zero
+	// times). Strict callers MUST pass the complete key set
+	// (possibly empty-but-non-nil when the environment is
+	// genuinely key-less); nil fails closed.
+	if keys == nil {
+		return Snapshot{}, fmt.Errorf("config: strict load requires a complete key set (keys=nil would disable unknown-key rejection)")
+	}
 	return loadCore(spec, lookup, keys, src, true)
 }
 
@@ -115,7 +123,7 @@ func LoadEnvSpec(spec Spec, src Source) (Snapshot, error) {
 	if err := spec.Validate(); err != nil {
 		return Snapshot{}, err
 	}
-	var keys []string
+	keys := []string{} // non-nil even on empty env (N-06: nil would fail the strict guard)
 	for _, kv := range os.Environ() {
 		if i := strings.IndexByte(kv, '='); i >= 0 {
 			keys = append(keys, kv[:i])
