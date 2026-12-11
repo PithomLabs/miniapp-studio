@@ -233,6 +233,9 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 			Message: fmt.Sprintf("manifest owner %q does not match tenant %q", m.Owner, o.Owner),
 			Fix:     "align the manifest owner with the calling tenant"})
 	}
+	// G3-01: the canonical EX policy registry must itself be valid;
+	// admission on a broken policy source of truth fails closed.
+	out = append(out, checkEXRegistry()...)
 	for i := range m.Workflows {
 		w := &m.Workflows[i]
 		switch w.Class {
