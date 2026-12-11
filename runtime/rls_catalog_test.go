@@ -149,7 +149,7 @@ WHERE c.relname = $1 AND n.nspname IN ('studio','public')`, table).Scan(&enable,
 	}
 	rows, err := owner.Query(ctx, `
 SELECT rolname, rolbypassrls, rolsuper FROM pg_roles
-WHERE rolname IN ('studio_app','studio_app_test','studio_lookup')`)
+WHERE rolname IN ('studio_app','studio_app_test','studio_lookup','miniapp_sweep_owner')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,6 +168,76 @@ WHERE rolname IN ('studio_app','studio_app_test','studio_lookup')`)
 	}
 	if !seen[dbenv.TestRoleName] {
 		t.Errorf("test role %s not provisioned (harness foundation missing)", dbenv.TestRoleName)
+	}
+	if !seen["miniapp_sweep_owner"] {
+		t.Error("sweep owner role missing (durable 000004 must create it NOLOGIN)")
+	}
+
+	// Step 5 hardening pins: sweep owner cannot login, app
+	// roles are NOT members of it (no SET ROLE escalation),
+	// definer functions are sweep-owned, and app EXECUTE
+	// grants exist (studio_app from migration; test role via
+	// the migration's guarded grant).
+	var sweepCanLogin bool
+	if err := owner.QueryRow(ctx, `SELECT rolcanlogin FROM pg_roles WHERE rolname = 'miniapp_sweep_owner'`).Scan(&sweepCanLogin); err != nil {
+		t.Fatal(err)
+	}
+	if sweepCanLogin {
+		t.Error("miniapp_sweep_owner can login, want NOLOGIN")
+	}
+	for _, appRole := range []string{"studio_app", dbenv.TestRoleName} {
+		var member bool
+		if err := owner.QueryRow(ctx, `
+SELECT EXISTS(SELECT 1 FROM pg_auth_members m
+JOIN pg_roles r ON r.oid = m.roleid
+JOIN pg_roles g ON g.oid = m.member
+WHERE r.rolname = 'miniapp_sweep_owner' AND g.rolname = $1)`, appRole).Scan(&member); err != nil {
+			t.Fatal(err)
+		}
+		if member {
+			t.Errorf("%s is a member of miniapp_sweep_owner (app role must hold EXECUTE only, never membership)", appRole)
+		}
+	}
+	fnRows, err := owner.Query(ctx, `
+SELECT p.proname, pg_get_userbyid(p.proowner) AS owner, p.prosecdef, '' 
+FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname = 'miniapp_sweep' AND p.proname IN ('due_wakeups','stuck_workflows','due_expiries')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fnRows.Close()
+	foundFn := map[string]bool{}
+	var _dummy string
+	for fnRows.Next() {
+		var name, fnOwner string
+		var secdef bool
+		if err := fnRows.Scan(&name, &fnOwner, &secdef, &_dummy); err != nil {
+			t.Fatal(err)
+		}
+		foundFn[name] = true
+		if fnOwner != "miniapp_sweep_owner" || !secdef {
+			t.Errorf("function %s: owner=%s secdef=%v, want miniapp_sweep_owner+SECURITY DEFINER", name, fnOwner, secdef)
+		}
+		if !seen["studio_app"] {
+			continue // EXECUTE-to-studio_app asserted below via catalog query when present
+		}
+	}
+	for _, fn := range []string{"due_wakeups", "stuck_workflows", "due_expiries"} {
+		if !foundFn[fn] {
+			t.Errorf("sweep function %s missing in miniapp_sweep schema", fn)
+		}
+	}
+	if seen["studio_app"] {
+		var execCount int
+		if err := owner.QueryRow(ctx, `
+SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname = 'miniapp_sweep'
+  AND p.proacl::text LIKE '%studio_app=%'`).Scan(&execCount); err != nil {
+			t.Fatal(err)
+		}
+		if execCount != 3 {
+			t.Errorf("sweep functions granted to studio_app: %d, want 3", execCount)
+		}
 	}
 }
 

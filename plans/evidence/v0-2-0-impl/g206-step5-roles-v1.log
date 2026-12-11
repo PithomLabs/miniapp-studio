@@ -1,0 +1,38 @@
+# G2-06 Step 5: role hardening asserts — evidence v1
+
+Base: d2ffdb2 (vision/v02-impl, after t1 step 4)
+Design: plans/prompt82/g206-forced-rls-design.md §4.5
+
+## Changes
+
+- Catalog gate extended (runtime/rls_catalog_test.go):
+  * miniapp_sweep_owner present, rolcanlogin=false,
+    rolbypassrls=false, rolsuper=false;
+  * studio_app/studio_app_test are NOT members of
+    miniapp_sweep_owner (EXECUTE-only, no SET ROLE path);
+  * due_wakeups/stuck_workflows/due_expiries exist in
+    miniapp_sweep schema, owner=miniapp_sweep_owner,
+    prosecdef=true;
+  * EXECUTE grants to studio_app on all three (count==3
+    via proacl text probe) when studio_app present.
+- Design note §2: interim exception marked CLOSED for
+  framework chains (all 32 tenant tables ENABLE+FORCE+policy;
+  catalog-pinned). No-new-tenant-table-without-RLS rule
+  retained. Production wiring contract recorded (app-role
+  pools via NEON metadata, migrator separate).
+
+## Tests
+
+- TestRLSCatalogPins PASS PG18 disposable (0.54s) incl.
+  step-5 asserts.
+- Production-pool wiring: no composition root in-repo
+  constructs Miniapp-boot pools yet (templates have no DB
+  boot — audited); dbenv.Pool/PowerConfig remain the
+  sanctioned constructors and OpenWithPool the kernel seam.
+  Hosted Neon role verification NOT RUN (owner-terminal G6).
+
+## Status
+
+Steps 0-5 complete. Next: prompt14 focused Forced-RLS
+independent review checkpoint (stop), per execution sequence.
+G2-06 card remains open for policy-v2 docs + hosted legs.

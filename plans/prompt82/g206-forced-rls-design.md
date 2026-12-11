@@ -46,20 +46,30 @@ unless FORCE + non-owner app role):
   (`t1/durable/migrate_test.go` asserts no RLS; "tenant
   predicate is the boundary").
 
-## 2. Interim exception (explicit, time-boxed)
+## 2. Interim exception (CLOSED for framework chains, 2026-12-11)
 
-Until §4 lands chain-by-chain, the accepted interim state is:
-**single-app database per Miniapp + Go tenant predicates +
-least-privilege pool roles as provisioned by dbenv**, exactly
-as shipped today. This is a documented exception to the
-AGENTS.md invariant, not a silent one: no new tenant table
-may be added to these chains without RLS ENABLE+FORCE+policy
-from the first migration (admit/catalog meta-test in §4.0
-pins current flags so any drift is deliberate).
+Steps 0–5 have landed: every tenant-bearing framework table
+(kernel 7, fx 3, execa 4, execb 6, t1 durable/approvals/
+evidence 5, studio schema 7) is ENABLE+FORCE with
+tenant_isolation, all runtime paths arm the tenant GUC in-tx,
+and the catalog gate pins flags + role hardening
+(`rolbypassrls=false AND rolsuper=false`, sweep-owner
+NOLOGIN, app roles hold EXECUTE-only on definer functions,
+no membership in the sweep owner). The interim exception
+below no longer applies to framework chains:
 
-Risk accepted in the interim: a predicate bug in Go becomes
-a cross-tenant leak within the app DB (bounded by single-app
-deployment; no cross-app DB sharing exists in v0.2.0).
+~~Until §4 lands chain-by-chain, the accepted interim state is:
+single-app database per Miniapp + Go tenant predicates +
+least-privilege pool roles as provisioned by dbenv.~~
+Retained rule: no new tenant table may be added to these
+chains without RLS ENABLE+FORCE+policy from the first
+migration (catalog meta-test pins flags so any drift fails).
+
+Remaining production-side wiring (not schema): composition
+roots connect app pools as the restricted app role via
+NEON_* metadata DSNs (dbenv-provisioned); migrator role
+only in migrate paths. Hosted Neon verification is
+owner-terminal (G6).
 
 ## 3. Target architecture
 
