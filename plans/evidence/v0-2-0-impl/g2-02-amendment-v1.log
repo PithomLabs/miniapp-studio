@@ -1,0 +1,80 @@
+# G2-02 design amendment (N-01/N-02 + safeguards) — evidence v1
+
+Base: deb5528 (vision/v02-impl, after mandate adoption)
+Review addressed: plans/prompt82/adv_review_prompt10.md
+(N-01 REMEDIATION, N-02 REMEDIATION, N-06 prerequisite;
+N-03/N-04 observations carried as tracked)
+Authority: prompt11 sequence step 1-2 + owner safeguards
+2026-12-11 (crash windows, identity pinning, fx.Conn bound)
+Artifact: plans/prompt82/g2-02-design.md (amended in place;
+pre-amendment text preserved in commit bd47c04)
+
+## Ground truth re-verified before amending
+
+- Execute order: tenantctx VerifyInstall/Install
+  (fx.go:175-178) -> checkUses (Cap.Ref().ID in Uses,
+  fx.go:718-729) -> checkDecl (fx.go:733-741) -> limits ->
+  restoreResume -> dispatchGate (fx.go:215) -> DoEffect ->
+  runAttemptLoop (fx.go:415) -> oneProviderTry (fx.go:583).
+- Per-try gates: seq nextAttemptSeq (fx.go:589) ->
+  AuthorizeAttempt (fx.go:596) -> budget CheckBudget with
+  call.Cap.Ref().ID (fx.go:611) -> Cap.Call (fx.go:616).
+- Retry semantics: loop continues ONLY on tryRetryable,
+  which requires definitive OutcomeNotApplied + RetryableError
+  (fx.go:619-622, 470-472). F-02 re-call gate (fx.go:422-451)
+  + retention gate (fx.go:454-460) precede tries.
+- sdk.CapabilityDeclaration (sdk/refs.go:141-148) has NO
+  provider/target fields -> provider derivation must come
+  from engine-side Conn binding (sdk/refs.go:150-159) or
+  fail closed to G2-08 (design §C.2 pin).
+- call.CapID is secondary provenance (fx.go:119-121), used
+  at envelopeResponse (fx.go:648): consistency vs Ref().ID
+  now pinned fail-closed in design.
+
+## Amendment contents
+
+- Header amendment note (findings + checkpoint pointer).
+- §B diagram + prose: steps 6-9 inside oneProviderTry,
+  once per send, after AuthorizeAttempt+budget; dispatchGate
+  stays once at Execute entry (NOT re-entered per send).
+  Redelivery lease rules pinned. Mint crash-window table
+  (owner safeguard 1) + invariant: Consume is never journal
+  proof of provider contact/non-contact.
+- §C.1: MintForEffect invocation point pinned (inside
+  oneProviderTry only).
+- §C.2: MintRequest assembled inside fx from bound Call;
+  derivation table (Ref().ID canonical, CapID consistency,
+  Decl.Name operation, provider/target approved-binding-or-
+  fail-closed -> G2-08, tenantctx tenant/principal); no
+  request-supplied security identifiers.
+- §C.3: intentHash gains per-send seq; per-send Mint/Consume
+  placement; consumed lease never reused.
+- §C.5: fx.Conn hook boundedness note (owner safeguard 3):
+  minimal internal seam, fail-closed, compat preserved.
+- §D: ordering restated per-try; lease expiry lifecycle
+  (TTL rows, supersede, no cleanup job; unused lease is
+  not no-send proof).
+- §E rows 5-8: mechanisms updated to derivation pinning.
+- §F: three crash-window rows added; Mint-failure row
+  updated (noSendMarker class, new-seq re-Mint).
+- §G: per-try placement, CapID-mismatch, fail-closed
+  binding, crash-window PG18 legs, N-06 leg added.
+- §H: N-06/O-02 binding implementation prerequisite
+  (fail-closed nil-keys or pinned test+doc in impl card);
+  checkpoint-only gating under mandate (no per-card owner
+  go-ahead). §I: owner-decision (1) marked superseded;
+  N-03/N-04 tracked-observation notes added.
+- Pre-existing typo "jounal" fixed opportunistically.
+
+## Gates
+
+Docs-only amendment: no code tests apply/run. Verified:
+diff confined to g2-02-design.md (+ this log); citations
+above re-read this session; frozen V3/ADR docs untouched;
+fx.Conn code untouched (design text only).
+
+## Status
+
+Design amendment LANDED. Next: Phase 2 focused review
+prompt (prompt12.md), then STOP at independent-review
+checkpoint per mandate §6.3/§6.4.

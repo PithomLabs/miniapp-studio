@@ -8,6 +8,20 @@ R-05 `f5baa7c`, R-02/R-03 `8cd3729`).
 **Governing plan:** V3 (`plans/prompt82/v3_plan.md`) §§12–13, 19 cards
 G2-02…G2-09. Handoff brief: `prompt9.md` §§11–12.
 
+> **AMENDMENT (2026-12-11, prompt10 review `adv_review_prompt10.md`
+> findings N-01/N-02 + owner safeguards at prompt11 adoption):**
+> §B steps 5–9 re-placed — Mint/Consume move **inside
+> `oneProviderTry`**, once per send, after `AuthorizeAttempt` +
+> budget; §C.2 binding derivation pinned to `call.Cap.Ref().ID` /
+> `call.Decl` / `tenantctx` (never request payloads); three Mint
+> crash windows made explicit (§B/§F) with the invariant that
+> lease consumption is never journal proof of provider contact;
+> N-06/O-02 recorded as a binding implementation-card
+> prerequisite (§H/§I). Focused independent re-review of this
+> amendment is the prompt11 checkpoint before implementation.
+> Original baseline text below is amended in place; pre-amendment
+> wording survives in commit `bd47c04`.
+
 ## 0. Source-integrity note (missing evidence)
 
 V3 §12 cites `c4-credentials-v1.log` as the full C4 source. **That file
@@ -194,30 +208,45 @@ Role 2a (Sprite)                Role 2b Core (Machine)              Broker (in-D
       │    no target/grant choice)   │ 2. resolve operation from         │                    │
       │                              │    registered site (admission-     │                    │
       │                              │    checked declaration)            │                    │
-      │                              │ 3. descriptor checks: role=2b,    │                    │
-      │                              │    effect class, target ∈        │                    │
-      │                              │    Descriptor.Targets, provider  │                    │
-      │                              │ 4. grants.Evaluate(tenant,        │                    │
-      │                              │    principal, capability, op)    │                    │
-      │                              │    + fx.GrantStore gate (inner)  │                    │
-      │                              │    + budget CheckBudget          │                    │
-      │                              │ 5. EffectID + dispatchGate CAS   │                    │
-      │                              │    claim (durable BEFORE any     │                    │
-      │                              │    external contact)             │                    │
-      │                              │ 6. intentHash := digest(EffectID,│                    │
-      │                              │    tenant, principal, provider,  │                    │
-      │                              │    capability, target, grantVer) │                    │
-      │                              │ 7. Mint(tenant, provider,        │                    │
-      │                              │    capability, intentHash,       │                    │
-      │                              │    ttl, singleUse=true)          │                    │
+      │                              │ 3. binding derivation (N-02):   │
+      │                              │    CapabilityID :=               │
+      │                              │    call.Cap.Ref().ID (canonical; │
+      │                              │    call.CapID must match if set),│
+      │                              │    Operation := call.Decl.Name,  │
+      │                              │    provider/target := approved   │
+      │                              │    engine-side binding or FAIL   │
+      │                              │    CLOSED (→ G2-08); tenant/     │
+      │                              │    principal := tenantctx        │
+      │                              │ 4. grants.Evaluate(tenant,        │
+      │                              │    principal, capability, op)    │
+      │                              │    + fx.GrantStore gate (inner,  │
+      │                              │    AuthorizeAttempt per try)     │
+      │                              │ 5. dispatchGate CAS claim       │
+      │                              │    (existing, Execute entry,    │
+      │                              │    fx.go:215 — durable BEFORE    │
+      │                              │    attempt loop; NOT re-entered  │
+      │                              │    per send)                     │
+      │                              │    ┌─ per send: oneProviderTry ─┐│
+      │                              │    │ (fx.go:583) after seq +      ││
+      │                              │    │ AuthorizeAttempt:596 +       ││
+      │                              │    │ budget:611; last gate        ││
+      │                              │    │ before Cap.Call:616          ││
+      │                              │ 6. intentHash := digest(EffectID,│
+      │                              │    seq, tenant, principal,       ││
+      │                              │    provider, capability, target, ││
+      │                              │    grantVer)                     ││
+      │                              │ 7. Mint(tenant, provider,        │
+      │                              │    capability, intentHash,       │
+      │                              │    ttl, singleUse=true)          │
       │                              │───────────────────────────────────▶│ exchange+finalize   │
       │                              │◀── access token (2b memory only) ──│                    │
-      │                              │ 8. Consume(leaseID, capability,  │                    │
-      │                              │    intentHash) immediately       │                    │
-      │                              │    before dispatch               │                    │
-      │                              │ 9. fx.Conn injects token as     │                    │
-      │                              │    trusted header (never caller- │                    │
+      │                              │ 8. Consume(leaseID, capability,  │
+      │                              │    intentHash) — same try,       │
+      │                              │    immediately before send       │
+      │                              │ 9. fx.Conn injects token as     │
+      │                              │    trusted header (never caller- │
       │                              │    supplied) ────────────────────┼───────────────────▶│
+      │                              │    └─ end per-send ─────────────┘│
       │                              │10. journal outcome +            │                    │
       │                              │    finishDispatch + receipt    │                    │
       │◀── result/receipt (no token, │    (leaseID+credVersion only)   │                    │
@@ -234,11 +263,54 @@ a lease ID, or Mint authority at any step.**
 Check placement (prompt9 §11): *admission-time* — declaration,
 descriptor role/target/effect-class, site identity (existing admit
 + connector validation). *Runtime, pre-Effect* — steps 2–4
-(principal/tenant resolution, descriptor runtime re-check, grant,
-budget): repeated at invocation, never inherited from admission.
-*Immediately pre-effect* — steps 5–8 (dispatch claim, intent
-binding, Mint finalize, Consume): the last exits before external
-contact; any failure here holds terminally (no provider call).
+(binding derivation, grant): repeated at invocation, never
+inherited from admission. *Existing per-try gates* —
+`AuthorizeAttempt` (`fx.go:596`) and budget (`fx.go:611`) run
+inside every `oneProviderTry` before any send, retries included.
+*Immediately pre-effect* — steps 6–9 **inside `oneProviderTry`,
+after those gates, once per send** (N-01): intent binding, Mint
+finalize, Consume, injection — the last exits before
+`Cap.Call` (`fx.go:616`); any failure here holds with no
+provider call for that send. `dispatchGate` (step 5) is
+**not** per-send: it claims once at `Execute` entry
+(`fx.go:215`), before the attempt loop, exactly as today.
+
+**Per-try / redelivery lease rules (N-01, binding):**
+
+- Each *send* (each `oneProviderTry` reaching step 6) Mints a
+  fresh single-use lease and Consumes it in the same try. A
+  `tryRetryable` second try follows a definitive
+  `OutcomeNotApplied` verdict by construction
+  (`fx.go:619-622`, loop continues only on `tryRetryable`
+  `:470-472`) — so a fresh Mint for try #2 is safe, and reusing
+  try #1's consumed lease is forbidden.
+- Redelivery of a held record: reconciled-**NotApplied** exit →
+  new lease permitted (new seq, new intentHash). Held
+  (Dispatching incl. R-05 hold / Unknown) → **no re-Mint**;
+  reconcile/operator verdict first. F-02 re-call gate
+  (`fx.go:422-451`) and retention gate (`fx.go:454-460`) run
+  before any try and are untouched by this design: a keyless
+  possible-prior-send still refuses outright.
+- Crash between Mint-finalize and send: see crash windows
+  below. Unused leases expire by TTL (single-use rows,
+  `broker_leases.expires_at`); no cleanup job is required or
+  proposed — expiry + supersede-on-rotation are the whole
+  lifecycle. An unused lease is **not** proof of no-send
+  (the authz attempt row + F-02 gate are the send evidence).
+
+**Mint crash windows (explicit; journal owns certainty):**
+
+| Failure point | Required behavior |
+|---|---|
+| Mint succeeded, lease not consumed | Lease expires unused (or supersedes on revoke/rotation); **no provider send**; redelivery governed by F-02/journal, fresh Mint only via reconciled-NotApplied exit |
+| Lease consumed, provider call not confirmed | **Hold as uncertain** (`tryUnknown`/Unknown); no automatic Mint or redispatch |
+| Provider may have received request | **UNKNOWN**; reconcile before any new attempt |
+
+Invariant: `Consume` proves authorization-to-send only. It is
+never journal evidence that the provider was contacted, and
+never proof that it was not. Dispatch certainty is decided
+solely by journal state + dispatch machine (existing semantics,
+R-05 hold leg included).
 
 ---
 
@@ -267,22 +339,60 @@ field (nil = credentialed classified effects fail closed; safe
 synchronous ops unaffected). This mirrors the existing optional
 `Grants *GrantStore` / `Budgets` seams (`fx.go:82,125`).
 
+Invocation point (N-01): `MintForEffect` is called **only** from
+inside `oneProviderTry` (`fx.go:583`), after `AuthorizeAttempt`
+(`fx.go:596`) and the budget gate (`fx.go:611`), once per send.
+The same internal helper that Mints also Consumes (§C.3) and
+hands the token to injection (§C.5) — no other caller exists,
+and no authorized `Mint` result is ever returned to handler or
+host code (see §C.2 negative space).
+
 ### C.2 Binding types (PROPOSED, `runtime/fx`)
 
 ```go
-// PROPOSED. Tenant/principal are READ from tenantctx inside
-// MintForEffect — MintRequest carries no tenant/principal fields
-// an agent payload could set. The host passes only values already
-// resolved from the registered operation site.
+// PROPOSED. MintRequest is assembled INSIDE fx (in oneProviderTry)
+// from the bound Call — never by host code, never from request
+// payloads. Tenant/principal are READ from tenantctx (installed
+// and verified at Execute, fx.go:175-178) and are not fields at
+// all. Derivation pinning (N-02):
 type MintRequest struct {
-    EffectID     string // ids.EffectID(...) computed by exec host
-    Provider     string // descriptor/provider from host connection config
-    CapabilityID string // connector.Descriptor.ID
-    Operation    string // grant operation name binding (see C.4)
-    Target       string // Descriptor.Targets member / connection target identity
+    EffectID     string // = call.Key (ids.EffectID, host site registry)
+    Seq          int    // per-try attempt seq (nextAttemptSeq, fx.go:589)
+    Provider     string // approved engine-side binding only (see below)
+    CapabilityID string // = call.Cap.Ref().ID — CANONICAL identity
+    Operation    string // = call.Decl.Name (bound declaration)
+    Target       string // Decl/host approved binding member only
     ConnectionID string // spec connection opaque ID (identifier, never a secret)
     TTL          time.Duration
 }
+```
+
+**Authoritative derivation (N-02, binding):**
+
+- `CapabilityID := call.Cap.Ref().ID` — the canonical capability
+  identity (already the budget scope at `fx.go:611` and the
+  `checkUses` authority at `fx.go:718-729`). `call.CapID` is a
+  secondary provenance copy (`fx.go:119-121`): where present it
+  **must equal** `Ref().ID`, else fail closed at `Execute`
+  entry — no two competing authorities. Empty `CapID` (bare
+  driver tests) derives from `Ref().ID`.
+- `Operation := call.Decl.Name` (bound declaration,
+  `sdk/refs.go:141-148`); `checkDecl` (`fx.go:733-741`) already
+  enforces mutating kind + non-empty name at entry.
+- `Provider`/`Target`: `CapabilityDeclaration` carries **no**
+  provider or target fields (verified, `sdk/refs.go:141-148`).
+  Provider identity therefore derives only from the approved
+  engine-side binding the host configured for the `Conn`
+  (engine-constructed, tenant-bound transport,
+  `sdk/refs.go:150-159` → `fx.NewConn`). **Where no approved
+  authoritative provider/target binding exists for the bound
+  capability, fail closed** — descriptor semantics are deferred
+  explicitly to G2-08 (§H), not improvised here.
+- Tenant/principal: `tenantctx` only (`fx.go:175-178`,
+  `VerifyInstall` against `call.Tenant` before install).
+- Request-supplied security identifiers are never trusted for
+  any dimension (capability, provider, target, tenant, grant,
+  operation).
 
 type MintedLease struct {
     LeaseID           string    // recordable metadata (audit/receipt)
@@ -296,30 +406,44 @@ type MintedLease struct {
 
 Negative space, deliberate: no `Tenant`, `Principal`, `GrantID`,
 `AccessToken`, or raw-credential fields anywhere in the request/
-response. Substitution attacks (wrong tenant/provider/target) fail
-because the moved dimensions are not caller-settable: tenant/
-principal come from `tenantctx`, EffectID from the host site
-registry, provider/capability/target from the descriptor binding.
+response — and no setter path by which host or agent code can
+supply the derived fields above. Substitution attacks (wrong
+tenant/provider/target/capability) fail because every dimension
+is re-derived inside fx from `Call` + `tenantctx` at send time:
+tenant/principal from `tenantctx`, EffectID from `call.Key`,
+capability from `call.Cap.Ref().ID`, operation from
+`call.Decl.Name`, provider/target from the approved engine-side
+binding or fail-closed. `MintedLease` (below) carries no token
+field for the same reason.
 
 ### C.3 Intent binding (PROPOSED helper, `runtime/fx`)
 
 ```go
 // PROPOSED. Binds broker's existing intentHash input to the
-// durable Effect so a lease is usable for exactly one dispatch
-// attempt of exactly one authorized operation.
-func mintIntentHash(effectID, tenant, principal, provider,
-    capabilityID, target string, grantVersion int64) string {
+// durable Effect AND the per-send attempt sequence, so a lease
+// is usable for exactly one send of exactly one try.
+func mintIntentHash(effectID string, seq int, tenant, principal,
+    provider, capabilityID, target string, grantVersion int64) string {
     // framed SHA-256 (ids-style domain separation, e.g.
     // "miniapp.mint.v1"), hex-encoded — satisfies broker rxHex64.
+    // seq = nextAttemptSeq result already used by
+    // AuthorizeAttempt in this try (fx.go:589,596): one seq,
+    // one send, one lease.
 }
 ```
 
-Mint then calls the **existing** `Broker.Mint(..., singleUse=true)`
-and, immediately before provider dispatch, the **existing**
-`Broker.Consume(leaseID, capability, intentHash)`. Reuse of Mint
-across redeliveries is prevented structurally: a redelivery
-re-enters `dispatchGate` first and replays/holds without Minting;
-a *new* Effect gets a new intentHash.
+Placement (N-01): computed inside `oneProviderTry` per send.
+The credentialed helper then calls the **existing**
+`Broker.Mint(..., singleUse=true)` and — in the same try,
+immediately before `Cap.Call` (`fx.go:616`) — the **existing**
+`Broker.Consume(leaseID, capability, intentHash)`. Lease reuse
+across sends/redeliveries is prevented structurally: every send
+gets a fresh `(EffectID, seq)` intent; a redelivery re-enters
+`dispatchGate` first and replays/holds without Minting; a
+held→NotApplied reconcile exit permits a new seq-scoped Mint;
+a `tryRetryable` in-loop retry follows a definitive
+NotApplied verdict and Mints fresh (§B rules). A consumed lease
+is never presented twice (single-use, broker-enforced).
 
 ### C.4 Grant binding (existing evaluator, PROPOSED mapping)
 
@@ -355,6 +479,14 @@ token; the token's lifetime is one dispatch attempt inside the
 2b process. This hook is execution-adapter work: designed here,
 implemented under the G2-02 implementation card / G2-09, not in
 this design round (owner boundary: no `fx.Conn` change now).
+
+**Boundedness (owner safeguard, prompt11 adoption):** when
+implemented, the hook is a minimal internal seam for the
+`CredentialMinter` — not a broad execution-API redesign.
+Missing required credential authority (no minter configured, no
+approved provider binding, Mint/Consume refusal) fails closed
+before send. Existing `Conn` behavior for non-credentialed
+calls is preserved unchanged.
 
 ### C.6 Errors (PROPOSED classification, existing typed errors reused)
 
@@ -409,13 +541,21 @@ receipts, logs, evidence files, or agent-visible responses.
 **Ordering (no distributed atomicity claimed):** broker exchange
 (provider network) and Neon writes cannot be one transaction.
 Durable sequence instead: (1) dispatch claim CAS commits first
-(step 5) — the Effect exists durably before any external contact;
-(2) Mint exchange+finalize (broker-internal row lock makes
-revocation linearizable against finalize); (3) Consume CAS
-commits; (4) provider call; (5) journal + finish-mark. Crash
-between any two steps leaves a held record whose journal verdict
-decides replay-vs-redispatch (`ReconcileDispatch` exits, R-05
-hold leg included) — never a silent double-effect. **Idempotency:**
+(existing `dispatchGate` at `Execute` entry, §B step 5) — the
+Effect exists durably before the attempt loop; (2) **inside the
+send's `oneProviderTry`** (§B steps 6–9): Mint exchange+finalize
+(broker-internal row lock makes revocation linearizable against
+finalize); (3) Consume CAS commits; (4) provider call;
+(5) journal + finish-mark. Crash between any two steps leaves a
+held record whose journal verdict decides replay-vs-redispatch
+(`ReconcileDispatch` exits, R-05 hold leg included) — never a
+silent double-effect. **Lease lifecycle:** unused single-use
+leases expire by their TTL row (`broker_leases.expires_at`),
+supersede on credential rotation/revoke at Consume, and need no
+cleanup job; expiry is recorded state, not a silent deletion.
+`Consume` commits authorization-to-send only — it is not
+journal evidence of provider contact (§B crash windows).
+**Idempotency:**
 EffectID uniqueness (existing) + single-use lease + intentHash
 binding; duplicate requests converge at `dispatchGate`, not at
 the provider. **Concurrency/fencing:** dispatch CAS state guard +
@@ -436,19 +576,19 @@ class; never token material.
 
 ## E. Authorization matrix
 
-Decision point = invocation-time checks (§B steps 2–8). "Provider
+Decision point = invocation-time checks (§B steps 2–9, with 6–9 per-send inside `oneProviderTry`). "Provider
 call" is the permission being decided. Evidence = persisted record.
 
 | # | Case | Decision | Enforcement point | Persisted evidence | Provider call? |
 |---|---|---|---|---|---|
-| 1 | Role 2a requests operation via API v3 | evaluated as proposal only; 2b decides | 2b ingress + steps 2–8 | dispatch record (if admitted to Effect) | only if all pass |
+| 1 | Role 2a requests operation via API v3 | evaluated as proposal only; 2b decides | 2b ingress + steps 2–9 | dispatch record (if admitted to Effect) | only if all pass |
 | 2 | Role 2a attempts direct Mint / import of broker | deny (no reachable surface: no caller type outside fx; admission deniedTop for agent packages) | admission + package boundary | admission finding | **no** |
 | 3 | 2b principal, no grant | deny | `grants.Evaluate` → `no-grant` | denial receipt | **no** |
 | 4 | 2b, expired/revoked grant | deny | Evaluate expiry/state (DB clock) | denial receipt | **no** |
-| 5 | Credential of different tenant | deny (`broker_credentials` PK miss; tenant from tenantctx, never request) | Mint lookup | mint-failure receipt | **no** |
-| 6 | Wrong provider for capability | deny | descriptor/provider binding check + exact-row miss | denial/failure receipt | **no** |
-| 7 | Credential lacks capability/scope | deny | descriptor capability match; lease capability recorded; Consume re-check | lease row (if minted) / denial receipt | **no** |
-| 8 | Wrong/unauthorized target | deny | `Descriptor.Targets` membership + intent target binding | denial receipt | **no** |
+| 5 | Credential of different tenant | deny (`broker_credentials` PK miss; tenant from tenantctx, never request — §C.2 derivation) | Mint lookup (tenantctx tenant) | mint-failure receipt | **no** |
+| 6 | Wrong provider for capability | deny | provider re-derived from approved engine-side binding in-try (§C.2); no authoritative binding → **fail closed** (descriptor semantics → G2-08); exact-row miss at Mint | denial/failure receipt | **no** |
+| 7 | Credential lacks capability/scope | deny | CapabilityID := `call.Cap.Ref().ID` (canonical; `CapID` mismatch fails closed) vs grant object (§C.4); lease capability recorded; Consume re-check | lease row (if minted) / denial receipt | **no** |
+| 8 | Wrong/unauthorized target | deny | target from approved Decl/host binding only (§C.2; absent → fail closed → G2-08); bound into intentHash (§C.3) | denial receipt | **no** |
 | 9 | Valid principal×credential×grant×target | allow | all steps | dispatch + lease + journal + receipt | yes |
 | 10 | Revoked credential mid-flight | in-flight call completes on already-issued token (≤TTL residual); new Mint/Consume denied | broker Revoke linearization | lease superseded at Consume; audit notes version | already dispatched only |
 | 11 | Stale generation / fenced caller | hold/deny at CAS | dispatch CAS state guard; fx generation fencing | dispatch evidence (winner stands) | **no** (loser) |
@@ -465,7 +605,10 @@ lease); **terminal** = recorded final failure.
 
 | Failure | Class | Behavior |
 |---|---|---|
-| Mint failure (exchange error) | transient | No provider contact yet; dispatch record holds Dispatching; redelivery re-enters gate (journal absent → NotApplied exit → safe re-Mint). Never reuse a half-minted lease. |
+| Mint failure (exchange error) | transient | No provider contact yet (failure inside `oneProviderTry` before send → `noSendMarker` class); dispatch record holds Dispatching; redelivery re-enters gate (journal absent → NotApplied exit → safe re-Mint with new seq). Never reuse a half-minted lease. |
+| Crash: Mint succeeded, lease not consumed | expire/hold | Lease expires unused by TTL (or supersedes at Consume after rotation); **no provider send occurred via this lease**. Send-evidence question is governed by authz attempt row + F-02 gate + journal, NOT by lease state (§B). Fresh Mint only via reconciled-NotApplied exit. |
+| Crash: lease consumed, call unconfirmed | hold (Unknown) | Consumed ≠ contacted: journal ATTEMPTING/UNKNOWN holds; **no automatic Mint or redispatch**. Reconcile verdict decides. |
+| Provider may have received request | hold (Unknown) | E.12. Reconcile before any new attempt; new send requires new seq + fresh lease only after exit verdict permits. |
 | Missing Connection (no credential row) | deny-config | `ErrNotFound`-class; operator-visible config error, receipt; no retry storm — fix enrollment. |
 | Missing credential / wrong provider | deny | As E.5/E.6. |
 | Invalid/revoked grant | deny | E.3/E.4. No Mint attempted. |
@@ -477,7 +620,7 @@ lease); **terminal** = recorded final failure.
 | Stale generation | hold/deny | E.11; generation fencing at fx layer. |
 | Worker cancellation | hold | Cancel before Consume → lease expires unused (single-use, TTL); cancel after provider send → journal-decided. |
 | Process restart (2b) | hold → reconcile | Dispatching record + journal survive in Neon; restart resumes via gate/reconcile, leases in DB rows. |
-| Sprite suspend/wake (2a) | n/a to authority | 2a holds no state that matters; proposal redelivery is safe by EffectID/jounal idempotence. |
+| Sprite suspend/wake (2a) | n/a to authority | 2a holds no state that matters; proposal redelivery is safe by EffectID/journal idempotence. |
 | Neon tx failure | fail-closed hold | No commit → no claim → no provider call. Errors surface as hold with cause (never treated as success). |
 | Unknown provider outcome | hold | E.12; R-05 hold leg persists evidence (owner+verdict). |
 | Credential rotation/revocation during execution | version-fenced | Mint finalize + Consume check `credential_version` (existing); in-flight provider call residual ≤ TTL (E.10, GAP-2/3 → G2-05). Rotation = re-Enroll bumps version; old unconsumed leases supersede. |
@@ -492,11 +635,17 @@ or operator decision exits it (existing machine semantics).
 
 **Hermetic (unit, fake minter/grants/exchanger):**
 correct binding happy path; wrong tenant/provider/target/capability
-substitution (each dimension independently); missing/expired/
+substitution (each dimension independently); `CapID`≠`Ref().ID`
+mismatch fails closed; missing-approved-provider-binding fails
+closed (G2-08 deferral pin); missing/expired/
 revoked grant denials; Role 2a direct-Mint surface absence
 (admission fixture); token never in handler-visible request,
 error strings, logs, or Snapshot renderings (sentinel pattern,
-cf. R-01/R-06 suite); intentHash determinism + tamper-evidence;
+cf. R-01/R-06 suite); intentHash determinism + tamper-evidence
+(incl. seq uniqueness per send); per-try placement assertion —
+Mint/Consume occur after `AuthorizeAttempt`+budget and before
+`Cap.Call`, exactly once per send, and a `tryRetryable` second
+try Mints fresh (never reuses the consumed lease);
 duplicate request → single dispatch claim; stale generation CAS
 loss; Mint failure → no provider call; Consume-before-dispatch
 ordering assertion (fake Conn records header injection only via
@@ -509,9 +658,15 @@ concurrent duplicate Execute → one provider call; rotation
 (re-Enroll) during in-flight Effect → old lease superseded at
 Consume, in-flight completes, new Mint sees new version;
 restart recovery (kill between Mint and dispatch → hold →
-reconcile verdict); dispatch+ATTEMPTING/UNKNOWN hold legs already
+reconcile verdict); **Mint crash-window legs (§B/§F):**
+crash after Mint-before-Consume → lease unused/expired, F-02 +
+journal govern redelivery (no proof-of-no-send from lease);
+crash after Consume-before-outcome → Unknown hold, no re-Mint;
+dispatch+ATTEMPTING/UNKNOWN hold legs already
 landed (R-05) reused as regression base; grant expiry race at
-Evaluate boundary (DB clock).
+Evaluate boundary (DB clock); N-06 guard leg (strict load with
+nil keys fails closed) in `t1/config` PG18-independent hermetic
+suite.
 
 **Hosted (Fly/Neon): NOT RUN in this program phase** — owner-
 terminal G6 legs only, endpoint-attributed transcripts required;
@@ -528,19 +683,34 @@ deliberately.
 
 ## H. Dependency and card map (V3 §19)
 
-This design (G2-02 design half) is complete at this document.
-Implementation of §B–C is the **next authorized card** ("G2-02
-implementation"), not started here. Prerequisites already landed:
+This design (G2-02 design half) is complete at this document
+**as amended** (see amendment note at top). Implementation of
+§B–C is the next card ("G2-02 implementation"), gated **only**
+by the focused independent review checkpoint of this amendment
+(prompt11 §4/§6.3): on PASS it proceeds automatically under
+the standing mandate (AGENTS.md §6) with no further owner
+go-ahead; on bounded findings it remediates + focused
+re-review; on a structural blocker it escalates.
+Prerequisites already landed:
 **R-01/R-06** (`1596a3e`, typed-secret safety the caller path
 inherits), **R-05** (`f5baa7c`, hold leg the sequence relies on;
 production reconciler wiring still G4/D-02), **R-02** (`8cd3729`,
 legacy loaders forbidden in Miniapps — caller must use strict
 config), **R-03** landed same commit (ui-edge authority rejection;
-D-01 G4 manifest binding still deferred). R-04/O-02 tracked only.
+D-01 G4 manifest binding still deferred). R-04 tracked only.
+
+**Binding implementation prerequisite — N-06/O-02 (low):** the
+G2-02 implementation card MUST close the strict-load nil-keys
+hole before relying on strict config: `LoadSpec` with nil/empty
+`keys` must fail closed (error), or — if a compat reason to keep
+accepting nil is found in-code — a pinned test + doc line at
+`LoadSpec` proving complete-keys is the only supported strict
+invocation. Recorded tracked-only until then is no longer
+acceptable (adv_review_prompt10 N-06).
 
 | Card | Relationship to this design |
 |---|---|
-| G2-02 impl | Implements §B sequence + §C seams in `runtime/fx`; Mint-failure receipts + principal attribution (§D) scoped here. |
+| G2-02 impl | Implements §B sequence + §C seams in `runtime/fx` (per-try placement, §C.2 derivation, minimal §C.5 injection hook — fail-closed, compat preserved); Mint-failure receipts + principal attribution (§D) scoped here; **N-06 guard lands here first**. |
 | G2-03 | Grant→Connector runtime checks + Grant type split: hardens/replaces the fx-side `Evaluate` mapping (§C.4); moves/augments enforcement toward Connector runtime. Design must not pre-empt its type-split decision. |
 | G2-04 | `fly.ConnectorClient` custody/token minimization: management-plane tokens; orthogonal to broker leases; untouched by §C. |
 | G2-05 | GAP-2/3 residuals: in-flight revocation residual (E.10), provider refresh-token rotation discarded by Exchange (A.6.7), audit completeness. Design records residuals; guarantees land here. |
@@ -567,18 +737,27 @@ Ref()≠broker reference (O-01).
 **Engineering decisions taken in this design (reversible within
 contract):** caller seam lives in `runtime/fx` (existing Effect
 boundary) rather than a new package; intentHash bound at the fx
-layer over EffectID+dimensions (broker signature unchanged);
+layer over EffectID+seq+dimensions (broker signature unchanged);
 `Evaluate` mapping object=CapabilityID; Mint-failure receipts +
 principal attribution assigned to the implementation card;
 `fx.GrantStore` left unmerged pending G2-03/G2-08.
 
 **Owner decisions required before/during implementation:**
-(1) authorize G2-02 implementation card (this design alone does
-not); (2) G2-03 grant↔capability mapping ratification if it
-wants a different object/operation vocabulary; (3) whether
-provider refresh-token rotation handling (Exchange contract
-extension) joins G2-05 or the G2-02 impl card — affects A.6.7
-residual severity.
+(1) ~~authorize G2-02 implementation card~~ — **superseded**:
+under the standing mandate (AGENTS.md §6, adopted 2026-12-11)
+implementation is authorized upon focused-review PASS, no
+separate go-ahead; (2) G2-03 grant↔capability mapping
+ratification if it wants a different object/operation
+vocabulary; (3) whether provider refresh-token rotation
+handling (Exchange contract extension) joins G2-05 or the
+G2-02 impl card — affects A.6.7 residual severity.
+
+**Tracked observations (no action this round):** N-03 — R-05
+self-edge restriction is convention + sole-caller discipline,
+not API enforcement; revisit at G4 reconciler wiring review.
+N-04 — `config/no-legacy-load` qualifier suffix-match edges;
+safe-direction false-positive class + documented O-03 alias
+residual.
 
 **Source-resolvable (answered above, listed for audit):** Mint
 callers (zero), grant wiring (none), C4 canonical text (V3 §12,
