@@ -176,7 +176,7 @@ Verdict: V3 adopted; G0 done; G1-01..11 + F1–F10 + R-05 LANDED; G2-01 + R-01/R
 - [ ] V0-G5-04 Downstream alignment proposal (SHOULD) [agent] — V3 NEW (owner-authorized downstream change).
 - [x] V0-G5-05 Release docs [agent] — LANDED (docs/release-v0.2.0.md: notes/ops/gates/migration guide + honest limitations; evidence g505-g506-release-freeze-v1.log).
 - [x] V0-G5-06 freeze and agent guidance [agent] — LANDED (docs/architecture/freeze-guidance.md: freeze boundary, §26.5 change classes, tightening/deprecation, agent workflow, Growth-Gate escalation; capability.md alignment note to normative catalog/registry/manifest; evidence g505-g506-release-freeze-v1.log).
-- [ ] V0-G5-07 framework manifest and charter cut [agent prep + owner approval] — V3 NEW (finalize manifest/digests, obtain charter amendment approval, verify doc agreement; no release on contradiction).
+- [x] V0-G5-07 framework manifest and charter cut [agent prep + owner approval] — PREP LANDED, approval PENDING owner (charter-v0.2.0-amendment-pg18-v1.md DRAFT: 13 PG19 clauses amended PG18-only + 3 Capability/freeze/Growth insertions completing G0-09 scope whose named draft is absent from worktree (discrepancy recorded); manifest candidate regenerated at G5 acceptance; approval block blank — owner signature required before G6 charter cut).
 - [ ] V0-G6-01 RC cut + full local matrix + evidence pack [agent] — V3 NEW (depends G0–G5).
 - [ ] V0-G6-02 Neon hosted acceptance [owner] — V3 NEW (owner-terminal PG18 hosted proof).
 - [ ] V0-G6-03 Fly hosted acceptance [owner] — V3 NEW (owner-terminal 2a/2b/one-shot per inclusion).
