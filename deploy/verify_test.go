@@ -1,0 +1,157 @@
+package deploy
+
+// G4-04 binding audit + first-boot verify tests: happy path on
+// SpriteDouble and LocalBackend, then one tamper per identity
+// component (target, app, role, version, grants, spec, digest,
+// service, boot-identity) proving named refusal.
+
+import (
+	"context"
+	"errors"
+	"path"
+	"testing"
+)
+
+func deployFixture(t *testing.T, b Releaser) (*Bundle, DeployRecord) {
+	t.Helper()
+	ws := writeWorkspace(t, map[string]string{"miniappspec.json": `{"app":{}}`})
+	bundle, err := Build(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := DeployRecord{
+		RelID: bundle.RelID, AppID: "app-1", Owner: "owner-1",
+		Target: "machine", Role: "2b", Version: "v1",
+		BundleDigest: bundle.Digest, SpecDigest: bundle.Manifest.Spec,
+		GrantIDs: []string{"grant-1"},
+	}
+	serve := ServeSpec{Service: ServiceName("app-1"), Entry: []string{"studio", "app", "run-release"}, Port: MiniappPort}
+	if err := Deploy(context.Background(), b, bundle, rec, serve); err != nil {
+		t.Fatal(err)
+	}
+	return bundle, rec
+}
+
+func wantComponent(t *testing.T, err error, comp string) {
+	t.Helper()
+	var be *BindError
+	if !errors.As(err, &be) {
+		t.Fatalf("err = %v, want *BindError{%s}", err, comp)
+	}
+	if be.Component != comp {
+		t.Fatalf("component = %q, want %q (err=%v)", be.Component, comp, err)
+	}
+}
+
+func TestDeployVerifyHappyPaths(t *testing.T) {
+	ctx := context.Background()
+	// SpriteDouble.
+	d := NewSpriteDouble()
+	_, rec := deployFixture(t, d)
+	if err := VerifyRelease(ctx, d, "app-1", rec); err != nil {
+		t.Fatalf("VerifyRelease(double): %v", err)
+	}
+	if err := FirstBootVerify(ctx, d, "app-1", rec); err != nil {
+		t.Fatalf("FirstBootVerify(double): %v", err)
+	}
+	// LocalBackend (real FS rehearsal).
+	lb := NewLocalBackend(t.TempDir())
+	_, rec2 := deployFixture(t, lb)
+	if err := VerifyRelease(ctx, lb, "app-1", rec2); err != nil {
+		t.Fatalf("VerifyRelease(local): %v", err)
+	}
+	if err := FirstBootVerify(ctx, lb, "app-1", rec2); err != nil {
+		t.Fatalf("FirstBootVerify(local): %v", err)
+	}
+}
+
+func TestVerifyReleasePerComponentRefusals(t *testing.T) {
+	ctx := context.Background()
+	setup := func() (*SpriteDouble, *Bundle, DeployRecord) {
+		d := NewSpriteDouble()
+		bundle, rec := deployFixture(t, d)
+		return d, bundle, rec
+	}
+	// target: current link moved.
+	{
+		d, _, rec := setup()
+		_ = d.SymlinkSwap(ctx, currentLinkPath(d, "app-1"), "releases/nope")
+		wantComponent(t, VerifyRelease(ctx, d, "app-1", rec), "target")
+	}
+	// app.
+	{
+		d, _, rec := setup()
+		w := rec
+		w.AppID = "app-2"
+		wantComponent(t, VerifyRelease(ctx, d, "app-1", w), "app")
+	}
+	// role.
+	{
+		d, _, rec := setup()
+		w := rec
+		w.Role = "2a"
+		wantComponent(t, VerifyRelease(ctx, d, "app-1", w), "role")
+	}
+	// version.
+	{
+		d, _, rec := setup()
+		w := rec
+		w.Version = "v2"
+		wantComponent(t, VerifyRelease(ctx, d, "app-1", w), "version")
+	}
+	// grants.
+	{
+		d, _, rec := setup()
+		w := rec
+		w.GrantIDs = []string{"grant-2"}
+		wantComponent(t, VerifyRelease(ctx, d, "app-1", w), "grants")
+	}
+	// spec digest.
+	{
+		d, _, rec := setup()
+		w := rec
+		w.SpecDigest = "0000000000000000000000000000000000000000000000000000000000000000"
+		wantComponent(t, VerifyRelease(ctx, d, "app-1", w), "spec")
+	}
+	// digest: tamper deployed file bytes after deploy.
+	{
+		d, bundle, rec := setup()
+		p := path.Join(releaseDir(d, bundle.RelID), "miniappspec.json")
+		d.Files[p] = []byte(`{"app":{"tampered":true}}`)
+		wantComponent(t, VerifyRelease(ctx, d, "app-1", rec), "digest")
+	}
+}
+
+func TestFirstBootVerifyRefusals(t *testing.T) {
+	ctx := context.Background()
+	// service not running (double fault).
+	{
+		d := NewSpriteDouble()
+		d.Faults["service"] = true
+		_, rec := deployFixture(t, d)
+		wantComponent(t, FirstBootVerify(ctx, d, "app-1", rec), "service")
+	}
+	// boot identity unreadable through current link (health fault)
+	// while direct release audit still passes.
+	{
+		d := NewSpriteDouble()
+		_, rec := deployFixture(t, d)
+		d.Faults["health"] = true
+		if err := VerifyRelease(ctx, d, "app-1", rec); err != nil {
+			t.Fatalf("direct audit should pass under health fault: %v", err)
+		}
+		wantComponent(t, FirstBootVerify(ctx, d, "app-1", rec), "boot-identity")
+	}
+}
+
+func TestDeployRejectsMismatchedRecordUpfront(t *testing.T) {
+	d := NewSpriteDouble()
+	ws := writeWorkspace(t, map[string]string{"miniappspec.json": `{"app":{}}`})
+	bundle, err := Build(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := DeployRecord{RelID: "bogus", AppID: "app-1", BundleDigest: bundle.Digest}
+	err = Deploy(context.Background(), d, bundle, rec, ServeSpec{Service: ServiceName("app-1")})
+	wantComponent(t, err, "target")
+}
