@@ -1,0 +1,105 @@
+# G2 remainder disposition audit — evidence v1
+
+Base: 9f5bd14 (vision/v02-impl; range ad00da3..9f5bd14 unreviewed)
+Method: per-card remainder statements in slice evidence logs +
+V3 card text (plans/prompt82/v3_plan.md:337-391) + source spot
+checks this session. Classification per prompt_onboard.md §15E:
+COMPLETE AS SCOPED requires every remainder mapped to a named
+owner card/decision or owner-terminal leg. Checkpoint (prompt18)
+is invited to falsify each line.
+
+## G2-03 grant→Connector checks + Grant type split — CLOSE AS SCOPED
+
+- Landed: 947e70f descriptor runtime gate + grant
+  object/operation mapping (g203-descriptor-gate-v1.log);
+  fe64cd7 MapRegistry + fx connection cross-check
+  (g203-registry-v1.log); 818a7af exports golden chore.
+- Remainder (g203-registry-v1.log, verbatim scope): Grant
+  type split encoding → G2-08/D-01 decision record
+  (subject-kind consequence already encoded at mint gate);
+  fx.GrantStore<->grants.Store merge → G2-08 reconciliation
+  (both-must-pass today); structured descriptor Grants →
+  G3-08. All three mapped to named downstream owners.
+- Agent-now remainder: none identified.
+
+## G2-04 ConnectorClient custody — CLOSE AS SCOPED
+
+- Landed: 349312b fail-closed custody (g204-connector-
+  custody-v1.log); baa3745 token-provider seam, default-
+  deny policy synthesis + allow_all refusal, redaction,
+  ClearAccessToken (g204-minimization-v1.log).
+- Remainder (g204-minimization-v1.log): live Fly endpoint
+  verification — owner-terminal (G6-03); production wiring
+  — no prod callers exist yet, rides G4 composition.
+- Agent-now remainder: none identified.
+
+## G2-05 broker guarantees — CLOSE AS SCOPED
+
+- Landed: 7274660 rotation persistence; 9443d3e rotation
+  CAS + receipt attribution/failure receipts + Consume
+  re-Evaluate (P13-04/P13-06, g205-ab-v1.log); be29d4a KEK
+  keyring dual-read + RotateKEK (g205-c-v1.log). Broker
+  focused gate 32/0 PASS this session.
+- Residuals: (a) host keyring wiring — the only non-test
+  broker.New callers are cmd/studio/devbroker.go (dev CLI);
+  no Miniapp-boot composition root exists in-repo
+  (g206-step5 audited), so provisioning wiring rides G4
+  composition; (b) bulk re-seal sweep is a future operator
+  verb over the landed per-credential RotateKEK primitive.
+- Agent-now remainder: none identified at broker layer.
+
+## G2-06 Neon enforcement — CLOSE AS SCOPED (code complete)
+
+- Landed: slices 1-3 (b1e41e6/31bb4e4/112d4ed: Managed deny,
+  RLS ENABLE, admit rules, R-TB7-1 OpenWithPool+lint);
+  Forced RLS steps 0-5 (97e7196..4ddf0ef); prompt14 PASS
+  WITH REMEDIATIONS -> F-01/F-02/F-03 (6166b02/9d6cc4d/
+  dd58506) -> prompt15 APPROVE; R15-01 closed ad00da3.
+- Remainder (g206-slice3-v1.log + g206-step5-roles-v1.log):
+  TB policy v2 docs + stale prereq lines — owner approval
+  track G5-03/G5-07 (approval is owner-reserved per
+  AGENTS.md §2; draft authorship does not close it);
+  template DB-boot wiring — templates have no DB boot code
+  (audited step5), OpenWithPool seam ready, wiring when
+  boot code lands; hosted Neon legs — owner-terminal G6-02.
+- Agent-now remainder: none identified (draft policy-v2
+  text is G5-03 work, deliberately not started here to
+  avoid an unapproved policy version).
+
+## G2-09 execution adapters + lifecycle — CLOSE AS SCOPED
+
+- Landed: a8558ad P13-01 authorized-path credentialed
+  reconcile; f7594d3 read-capability ctx+bounds (g209a);
+  6ef6183 deadline/cancel hold legs (g209b); 4a1840a fx
+  observability (g209c); 06c7214+5e3fb1e readiness +
+  lifecycle composition (g209d).
+- Remainder (g209d-lifecycle-v1.log): "none scoped beyond
+  evidence-backed typed operations (zero prod Capability
+  impls — honest inventory in closeout); catalog (G3-08)
+  and Fly lifecycle (G4) own the rest." This audit spot-
+  checked: no non-test Capability implementations found in
+  runtime/execb or t1 trees (grep this session; claim
+  CARRIED from g209d inventory + spot check, checkpoint
+  should re-verify). V3 G2-09 text requires "only the
+  concrete v0.2.0 typed operations supported by evidence"
+  — with zero prod impls, the honest deliverable is this
+  inventory, not invented adapters.
+- Agent-now remainder: none identified.
+
+## Fresh gates this session (2026-12-11)
+
+- task dev:test (P7): PASS 249/0/3, exit 0
+  (transcript localgate-20261211T103110Z-p2098108).
+  Prior pin 246/0/3 at dd58506; +3 = G2-05a/b/c broker legs.
+- task dev:test:focused PKGS='./broker/...': PASS 32/0.
+- task policy:check: PASS (after 818a7af golden chore).
+- go build ./... + go vet broker/receipts: PASS.
+- runtime:test:db NOT re-run this session (last full-lane
+  PASS at slice closeouts; CARRIED). Checkpoint must run it.
+
+## Status
+
+G2-03/04/05/06/09 CLOSE AS SCOPED per above; G2-01/02/07/08
+already closed. Integrated-G2 checkpoint package assembled
+as plans/prompt82/prompt18.md; execution stops there per
+AGENTS.md §6.3/§6.4(4). No push (range approval owner-only).
