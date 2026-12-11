@@ -253,6 +253,7 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 	out = append(out, checkImports(m, srcDir, files)...)
 	out = append(out, checkDeterminism(m, srcDir, files)...)
 	out = append(out, checkIdentity(srcDir, files)...)
+	out = append(out, checkConfig(srcDir, files)...)
 	out = append(out, checkTransport(m, srcDir, files)...)
 	out = append(out, checkCrashTests(m, files)...)
 	mainMod := mainModulePath(srcDir)

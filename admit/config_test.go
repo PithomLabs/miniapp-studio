@@ -1,0 +1,165 @@
+package admit
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// configFixture writes one Miniapp source file to a temp dir for
+// the rule unit tests (checkConfig takes explicit file lists).
+func configFixture(t *testing.T, src string) (string, []string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir, []string{"main.go"}
+}
+
+func configRules(fs []Finding, rule string) []Finding {
+	var out []Finding
+	for _, f := range fs {
+		if f.Rule == rule {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// TestConfigNoDotenv pins rule config/no-dotenv both directions:
+// dotenv imports, tooling-only parse calls (any qualifier), and
+// os reads of .env paths fail; process-env reads pass; and
+// admit:allow escapes.
+func TestConfigNoDotenv(t *testing.T) {
+	cases := map[string]struct {
+		src  string
+		want int
+	}{
+		"dotenv-import": {
+			"package main\n\nimport _ \"github.com/joho/godotenv\"\n\nvar _ = 1\n",
+			1,
+		},
+		"dotenv-import-aliased": {
+			"package main\n\nimport dotenv \"example.test/x/dotenv\"\n\nvar _ = dotenv.X\n",
+			1,
+		},
+		"parse-call": {
+			"package main\n\nimport \"github.com/PithomLabs/miniapp-studio/secrets\"\n\nvar _, _ = secrets.ParseDotEnv(nil, nil)\n",
+			1,
+		},
+		"load-file-call": {
+			"package main\n\nimport s \"github.com/PithomLabs/miniapp-studio/secrets\"\n\nvar _, _ = s.LoadDotEnvFile(\"dev.env\", nil)\n",
+			1,
+		},
+		"readfile-env": {
+			"package main\n\nimport \"os\"\n\nvar _, _ = os.ReadFile(\"./dev.env\")\n",
+			1,
+		},
+		"open-env": {
+			"package main\n\nimport \"os\"\n\nvar _, _ = os.Open(\".env\")\n",
+			1,
+		},
+		"readfile-other": {
+			"package main\n\nimport \"os\"\n\nvar _, _ = os.ReadFile(\"schema.sql\")\n",
+			0,
+		},
+		"process-env": {
+			"package main\n\nimport \"os\"\n\nvar _, _ = os.LookupEnv(\"APP_PORT\")\n",
+			0,
+		},
+		"escape": {
+			"package main\n\nimport \"os\"\n\nvar _, _ = os.ReadFile(\"./dev.env\") // admit:allow test-only fixture read\n",
+			0,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir, files := configFixture(t, tc.src)
+			if got := configRules(checkConfig(dir, files), "config/no-dotenv"); len(got) != tc.want {
+				t.Fatalf("findings = %d, want %d (%v)", len(got), tc.want, got)
+			}
+		})
+	}
+}
+
+// TestConfigNoSecretDefault pins rule config/no-secret-default:
+// Secret:true with any non-empty Default (literal, const, or
+// computed) fails; missing or empty defaults pass.
+func TestConfigNoSecretDefault(t *testing.T) {
+	cfg := "github.com/PithomLabs/miniapp-studio/t1/config"
+	cases := map[string]struct {
+		src  string
+		want int
+	}{
+		"secret-default": {
+			"package main\n\nimport cfg \"" + cfg + "\"\n\nvar _ = cfg.Field{Name: \"DSN\", Secret: true, Default: \"postgres://x\"}\n",
+			1,
+		},
+		"secret-default-aliased": {
+			"package main\n\nimport c \"" + cfg + "\"\n\nvar _ = c.Field{Name: \"DSN\", Secret: true, Default: \"x\"}\n",
+			1,
+		},
+		"secret-default-const": {
+			"package main\n\nimport cfg \"" + cfg + "\"\n\nvar _ = cfg.Field{Name: \"DSN\", Secret: true, Default: defaultDSN}\n",
+			1, // unprovable statically — fails closed (fix: remove it)
+		},
+		"secret-no-default": {
+			"package main\n\nimport cfg \"" + cfg + "\"\n\nvar _ = cfg.Field{Name: \"DSN\", Secret: true, Required: true}\n",
+			0,
+		},
+		"secret-empty-default": {
+			"package main\n\nimport cfg \"" + cfg + "\"\n\nvar _ = cfg.Field{Name: \"DSN\", Secret: true, Default: \"\"}\n",
+			0, // empty == absent
+		},
+		"plain-default": {
+			"package main\n\nimport cfg \"" + cfg + "\"\n\nvar _ = cfg.Field{Name: \"PORT\", Default: \"8080\"}\n",
+			0,
+		},
+		"other-struct": {
+			"package main\n\nvar _ = Other{Name: \"DSN\", Secret: true, Default: \"x\"}\n",
+			0, // not a config.Field literal
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir, files := configFixture(t, tc.src)
+			if got := configRules(checkConfig(dir, files), "config/no-secret-default"); len(got) != tc.want {
+				t.Fatalf("findings = %d, want %d (%v)", len(got), tc.want, got)
+			}
+		})
+	}
+}
+
+// TestFrameworkDotenvClean proves the Factor III item-5 base with
+// the admission rule itself: no dotenv loading in framework
+// modules (sdk/runtime/t1/kernel). Tooling-side dotenv use
+// (secrets/, cmd/) is the approved boundary and out of scope.
+func TestFrameworkDotenvClean(t *testing.T) {
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("caller unavailable")
+	}
+	root := filepath.Dir(filepath.Dir(file))
+	for _, dir := range []string{"sdk", "runtime", "t1", "kernel"} {
+		full := filepath.Join(root, dir)
+		files, err := goFiles(full)
+		if err != nil {
+			t.Fatalf("%s: %v", dir, err)
+		}
+		if len(files) == 0 {
+			t.Fatalf("%s: no go files (scan misconfigured)", dir)
+		}
+		var prod []string
+		for _, f := range files {
+			if !strings.HasSuffix(f, "_test.go") {
+				prod = append(prod, f)
+			}
+		}
+		if findings := checkConfig(full, prod); len(findings) != 0 {
+			t.Fatalf("%s: dotenv findings: %v", dir, findings)
+		}
+	}
+}

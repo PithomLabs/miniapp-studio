@@ -1,0 +1,121 @@
+# V0-G2-01 Factor III closure — evidence v1
+
+Target SHA: 2db8523 (base) → G2-01 commit (this work)
+Scope: t1/config (owner) + admit rules + framework self-guard
+
+## 14-item disposition (c1-twelvefactor-v1.log)
+
+1. Schema/version/owner: DONE — Spec.Version (strict
+   major.minor.patch) + Spec.Validate (naming, uniqueness,
+   reserved SCHEMA_VERSION, secret-default ban, type rules);
+   owner t1/config. Tests: ValidateOK/JoinsAll, BadSpecRefuses.
+2. Naming: DONE — PREFIX_NAME UPPER_SNAKE enforced
+   (prefix `^[A-Z][A-Z0-9]*_$`); `__` nesting allowed,
+   `___`/leading/trailing rejected. Tests: NestingOK.
+   (Root-caused during implementation: first regex rejected
+   single underscores — replaced with explicit checks.)
+3. Precedence: DONE (composition) — process-env ONLY via
+   LoadEnv/LoadEnvSpec (app merges nothing); file-vs-env
+   collision refusal already implemented + tested in the
+   tooling-side secrets registry
+   (secrets.TestLoadPrecedenceAndConflict "multiple sources"
+   — re-ran green, cited not duplicated).
+4. Defaults: DONE — Secret+Default rejected twice: statically
+   (admit config/no-secret-default, incl. const/computed
+   fail-closed) and at load (Spec.Validate). Non-secret
+   defaults allowed and type-validated. Required-missing
+   keeps the legacy joined error shape.
+5. .env: DONE — admit config/no-dotenv (dotenv imports,
+   ParseDotEnv/LoadDotEnvFile/LoadDotEnv calls any
+   qualifier, os reads of .env paths; admit:allow escapes);
+   framework proven clean by the rule itself
+   (TestFrameworkDotenvClean over sdk/runtime/t1/kernel).
+   secrets.ParseDotEnv stays the tooling-side parser.
+6. Validation: DONE — Field Type
+   (string/int/bool/duration/url/port/enum) + Enum + Bounds
+   (int/port raw, duration ns; Min<=Max) + Format (regexp,
+   string/url) + typed getters (GetInt/Bool/Duration/URL/
+   Port, declared-type strict) + unknown-key rejection over
+   the launcher-passed key set + Spec.Checks cross-field
+   hooks (code-only, json:"-"). Tests: full malformed /
+   out-of-range / unknown / checks tables.
+7. Fail-closed: DONE (composition) — joined load errors;
+   readiness conformance documented (app must Load before
+   lifecycle Success; Manager gates Ready — lifecycle suite
+   pins Ready false until Success). Per-Miniapp conformance
+   test is each Miniapp's (framework provides error shape).
+8. Config vs credentials: DONE — secrets load as OPAQUE REFS
+   (config never interprets); Get refuses secrets (""), Ref
+   hands to broker/grants, Redacted masks, digest binds
+   redacted-only. Behavior change vs legacy Get (no in-repo
+   callers; verified zero t1/config importers outside the
+   package) — mandated by the item, tested both directions.
+9. Provenance: DONE — Provenance{schema, env/profile,
+   source, digest}; digest = sha256 over prefix+version+
+   sorted redacted rendering. Test proves digest invariant
+   under secret change, sensitive to non-secret change.
+10. Reload: DONE — default NONE (immutable Snapshot); Reload
+    accepts only Reloadable changes (new snapshot; old = the
+    rollback), refuses version change, re-runs checks, skips
+    unknown-key scan (documented: new undeclared vars need a
+    restart). Tests incl. concurrent Reload under -race.
+11. Rotation: DOCUMENTED + BOUNDED — contract in doc.go
+    (broker-owned re-resolve, pool drain+refresh, in-flight
+    complete-or-fence; fencing keys are K6 state, never
+    config — proven: zero env reads in
+    kernel/minirun+runtime/internal/ids+broker/store, keys
+    arrive as idempotency.Key params / opClaimKey
+    derivation). Rotation-race evidence = concurrent-Reload
+    race test (config layer) + broker lease lifecycle tests
+    (credential layer, existing).
+12. Same schema all envs: DONE (mechanism) — one versioned
+    Spec; Field.Authority + Spec.CheckRole (2a forbids
+    authority fields; unknown roles fail closed). Admit
+    binding waits on the G4 manifest role field (no role
+    signal exists in Manifest today — stated, not faked).
+13. Compat: DONE (mechanism) — Compatible() (same major;
+    config minor <= schema minor; patch free); downgrade
+    refusal via SCHEMA_VERSION (absent = legacy allowed);
+    rollout/rollback pairing documented to the deploy record
+    (G4/G6). Tests: full matrix + downgrade + legacy.
+14. Negative tests: DONE — TestNegativeFamily (missing /
+    malformed / out-of-range / unknown / secret-bearing /
+    stale / target-incompatible + cited conflicting) +
+    .env-in-app admit rejection (TestConfigNoDotenv) +
+    rotation-race (TestReload_ConcurrentSafe, -race).
+
+## Freeze impact (deliberate, reviewed)
+
+- t1 golden: config section +205/-8. The 8 removals are
+  doc rewording + Spec struct field-list churn ONLY — every
+  legacy API retained (Load/LoadEnv/Get/Redacted/Spec/
+  MaskedValue/Field/Snapshot/Lookup verified present).
+  Additions: LoadSpec/LoadEnvSpec, typed getters, Ref,
+  Reload, Provenance, Validate, CheckRole, Compatible,
+  FieldType/Source/CheckFunc/Provenance/Source types,
+  SchemaVersionName + role consts. No invented roles
+  (2a/2b/ui-edge exactly per V3 §10).
+
+## Gates (this session, worktree)
+
+- t1/config: 30/30 incl. -race; go vet clean; gofmt clean.
+- t1 full: `go test ./...` all ok; TestExportFreeze green.
+- admit full suite: ok (incl. 2 new rule tests + framework
+  self-guard; no existing fixture tripped the new rules).
+- secrets.TestLoadPrecedenceAndConflict: green (citation).
+- Root/kernel/runtime/sdk: untouched; greens carried.
+
+## Guardrail compliance (G1 review)
+
+- G2-01 adds NO dispatch, identity-sensitive, or bind
+  callers (config + admit only) — F1/F2/F5/F10 guardrail
+  respected; those land before any such callers appear.
+- No new public Capability/dependency/provider/target.
+
+## Residuals
+
+- Item-12 admit binding → G4 manifest role field.
+- Rollback pairing mechanics → G4/G6 deploy record.
+- Computed-.env-path evasion documented (static-analysis
+  bound, same class as computed imports).
+- No PG19 lane/digest/CI work (PG18-only per V3).

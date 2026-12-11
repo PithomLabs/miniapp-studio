@@ -177,33 +177,141 @@ Package config: implementation. Typed env-driven deploy config; see doc.go for
 the contract.
 
 Package config is typed, env-driven deploy configuration for Miniapps (Factor
-III): validation, fail-fast startup, secret references + redaction (never a
-secret manager), machine-readable spec, immutable snapshots.
+III): schema-versioned specs, validation, fail-fast startup, opaque secret refs
++ redaction (never a secret manager), provenance records, machine-readable spec,
+immutable snapshots with explicit reload allowlist.
+
+Factor III contract (V0-G2-01; full closure in c1-twelvefactor-v1.log items
+1–14):
+
+  - Shape: PREFIX_NAME UPPER_SNAKE (+ __ nesting); process env ONLY
+    (LoadEnv/LoadEnvSpec; the app merges nothing — the launcher projects
+    tooling-read files, and the secrets registry fails file-vs-env collisions).
+  - Secrets: Secret fields carry no defaults and load as OPAQUE REFS (Get
+    refuses; Ref hands to broker/grants at the use boundary; Redacted masks;
+    the provenance digest binds the non-secret rendering only).
+  - Fail-closed: joined load errors gate startup — the app must not mark
+    lifecycle ready until Load succeeds (per-Miniapp conformance); unknown
+    PREFIX_* keys, newer-schema configs, and invariant violations all refuse.
+  - Reload default NONE: Reload accepts only Reloadable-field changes (new
+    snapshot; the old one is the rollback). Version change always restarts.
+  - Rotation is broker-owned: credential rotation re-resolves through
+    broker/grants with pool drain+refresh; fencing keys are K6 state, never
+    rotated credentials, and never flow through config.
+  - One Spec serves all envs (values + opaque refs differ); role 2a Specs must
+    not declare Authority fields (Spec.CheckRole; admission binds the manifest
+    role in G4).
+  - Compat: additive minor; removal/rename = major + migration note;
+    rollout ships artifact + config together; rollback restores the paired prior
+    artifact + config (deploy record, G4/G6).
 
 CONSTANTS
+
+const (
+	RoleAgent  = "2a"
+	RoleCore   = "2b"
+	RoleUIEdge = "ui-edge"
+)
+    Application roles for role-scoped schema checks (V3 §10:
+    role{2a,2b,ui-edge}). The empty role skips the check (legacy / role-unaware
+    loads).
 
 const MaskedValue = "<redacted>"
     MaskedValue is the redaction stand-in for secrets.
 
+const SchemaVersionName = "SCHEMA_VERSION"
+    SchemaVersionName is the reserved variable name (suffixed to the spec
+    prefix) through which a deployed config declares the schema version it was
+    written against. LoadSpec reads it for the downgrade check; it MUST NOT be a
+    declared field, and it is exempt from unknown-key rejection.
+
+
+FUNCTIONS
+
+func Compatible(schema, config string) error
+    Compatible enforces the downgrade rule between an artifact's schema
+    version and the deployed config's declared version: same major required,
+    and the config MUST NOT be written against a newer minor than the artifact
+    implements (a newer config on an older artifact refuses; rollout ships
+    new artifact + new config together). Patch differences pass (patches are
+    clarifications only). Either side unparseable fails closed.
+
 
 TYPES
+
+type CheckFunc func(Snapshot) error
+    CheckFunc is one cross-field invariant over a loaded snapshot. Checks
+    run after all values load; their errors join the load failure. Checks are
+    code-only (never serialized); Snapshot carries them so Reload re-validates
+    the candidate.
 
 type Field struct {
 	// Name without prefix (lookup key is Prefix+Name).
 	Name string
 	// Default applies when the variable is absent or empty.
+	// Secret fields MUST NOT carry defaults (spec validation
+	// rejects them; LoadSpec refuses to run).
 	Default string
 	// Required fails Load when absent/empty and no default.
 	Required bool
 	// Secret marks values that must never print (refs + redaction).
+	// Secret values load as OPAQUE REFS: Get refuses them and
+	// Redacted masks them; only Ref exposes the ref for
+	// handoff to broker/grants at the use boundary.
 	Secret bool
 	// Desc documents purpose (surfaced in Spec).
 	Desc string
+	// Type selects value validation + the typed getter
+	// (string/int/bool/duration/url/port/enum; "" = string).
+	Type FieldType
+	// Enum lists allowed values (TypeEnum only).
+	Enum []string
+	// Min/Max bound int/port values, or durations in
+	// nanoseconds (HasBounds; int/port/duration only).
+	Min, Max int64
+	// HasBounds enables Min/Max enforcement.
+	HasBounds bool
+	// Format is a regexp enforced on string/url values.
+	Format string
+	// Authority marks DB/authority-bearing fields. Role 2a
+	// Specs must not declare them (Spec.CheckRole).
+	Authority bool
+	// Reloadable allows the value to change under Reload.
+	// Non-reloadable changes refuse (config change = new
+	// process by default).
+	Reloadable bool
 }
     Field declares one configuration value.
 
+type FieldType string
+    FieldType declares how a field's string value validates and which typed
+    getter serves it. The zero value is TypeString.
+
+const (
+	TypeString   FieldType = "string"
+	TypeInt      FieldType = "int"
+	TypeBool     FieldType = "bool"
+	TypeDuration FieldType = "duration"
+	TypeURL      FieldType = "url"
+	TypePort     FieldType = "port"
+	TypeEnum     FieldType = "enum"
+)
+    Supported field types (Factor III item 6).
+
 type Lookup func(key string) (string, bool)
     Lookup reads one raw variable (key includes prefix).
+
+type Provenance struct {
+	SchemaVersion string `json:"schema_version"`
+	Env           string `json:"env"`
+	Source        string `json:"source"`
+	Digest        string `json:"digest"`
+}
+    Provenance is the load record for a snapshot: which schema version
+    the artifact implements, which env/profile the values belong to,
+    which launcher/toolchain projected them, and a digest over the non-secret
+    rendering. The digest NEVER covers secret values (it binds Redacted output),
+    so provenance is safe to log, ship to evidence, and compare across hosts.
 
 type Snapshot struct {
 	// Has unexported fields.
@@ -215,25 +323,114 @@ func Load(prefix string, fields []Field, lookup Lookup) (Snapshot, error)
     All missing-required errors join (fail-fast with the complete report,
     never first-only). Empty value == absent.
 
+    Load is the legacy entry point: it type-checks values and splits secrets
+    into opaque refs, but skips spec-shape validation, unknown-key rejection,
+    schema-version checks, and provenance source recording. New code uses
+    LoadSpec.
+
 func LoadEnv(prefix string, fields []Field) (Snapshot, error)
-    LoadEnv loads from the process environment (os.LookupEnv).
+    LoadEnv loads from the process environment (os.LookupEnv). Process env is
+    the ONLY source: the app merges nothing (the launcher projects tooling-read
+    files into the child env, and the secrets registry fails file-vs-env
+    collisions).
+
+func LoadEnvSpec(spec Spec, src Source) (Snapshot, error)
+    LoadEnvSpec loads a validated spec from the process environment, with
+    unknown-key rejection over the full environment key set.
+
+func LoadSpec(spec Spec, lookup Lookup, keys []string, src Source) (Snapshot, error)
+    LoadSpec loads a validated spec: spec-shape validation first, then values,
+    then unknown-key rejection over keys (every PREFIX_* key must be declared or
+    SCHEMA_VERSION), then the deployed-config downgrade check, then cross-field
+    checks. The provenance record binds schema version + env/source + the
+    non-secret digest.
 
 func (s Snapshot) Get(name string) string
-    Get returns the loaded value ("" for unknown names — snapshots are closed
-    over their declared fields).
+    Get returns the loaded value for a non-secret field ("" for unknown names —
+    snapshots are closed over their declared fields — and "" for Secret fields,
+    which travel only via Ref to the broker/grants boundary).
+
+func (s Snapshot) GetBool(name string) (bool, error)
+    GetBool reads a TypeBool field.
+
+func (s Snapshot) GetDuration(name string) (time.Duration, error)
+    GetDuration reads a TypeDuration field.
+
+func (s Snapshot) GetInt(name string) (int, error)
+    GetInt reads a TypeInt field. Values were validated at load; the error
+    covers unknown/secret/unset/mistyped names and defensive re-parse failures.
+
+func (s Snapshot) GetPort(name string) (int, error)
+    GetPort reads a TypePort field (1..65535).
+
+func (s Snapshot) GetURL(name string) (*url.URL, error)
+    GetURL reads a TypeURL field (absolute URL with host).
+
+func (s Snapshot) Provenance() Provenance
+    Provenance returns the snapshot's load record. Legacy snapshots loaded
+    without a spec carry empty schema/source fields and a digest over their
+    redacted values.
 
 func (s Snapshot) Redacted() map[string]string
     Redacted returns a copy with secret values masked (keys kept so presence
     stays visible; mutating the copy cannot touch the snapshot).
 
+func (s Snapshot) Ref(name string) (ref string, ok bool)
+    Ref returns the opaque ref for a Secret field, for handoff to broker/grants
+    at the use boundary. Config never interprets refs; ok is false for
+    undeclared names, non-secret fields, and secrets that never loaded a value.
+
+func (s Snapshot) Reload(lookup Lookup) (Snapshot, error)
+    Reload re-reads the snapshot's declared fields and returns a NEW snapshot
+    when every changed value is Reloadable. Any change to a non-reloadable
+    value or ref refuses (config change = new process by default); a changed
+    SCHEMA_VERSION declaration refuses (version change always restarts);
+    cross-field checks re-run on the candidate. The receiver is never mutated,
+    so the caller keeps the rollback simply by keeping the old snapshot.
+
+    Reload skips unknown-key rejection (it sees values, not the key set):
+    undeclared variables appearing between loads require a restart to take
+    effect or fail. Concurrent Reloads are safe (snapshots are immutable;
+    each returns an independent value).
+
 func (s Snapshot) Spec() Spec
-    Spec returns a copy of the declaration (safe to serialize).
+    Spec returns a copy of the declaration (safe to serialize; Checks ride along
+    for Reload fidelity but never serialize).
+
+type Source struct {
+	Env  string
+	Name string
+}
+    Source identifies the load provenance: Env is the profile the values belong
+    to (dev, staging, production, ...), Name is the launcher/toolchain that
+    projected the process environment.
 
 type Spec struct {
-	Prefix string  `json:"prefix"`
-	Fields []Field `json:"fields"`
+	Prefix string `json:"prefix"`
+	// Version is the strict-semver schema version the artifact
+	// implements (required by Validate/LoadSpec).
+	Version string  `json:"version"`
+	Fields  []Field `json:"fields"`
+	// Checks are cross-field invariants (code-only: never
+	// serialized, but carried by snapshots for Reload).
+	Checks []CheckFunc `json:"-"`
 }
     Spec is the machine-readable configuration declaration.
+
+func (s Spec) CheckRole(role string) error
+    CheckRole enforces role-scoped schema rules. Role 2a (agent) Specs MUST
+    NOT declare DB/authority fields: any Authority-marked field fails.
+    Unknown non-empty roles fail closed (typos must not silently widen scope).
+    The admit binding that supplies the role from the manifest lands with the G4
+    manifest role field; this check is the framework mechanism it will call.
+
+func (s Spec) Validate() error
+    Validate enforces the Factor III schema rules: version present and
+    strict-semver, prefix and names UPPER_SNAKE (names may nest with
+    DOUBLE-UNDERSCORE segments), unique names, no declared SCHEMA_VERSION,
+    Secret fields carry no defaults, types are known and well-formed (enum
+    members, bounds placement, compilable formats). All violations join into one
+    error.
 
 ===== PACKAGE ./durable =====
 package durable // import "github.com/PithomLabs/miniapp-studio/t1/durable"
