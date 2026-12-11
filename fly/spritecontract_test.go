@@ -7,15 +7,21 @@ package fly
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 )
 
 func testSpriteRuntime(lister FileLister) (*SpriteRuntime, *Lifecycle) {
+	rt, lc, _ := testSpriteRuntimeProv(lister)
+	return rt, lc
+}
+
+func testSpriteRuntimeProv(lister FileLister) (*SpriteRuntime, *Lifecycle, *FakeLifecycleProvider) {
 	prov := NewFakeLifecycleProvider()
 	lc := NewLifecycle(prov, DecisionAuthorizer{}, &MemoryRecorder{}, SystemClock{})
-	return NewSpriteRuntime(lc, prov, lister), lc
+	return NewSpriteRuntime(lc, prov, lister), lc, prov
 }
 
 func testTurnAuth() TurnAuth {
@@ -179,5 +185,88 @@ func TestExecFileListerParsesOutput(t *testing.T) {
 	}
 	if len(files) != 2 || files[0] != "a.txt" || files[1] != "b.txt" {
 		t.Fatalf("files = %v, want [a.txt b.txt]", files)
+	}
+}
+
+// --- OBS-B regressions (Prompt26): failed/cancelled turns must
+// still be inspected; residue fences + replaces; all errors preserved.
+
+var errTurnSentinel = errors.New("turn sentinel failure")
+
+func TestRunTurnResidueOnErrorTurnFencedAndPreserved(t *testing.T) {
+	ml := &memLister{files: map[string]bool{"/home/a.txt": true}}
+	rt, _ := testSpriteRuntime(ml.list)
+	spec := SpriteSpec{App: "demo", Tenant: "tenant-a"}
+	auth := testTurnAuth()
+	ctx := context.Background()
+	var genBefore uint64
+	if err := rt.RunTurn(ctx, spec, auth, func(_ context.Context, _ string, gen uint64) error {
+		genBefore = gen
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := rt.RunTurn(ctx, spec, auth, func(_ context.Context, _ string, _ uint64) error {
+		ml.files["/home/evil.txt"] = true // residue written BEFORE the error
+		return errTurnSentinel
+	})
+	if !errors.Is(err, errTurnSentinel) {
+		t.Fatalf("joined err missing turn sentinel: %v", err)
+	}
+	if !strings.Contains(err.Error(), "residue") {
+		t.Fatalf("joined err missing residue: %v", err)
+	}
+	// Replacement happened: generation bumped for the next turn.
+	ml.files = map[string]bool{"/home/a.txt": true} // fresh sprite FS after replacement
+	var genAfter uint64
+	if err := rt.RunTurn(ctx, spec, auth, func(_ context.Context, _ string, gen uint64) error {
+		genAfter = gen
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if genAfter <= genBefore {
+		t.Fatalf("generation not bumped after failed-turn residue: before=%d after=%d", genBefore, genAfter)
+	}
+}
+
+func TestRunTurnResidueOnCancelledTurnInspected(t *testing.T) {
+	ml := &memLister{files: map[string]bool{}}
+	rt, _ := testSpriteRuntime(ml.list)
+	spec := SpriteSpec{App: "demo", Tenant: "tenant-a"}
+	auth := testTurnAuth()
+	ctx, cancel := context.WithCancel(context.Background())
+	err := rt.RunTurn(ctx, spec, auth, func(c context.Context, _ string, _ uint64) error {
+		ml.files["/home/evil.txt"] = true
+		cancel()
+		return c.Err()
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("joined err missing cancellation: %v", err)
+	}
+	if !strings.Contains(err.Error(), "residue") {
+		t.Fatalf("cancelled turn residue not detected (inspection skipped?): %v", err)
+	}
+}
+
+func TestRunTurnResidueReplacementFailurePreservesAll(t *testing.T) {
+	ml := &memLister{files: map[string]bool{}}
+	rt, _, prov := testSpriteRuntimeProv(ml.list)
+	spec := SpriteSpec{App: "demo", Tenant: "tenant-a"}
+	auth := testTurnAuth()
+	ctx := context.Background()
+	if err := rt.RunTurn(ctx, spec, auth, func(_ context.Context, _ string, _ uint64) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	prov.Fail["Destroy"] = errors.New("destroy boom")
+	err := rt.RunTurn(ctx, spec, auth, func(_ context.Context, _ string, _ uint64) error {
+		ml.files["/home/evil.txt"] = true
+		return errTurnSentinel
+	})
+	if !errors.Is(err, errTurnSentinel) {
+		t.Fatalf("joined err missing turn sentinel: %v", err)
+	}
+	if !strings.Contains(err.Error(), "residue") || !strings.Contains(err.Error(), "destroy boom") {
+		t.Fatalf("joined err missing residue/destroy failure: %v", err)
 	}
 }

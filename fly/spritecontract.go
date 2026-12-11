@@ -17,6 +17,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"path"
 	"sort"
@@ -243,6 +244,15 @@ func (r *SpriteRuntime) ensureAwake(ctx context.Context, spec SpriteSpec, auth T
 // AND forces controlled replacement (destroy+provision, next
 // turn starts clean). A generation change mid-turn (Replace)
 // fences the turn: its result is rejected as stale.
+//
+// OBS-B (Prompt26): post-turn inspection runs on EVERY exit path
+// — success, fn error, and context cancellation alike (cleanup
+// uses context.WithoutCancel so a cancelled turn cannot skip
+// it). A failed turn that wrote residue is fenced and replaced
+// exactly like a successful one; residue can never become the
+// next turn's baseline. Execution, residue, disconnect, and
+// replacement failures are preserved independently via
+// errors.Join.
 func (r *SpriteRuntime) RunTurn(ctx context.Context, spec SpriteSpec, auth TurnAuth, fn func(ctx context.Context, sprite string, generation uint64) error) error {
 	if err := spec.Validate(); err != nil {
 		return err
@@ -268,39 +278,51 @@ func (r *SpriteRuntime) RunTurn(ctx context.Context, spec SpriteSpec, auth TurnA
 		before = stringSet(files)
 	}
 	fnErr := fn(ctx, sprite, gen)
+	// Inspection/cleanup context: a cancelled turn context must
+	// never skip residue inspection (OBS-B).
+	ictx := context.WithoutCancel(ctx)
+	var errs []error
+	if fnErr != nil {
+		errs = append(errs, fnErr)
+	}
 	// Fencing: replacement during the turn invalidates its result.
 	if r.generation(key) != gen {
-		r.disconnectQuiet(ctx, sprite, key, auth)
-		return fmt.Errorf("sprite contract: turn fenced by replacement (stale generation %d)", gen)
+		errs = append(errs, fmt.Errorf("sprite contract: turn fenced by replacement (stale generation %d)", gen))
+		r.disconnectQuiet(ictx, sprite, key, auth)
+		return errors.Join(errs...)
 	}
-	if r.lister != nil && fnErr == nil {
-		after, err := r.lister(ctx, sprite)
-		if err != nil {
-			r.disconnectQuiet(ctx, sprite, key, auth)
-			return fmt.Errorf("sprite contract: post-turn listing: %w", err)
-		}
-		var residue []string
-		for f := range stringSet(after) {
-			if !before[f] && !isCachePath(f, spec.cacheDir()) {
-				residue = append(residue, f)
+	if r.lister != nil {
+		after, lerr := r.lister(ictx, sprite)
+		if lerr != nil {
+			errs = append(errs, fmt.Errorf("sprite contract: post-turn listing: %w", lerr))
+		} else {
+			var residue []string
+			for f := range stringSet(after) {
+				if !before[f] && !isCachePath(f, spec.cacheDir()) {
+					residue = append(residue, f)
+				}
+			}
+			if len(residue) > 0 {
+				sort.Strings(residue)
+				r.disconnectQuiet(ictx, sprite, key, auth)
+				errs = append(errs, fmt.Errorf("sprite contract: turn left residue outside cache dir: %v (turn FAILED, sprite replaced)", residue))
+				if rerr := r.replaceLocked(ictx, spec, auth); rerr != nil {
+					errs = append(errs, fmt.Errorf("sprite contract: replacement after residue failed: %w", rerr))
+				}
+				r.mu.Lock()
+				r.lastUsed[key] = r.clock.Now()
+				r.mu.Unlock()
+				return errors.Join(errs...)
 			}
 		}
-		if len(residue) > 0 {
-			sort.Strings(residue)
-			r.disconnectQuiet(ctx, sprite, key, auth)
-			if rerr := r.replaceLocked(ctx, spec, auth); rerr != nil {
-				return fmt.Errorf("sprite contract: residue %v outside cache dir (turn FAILED) + replacement failed: %v", residue, rerr)
-			}
-			return fmt.Errorf("sprite contract: turn left residue outside cache dir: %v (turn FAILED, sprite replaced)", residue)
-		}
 	}
-	if err := r.disconnect(ctx, sprite, key, auth); err != nil && fnErr == nil {
-		return err
+	if derr := r.disconnect(ictx, sprite, key, auth); derr != nil {
+		errs = append(errs, derr)
 	}
 	r.mu.Lock()
 	r.lastUsed[key] = r.clock.Now()
 	r.mu.Unlock()
-	return fnErr
+	return errors.Join(errs...)
 }
 
 func (r *SpriteRuntime) disconnect(ctx context.Context, sprite, key string, auth TurnAuth) error {
