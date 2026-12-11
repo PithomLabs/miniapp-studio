@@ -274,13 +274,8 @@ func ValidateFrameworkManifest(m FrameworkManifest, root string) []string {
 		if err != nil {
 			errf("framework manifest: Taskfile.framework.yml unreadable: %v", err)
 		} else {
-			for _, want := range FrameworkManifestChecks {
-				if want == "framework:manifest" {
-					continue // self-reference: the check mode itself, composed by construction
-				}
-				if !strings.Contains(string(tf), want) {
-					errf("required check %q not composed in Taskfile.framework.yml", want)
-				}
+			for _, msg := range ValidateFrameworkComposition(tf) {
+				errf("framework taskfile composition: %s", msg)
 			}
 		}
 		for name, rel := range map[string]string{
@@ -323,6 +318,108 @@ func ValidateFrameworkManifest(m FrameworkManifest, root string) []string {
 // ContentSHA256Hex exposes the skill content digest helper for the
 // gathering command's tests.
 func ContentSHA256Hex(data []byte) string { return contentSHA256(data) }
+
+// ValidateFrameworkComposition parses the actual cmds composition
+// of Taskfile.framework.yml's check task (Prompt21 OBS-1/OBS-2
+// hardening: whole-file substring matching could be masked by a
+// comment mentioning a removed check token, and was only ever
+// inspection-verified). Only list items under `cmds:` count;
+// comments and descriptions never do. Normalization: the
+// frameworkgen invocation maps to framework:manifest, `task X`
+// and `- task: X` map to X. The composed set must equal
+// FrameworkManifestChecks exactly — missing, duplicate, and
+// unknown entries all fail closed.
+func ValidateFrameworkComposition(taskfile []byte) []string {
+	var errs []string
+	entries := parseTaskfileCmds(taskfile)
+	if entries == nil {
+		return []string{"no cmds: list found in Taskfile.framework.yml (composition unparsable)"}
+	}
+	composed := map[string]int{}
+	for _, e := range entries {
+		name := normalizeCompositionEntry(e)
+		if name == "" {
+			errs = append(errs, fmt.Sprintf("unknown composition entry %q (strict composition: only mandated checks may compose framework:check)", e))
+			continue
+		}
+		composed[name]++
+		if composed[name] > 1 {
+			errs = append(errs, fmt.Sprintf("check %q composed more than once", name))
+		}
+	}
+	want := map[string]bool{}
+	for _, c := range FrameworkManifestChecks {
+		want[c] = true
+		if composed[c] == 0 {
+			errs = append(errs, fmt.Sprintf("required check %q not composed in Taskfile.framework.yml cmds", c))
+		}
+	}
+	for name := range composed {
+		if !want[name] {
+			errs = append(errs, fmt.Sprintf("unexpected composed check %q (not in mandated set)", name))
+		}
+	}
+	sort.Strings(errs)
+	return errs
+}
+
+func normalizeCompositionEntry(e string) string {
+	e = strings.TrimSpace(e)
+	if strings.HasPrefix(e, "go run ./cmd/frameworkgen") {
+		return "framework:manifest"
+	}
+	if strings.HasPrefix(e, "task:") {
+		rest := strings.TrimSpace(strings.TrimPrefix(e, "task:"))
+		if f := strings.Fields(rest); len(f) > 0 {
+			return f[0]
+		}
+		return ""
+	}
+	if strings.HasPrefix(e, "task ") {
+		f := strings.Fields(e)
+		if len(f) >= 2 {
+			return f[1]
+		}
+	}
+	return ""
+}
+
+// parseTaskfileCmds extracts the raw list items under the first
+// `cmds:` key. Indentation-aware: collection ends at the first
+// non-empty, non-list line indented at or above the cmds key.
+// Returns nil when no cmds list exists.
+func parseTaskfileCmds(taskfile []byte) []string {
+	var out []string
+	inCmds := false
+	cmdsIndent := 0
+	found := false
+	for _, line := range strings.Split(string(taskfile), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		indent := len(line) - len(strings.TrimLeft(line, " "))
+		if !inCmds {
+			if trimmed == "cmds:" {
+				inCmds = true
+				found = true
+				cmdsIndent = indent
+			}
+			continue
+		}
+		if strings.HasPrefix(trimmed, "- ") || trimmed == "-" {
+			out = append(out, strings.TrimSpace(strings.TrimPrefix(trimmed, "-")))
+			continue
+		}
+		if indent <= cmdsIndent {
+			break
+		}
+	}
+	if !found {
+		return nil
+	}
+	return out
+}
 
 // LoadFrameworkManifest parses a manifest file.
 func LoadFrameworkManifest(path string) (FrameworkManifest, error) {

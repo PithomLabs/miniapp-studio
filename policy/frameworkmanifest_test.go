@@ -75,3 +75,59 @@ func TestFrameworkManifestMutationsFailClosed(t *testing.T) {
 		m.Digest = frameworkManifestDigest(*m)
 	}), "K1-K8")
 }
+
+// validTaskfileText renders a minimal Taskfile.framework.yml
+// composing exactly the mandated checks (OBS-1/OBS-2 fixture).
+func validTaskfileText() string {
+	var b strings.Builder
+	b.WriteString("version: \"3\"\n\ntasks:\n  check:\n    desc: composed gate\n    cmds:\n")
+	for _, c := range FrameworkManifestChecks {
+		if c == "framework:manifest" {
+			b.WriteString("      - go run ./cmd/frameworkgen -root . -check\n")
+		} else {
+			b.WriteString("      - task " + c + "\n")
+		}
+	}
+	return b.String()
+}
+
+// TestFrameworkCompositionExecutedMutations is the OBS-1 executed
+// mutation leg: removing a composition LINE from the taskfile
+// (not just the manifest list) fails validation, and a comment
+// mentioning the token cannot mask the removal (OBS-2).
+func TestFrameworkCompositionExecutedMutations(t *testing.T) {
+	valid := validTaskfileText()
+	if errs := ValidateFrameworkComposition([]byte(valid)); len(errs) != 0 {
+		t.Fatalf("valid composition rejected: %v", errs)
+	}
+	// Executed mutation: delete the policy:check composition line.
+	removed := strings.Replace(valid, "      - task policy:check\n", "", 1)
+	if removed == valid {
+		t.Fatal("mutation did not apply")
+	}
+	errs := ValidateFrameworkComposition([]byte(removed))
+	if joined := strings.Join(errs, "\n"); !strings.Contains(joined, `"policy:check"`) {
+		t.Fatalf("removed composition line not rejected: %v", errs)
+	}
+	// OBS-2 masking attempt: token left in a comment must NOT
+	// satisfy composition.
+	masked := strings.Replace(removed, "    desc: composed gate\n", "    desc: composed gate (formerly included policy:check)\n", 1)
+	errs = ValidateFrameworkComposition([]byte(masked))
+	if joined := strings.Join(errs, "\n"); !strings.Contains(joined, `"policy:check"`) {
+		t.Fatalf("comment masking defeated validation: %v", errs)
+	}
+	// Duplicate composition rejected.
+	dup := strings.Replace(valid, "      - task policy:check\n", "      - task policy:check\n      - task policy:check\n", 1)
+	if errs := ValidateFrameworkComposition([]byte(dup)); len(errs) == 0 {
+		t.Fatal("duplicate composition accepted")
+	}
+	// Unknown extra entry rejected (strict composition).
+	extra := strings.Replace(valid, "      - task dev:check\n", "      - task dev:check\n      - echo hi\n", 1)
+	if errs := ValidateFrameworkComposition([]byte(extra)); len(errs) == 0 {
+		t.Fatal("unknown composition entry accepted")
+	}
+	// No cmds list at all.
+	if errs := ValidateFrameworkComposition([]byte("version: \"3\"\n")); len(errs) == 0 {
+		t.Fatal("taskfile without cmds accepted")
+	}
+}
