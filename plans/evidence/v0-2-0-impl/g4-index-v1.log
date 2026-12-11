@@ -1,0 +1,76 @@
+# G4 acceptance index — evidence v1
+
+Base (G3 merged head): 8cd68c6 (parent of merge d567d38 on main)
+G4 head at acceptance: 46e597e
+Range: 8cd68c6..46e597e (11 commits)
+
+## Per-card disposition
+
+| Card | Commit(s) | Evidence |
+|---|---|---|
+| Preflight traceability | dfd45b0 (with G4-01) | g4-traceability-v1.log |
+| G4-01 2b Machine contract | dfd45b0 | g401-machine-v1.log |
+| G4-02 2a Sprite contract | 51aec1c | g402-sprite-v1.log |
+| G4-07 egress resolution | 549268e + 0a2a0ca | g407-egress-v1.log |
+| G4-03 one-shot DEFER | 2907067 | g403-oneshot-decision-v1.log |
+| G4-04 deploy binding audit | 28c7529 | g404-deploy-verify-v1.log |
+| G4-05 rolling update/rollback | ea7048d | g405-rollout-v1.log |
+| G4-06 teardown/decommission | 9507dac | g406-teardown-v1.log |
+| Manifest regen + fence allowlist | d87bcae, 46e597e | this log |
+
+Plan commit cd3524e (prompt24_plan_g4.md). DAG followed owner
+Prompt24 order (01→02→07→03→04→05→06); no scope changes.
+
+## Acceptance gates (observed, final HEAD 46e597e)
+
+task framework:check EXIT 0 (full run this session, after fence
+fix 46e597e; first attempt EXIT 201 caught machines-fence
+allowlist gap, fixed deliberately with justified W10 entries):
+- framework:manifest OK; dev:check clean; policy:check PASS
+  (incl. machines-fence with G4 importers allowlisted+justified)
+- kernel:check MODULE-BOUNDARY-OK; kernel:test 203/54/7
+- sdk:offline clean; sdk:test 29/0/0; skills:check no drift
+- runtime:test 63/262/6; t1:test 217/22/0
+- dev:test (P7) 249/0/3 (transcript
+  localgate-20261211T154109Z-p2372863)
+- runtime:test:db all packages ok under -race (in composed run)
+- Managed-container inventory after gates: EMPTY.
+
+## Credential-boundary review (Prompt24 addendum §4, self-audit)
+
+- Fly management credentials: LiveClient construction remains
+  LiveProof-gated (fly/machines/client.go); MachineRuntime and
+  Teardown take injected MachinesAPI — no token fields added to
+  any spec/record; od5gate confinement test still passes in suite.
+- Role 2a: SpriteSpec has no credential/DB fields; secret-shaped
+  labels refused; admission v3/role-db + 2a-database rules (G3)
+  unchanged; turn execution connects only via authorized
+  Lifecycle transitions.
+- Logs/evidence: lifecycle events, receipts, and DeployRecords
+  carry IDs/digests/states only (no values); redaction paths in
+  connectors untouched. Hosted proof NOT RUN anywhere in G4.
+
+## Honest residuals carried into checkpoint
+
+- EX-05: bounded-gap (Machines unresolved; admission fail-closed;
+  Sprite bound at owned layer). Hosted egress proof -> G6.
+- EX-10: teardown residual closed on fakes/local; hosted
+  destruction proof -> G6.
+- EX-11: enforced on fake/local rollout proofs; hosted rollout
+  NOT RUN -> G6.
+- LiveClient lifecycle verb shapes docs-derived (LiveProof-gated,
+  never called live in G4).
+- Sprite power verbs unsupported by real adapter (documented
+  UnsupportedError path; idle sweep surfaces it honestly).
+- Hosted Neon/Fly acceptance NOT RUN (G6 owner-terminal).
+- Final freeze NOT claimed (manifest candidate regenerated).
+- E-1/E-2 parser hardening -> pre-G6 (unchanged).
+- Preserved dirt untouched throughout (AGENTS_CONTAINER.md M,
+  CONTAINERS.md, prompt19/22/23 posts, roadmap4_progress.md,
+  localgate artifacts — none staged in any G4 commit).
+
+## Status
+
+All seven G4 cards COMPLETE. Post-G4 checkpoint packet =
+prompt25.md; execution stops there for independent APPROVE.
+No push/PR without owner authorization (range 8cd68c6..HEAD local).
