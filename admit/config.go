@@ -5,7 +5,10 @@ import (
 	"go/ast"
 	"go/token"
 	"path/filepath"
+	"strconv"
 	"strings"
+
+	"github.com/PithomLabs/miniapp-studio/dbenv"
 )
 
 // Factor III admission (V0-G2-01): app code reads the process
@@ -18,9 +21,10 @@ import (
 // production code must use LoadSpec/LoadEnvSpec.
 
 // checkConfig enforces config/no-dotenv +
-// config/no-secret-default + config/no-legacy-load over Miniapp
-// source files. _test.go files are always skipped (compatibility
-// tests and fixtures may exercise legacy/tooling surfaces).
+// config/no-secret-default + config/no-legacy-load +
+// config/no-managed-postgres (G2-06) over Miniapp source files.
+// _test.go files are always skipped (compatibility tests and
+// fixtures may exercise legacy/tooling surfaces).
 func checkConfig(srcDir string, files []string) []Finding {
 	var out []Finding
 	fset := token.NewFileSet()
@@ -36,6 +40,7 @@ func checkConfig(srcDir string, files []string) []Finding {
 		out = append(out, checkDotenv(rel, fset, f, allowed)...)
 		out = append(out, checkSecretDefaults(rel, fset, f, allowed)...)
 		out = append(out, checkLegacyLoad(rel, fset, f, allowed)...)
+		out = append(out, checkManagedPostgres(rel, fset, f, allowed)...)
 	}
 	return out
 }
@@ -249,4 +254,85 @@ func checkLegacyLoad(rel string, fset *token.FileSet, f *ast.File, allowed map[i
 		return true
 	})
 	return out
+}
+
+// checkManagedPostgres flags Fly Managed Postgres /
+// platform-internal database addressing in app code (G2-06
+// Managed exclusion, V3 §11 + ADR-004): postgres DSN literals
+// whose host has a managed shape (dbenv.IsManagedPostgresHost),
+// and env reads of FLY_POSTGRES*/MANAGED_POSTGRES* variables.
+// Neon is the only deployed PostgreSQL. Static limits are
+// the documented residual class: computed/concatenated DSNs
+// and values arriving via injected config evade literal
+// detection — runtime enforcement is dbenv.CheckEndpoint
+// (exact binding + managed suffix refusal at pool build).
+// _test.go files never reach this check (checkConfig skips
+// them); admit:allow escapes honored like sibling rules.
+func checkManagedPostgres(rel string, fset *token.FileSet, f *ast.File, allowed map[int]bool) []Finding {
+	var out []Finding
+	flag := func(pos token.Pos, msg string) {
+		line := fset.Position(pos).Line
+		if allowed[line] {
+			return
+		}
+		out = append(out, Finding{File: rel, Line: line, Rule: "config/no-managed-postgres",
+			Message: msg,
+			Fix:     "use Neon PostgreSQL via dbenv endpoint policy (verify-full, exact branch binding); Fly Managed Postgres is prohibited (ADR-004)"})
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch node := n.(type) {
+		case *ast.BasicLit:
+			if node.Kind != token.STRING {
+				return true
+			}
+			v, err := strconv.Unquote(node.Value)
+			if err != nil {
+				v = strings.Trim(node.Value, "\"`")
+			}
+			if host, ok := postgresLiteralHost(v); ok && dbenv.IsManagedPostgresHost(host) {
+				flag(node.Pos(), fmt.Sprintf("managed-Postgres DSN literal for host %q (Fly Managed Postgres is prohibited by name; Neon only)", host))
+			}
+		case *ast.CallExpr:
+			sel, isSel := node.Fun.(*ast.SelectorExpr)
+			if !isSel || (sel.Sel.Name != "Getenv" && sel.Sel.Name != "LookupEnv") {
+				return true
+			}
+			for _, arg := range node.Args {
+				lit, ok := arg.(*ast.BasicLit)
+				if !ok || lit.Kind != token.STRING {
+					continue
+				}
+				name := strings.Trim(lit.Value, "\"`")
+				if strings.Contains(name, "FLY_POSTGRES") || strings.Contains(name, "MANAGED_POSTGRES") {
+					flag(node.Pos(), fmt.Sprintf("env read %s targets managed PostgreSQL (prohibited; Neon only)", name))
+				}
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// postgresLiteralHost extracts the lowercase host from a
+// postgres:// or postgresql:// DSN literal, if the value
+// starts with one of those schemes.
+func postgresLiteralHost(v string) (string, bool) {
+	rest := ""
+	for _, p := range []string{"postgres://", "postgresql://"} {
+		if strings.HasPrefix(v, p) {
+			rest = v[len(p):]
+			break
+		}
+	}
+	if rest == "" {
+		return "", false
+	}
+	if i := strings.LastIndex(rest, "@"); i >= 0 {
+		rest = rest[i+1:]
+	}
+	if i := strings.IndexAny(rest, ":/?#"); i >= 0 {
+		rest = rest[:i]
+	}
+	host := strings.ToLower(strings.TrimSpace(rest))
+	return host, host != ""
 }

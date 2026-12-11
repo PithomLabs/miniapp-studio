@@ -216,7 +216,7 @@ func CheckEndpoint(raw string, pol EndpointPolicy) (*Endpoint, error) {
 	// them in policy hosts — Neon is the only deployed PG
 	// (V3 §11; re-evaluation needs a versioned policy
 	// amendment + owner approval).
-	if isManagedPostgresHost(host) {
+	if IsManagedPostgresHost(host) {
 		return nil, fmt.Errorf("dbenv: unapproved endpoint host %q (managed/non-Neon PostgreSQL is prohibited; Neon only, see ADR-004)", host)
 	}
 	if len(pol.Hosts) == 0 {
@@ -343,14 +343,17 @@ func Pool(ctx context.Context, raw string, pol EndpointPolicy) (*pgxpool.Pool, e
 	return pool, nil
 }
 
-// isManagedPostgresHost reports host shapes belonging to
+// IsManagedPostgresHost reports host shapes belonging to
 // non-Neon managed PostgreSQL offerings / platform-internal
 // addressing (Fly Managed Postgres and similar): fly.dev /
 // fly.io suffixes (incl. proxy subdomains), .internal,
 // .local, and Kubernetes service suffixes. Neon branch hosts
 // (neon.tech) never match. This supplements — never replaces —
 // the exact-binding check: exact binding remains primary.
-func isManagedPostgresHost(host string) bool {
+// Exported for admission (admit config/no-managed-postgres)
+// and tests; host must be lowercased by the caller when it
+// does not come from CheckEndpoint (which lowercases).
+func IsManagedPostgresHost(host string) bool {
 	if host == "fly.dev" || host == "fly.io" {
 		return true
 	}

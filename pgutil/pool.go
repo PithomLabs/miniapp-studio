@@ -52,18 +52,35 @@ func TenantResetHook() func(*pgx.Conn) bool {
 	}
 }
 
-// NewPoolChecked enforces the Neon endpoint policy before delegating to
-// NewPool. Owner-terminal and server-boot paths must use this; tests keep
-// NewPool (test DSNs predate policy binding and are covered by testdb
-// conventions instead). The policy error never echoes the DSN.
+// NewPoolChecked enforces the Neon endpoint policy before
+// construction and builds the pool from dbenv.PoolConfig, so
+// the checked path simultaneously gets: endpoint policy
+// (incl. G2-06 Managed-host refusal), PINNED verifying TLS
+// (TLSConfigFor — never the DSN sslmode string alone),
+// tenant-reset hygiene, and bounded MaxConns. Owner-terminal
+// and server-boot paths must use this; tests keep NewPool
+// (test DSNs predate policy binding and are covered by
+// testdb conventions instead). The policy error never echoes
+// the DSN.
 func NewPoolChecked(ctx context.Context, dsn string, maxConns int32, pol dbenv.EndpointPolicy) (*pgxpool.Pool, error) {
 	if err := pol.RequireNeon(); err != nil {
 		return nil, err
 	}
-	if _, err := dbenv.CheckEndpoint(dsn, pol); err != nil {
+	cfg, err := dbenv.PoolConfig(dsn, pol)
+	if err != nil {
 		return nil, err
 	}
-	return NewPool(ctx, dsn, maxConns)
+	if maxConns > 0 {
+		cfg.MaxConns = maxConns
+	} else {
+		cfg.MaxConns = 4
+	}
+	cfg.AfterRelease = TenantResetHook()
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("pgutil: pool: %w", err)
+	}
+	return pool, nil
 }
 
 // NewPool opens a pool with tenant-hygiene protection. maxConns bounds the

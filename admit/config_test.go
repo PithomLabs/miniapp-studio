@@ -208,6 +208,59 @@ func TestConfigNoLegacyLoad(t *testing.T) {
 	}
 }
 
+// TestConfigNoManagedPostgres pins rule
+// config/no-managed-postgres (G2-06): managed-host DSN
+// literals and FLY_POSTGRES*/MANAGED_POSTGRES* env reads fail;
+// Neon-shaped DSNs and ordinary DATABASE_URL reads pass;
+// _test.go files are carved out by checkConfig.
+func TestConfigNoManagedPostgres(t *testing.T) {
+	cases := map[string]struct {
+		src  string
+		want int
+	}{
+		"dsn-fly-dev": {
+			"package main\n\nvar _ = \"postgres://u:p@db.fly.dev:5432/app\"\n",
+			1,
+		},
+		"dsn-proxy-fly": {
+			"package main\n\nvar _ = \"postgresql://u:p@x.proxy.fly.dev/app\"\n",
+			1,
+		},
+		"dsn-internal": {
+			"package main\n\nvar _ = \"postgres://u:p@pg.internal/app\"\n",
+			1,
+		},
+		"env-fly-postgres": {
+			"package main\n\nimport \"os\"\n\nvar _ = os.Getenv(\"FLY_POSTGRES_URL\")\n",
+			1,
+		},
+		"env-managed-postgres": {
+			"package main\n\nimport \"os\"\n\nvar _, _ = os.LookupEnv(\"MANAGED_POSTGRES_DSN\")\n",
+			1,
+		},
+		"dsn-neon-shaped": {
+			"package main\n\nvar _ = \"postgres://u:p@ep-abc.aws.neon.tech/app?sslmode=verify-full\"\n",
+			0,
+		},
+		"env-database-url": {
+			"package main\n\nimport \"os\"\n\nvar _ = os.Getenv(\"DATABASE_URL\")\n",
+			0,
+		},
+		"escape": {
+			"package main\n\nvar _ = \"postgres://u:p@db.fly.dev:5432/app\" // admit:allow fixture documents the rule\n",
+			0,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir, files := configFixture(t, tc.src)
+			if got := configRules(checkConfig(dir, files), "config/no-managed-postgres"); len(got) != tc.want {
+				t.Fatalf("findings = %d, want %d (%v)", len(got), tc.want, got)
+			}
+		})
+	}
+}
+
 // TestFrameworkDotenvClean proves the Factor III item-5 base with
 // the admission rule itself: no dotenv loading in framework
 // modules (sdk/runtime/t1/kernel). Tooling-side dotenv use
