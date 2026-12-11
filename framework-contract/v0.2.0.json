@@ -2,7 +2,7 @@
   "schema": 1,
   "kind": "release-contract-candidate",
   "release": "v0.2.0-candidate",
-  "source_commit": "9507dac471c44c14ba554ab4d66a7843083e70f9",
+  "source_commit": "5c55b8c430fc5c5a1bb555dcc7d0f6fa6df4edf4",
   "modules": [
     {
       "path": "github.com/PithomLabs/miniapp-studio",
@@ -102,7 +102,7 @@
     "catalog": "sha256:0736ae8730acc5ff289f6701769900cf60ff6ac06745764049675077e56992a3",
     "conformance": "sha256:7b23d9f6be786b7e5a471ad90976a9418fe57e6a4a4e9bbce742e0f6a435de98",
     "ex_registry": "sha256:70925527926ebb1b601dabf63ce0f5db359b5f9e486575bf9a3d42e08bffc4b2",
-    "framework_taskfile": "sha256:fe881fc348d750b69a0f9fcd5e0f0dcc716fce80a434ba89a7991fb9dd3b2c76",
+    "framework_taskfile": "sha256:d808cf4f2b8e9818716a613ff048ae3c57b48ca0469b850f1cd3a9296ba64698",
     "policy_exports": "sha256:53b3ca0f1c90e471c268e3094818dd67cc29db783a166de3c9f6e88506507d8a",
     "traceability": "sha256:3531404deb2071f11050c19346be998064e2430228791904687f87f9b6a07482"
   },
@@ -131,6 +131,8 @@
     "sdk:test",
     "skills:check",
     "framework:manifest",
+    "dev:test:scripts",
+    "dev:test:hermetic",
     "runtime:test",
     "t1:test",
     "dev:test",
@@ -158,5 +160,5 @@
     "build_record": "admit.BuildRecord (G3-05)",
     "tightening": "admit.ClassifyTightening (G3-05)"
   },
-  "digest": "sha256:f9967a90075a5d9d219bc346f25134c1e9626d7f5b8dd501143d9123309daaf1"
+  "digest": "sha256:fc04061c76f14d2e85fc5be6889c72a4a553372e326c0013074441802bbe61e1"
 }

@@ -29,6 +29,7 @@ import (
 var FrameworkManifestChecks = []string{
 	"dev:check", "policy:check", "kernel:check", "kernel:test",
 	"sdk:offline", "sdk:test", "skills:check", "framework:manifest",
+	"dev:test:scripts", "dev:test:hermetic",
 	"runtime:test", "t1:test", "dev:test", "runtime:test:db",
 }
 
