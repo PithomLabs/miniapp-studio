@@ -3,8 +3,10 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 )
 
@@ -19,9 +21,12 @@ type Field struct {
 	// Required fails Load when absent/empty and no default.
 	Required bool
 	// Secret marks values that must never print (refs + redaction).
-	// Secret values load as OPAQUE REFS: Get refuses them and
-	// Redacted masks them; only Ref exposes the ref for
-	// handoff to broker/grants at the use boundary.
+	// Secret values are held in the snapshot's refs map: Get and
+	// the typed getters refuse them and Redacted masks them.
+	// Ref returns the RAW loaded value for handoff at the
+	// broker/grants use boundary — it is NOT an opaque broker
+	// reference, must never be logged or serialized into
+	// diagnostics/evidence, and must never reach Role 2a.
 	Secret bool
 	// Desc documents purpose (surfaced in Spec).
 	Desc string
@@ -66,7 +71,7 @@ type Lookup func(key string) (string, bool)
 // complete report, never first-only). Empty value == absent.
 //
 // Load is the legacy entry point: it type-checks values and
-// splits secrets into opaque refs, but skips spec-shape
+// separates secrets into the refs map, but skips spec-shape
 // validation, unknown-key rejection, schema-version checks, and
 // provenance source recording. New code uses LoadSpec.
 func Load(prefix string, fields []Field, lookup Lookup) (Snapshot, error) {
@@ -246,10 +251,14 @@ func (s Snapshot) Get(name string) string {
 	return s.values[name]
 }
 
-// Ref returns the opaque ref for a Secret field, for handoff to
-// broker/grants at the use boundary. Config never interprets
-// refs; ok is false for undeclared names, non-secret fields,
-// and secrets that never loaded a value.
+// Ref returns the raw loaded value of a Secret field, for
+// handoff to the broker/grants use boundary. It is NOT an opaque
+// broker reference (O-01): config stores the environment value
+// verbatim, the broker resolves credentials from its own store,
+// and Ref output must never be logged, serialized into
+// evidence/diagnostics, or handed to Role 2a. Config never
+// interprets refs; ok is false for undeclared names, non-secret
+// fields, and secrets that never loaded a value.
 func (s Snapshot) Ref(name string) (ref string, ok bool) {
 	ref, ok = s.refs[name]
 	return ref, ok
@@ -270,6 +279,57 @@ func (s Snapshot) Redacted() map[string]string {
 		out[k] = MaskedValue
 	}
 	return out
+}
+
+// String renders the snapshot from Redacted() only (R-06), so
+// %v/%+v/%s formatting — logging, error wrapping, test output —
+// can never expose a secret value held in refs. Keys are sorted
+// for deterministic output.
+func (s Snapshot) String() string {
+	red := s.Redacted()
+	keys := make([]string, 0, len(red))
+	for k := range red {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	fmt.Fprintf(&b, "config.Snapshot{prefix:%q version:%q values:[", s.prefix, s.version)
+	for i, k := range keys {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		fmt.Fprintf(&b, "%s=%s", k, red[k])
+	}
+	b.WriteString("]}")
+	return b.String()
+}
+
+// GoString renders the snapshot from Redacted() only (R-06), so
+// %#v formatting is held to the same redaction rule as String.
+func (s Snapshot) GoString() string {
+	red := s.Redacted()
+	keys := make([]string, 0, len(red))
+	for k := range red {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	fmt.Fprintf(&b, "config.Snapshot{prefix:%q, version:%q, values:map[string]string{", s.prefix, s.version)
+	for i, k := range keys {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		fmt.Fprintf(&b, "%q:%q", k, red[k])
+	}
+	b.WriteString("}}")
+	return b.String()
+}
+
+// MarshalJSON serializes the REDACTED rendering only (R-06):
+// JSON logging/evidence paths get masked secrets by construction,
+// never the refs map contents.
+func (s Snapshot) MarshalJSON() ([]byte, error) {
+	return json.Marshal(s.Redacted())
 }
 
 // Spec is the machine-readable configuration declaration.

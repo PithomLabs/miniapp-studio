@@ -177,9 +177,9 @@ Package config: implementation. Typed env-driven deploy config; see doc.go for
 the contract.
 
 Package config is typed, env-driven deploy configuration for Miniapps (Factor
-III): schema-versioned specs, validation, fail-fast startup, opaque secret refs
-+ redaction (never a secret manager), provenance records, machine-readable spec,
-immutable snapshots with explicit reload allowlist.
+III): schema-versioned specs, validation, fail-fast startup, secret-value
+separation + redaction (never a secret manager), provenance records,
+machine-readable spec, immutable snapshots with explicit reload allowlist.
 
 Factor III contract (V0-G2-01; full closure in c1-twelvefactor-v1.log items
 1–14):
@@ -187,9 +187,13 @@ Factor III contract (V0-G2-01; full closure in c1-twelvefactor-v1.log items
   - Shape: PREFIX_NAME UPPER_SNAKE (+ __ nesting); process env ONLY
     (LoadEnv/LoadEnvSpec; the app merges nothing — the launcher projects
     tooling-read files, and the secrets registry fails file-vs-env collisions).
-  - Secrets: Secret fields carry no defaults and load as OPAQUE REFS (Get
-    refuses; Ref hands to broker/grants at the use boundary; Redacted masks;
-    the provenance digest binds the non-secret rendering only).
+  - Secrets: Secret fields carry no defaults; their values stay in the
+    snapshot's refs map (Get/typed getters refuse; Ref returns the RAW loaded
+    value for handoff at the broker/grants use boundary — it is NOT an opaque
+    broker reference and must never be logged, serialized, or given to Role 2a;
+    Redacted masks; String/GoString/MarshalJSON render Redacted only; validation
+    errors for Secret fields never echo the supplied value; the provenance
+    digest binds the non-secret rendering only).
   - Fail-closed: joined load errors gate startup — the app must not mark
     lifecycle ready until Load succeeds (per-Miniapp conformance); unknown
     PREFIX_* keys, newer-schema configs, and invariant violations all refuse.
@@ -198,7 +202,7 @@ Factor III contract (V0-G2-01; full closure in c1-twelvefactor-v1.log items
   - Rotation is broker-owned: credential rotation re-resolves through
     broker/grants with pool drain+refresh; fencing keys are K6 state, never
     rotated credentials, and never flow through config.
-  - One Spec serves all envs (values + opaque refs differ); role 2a Specs must
+  - One Spec serves all envs (values + secret refs differ); role 2a Specs must
     not declare Authority fields (Spec.CheckRole; admission binds the manifest
     role in G4).
   - Compat: additive minor; removal/rename = major + migration note;
@@ -255,9 +259,12 @@ type Field struct {
 	// Required fails Load when absent/empty and no default.
 	Required bool
 	// Secret marks values that must never print (refs + redaction).
-	// Secret values load as OPAQUE REFS: Get refuses them and
-	// Redacted masks them; only Ref exposes the ref for
-	// handoff to broker/grants at the use boundary.
+	// Secret values are held in the snapshot's refs map: Get and
+	// the typed getters refuse them and Redacted masks them.
+	// Ref returns the RAW loaded value for handoff at the
+	// broker/grants use boundary — it is NOT an opaque broker
+	// reference, must never be logged or serialized into
+	// diagnostics/evidence, and must never reach Role 2a.
 	Secret bool
 	// Desc documents purpose (surfaced in Spec).
 	Desc string
@@ -323,8 +330,8 @@ func Load(prefix string, fields []Field, lookup Lookup) (Snapshot, error)
     All missing-required errors join (fail-fast with the complete report,
     never first-only). Empty value == absent.
 
-    Load is the legacy entry point: it type-checks values and splits secrets
-    into opaque refs, but skips spec-shape validation, unknown-key rejection,
+    Load is the legacy entry point: it type-checks values and separates secrets
+    into the refs map, but skips spec-shape validation, unknown-key rejection,
     schema-version checks, and provenance source recording. New code uses
     LoadSpec.
 
@@ -366,6 +373,15 @@ func (s Snapshot) GetPort(name string) (int, error)
 func (s Snapshot) GetURL(name string) (*url.URL, error)
     GetURL reads a TypeURL field (absolute URL with host).
 
+func (s Snapshot) GoString() string
+    GoString renders the snapshot from Redacted() only (R-06), so %#v formatting
+    is held to the same redaction rule as String.
+
+func (s Snapshot) MarshalJSON() ([]byte, error)
+    MarshalJSON serializes the REDACTED rendering only (R-06): JSON
+    logging/evidence paths get masked secrets by construction, never the refs
+    map contents.
+
 func (s Snapshot) Provenance() Provenance
     Provenance returns the snapshot's load record. Legacy snapshots loaded
     without a spec carry empty schema/source fields and a digest over their
@@ -376,9 +392,13 @@ func (s Snapshot) Redacted() map[string]string
     stays visible; mutating the copy cannot touch the snapshot).
 
 func (s Snapshot) Ref(name string) (ref string, ok bool)
-    Ref returns the opaque ref for a Secret field, for handoff to broker/grants
-    at the use boundary. Config never interprets refs; ok is false for
-    undeclared names, non-secret fields, and secrets that never loaded a value.
+    Ref returns the raw loaded value of a Secret field, for handoff to the
+    broker/grants use boundary. It is NOT an opaque broker reference (O-01):
+    config stores the environment value verbatim, the broker resolves
+    credentials from its own store, and Ref output must never be logged,
+    serialized into evidence/diagnostics, or handed to Role 2a. Config never
+    interprets refs; ok is false for undeclared names, non-secret fields,
+    and secrets that never loaded a value.
 
 func (s Snapshot) Reload(lookup Lookup) (Snapshot, error)
     Reload re-reads the snapshot's declared fields and returns a NEW snapshot
@@ -396,6 +416,11 @@ func (s Snapshot) Reload(lookup Lookup) (Snapshot, error)
 func (s Snapshot) Spec() Spec
     Spec returns a copy of the declaration (safe to serialize; Checks ride along
     for Reload fidelity but never serialize).
+
+func (s Snapshot) String() string
+    String renders the snapshot from Redacted() only (R-06), so %v/%+v/%s
+    formatting — logging, error wrapping, test output — can never expose a
+    secret value held in refs. Keys are sorted for deterministic output.
 
 type Source struct {
 	Env  string

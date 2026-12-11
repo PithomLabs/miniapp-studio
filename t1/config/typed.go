@@ -69,6 +69,12 @@ func (f *Field) validateType() []string {
 // checkValue parses and constrains one stored value. Empty values
 // skip type checks (empty == absent; Required already failed at
 // load when it matters).
+//
+// R-01: validation runs BEFORE the Secret split (load and
+// Reload), so every value-bearing diagnostic here must branch on
+// f.Secret: a Secret field's error never contains the supplied
+// value (raw or parsed) — only the field name and the failure
+// class. Ordinary fields keep value-bearing diagnostics.
 func (f *Field) checkValue(value string) error {
 	if value == "" {
 		return nil
@@ -85,36 +91,57 @@ func (f *Field) checkValue(value string) error {
 		return f.checkFormat(value, fail)
 	case TypeBool:
 		if _, err := strconv.ParseBool(value); err != nil {
+			if f.Secret {
+				return fail("not a bool (secret value withheld)")
+			}
 			return fail("not a bool: %q", value)
 		}
 		return nil
 	case TypeInt:
 		n, err := strconv.ParseInt(value, 10, 64)
 		if err != nil {
+			if f.Secret {
+				return fail("not an int (secret value withheld)")
+			}
 			return fail("not an int: %q", value)
 		}
 		return f.checkBounds(n, fail)
 	case TypePort:
 		n, err := strconv.ParseInt(value, 10, 64)
 		if err != nil {
+			if f.Secret {
+				return fail("not a port (secret value withheld)")
+			}
 			return fail("not a port: %q", value)
 		}
 		if n < 1 || n > 65535 {
+			if f.Secret {
+				return fail("port out of range 1..65535 (secret value withheld)")
+			}
 			return fail("port %d out of range 1..65535", n)
 		}
 		return f.checkBounds(n, fail)
 	case TypeDuration:
 		d, err := time.ParseDuration(value)
 		if err != nil {
+			if f.Secret {
+				return fail("not a duration (secret value withheld)")
+			}
 			return fail("not a duration: %q", value)
 		}
 		return f.checkBounds(d.Nanoseconds(), fail)
 	case TypeURL:
 		u, err := url.Parse(value)
 		if err != nil {
+			if f.Secret {
+				return fail("not a URL (secret value withheld)")
+			}
 			return fail("not a URL: %q", value)
 		}
 		if u.Scheme == "" || u.Host == "" {
+			if f.Secret {
+				return fail("URL must be absolute with host (secret value withheld)")
+			}
 			return fail("URL must be absolute with host: %q", value)
 		}
 		return f.checkFormat(value, fail)
@@ -123,6 +150,9 @@ func (f *Field) checkValue(value string) error {
 			if value == m {
 				return nil
 			}
+		}
+		if f.Secret {
+			return fail("value not in enum %q (secret value withheld)", f.Enum)
 		}
 		return fail("value %q not in enum %q", value, f.Enum)
 	default:
@@ -135,6 +165,9 @@ func (f *Field) checkBounds(n int64, fail func(string, ...any) error) error {
 		return nil
 	}
 	if n < f.Min || n > f.Max {
+		if f.Secret {
+			return fail("value out of bounds %d..%d (secret value withheld)", f.Min, f.Max)
+		}
 		return fail("value %d out of bounds %d..%d", n, f.Min, f.Max)
 	}
 	return nil
@@ -149,6 +182,9 @@ func (f *Field) checkFormat(value string, fail func(string, ...any) error) error
 		return fail("Format: invalid regexp: %v", err)
 	}
 	if !ok {
+		if f.Secret {
+			return fail("value does not match %q (secret value withheld)", f.Format)
+		}
 		return fail("value %q does not match %q", value, f.Format)
 	}
 	return nil
@@ -165,9 +201,11 @@ func (s Snapshot) fieldByName(name string) *Field {
 }
 
 // getterValue is the shared typed-getter preamble: the name must
-// be declared, non-secret (secrets travel via Ref to
-// broker/grants, never through typed reads), non-empty, and
-// declared with the getter's type.
+// be declared, non-secret (secrets are handed off via Ref at the
+// broker/grants boundary — Ref returns the raw loaded value and
+// is NOT an opaque broker reference; see Snapshot.Ref), never
+// through typed reads), non-empty, and declared with the
+// getter's type.
 func (s Snapshot) getterValue(name string, want FieldType) (string, *Field, error) {
 	f := s.fieldByName(name)
 	if f == nil {
