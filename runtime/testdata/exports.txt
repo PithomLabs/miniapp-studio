@@ -815,8 +815,14 @@ func Execute[Req, Resp any](ctx context.Context, d *Driver, conn *Conn, call Cal
     redrives BY DESIGN — a second immediate DoEffect hits EffectInProgressError,
     proven by test). Provider-level retries therefore share one journal attempt;
     journal-level retries happen only via restore redrive (denied→restored)
-    or operator action. K7 bounds the inner tries; the outer flow is strictly
-    bounded (one reconcile-driven extra attempt max).
+    or operator action. K7 bounds the inner tries; the outer flow is
+    strictly bounded (one reconcile-driven extra attempt max). Execute runs
+    one logical Effect invocation with observability framing (G2-09c):
+    a span + terminal outcome event carrying correlation + sanitized attrs
+    (tenant/op/capability/site/ effect/outcome-class). Nil-safe without
+    observe.Setup (the facade records nothing and changes no behavior);
+    audit/ journal evidence remains the authoritative record — telemetry never
+    substitutes for it.
 
 func IsHeld(err error) bool
     IsHeld reports held outcomes (driver parks; operator may redrive).

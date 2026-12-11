@@ -7,6 +7,7 @@ package fx
 // TEST_MINIAPP_DATABASE_URL (runtime:test:db lane).
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -28,6 +29,7 @@ import (
 	"github.com/PithomLabs/miniapp-studio/kernel/journal"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/mtest"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
+	"github.com/PithomLabs/miniapp-studio/t1/observe"
 )
 
 const credSentinelToken = "sentinel-access-token-9f27"
@@ -957,4 +959,42 @@ func TestFxDeadlineCancelHolds(t *testing.T) {
 	// ATTEMPTING for adoption on redelivery — never CONFIRMED,
 	// never a blind completion.
 	assertState(t, keyC, journal.StateAttempting)
+}
+
+// TestFxExecuteObservability pins G2-09c: Execute emits a
+// span + outcome event with correlation propagation and
+// sanitized attrs; credential material never appears.
+func TestFxExecuteObservability(t *testing.T) {
+	cw := newCredWorld(t)
+	cw.plantWorkload(t, "ten1", "u1")
+	cw.plantGrant(t, "g-obs", "workload", "u1", "fx.test", "fx.test")
+	cw.enroll(t, "testprov")
+	cs := newCredServer(t)
+	conn := cs.conn(t)
+	cw.bind(t, NewBrokerMinter(cw.brk, cw.gs), map[string]CredentialBinding{"fx.test": credBinding()})
+
+	var buf bytes.Buffer
+	shutdown, err := observe.Setup(context.Background(), observe.Config{Service: "fx-obs-test", Stdout: &buf})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = shutdown(context.Background()) }()
+
+	ctx := observe.WithCorrelationID(context.Background(), "corr-obs-1")
+	cap := &httpCredCap{id: "fx.test"}
+	if _, err := Execute(ctx, cw.w.driver, conn, cw.w.call(cap, testEffectID(t, "cred-obs"))); err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if err := shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	for _, want := range []string{"fx.execute", "corr-obs-1", "fx.execute.outcome"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("telemetry missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, credSentinelToken) {
+		t.Fatalf("credential leaked into telemetry:\n%s", out)
+	}
 }

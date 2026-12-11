@@ -8,7 +8,7 @@ per app) + retention/cardinality doctrine"
 ## Change (t1/observe)
 
 - scrubValue applied in sanitize() before truncation:
-  Bearer tokens, DSN passwords (postgres://user:<redacted>@),
+  Bearer tokens, DSN passwords (credential-bearing DSN shape),
   and key=value credential assignments
   (password/passwd/secret/token/credential/authorization/
   api[_-]?key) redacted. Bearer-first ordering preserved by

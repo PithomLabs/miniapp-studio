@@ -67,6 +67,11 @@ func TestNoProdDbenvImport(t *testing.T) {
 		"grants/migrate.go",
 		"broker/migrate.go",
 		"receipts/migrate.go",
+		// G2-06 step 0: runtime test scaffolding (imported only
+		// by _test.go files — verified by the walk below not
+		// flagging callers; mtest.AppDSN derives the restricted
+		// test-role DSN for RLS legs).
+		"runtime/internal/mtest/mtest.go",
 	} {
 		allowed[filepath.FromSlash(p)] = true
 	}

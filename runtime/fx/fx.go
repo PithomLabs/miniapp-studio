@@ -27,6 +27,7 @@ import (
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
 	"github.com/PithomLabs/miniapp-studio/sdk/policy"
+	"github.com/PithomLabs/miniapp-studio/t1/observe"
 	"github.com/PithomLabs/miniapp-studio/wireschema"
 )
 
@@ -179,7 +180,44 @@ const DefaultLeaseTTL = 5 * time.Second
 // retries happen only via restore redrive (denied→restored) or
 // operator action. K7 bounds the inner tries; the outer flow is
 // strictly bounded (one reconcile-driven extra attempt max).
+// Execute runs one logical Effect invocation with observability
+// framing (G2-09c): a span + terminal outcome event carrying
+// correlation + sanitized attrs (tenant/op/capability/site/
+// effect/outcome-class). Nil-safe without observe.Setup (the
+// facade records nothing and changes no behavior); audit/
+// journal evidence remains the authoritative record —
+// telemetry never substitutes for it.
 func Execute[Req, Resp any](ctx context.Context, d *Driver, conn *Conn, call Call[Req, Resp]) (Resp, error) {
+	capID := ""
+	if call.Cap != nil {
+		capID = call.Cap.Ref().ID
+	}
+	ctx, sp := observe.Start(ctx, "fx.execute",
+		observe.S("tenant", call.Tenant), observe.S("operation", call.Op),
+		observe.S("capability", capID), observe.S("site", call.Site),
+		observe.S("effect_id", call.Key))
+	defer sp.End()
+	resp, err := execute(ctx, d, conn, call)
+	outcome := "ok"
+	if err != nil {
+		var held *HeldError
+		var failed *FailedError
+		switch {
+		case errors.As(err, &held):
+			outcome = "held"
+		case errors.As(err, &failed):
+			outcome = "failed"
+		default:
+			outcome = "error"
+		}
+	}
+	observe.Emit(ctx, "fx.execute.outcome",
+		observe.S("outcome", outcome), observe.S("effect_id", call.Key),
+		observe.S("capability", capID))
+	return resp, err
+}
+
+func execute[Req, Resp any](ctx context.Context, d *Driver, conn *Conn, call Call[Req, Resp]) (Resp, error) {
 	var zero Resp
 	if d == nil || conn == nil {
 		return zero, fmt.Errorf("fx: driver and connection required")
