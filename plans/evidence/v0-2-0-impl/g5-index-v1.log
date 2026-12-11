@@ -1,0 +1,65 @@
+# G5 acceptance index — evidence v1
+
+Base (G4 accepted head): 5cc46a9
+G5 head at acceptance: c64eaec
+Range: 5cc46a9..c64eaec (8 commits; +2 docs commits for this
+index/checkpoint packet)
+
+## Per-item disposition
+
+| Item | Commit(s) | Evidence |
+|---|---|---|
+| Phase 0 G4 publication assessment | 5c55b8c | plans/prompt82/g4-publication-assessment.md |
+| G5-02 PG18 hardening (formal) | fb08b0b | g502-pg18-v1.log |
+| G5-03 doc REPLACE batch | 48fc944 + 042735f | g503-docs-v1.log |
+| G5-05 release docs | 7a946b0 | g505-g506-release-freeze-v1.log |
+| G5-06 freeze/agent guidance | 7a946b0 | g505-g506-release-freeze-v1.log |
+| E-1/E-2 parser hardening | 7ca56e3 | g5-e1e2-parser-v1.log |
+| G5-07 charter prep | 483f353 | g507-charter-v1.log |
+| Manifest regen at acceptance | c64eaec | this log |
+
+G5-01: REMOVED FROM SCOPE (owner decision, PG19 lane) — no work,
+ID retained for traceability (tracker line present).
+G5-04: SHOULD, separately owner-authorized — NOT executed;
+boundary recorded in charter draft clause 3 + tracker.
+
+## Acceptance gates (observed, final HEAD c64eaec)
+
+task framework:check EXIT 0 (full run this session):
+- framework:manifest OK (14 mandated checks composed)
+- dev:check clean; policy:check PASS (incl. machines-fence)
+- kernel:check MODULE-BOUNDARY-OK; kernel:test 203/54/7
+- sdk:offline clean; sdk:test 29/0/0; skills:check no drift
+- dev:test:scripts PASS; dev:test:hermetic PASS (skipcheck clean)
+- runtime:test 63/262/6; t1:test 217/22/0
+- dev:test (P7) 249/0/3 (transcript
+  localgate-20261211T210306Z-p2612133)
+- runtime:test:db all packages ok under -race (composed run)
+- Managed-container inventory after gates: EMPTY.
+
+## Honest residuals / owner-pending items
+
+- Charter amendment DRAFT awaiting owner signature (approval
+  block blank by design); G0-09 named draft absent from
+  worktree (discrepancy recorded in g507 evidence).
+- TB policy v2 DRAFT awaiting owner approval; v1 still governs.
+- G4 publication: assessment presented (Phase 0); push/PR/merge
+  remain owner decisions (remote branch absent post-merge;
+  fresh push needed). Review artifacts prompt25/27/28/29 +
+  prompt26/29 untracked in worktree (preservation commit is an
+  owner decision flagged in the G4 assessment).
+- Hosted Neon/Fly acceptance NOT RUN (G6 owner-terminal).
+- Final freeze NOT claimed (candidate manifest only).
+- E-1/E-2 closed this run (ahead of pre-G6 schedule).
+- O-01/O-02 carried from Prompt18; stale skill prose closed
+  for the two named skills in G5-03.
+- Preserved dirt untouched throughout (AGENTS_CONTAINER.md M,
+  cmd/studio/devtestreap* M, scripts/runtime/test-db.sh M,
+  untracked owner artifacts, localgate artifacts).
+
+## Status
+
+G5 COMPLETE as scoped (G5-04 excluded by owner authorization
+boundary; G5-01 removed-from-scope by owner decision).
+Pre-G6 checkpoint packet = prompt30.md; execution stops there.
+No push/PR/merge/G6 execution.
