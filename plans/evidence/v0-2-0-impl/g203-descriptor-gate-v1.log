@@ -1,0 +1,48 @@
+# G2-03 first slice (descriptor gate + grant mapping) — evidence v1
+
+Base: d6f48c9 (vision/v02-impl, after G2-02 closeout)
+Scope audit: explore pass over connector/grants/V3 (cited in log
+of session); decision note plans/prompt82/g2-03-design.md
+
+## Changes (runtime/fx, runtime/execb)
+
+- CredentialBinding.GrantObject/GrantOperation overrides
+  (defaults CapabilityID/Decl.Name); MintRequest carries
+  resolved GrantObject/GrantOperation; resolveGrant uses
+  grants.SubjectWorkload/SubjectOperator consts + resolved
+  object/operation.
+- Driver.descriptors registry + BindDescriptors (Validate +
+  key==ID fail-fast, replace semantics); execb
+  Host.BindDescriptors passthrough.
+- mintAndConsume descriptor gate before grant evaluation:
+  absent -> terminal deny; Roles lacking role-2b -> terminal
+  deny (2a/ui-edge never mint); non-empty Targets not
+  containing effective target -> terminal deny. All
+  errMintDenied-class with noSendMarker, zero provider hits.
+- Type-split decision recorded (g2-03-design.md): no DB/type
+  split before D-01/G2-08; subject-kind consequence encoded
+  now (2a/ui-edge refusal at mint boundary).
+
+## Tests
+
+Hermetic PASS: TestBindDescriptorsValidation (+1),
+TestMintIntentHash, TestCredentialBindingValidate,
+TestConnCredentialInjection (unchanged pass).
+PG18 PASS (targeted verbose, disposable PG18):
+TestDescriptorGateDenials (absent / 2a-only / wrong-target
+each zero hits; recovery send ok),
+TestCredentialedHappyPath (now distinct grant operation
+charge.execute ≠ Decl.Name), Denials/Concurrent/Crash/
+Uncredentialed/CapID legs all PASS.
+Gates: task runtime:test clean 59/249/6 (pins curated
+58/248 -> 59/249); task runtime:test:db PASS all packages.
+Export golden regenerated (fx/execb additions only).
+
+## Status
+
+G2-03 first slice LANDED. Card remains OPEN for G2-08-owned
+remainder (trusted workload attestation, business authz,
+GrantStore/grants merge, structured Grants scope) — see
+g2-03-design.md. Next per mandate DAG: G2-04 ConnectorClient
+custody (independent), then G2-05..09, integrated-G2
+checkpoint.

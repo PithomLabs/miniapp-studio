@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/PithomLabs/miniapp-studio/broker"
+	"github.com/PithomLabs/miniapp-studio/connector"
 	"github.com/PithomLabs/miniapp-studio/dbenv"
 	"github.com/PithomLabs/miniapp-studio/grants"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/mtest"
@@ -303,11 +304,24 @@ func (m *countingMinter) snapshot() (int, []string) {
 	return m.mints, append([]string(nil), m.intents...)
 }
 
+func validCredDescriptor() connector.Descriptor {
+	return connector.Descriptor{
+		ID: "fx.test", APIVersion: 1, Purpose: "credentialed dispatch test capability",
+		Roles: []connector.CapRole{connector.CapRole2b}, Grants: "scope fx.test charge.execute, revocation honored",
+		Effect: connector.EffectDurableUncertain, Targets: []string{"testprov"},
+		Outcomes: "ok; unknown holds", Policy: []string{"EX-01"},
+		Verification: "credential_test.go", Owner: "fx-test",
+	}
+}
+
 func (cw *credWorld) bind(t *testing.T, minter CredentialMinter, bindings map[string]CredentialBinding) {
 	t.Helper()
 	cw.w.driver.Budgets = BrokerBudgets(cw.w.pool)
 	if err := cw.w.driver.BindCredentials(minter, bindings); err != nil {
 		t.Fatalf("BindCredentials: %v", err)
+	}
+	if err := cw.w.driver.BindDescriptors(map[string]connector.Descriptor{"fx.test": validCredDescriptor()}); err != nil {
+		t.Fatalf("BindDescriptors: %v", err)
 	}
 }
 
@@ -318,11 +332,15 @@ func credBinding() CredentialBinding {
 func TestCredentialedHappyPath(t *testing.T) {
 	cw := newCredWorld(t)
 	cw.plantWorkload(t, "ten1", "u1")
-	cw.plantGrant(t, "g-happy", "workload", "u1", "fx.test", "fx.test")
+	// Distinct grant object/operation (G2-03 mapping): grant row
+	// operation "charge.execute" != Decl.Name "fx.test".
+	cw.plantGrant(t, "g-happy", "workload", "u1", "fx.test", "charge.execute")
 	cw.enroll(t, "testprov")
 	cs := newCredServer(t)
 	conn := cs.conn(t)
-	cw.bind(t, NewBrokerMinter(cw.brk, cw.gs), map[string]CredentialBinding{"fx.test": credBinding()})
+	happyBinding := credBinding()
+	happyBinding.GrantOperation = "charge.execute"
+	cw.bind(t, NewBrokerMinter(cw.brk, cw.gs), map[string]CredentialBinding{"fx.test": happyBinding})
 	// Adopt the budget row (rowless scopes are unbounded and
 	// RecordSpend tracks nothing for them — broker semantics).
 	if err := broker.SetBudget(context.Background(), cw.w.pool, "ten1", "fx.test", 1000); err != nil {
@@ -534,5 +552,96 @@ func TestCredentialedCrashWindows(t *testing.T) {
 	}
 	if auth := cs.authHeaders(); len(auth) != 0 {
 		t.Fatalf("provider saw %d calls across crash windows, want 0", len(auth))
+	}
+}
+
+func TestBindDescriptorsValidation(t *testing.T) {
+	d := &Driver{}
+	good := validCredDescriptor()
+	if err := d.BindDescriptors(map[string]connector.Descriptor{"fx.test": good}); err != nil {
+		t.Fatalf("valid descriptor refused: %v", err)
+	}
+	bad := good
+	bad.ID = "other.cap"
+	if err := d.BindDescriptors(map[string]connector.Descriptor{"fx.test": bad}); err == nil {
+		t.Fatal("key/ID mismatch accepted")
+	}
+	bad2 := good
+	bad2.Purpose = ""
+	if err := d.BindDescriptors(map[string]connector.Descriptor{"fx.test": bad2}); err == nil {
+		t.Fatal("invalid descriptor (empty Purpose) accepted")
+	}
+	if err := d.BindDescriptors(map[string]connector.Descriptor{"": good}); err == nil {
+		t.Fatal("empty key accepted")
+	}
+}
+
+// TestDescriptorGateDenials pins the G2-03 runtime gate:
+// absent descriptor, wrong role (2a-only), and target outside
+// Descriptor.Targets each deny before Mint — zero provider hits.
+func TestDescriptorGateDenials(t *testing.T) {
+	cw := newCredWorld(t)
+	cw.plantWorkload(t, "ten1", "u1")
+	cw.plantGrant(t, "g-desc", "workload", "u1", "fx.test", "fx.test")
+	cw.enroll(t, "testprov")
+	cs := newCredServer(t)
+	conn := cs.conn(t)
+	ctx := context.Background()
+	cw.bind(t, NewBrokerMinter(cw.brk, cw.gs), map[string]CredentialBinding{"fx.test": credBinding()})
+
+	// (g) descriptor absent in credentialed mode -> fail closed.
+	if err := cw.w.driver.BindDescriptors(nil); err != nil {
+		t.Fatal(err)
+	}
+	capG := &httpCredCap{id: "fx.test"}
+	if _, err := Execute(ctx, cw.w.driver, conn, cw.w.call(capG, testEffectID(t, "cred-desc-absent"))); err == nil {
+		t.Fatal("absent-descriptor execute accepted")
+	}
+	if capG.hits.Load() != 0 {
+		t.Fatalf("absent-descriptor hits = %d, want 0", capG.hits.Load())
+	}
+
+	// (e) descriptor admits only role-2a -> deny at 2b boundary.
+	descE := validCredDescriptor()
+	descE.Roles = []connector.CapRole{connector.CapRole2a}
+	if err := cw.w.driver.BindDescriptors(map[string]connector.Descriptor{"fx.test": descE}); err != nil {
+		t.Fatal(err)
+	}
+	capE := &httpCredCap{id: "fx.test"}
+	if _, err := Execute(ctx, cw.w.driver, conn, cw.w.call(capE, testEffectID(t, "cred-desc-role"))); err == nil {
+		t.Fatal("2a-only descriptor execute accepted at 2b boundary")
+	}
+	if capE.hits.Load() != 0 {
+		t.Fatalf("wrong-role hits = %d, want 0", capE.hits.Load())
+	}
+
+	// (f) effective target (origin-bound := provider "testprov")
+	// not in Descriptor.Targets -> deny.
+	descF := validCredDescriptor()
+	descF.Targets = []string{"eu-region"}
+	if err := cw.w.driver.BindDescriptors(map[string]connector.Descriptor{"fx.test": descF}); err != nil {
+		t.Fatal(err)
+	}
+	capF := &httpCredCap{id: "fx.test"}
+	if _, err := Execute(ctx, cw.w.driver, conn, cw.w.call(capF, testEffectID(t, "cred-desc-target"))); err == nil {
+		t.Fatal("wrong-target execute accepted")
+	}
+	if capF.hits.Load() != 0 {
+		t.Fatalf("wrong-target hits = %d, want 0", capF.hits.Load())
+	}
+	if auth := cs.authHeaders(); len(auth) != 0 {
+		t.Fatalf("provider saw %d calls across descriptor denials, want 0", len(auth))
+	}
+
+	// Recovery: valid descriptor re-bound -> sends.
+	if err := cw.w.driver.BindDescriptors(map[string]connector.Descriptor{"fx.test": validCredDescriptor()}); err != nil {
+		t.Fatal(err)
+	}
+	capOK := &httpCredCap{id: "fx.test"}
+	if _, err := Execute(ctx, cw.w.driver, conn, cw.w.call(capOK, testEffectID(t, "cred-desc-ok"))); err != nil {
+		t.Fatalf("recovered execute: %v", err)
+	}
+	if capOK.hits.Load() != 1 {
+		t.Fatalf("recovered hits = %d, want 1", capOK.hits.Load())
 	}
 }

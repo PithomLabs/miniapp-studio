@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/PithomLabs/miniapp-studio/connector"
 	"github.com/PithomLabs/miniapp-studio/kernel/authz"
 	"github.com/PithomLabs/miniapp-studio/kernel/journal"
 	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
@@ -95,6 +96,10 @@ type Driver struct {
 	// credBindings maps canonical capability ID to its
 	// registered CredentialBinding (nil = none registered).
 	credBindings map[string]CredentialBinding
+	// descriptors maps canonical capability ID to its
+	// registered connector.Descriptor (G2-03 runtime gate;
+	// nil = none registered → credentialed sends fail closed).
+	descriptors map[string]connector.Descriptor
 	// capResp maps capability ID → deployed Resp wireschema
 	// (F-04: bind-time truth for erased replay comparisons;
 	// wire-up only — reads are turn-concurrent, writes never).

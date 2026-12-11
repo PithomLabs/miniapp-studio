@@ -545,6 +545,10 @@ func (h *Host) BindCredentials(minter fx.CredentialMinter, bindings map[string]f
     capability without an explicit binding (credentialed or explicitly
     uncredentialed).
 
+func (h *Host) BindDescriptors(descriptors map[string]connector.Descriptor) error
+    BindDescriptors registers connector descriptors for the G2-03 runtime gate
+    (fx.Driver.BindDescriptors).
+
 func (h *Host) BindFlowRuntime(rt *tdurable.Runtime, store FlowStore, au audit.Sink)
     BindFlowRuntime attaches the durable engine (runtime + the SAME store handle
     — the facade reads ListSteps/GetWorkflow and transitions divergence/failure
@@ -958,6 +962,14 @@ type CredentialBinding struct {
 	// TTL bounds the lease (0 = DefaultMintTTL; broker caps
 	// at its MaxLeaseTTL regardless).
 	TTL time.Duration
+	// GrantObject/GrantOperation override the defaults used
+	// for grants.Evaluate (CapabilityID / Decl.Name) when a
+	// capability's grant vocabulary differs (G2-03 mapping).
+	// Empty = default. Explicit override keeps distinct
+	// object/operation grant rows usable without collapsing
+	// the two dimensions into one string.
+	GrantObject    string
+	GrantOperation string
 	// Metered marks spend-tracked credentialed sends:
 	// Metered=true requires SpendMinor > 0 (validated at bind
 	// time); Metered=false is the EXPLICIT unmetered
@@ -1104,6 +1116,16 @@ func (d *Driver) BindCredentials(minter CredentialMinter, bindings map[string]Cr
     an ID replaces its entry (host wiring is constructor-time only; concurrent
     Execute reads after bind are safe).
 
+func (d *Driver) BindDescriptors(descriptors map[string]connector.Descriptor) error
+    BindDescriptors registers per-capability connector descriptors for the G2-03
+    runtime gate (replace semantics: the passed map becomes the registry).
+    Each descriptor is Validate()d and must key-match its ID (fail-fast at
+    bind time). Registration is host wiring data — not a runtime catalog:
+    no lookup beyond the bound capability's own entry, no discovery. Descriptor
+    consultation at mint is the grant→Connector runtime check (G2-03);
+    the full Capability authorization boundary (trusted workload attestation,
+    forged-identity and business-authorization denials) stays G2-08-owned.
+
 type FailedError struct {
 	Evidence string
 }
@@ -1181,16 +1203,18 @@ type HeldError struct {
 func (e *HeldError) Error() string
 
 type MintRequest struct {
-	EffectID     string // call.Key (ids.EffectID)
-	Seq          int    // per-try attempt sequence (nextAttemptSeq)
-	IntentHash   string // mintIntentHash output (fx-computed)
-	Provider     string // binding.Provider
-	CapabilityID string // call.Cap.Ref().ID (canonical)
-	Operation    string // call.Decl.Name
-	Target       string // binding.Target, or Provider when origin-bound
-	ConnectionID string // binding.ConnectionID (audit identifier only)
-	SubjectID    string // trusted identity: Perm.Subject else Actor (fx-filled)
-	TTL          time.Duration
+	EffectID       string // call.Key (ids.EffectID)
+	Seq            int    // per-try attempt sequence (nextAttemptSeq)
+	IntentHash     string // mintIntentHash output (fx-computed)
+	Provider       string // binding.Provider
+	CapabilityID   string // call.Cap.Ref().ID (canonical)
+	Operation      string // call.Decl.Name
+	Target         string // binding.Target, or Provider when origin-bound
+	ConnectionID   string // binding.ConnectionID (audit identifier only)
+	SubjectID      string // trusted identity: Perm.Subject else Actor (fx-filled)
+	GrantObject    string // binding override or CapabilityID (fx-filled)
+	GrantOperation string // binding override or Decl.Name (fx-filled)
+	TTL            time.Duration
 }
     MintRequest is assembled inside fx (oneProviderTry) from the bound Call.
     Tenant/principal are deliberately absent: they are read from tenantctx/Perm

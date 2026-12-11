@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
+	"github.com/PithomLabs/miniapp-studio/connector"
 	"github.com/PithomLabs/miniapp-studio/kernel/audit"
 	"github.com/PithomLabs/miniapp-studio/kernel/authz"
 	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
@@ -175,6 +176,12 @@ func (h *Host) BindBudgets(pool *pgxpool.Pool) {
 // binding (credentialed or explicitly uncredentialed).
 func (h *Host) BindCredentials(minter fx.CredentialMinter, bindings map[string]fx.CredentialBinding) error {
 	return h.fx.BindCredentials(minter, bindings)
+}
+
+// BindDescriptors registers connector descriptors for the
+// G2-03 runtime gate (fx.Driver.BindDescriptors).
+func (h *Host) BindDescriptors(descriptors map[string]connector.Descriptor) error {
+	return h.fx.BindDescriptors(descriptors)
 }
 
 // BindCapability registers a capability implementation with its

@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"github.com/PithomLabs/miniapp-studio/broker"
+	"github.com/PithomLabs/miniapp-studio/connector"
 	"github.com/PithomLabs/miniapp-studio/grants"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx"
 )
@@ -81,6 +82,14 @@ type CredentialBinding struct {
 	// TTL bounds the lease (0 = DefaultMintTTL; broker caps
 	// at its MaxLeaseTTL regardless).
 	TTL time.Duration
+	// GrantObject/GrantOperation override the defaults used
+	// for grants.Evaluate (CapabilityID / Decl.Name) when a
+	// capability's grant vocabulary differs (G2-03 mapping).
+	// Empty = default. Explicit override keeps distinct
+	// object/operation grant rows usable without collapsing
+	// the two dimensions into one string.
+	GrantObject    string
+	GrantOperation string
 	// Metered marks spend-tracked credentialed sends:
 	// Metered=true requires SpendMinor > 0 (validated at bind
 	// time); Metered=false is the EXPLICIT unmetered
@@ -121,16 +130,18 @@ func (b CredentialBinding) validate(capID string) error {
 // are read from tenantctx/Perm by the adapter, never carried
 // as settable fields.
 type MintRequest struct {
-	EffectID     string // call.Key (ids.EffectID)
-	Seq          int    // per-try attempt sequence (nextAttemptSeq)
-	IntentHash   string // mintIntentHash output (fx-computed)
-	Provider     string // binding.Provider
-	CapabilityID string // call.Cap.Ref().ID (canonical)
-	Operation    string // call.Decl.Name
-	Target       string // binding.Target, or Provider when origin-bound
-	ConnectionID string // binding.ConnectionID (audit identifier only)
-	SubjectID    string // trusted identity: Perm.Subject else Actor (fx-filled)
-	TTL          time.Duration
+	EffectID       string // call.Key (ids.EffectID)
+	Seq            int    // per-try attempt sequence (nextAttemptSeq)
+	IntentHash     string // mintIntentHash output (fx-computed)
+	Provider       string // binding.Provider
+	CapabilityID   string // call.Cap.Ref().ID (canonical)
+	Operation      string // call.Decl.Name
+	Target         string // binding.Target, or Provider when origin-bound
+	ConnectionID   string // binding.ConnectionID (audit identifier only)
+	SubjectID      string // trusted identity: Perm.Subject else Actor (fx-filled)
+	GrantObject    string // binding override or CapabilityID (fx-filled)
+	GrantOperation string // binding override or Decl.Name (fx-filled)
+	TTL            time.Duration
 }
 
 // MintedLease is the recordable result of a Mint. The access
@@ -239,8 +250,8 @@ func (m *brokerMinter) ConsumeLease(ctx context.Context, req MintRequest, lease 
 // construction) fails closed.
 func (m *brokerMinter) resolveGrant(ctx context.Context, tenant string, req MintRequest) error {
 	var lastErr error
-	for _, subjectType := range []string{"workload", "operator"} {
-		err := m.grants.Evaluate(ctx, tenant, subjectType, req.SubjectID, req.CapabilityID, req.Operation)
+	for _, subjectType := range []string{grants.SubjectWorkload, grants.SubjectOperator} {
+		err := m.grants.Evaluate(ctx, tenant, subjectType, req.SubjectID, req.GrantObject, req.GrantOperation)
 		if err == nil {
 			return nil
 		}
@@ -292,11 +303,24 @@ func (d *Driver) mintAndConsume[Req, Resp any](ctx context.Context, call Call[Re
 	if target == "" {
 		target = b.Provider // origin-bound identity
 	}
+	// G2-03 descriptor gate: before grant evaluation or Mint.
+	if outcome, evidence, ok := d.checkDescriptor(capID, target); !ok {
+		return ctx, outcome, evidence, false
+	}
+	grantObject := b.GrantObject
+	if grantObject == "" {
+		grantObject = capID
+	}
+	grantOperation := b.GrantOperation
+	if grantOperation == "" {
+		grantOperation = call.Decl.Name
+	}
 	intent := mintIntentHash(call.Key, seq, call.Tenant, call.Actor, b.Provider, capID, target, 0)
 	req := MintRequest{
 		EffectID: call.Key, Seq: seq, IntentHash: intent,
 		Provider: b.Provider, CapabilityID: capID, Operation: call.Decl.Name,
-		Target: target, ConnectionID: b.ConnectionID, SubjectID: subjectID, TTL: b.TTL,
+		Target: target, ConnectionID: b.ConnectionID, SubjectID: subjectID,
+		GrantObject: grantObject, GrantOperation: grantOperation, TTL: b.TTL,
 	}
 	lease, err := d.Minter.MintForEffect(ctx, req)
 	if err != nil {
@@ -390,6 +414,81 @@ func (d *Driver) BindCredentials(minter CredentialMinter, bindings map[string]Cr
 	d.Minter = minter
 	d.credBindings = cp
 	return nil
+}
+
+// BindDescriptors registers per-capability connector
+// descriptors for the G2-03 runtime gate (replace semantics:
+// the passed map becomes the registry). Each descriptor is
+// Validate()d and must key-match its ID (fail-fast at bind
+// time). Registration is host wiring data — not a runtime
+// catalog: no lookup beyond the bound capability's own entry,
+// no discovery. Descriptor consultation at mint is the
+// grant→Connector runtime check (G2-03); the full Capability
+// authorization boundary (trusted workload attestation,
+// forged-identity and business-authorization denials) stays
+// G2-08-owned.
+func (d *Driver) BindDescriptors(descriptors map[string]connector.Descriptor) error {
+	if d == nil {
+		return fmt.Errorf("fx: BindDescriptors on nil driver")
+	}
+	cp := make(map[string]connector.Descriptor, len(descriptors))
+	for id, desc := range descriptors {
+		if id == "" || desc.ID != id {
+			return fmt.Errorf("fx: descriptor key %q does not match descriptor ID %q (fail-fast)", id, desc.ID)
+		}
+		if err := desc.Validate(); err != nil {
+			return fmt.Errorf("fx: descriptor for %q invalid: %w", id, err)
+		}
+		cp[id] = desc
+	}
+	d.descriptors = cp
+	return nil
+}
+
+func (d *Driver) descriptorFor(capabilityID string) (connector.Descriptor, bool) {
+	if d == nil || d.descriptors == nil {
+		return connector.Descriptor{}, false
+	}
+	desc, ok := d.descriptors[capabilityID]
+	return desc, ok
+}
+
+// checkDescriptor is the G2-03 runtime gate, evaluated inside
+// mintAndConsume before grant evaluation: a credentialed send
+// requires a registered descriptor whose ID is the canonical
+// capability ID, whose Roles admit the Role 2b Effect boundary
+// (Role 2a / UI-Edge subjects never mint — the type-split
+// consequence encoded now; full role attestation is G2-08),
+// and whose Targets (when non-empty) contain the effective
+// binding target. Absence fails closed.
+func (d *Driver) checkDescriptor(capID, target string) (tryOutcome, string, bool) {
+	desc, ok := d.descriptorFor(capID)
+	if !ok {
+		return tryTerminal, fmt.Sprintf("denied: no connector descriptor for credentialed capability %q (fail-closed G2-03); %s", capID, noSendMarker), false
+	}
+	roleOK := false
+	for _, r := range desc.Roles {
+		if r == connector.CapRole2b {
+			roleOK = true
+			break
+		}
+	}
+	if !roleOK {
+		return tryTerminal, fmt.Sprintf("denied: descriptor for %q does not admit role-2b at the credentialed Effect boundary (fail-closed); %s", capID, noSendMarker), false
+	}
+	if len(desc.Targets) > 0 {
+		found := false
+		for _, t := range desc.Targets {
+			if t == target {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return tryTerminal, fmt.Sprintf("denied: target %q not in descriptor Targets for %q (fail-closed); %s", target, capID, noSendMarker), false
+		}
+	}
+	return 0, "", true
 }
 
 // credentialBinding looks up the registered binding for a
