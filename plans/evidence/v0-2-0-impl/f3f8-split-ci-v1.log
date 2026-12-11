@@ -1,0 +1,68 @@
+# F3/F8 split disposition + CI wiring — evidence v1
+
+Base: abe25b5 (gates group). Review: plans/prompt82/adv_review.md §E.
+
+## F3 — sweep split disposition
+
+- Recorded in the G1-02 ruling (t1/river/adapter.go header):
+  t1/river.SweepWorker (kind "durable-sweep",
+  tenant-stamped args) serves ONLY t1/durable;
+  runtime/execb.SweepWorker (kind "miniapp.flow.sweep",
+  queue "sweep", tenantless tick) serves ONLY execb flows.
+  Disjoint by kind/queue/arg-shape/runtime-type; neither
+  production-wired (verified: zero non-test registrations).
+  G4 rule: each sweep registers ONLY its runtime.
+- New TestSweepSplitDisposition (seam test): kind pins +
+  inequality, queue pin, arg-shape pins (t1 stamped+limit,
+  execb zero-field tick), unwired pin (source scan for
+  NewSweepWorker/SweepPeriodicJob/SweepPeriodic calls and
+  SweepWorker literals outside the execb constructor body).
+- Probe discipline: first scan version skipped all `func`
+  lines and MISSED a one-line-body probe — narrowed to
+  exact def-signature exclusions; re-probe trips
+  (runtime/zzprobe/probe.go:3); removed → green.
+- t1 golden amended for the ruling-doc addition (+10,
+  doc-only, render verified — reworded one `+` that go doc
+  bulleted).
+
+## F8 — kernel:check CI wiring + import pin
+
+- New kernel/import_pin_test.go: production imports ⊆
+  stdlib + self-module + jackc/pgx/v5. Proves what the
+  absence-grep cannot (e.g. pgx's own indirect deps are
+  resolvable but forbidden to kernel code).
+- Mutation-proven: temp blank import of golang.org/x/sync
+  → FAIL naming the offender; removed → green.
+- Wired `task kernel:check` into CI modules job (after
+  kernel:test). kernel:check itself green.
+
+## Count-pin curation (honest arrears)
+
+- kernel 201→202 (+F8 pin test). t1 180→211 (+24 G2-01
+  config tests + 7 negative-battery subtests).
+  runtime 51→55 (+G1-10 agreement + F1/F2/F3 hermetic
+  tests), skip 241→242 (+F1 DB leg). sdk 28→29 (+G1-10
+  floor test).
+- Root cause (self-found): G1-10/G2-01 verified with
+  `go test ./...` directly and never re-ran the
+  countcheck tasks, leaving pins stale-RED. Every delta
+  reconciled test-by-test above; all four suites now
+  `clean` via their pinned tasks. Lesson recorded: run
+  the pinned task, not bare go test, when adding tests.
+- Also: gofmt whitespace fix in fx/dispatch_test.go
+  (map alignment from F1).
+
+## Gates (this session, worktree)
+
+- t1:test clean (211/22/0); sdk:test clean (29/0/0);
+  kernel:test clean (202/53/7); kernel:check green;
+  runtime:test clean (55/242/6).
+- P7 dev:test green (242/0/3); hermetic gate clean (49/0).
+- gofmt/vet clean.
+
+## G1 remediation status: F1–F10 ALL LANDED
+
+- F1/F2 (0b72fed), F5/F10 (b521485), F6/F7/F4/F9
+  (abe25b5), F3/F8 (this commit). G1 exit is now
+  unconditional on remediations; next integrated review
+  after G3 per owner direction.

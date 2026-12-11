@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/PithomLabs/miniapp-studio/runtime/execa"
+	"github.com/PithomLabs/miniapp-studio/runtime/execb"
 	t1river "github.com/PithomLabs/miniapp-studio/t1/river"
 )
 
@@ -222,4 +223,96 @@ func walkSeamGo(t *testing.T, root string, visit func(path string, isTest bool, 
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// TestSweepSplitDisposition pins the F3 ruling: the two sweep
+// workers serve disjoint runtimes (kinds, queues, arg shapes,
+// runtime types all differ), and NEITHER is production-wired
+// (constructors + periodic builders exist; zero production
+// registrations). G4 wiring must register each sweep with ONLY
+// its runtime — this test fails closed on any new registration
+// until the ruling is amended.
+func TestSweepSplitDisposition(t *testing.T) {
+	// Kind + queue pins (both directions: exact values differ).
+	if got := (t1river.SweepArgs{}).Kind(); got != "durable-sweep" {
+		t.Fatalf("t1 sweep kind = %q", got)
+	}
+	if got := (execb.SweepArgs{}).Kind(); got != "miniapp.flow.sweep" {
+		t.Fatalf("execb sweep kind = %q", got)
+	}
+	if (t1river.SweepArgs{}).Kind() == (execb.SweepArgs{}).Kind() {
+		t.Fatal("sweep kinds collide")
+	}
+	if execb.QueueSweep != "sweep" {
+		t.Fatalf("execb sweep queue = %q", execb.QueueSweep)
+	}
+	// Arg-shape pins: t1 sweep args carry tenant stamp +
+	// limit; execb sweep args are the empty tenantless tick.
+	stamped := t1river.SweepArgsFor("hten", 7)
+	if stamped.Limit != 7 {
+		t.Fatalf("t1 sweep limit = %d", stamped.Limit)
+	}
+	// execb sweep args are the empty tenantless tick (zero-size
+	// struct — the tick carries no tenant by design).
+	if reflect.TypeOf(execb.SweepArgs{}).NumField() != 0 {
+		t.Fatal("execb sweep args gained fields (must stay the empty tick)")
+	}
+	// Unwired pin: no production registrations. Def lines
+	// (func NewSweepWorker / SweepPeriodicJob / SweepPeriodic)
+	// and the execb constructor body (&SweepWorker{ in
+	// sweep.go) are the only allowed non-test occurrences.
+	root := seamRepoRoot(t)
+	ctorBody := filepath.Join("runtime", "execb", "sweep.go")
+	var offenders []string
+	walkSeamGo(t, root, func(path string, isTest bool, body string) {
+		if isTest {
+			return
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(rel, "kernel"+string(filepath.Separator)) {
+			return
+		}
+		for i, line := range strings.Split(body, "\n") {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "//") {
+				continue
+			}
+			// Definition lines define the allowed surface;
+			// every other occurrence (including one-line
+			// function bodies) is a registration.
+			def := strings.Contains(line, "func NewSweepWorker(") ||
+				strings.Contains(line, "func SweepPeriodicJob(") ||
+				strings.Contains(line, "func SweepPeriodic(")
+			if def {
+				continue
+			}
+			call := strings.Contains(line, "NewSweepWorker(") ||
+				strings.Contains(line, "SweepPeriodicJob(") ||
+				strings.Contains(line, "SweepPeriodic(")
+			lit := strings.Contains(line, "SweepWorker{") && rel != ctorBody
+			if call || lit {
+				offenders = append(offenders, filepath.ToSlash(rel)+":"+itoaSeam(i+1))
+			}
+		}
+	})
+	if len(offenders) > 0 {
+		t.Errorf("sweep production wiring outside the F3 disposition (none until G4):\n  - %s", strings.Join(offenders, "\n  - "))
+	}
+}
+
+func itoaSeam(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var b [32]byte
+	i := len(b)
+	for n > 0 {
+		i--
+		b[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(b[i:])
 }

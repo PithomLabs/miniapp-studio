@@ -23,6 +23,18 @@
 //   - Stamp topology: FlowArgs/ResumeArgs embed TenantArgs (fenced
 //     D/resumes queues cancel unstamped jobs); JobArgs/BatchArgs
 //     stay unstamped on unfenced B/C clients. Pinned both ways.
+//   - Sweep split (F3 disposition): TWO sweep workers, disjoint by
+//     runtime. t1/river.SweepWorker (kind "durable-sweep",
+//     tenant-stamped args) serves ONLY the t1/durable runtime
+//     (DurableRuntime: due/stuck durable workflows). runtime/
+//     execb.SweepWorker (kind "miniapp.flow.sweep", queue
+//     "sweep", tenantless tick) serves ONLY the execb Miniapp-
+//     flow runtime (Host.flowrt: flow wake sources). Kinds,
+//     queues, arg shapes, and runtime types all differ — no live
+//     collision is possible, and none is wired yet (constructors
+//     and periodic builders exist; zero production registrations).
+//     G4 wiring rule: each sweep registers ONLY its runtime;
+//     cross-registration is forbidden. Pinned by the seam test.
 package river
 
 import (

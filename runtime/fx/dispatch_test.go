@@ -393,12 +393,12 @@ func TestReconcileVerdict(t *testing.T) {
 		return m
 	}
 	cases := map[string]DispatchEvent{
-		"absent":               EvReconciledNotApplied,
-		journal.StatePending:   EvReconciledNotApplied,
-		journal.StateConfirmed: EvReconciledApplied,
-		journal.StateFailed:    EvReconciledApplied,
+		"absent":                EvReconciledNotApplied,
+		journal.StatePending:    EvReconciledNotApplied,
+		journal.StateConfirmed:  EvReconciledApplied,
+		journal.StateFailed:     EvReconciledApplied,
 		journal.StateAttempting: EvReconcileFailed,
-		journal.StateUnknown:   EvReconcileFailed,
+		journal.StateUnknown:    EvReconcileFailed,
 	}
 	for state, want := range cases {
 		ev, evidence := reconcileVerdict(ctx, plant(state), k.Tenant, k.Namespace, k.Key)

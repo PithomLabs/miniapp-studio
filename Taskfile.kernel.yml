@@ -20,7 +20,7 @@ tasks:
     cmds:
       - gofmt -l .
       - go vet ./...
-      - go test -json ./... -race -count=1 | python3 ../scripts/ci/countcheck.py --label kernel --expect-pass 201 --expect-skip 53 --expect-pkskip 7
+      - go test -json ./... -race -count=1 | python3 ../scripts/ci/countcheck.py --label kernel --expect-pass 202 --expect-skip 53 --expect-pkskip 7
 
   test:db:
     desc: T2 adapter conformance on Neon PG18 branch (race-enabled per WU-BC M5)
