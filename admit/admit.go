@@ -91,6 +91,12 @@ type WorkflowDecl struct {
 	Role         string `json:"role,omitempty"`
 	Target       string `json:"target,omitempty"`
 	IsolatedTask bool   `json:"isolated_task,omitempty"`
+	// EgressRestricted declares the workload requires an
+	// enforceable egress restriction (G4-07, EX-05). Admission
+	// denies it on targets with no enforceable egress point
+	// (machine/local); sprite targets bind via the owned
+	// NetworkPolicy layer (fly egress validation/default-deny).
+	EgressRestricted bool `json:"egress_restricted,omitempty"`
 }
 
 // Finding is one rails violation with its fix.
@@ -314,6 +320,7 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 	// G3-03 role/target (EX-08/EX-13) runs just before substrate so
 	// its findings precede substrate's deliberately-last block.
 	out = append(out, checkRoleTarget(m)...)
+	out = append(out, checkEgress(m)...)
 	out = append(out, checkRoleSourceImports(m, srcDir, files)...)
 	out = append(out, checkSubstrate(m, srcDir)...)
 	return out, nil

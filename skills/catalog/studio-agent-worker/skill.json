@@ -16,7 +16,7 @@
     "catalog_digest": "0736ae8730acc5ff289f6701769900cf60ff6ac06745764049675077e56992a3",
     "content_sha256": "66d6f940ac2b215f8c9b30049c625610b84eab989b83174d1f263235c8e0985d",
     "policy_ids": [],
-    "registry_digest": "b645d9716a747d1e1387f974aa3d936d9575f474d0784454fd0322cfa1c7ad42"
+    "registry_digest": "6944fd70c345eac3051fe7430e1b2b89fe43dc0648b4f704565ead716212258d"
   },
   "inputs": [
     "assignment brief from the claim response"

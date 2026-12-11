@@ -38,6 +38,13 @@ type SpriteSpec struct {
 	Labels      map[string]string
 	CacheDir    string        // default DefaultSpriteCacheDir when empty
 	IdleTimeout time.Duration // 0 = never sleep (warm forever)
+	// EgressRestricted requires an enforceable egress policy on
+	// the sprite at provision time (G4-07). On a provider without
+	// a NetworkPolicyApplier, provisioning fails closed.
+	EgressRestricted bool
+	// EgressPolicy overrides the synthesized default-deny when
+	// EgressRestricted is set (validated/normalized on apply).
+	EgressPolicy *NetworkPolicy
 }
 
 // Validate fail-closes on incomplete specs and secret-shaped
@@ -122,9 +129,10 @@ func ExecFileLister(mgr SpriteManager) FileLister {
 
 // SpriteRuntime wraps a fly.Lifecycle with the 2a turn contract.
 type SpriteRuntime struct {
-	lc     *Lifecycle
-	lister FileLister
-	clock  Clock
+	lc       *Lifecycle
+	provider LifecycleProvider
+	lister   FileLister
+	clock    Clock
 
 	mu       sync.Mutex
 	gens     map[string]uint64
@@ -133,19 +141,43 @@ type SpriteRuntime struct {
 }
 
 // NewSpriteRuntime binds a Lifecycle (provider+authorizer+recorder
-// already configured) and an optional file lister.
-func NewSpriteRuntime(lc *Lifecycle, lister FileLister) *SpriteRuntime {
+// already configured), its provider (for egress policy application),
+// and an optional file lister.
+func NewSpriteRuntime(lc *Lifecycle, provider LifecycleProvider, lister FileLister) *SpriteRuntime {
 	if lc == nil {
 		return nil
 	}
 	return &SpriteRuntime{
 		lc:       lc,
+		provider: provider,
 		lister:   lister,
 		clock:    SystemClock{},
 		gens:     map[string]uint64{},
 		lastUsed: map[string]time.Time{},
 		seqs:     map[string]uint64{},
 	}
+}
+
+// applyEgressPolicy enforces an egress-restricted spec at
+// provision time (G4-07): fails closed when the provider cannot
+// apply a network policy or the policy is invalid.
+func (r *SpriteRuntime) applyEgressPolicy(ctx context.Context, spec SpriteSpec, sprite string) error {
+	if !spec.EgressRestricted {
+		return nil
+	}
+	applier, ok := r.provider.(NetworkPolicyApplier)
+	if !ok {
+		return fmt.Errorf("sprite contract: egress-restricted spec but provider %T cannot apply a network policy (fail-closed, EX-05)", r.provider)
+	}
+	pol := DefaultDenyNetworkPolicy()
+	if spec.EgressPolicy != nil {
+		pol = *spec.EgressPolicy
+	}
+	normalized, err := NormalizeNetworkPolicy(pol)
+	if err != nil {
+		return fmt.Errorf("sprite contract: %w", err)
+	}
+	return applier.SetNetworkPolicy(ctx, sprite, normalized)
 }
 
 func (r *SpriteRuntime) generation(key string) uint64 {
@@ -184,6 +216,9 @@ func (r *SpriteRuntime) ensureAwake(ctx context.Context, spec SpriteSpec, auth T
 		}
 		sort.Strings(opts.Labels)
 		if _, err := r.lc.Provision(ctx, sprite, r.nextKey(key, "provision"), auth.decision(TransitionProvision, sprite), opts); err != nil {
+			return "", 0, err
+		}
+		if err := r.applyEgressPolicy(ctx, spec, sprite); err != nil {
 			return "", 0, err
 		}
 		r.bumpGeneration(key)
@@ -300,6 +335,9 @@ func (r *SpriteRuntime) replaceLocked(ctx context.Context, spec SpriteSpec, auth
 	}
 	sort.Strings(opts.Labels)
 	if _, err := r.lc.Provision(ctx, sprite, r.nextKey(key, "provision"), auth.decision(TransitionProvision, sprite), opts); err != nil {
+		return err
+	}
+	if err := r.applyEgressPolicy(ctx, spec, sprite); err != nil {
 		return err
 	}
 	r.bumpGeneration(key)

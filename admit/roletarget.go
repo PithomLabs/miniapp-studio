@@ -147,6 +147,37 @@ func checkRoleSourceImports(m Manifest, srcDir string, files []string) []Finding
 	return out
 }
 
+// checkEgress enforces the G4-07 egress resolution at admission:
+// an egress-restricted workload may only bind to a target with a
+// real enforcement point. Sprites have one (owned NetworkPolicy
+// validation + default-deny, fly/egress.go — hosted proof NOT RUN,
+// G6). Machines and local have none today: restricted workloads
+// are REJECTED (fail-closed per V3 GAP-4 addendum), never silently
+// admitted. EX-05 remains bounded-gap until a Machine binding
+// exists.
+func checkEgress(m Manifest) []Finding {
+	var out []Finding
+	for i := range m.Workflows {
+		w := &m.Workflows[i]
+		if !w.EgressRestricted {
+			continue
+		}
+		switch w.Target {
+		case TargetSprite:
+			// Bound: owned-layer NetworkPolicy enforcement.
+		case TargetMachine, TargetLocal:
+			out = append(out, Finding{File: "miniapp.json", Rule: "egress/machine-unresolved",
+				Message: fmt.Sprintf("workflow %q requires egress restriction on target %q, which has no enforceable egress point (EX-05/G4-07)", w.ID, w.Target),
+				Fix:     "bind to sprite target (NetworkPolicy enforcement) or drop the restriction claim; Machine egress binding does not exist yet and restricted workloads stay disabled"})
+		case "":
+			// Missing target is reported by checkRoleTarget; do not double-report.
+		default:
+			// Unknown target reported by checkRoleTarget.
+		}
+	}
+	return out
+}
+
 func checkRoleTarget(m Manifest) []Finding {
 	var out []Finding
 	for i := range m.Workflows {

@@ -194,20 +194,23 @@
       "severity": "critical",
       "guarantee": "bounded",
       "enforced": false,
-      "gap": "No enforceable egress point exists on any current target (Fly egress resolution is G4-07). The G3-03 target axis now rejects unknown targets at admission, but egress-specific proof does not exist and is NOT claimed.",
-      "follow_up": "G4-07",
+      "gap": "Sprites bound via owned NetworkPolicy validation + default-deny synthesis (fly/egress.go, applied at provision for egress-restricted specs; hosted enforcement proof NOT RUN, G6). Machines have NO enforceable egress point in the owned adapter (no egress field/method): admission rejects egress-restricted Machine/local workloads fail-closed (admit checkEgress). EX-05 flips only when a Machine binding exists.",
+      "follow_up": "G6",
       "enforcement": {
         "layer": "admission",
         "mechanism": "admit/substrate.go",
         "symbol": "checkSubstrate"
       },
       "negative_tests": [
-        "admit/substrate_test.go#TestSubstrate_UnknownStringFails"
+        "admit/substrate_test.go#TestSubstrate_UnknownStringFails",
+        "admit/roletarget_test.go#TestCheckEgressFailClosed",
+        "fly/egress_test.go#TestValidateNetworkPolicy",
+        "fly/egress_test.go#TestSpriteRuntimeEgressRestrictedAppliesPolicy"
       ],
       "skill_refs": [
         "miniapp.security.prepare"
       ],
-      "remediation": "Until a target-specific egress boundary exists, do not admit workloads that require egress restriction as enforced; route through declared Capabilities/connectors only.",
+      "remediation": "Bind restricted workloads to Sprite targets (owned NetworkPolicy enforcement) \u2014 Machine/local restricted workloads are rejected at admission until a Machine egress binding exists. Never treat flags/docs/fakes as enforcement proof.",
       "exception_owner": "studio-owner",
       "rollout": "block-new"
     },

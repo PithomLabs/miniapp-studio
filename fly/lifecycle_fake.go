@@ -12,11 +12,12 @@ import (
 // state silently. Fail maps a verb name to an injected error; CallCount
 // exposes invocation counts for exactly-once assertions.
 type FakeLifecycleProvider struct {
-	mu    sync.Mutex
-	state map[string]*fakeLifecycleSprite
-	Fail  map[string]error
-	Calls map[string]int
-	Opts  map[string]SpriteOptions
+	mu       sync.Mutex
+	state    map[string]*fakeLifecycleSprite
+	Fail     map[string]error
+	Calls    map[string]int
+	Opts     map[string]SpriteOptions
+	Policies map[string]NetworkPolicy
 }
 
 type fakeLifecycleSprite struct {
@@ -26,7 +27,7 @@ type fakeLifecycleSprite struct {
 
 // NewFakeLifecycleProvider returns an empty fake.
 func NewFakeLifecycleProvider() *FakeLifecycleProvider {
-	return &FakeLifecycleProvider{Fail: map[string]error{}, Calls: map[string]int{}, Opts: map[string]SpriteOptions{}}
+	return &FakeLifecycleProvider{Fail: map[string]error{}, Calls: map[string]int{}, Opts: map[string]SpriteOptions{}, Policies: map[string]NetworkPolicy{}}
 }
 
 // Name identifies the backend on receipts.

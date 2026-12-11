@@ -13,8 +13,9 @@ import (
 )
 
 func testSpriteRuntime(lister FileLister) (*SpriteRuntime, *Lifecycle) {
-	lc := NewLifecycle(NewFakeLifecycleProvider(), DecisionAuthorizer{}, &MemoryRecorder{}, SystemClock{})
-	return NewSpriteRuntime(lc, lister), lc
+	prov := NewFakeLifecycleProvider()
+	lc := NewLifecycle(prov, DecisionAuthorizer{}, &MemoryRecorder{}, SystemClock{})
+	return NewSpriteRuntime(lc, prov, lister), lc
 }
 
 func testTurnAuth() TurnAuth {
