@@ -1,0 +1,538 @@
+package fx
+
+// G2-02 credentialed-dispatch tests: hermetic binding/intent/
+// injection units plus PG18 legs (real broker + grants chains
+// in the drvWorld disposable database, fake exchanger, real
+// fx.Conn against httptest). PG18 legs skip honestly without
+// TEST_MINIAPP_DATABASE_URL (runtime:test:db lane).
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/PithomLabs/miniapp-studio/broker"
+	"github.com/PithomLabs/miniapp-studio/dbenv"
+	"github.com/PithomLabs/miniapp-studio/grants"
+	"github.com/PithomLabs/miniapp-studio/runtime/internal/mtest"
+	sdk "github.com/PithomLabs/miniapp-studio/sdk"
+)
+
+const credSentinelToken = "sentinel-access-token-9f27"
+
+// --- hermetic units ---
+
+func TestMintIntentHash(t *testing.T) {
+	base := mintIntentHash("eff1", 1, "ten1", "u1", "prov", "fx.test", "tgt", 0)
+	if base != mintIntentHash("eff1", 1, "ten1", "u1", "prov", "fx.test", "tgt", 0) {
+		t.Fatal("intent hash not deterministic")
+	}
+	for name, got := range map[string]string{
+		"seq":        mintIntentHash("eff1", 2, "ten1", "u1", "prov", "fx.test", "tgt", 0),
+		"tenant":     mintIntentHash("eff1", 1, "ten2", "u1", "prov", "fx.test", "tgt", 0),
+		"provider":   mintIntentHash("eff1", 1, "ten1", "u1", "other", "fx.test", "tgt", 0),
+		"capability": mintIntentHash("eff1", 1, "ten1", "u1", "prov", "fx.other", "tgt", 0),
+		"target":     mintIntentHash("eff1", 1, "ten1", "u1", "prov", "fx.test", "othertgt", 0),
+		"effect":     mintIntentHash("eff2", 1, "ten1", "u1", "prov", "fx.test", "tgt", 0),
+	} {
+		if got == base {
+			t.Errorf("%s change did not change intent hash", name)
+		}
+		if len(got) != 64 {
+			t.Errorf("%s: intent hash len = %d, want 64 hex (broker rxHex64)", name, len(got))
+		}
+	}
+}
+
+func TestCredentialBindingValidate(t *testing.T) {
+	cases := map[string]struct {
+		b    CredentialBinding
+		want bool // valid?
+	}{
+		"credentialed-ok":           {CredentialBinding{Kind: BindingCredentialed, Provider: "p"}, true},
+		"credentialed-metered-ok":   {CredentialBinding{Kind: BindingCredentialed, Provider: "p", Metered: true, SpendMinor: 7}, true},
+		"credentialed-metered-zero": {CredentialBinding{Kind: BindingCredentialed, Provider: "p", Metered: true}, false},
+		"credentialed-no-provider":  {CredentialBinding{Kind: BindingCredentialed}, false},
+		"credentialed-ttl-too-long": {CredentialBinding{Kind: BindingCredentialed, Provider: "p", TTL: 2 * time.Hour}, false},
+		"uncredentialed-ok":         {CredentialBinding{Kind: BindingUncredentialed}, true},
+		"uncredentialed-provider":   {CredentialBinding{Kind: BindingUncredentialed, Provider: "p"}, false},
+		"unknown-kind":              {CredentialBinding{Kind: "sometimes"}, false},
+		"empty-kind":                {CredentialBinding{}, false},
+	}
+	for name, tc := range cases {
+		if err := tc.b.validate("fx.test"); (err == nil) != tc.want {
+			t.Errorf("%s: validate err = %v, want valid=%v", name, err, tc.want)
+		}
+	}
+}
+
+func TestConnCredentialInjection(t *testing.T) {
+	var mu sync.Mutex
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = append(seen, r.Header.Get("Authorization"))
+		mu.Unlock()
+		_, _ = io.WriteString(w, "ok")
+	}))
+	defer srv.Close()
+	conn, err := NewConn(&http.Client{Timeout: 5 * time.Second}, srv.URL, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	// No carrier: no auth header.
+	if _, err := conn.Do(ctx, sdk.ProviderRequest{Method: "GET", Path: "/x"}); err != nil {
+		t.Fatalf("plain do: %v", err)
+	}
+	// Carrier: trusted header set.
+	cctx := withCredentialHeader(ctx, "Authorization", "Bearer tok123")
+	if _, err := conn.Do(cctx, sdk.ProviderRequest{Method: "GET", Path: "/x"}); err != nil {
+		t.Fatalf("carrier do: %v", err)
+	}
+	// Caller-supplied Authorization stays blocked even with carrier.
+	if _, err := conn.Do(cctx, sdk.ProviderRequest{Method: "GET", Path: "/x",
+		Header: map[string]string{"Authorization": "Bearer caller-smuggled"}}); err == nil {
+		t.Fatal("caller Authorization header accepted")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != 2 || seen[0] != "" || seen[1] != "Bearer tok123" {
+		t.Fatalf("server saw Authorization %v, want [\"\" \"Bearer tok123\"]", seen)
+	}
+}
+
+// --- PG18 credential world ---
+
+type credExchanger struct{ access string }
+
+func (e *credExchanger) Exchange(_ context.Context, _, refresh string) (string, time.Duration, error) {
+	if refresh != "refresh-1" {
+		return "", 0, fmt.Errorf("unexpected refresh")
+	}
+	return e.access, time.Hour, nil
+}
+
+type credWorld struct {
+	w   *drvWorld
+	brk *broker.Broker
+	gs  *grants.Store
+	ex  *credExchanger
+}
+
+func newCredWorld(t *testing.T) *credWorld {
+	t.Helper()
+	w := newDrvWorld(t)
+	w.grant(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	dsn := mtest.DSN(t, "TEST_MINIAPP_DATABASE_URL")
+	pol, err := dbenv.LocalTestPolicy("127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	modDir, err := dbenv.FrameworkModuleDir(ctx, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := dbenv.ApplyFrameworkBaseline(ctx, dsn, modDir, pol); err != nil {
+		t.Fatalf("baseline: %v", err)
+	}
+	if err := dbenv.EnsureLiveRole(ctx, w.pool); err != nil {
+		t.Fatalf("live role: %v", err)
+	}
+	if err := broker.Migrate(ctx, dsn, pol); err != nil {
+		t.Fatalf("broker migrate: %v", err)
+	}
+	if err := grants.Migrate(ctx, dsn, pol); err != nil {
+		t.Fatalf("grants migrate: %v", err)
+	}
+	t.Cleanup(func() {
+		c := context.Background()
+		for _, q := range []string{
+			`DELETE FROM studio.broker_leases WHERE tenant_id='ten1'`,
+			`DELETE FROM studio.broker_credentials WHERE tenant_id='ten1'`,
+			`DELETE FROM studio.broker_budgets WHERE tenant_id='ten1'`,
+			`DELETE FROM studio.capability_grants WHERE tenant_id='ten1'`,
+			`DELETE FROM studio.workload_bindings WHERE tenant_id='ten1'`,
+			`DELETE FROM studio.operators WHERE tenant_id='ten1'`,
+		} {
+			_, _ = w.pool.Exec(c, q)
+		}
+	})
+	kek := make([]byte, 32)
+	if _, err := rand.Read(kek); err != nil {
+		t.Fatal(err)
+	}
+	ex := &credExchanger{access: credSentinelToken}
+	brk, err := broker.New(kek, w.pool, ex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &credWorld{w: w, brk: brk, gs: grants.New(w.pool), ex: ex}
+}
+
+func (cw *credWorld) enroll(t *testing.T, provider string) {
+	t.Helper()
+	if err := cw.brk.Enroll(context.Background(), "ten1", provider, []byte("refresh-1")); err != nil {
+		t.Fatalf("enroll: %v", err)
+	}
+}
+
+func (cw *credWorld) plantWorkload(t *testing.T, tenant, subjectID string) {
+	t.Helper()
+	if _, err := cw.w.pool.Exec(context.Background(),
+		`INSERT INTO studio.workload_bindings(tenant_id, binding_id) VALUES($1,$2)
+		 ON CONFLICT DO NOTHING`, tenant, subjectID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (cw *credWorld) plantGrant(t *testing.T, id, subjectType, subjectID, object, operation string) {
+	t.Helper()
+	if _, err := cw.w.pool.Exec(context.Background(),
+		`INSERT INTO studio.capability_grants(tenant_id, id, subject_type, subject_id, object, operations, state)
+		 VALUES('ten1',$1,$2,$3,$4,ARRAY[$5],'active')`, id, subjectType, subjectID, object, operation); err != nil {
+		t.Fatalf("plant grant: %v", err)
+	}
+}
+
+// httpCredCap issuees a real provider call through the Conn.
+type httpCredCap struct {
+	id   string
+	hits atomic.Int32
+}
+
+func (c *httpCredCap) Ref() sdk.CapabilityRef { return sdk.CapabilityRef{ID: c.id} }
+func (c *httpCredCap) Call(ctx any, conn sdk.Connection, req fxReq, _ sdk.EffectID) (fxResp, error) {
+	cctx, ok := ctx.(context.Context)
+	if !ok {
+		return fxResp{}, fmt.Errorf("fx: cap needs context")
+	}
+	resp, err := conn.Do(cctx, sdk.ProviderRequest{Method: "POST", Path: "/charge", Body: []byte(req.Msg)})
+	if err != nil {
+		return fxResp{}, err
+	}
+	c.hits.Add(1)
+	return fxResp{Msg: string(resp.Body)}, nil
+}
+func (c *httpCredCap) Reconcile(_ any, _ sdk.Connection, _ fxReq, _ sdk.EffectID) (fxResp, sdk.Outcome, error) {
+	return fxResp{}, sdk.OutcomeUnknown, nil
+}
+func (c *httpCredCap) Classify(err error) sdk.Outcome {
+	if err == nil {
+		return sdk.OutcomeApplied
+	}
+	return sdk.OutcomeUnknown
+}
+
+type credServer struct {
+	srv  *httptest.Server
+	mu   sync.Mutex
+	auth []string
+}
+
+func newCredServer(t *testing.T) *credServer {
+	t.Helper()
+	cs := &credServer{}
+	cs.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cs.mu.Lock()
+		cs.auth = append(cs.auth, r.Header.Get("Authorization"))
+		cs.mu.Unlock()
+		_, _ = io.WriteString(w, "ok-authenticated")
+	}))
+	t.Cleanup(cs.srv.Close)
+	return cs
+}
+
+func (cs *credServer) conn(t *testing.T) *Conn {
+	t.Helper()
+	c, err := NewConn(&http.Client{Timeout: 5 * time.Second}, cs.srv.URL, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func (cs *credServer) authHeaders() []string {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	return append([]string(nil), cs.auth...)
+}
+
+// countingMinter wraps a CredentialMinter recording intents.
+type countingMinter struct {
+	inner      CredentialMinter
+	mu         sync.Mutex
+	intents    []string
+	mints      int
+	consumeErr error
+	mintErr    error
+}
+
+func (m *countingMinter) MintForEffect(ctx context.Context, req MintRequest) (MintedLease, error) {
+	m.mu.Lock()
+	m.mints++
+	m.intents = append(m.intents, req.IntentHash)
+	m.mu.Unlock()
+	if m.mintErr != nil {
+		return MintedLease{}, m.mintErr
+	}
+	return m.inner.MintForEffect(ctx, req)
+}
+
+func (m *countingMinter) ConsumeLease(ctx context.Context, req MintRequest, lease MintedLease) error {
+	if m.consumeErr != nil {
+		return m.consumeErr
+	}
+	return m.inner.ConsumeLease(ctx, req, lease)
+}
+
+func (m *countingMinter) snapshot() (int, []string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.mints, append([]string(nil), m.intents...)
+}
+
+func (cw *credWorld) bind(t *testing.T, minter CredentialMinter, bindings map[string]CredentialBinding) {
+	t.Helper()
+	cw.w.driver.Budgets = BrokerBudgets(cw.w.pool)
+	if err := cw.w.driver.BindCredentials(minter, bindings); err != nil {
+		t.Fatalf("BindCredentials: %v", err)
+	}
+}
+
+func credBinding() CredentialBinding {
+	return CredentialBinding{Kind: BindingCredentialed, Provider: "testprov", Metered: true, SpendMinor: 7}
+}
+
+func TestCredentialedHappyPath(t *testing.T) {
+	cw := newCredWorld(t)
+	cw.plantWorkload(t, "ten1", "u1")
+	cw.plantGrant(t, "g-happy", "workload", "u1", "fx.test", "fx.test")
+	cw.enroll(t, "testprov")
+	cs := newCredServer(t)
+	conn := cs.conn(t)
+	cw.bind(t, NewBrokerMinter(cw.brk, cw.gs), map[string]CredentialBinding{"fx.test": credBinding()})
+	// Adopt the budget row (rowless scopes are unbounded and
+	// RecordSpend tracks nothing for them — broker semantics).
+	if err := broker.SetBudget(context.Background(), cw.w.pool, "ten1", "fx.test", 1000); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := context.Background()
+	cap := &httpCredCap{id: "fx.test"}
+	key := testEffectID(t, "cred-happy")
+	out, err := Execute(ctx, cw.w.driver, conn, cw.w.call(cap, key))
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if out.Msg != "ok-authenticated" {
+		t.Fatalf("out = %+v", out)
+	}
+	if auth := cs.authHeaders(); len(auth) != 1 || auth[0] != "Bearer "+credSentinelToken {
+		t.Fatalf("provider auth headers = %v", auth)
+	}
+	// Spend recorded exactly once.
+	bud, exists, err := broker.GetBudget(ctx, cw.w.pool, "ten1", "fx.test")
+	if err != nil || !exists || bud.SpentMinor != 7 {
+		t.Fatalf("budget = %+v exists=%v err=%v, want spent 7", bud, exists, err)
+	}
+	// Token never in dispatch evidence.
+	rec, err := LoadDispatch(ctx, cw.w.pool, "ten1", "fx.job", key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(rec.Evidence, credSentinelToken) {
+		t.Fatalf("token leaked into dispatch evidence: %q", rec.Evidence)
+	}
+	// Redelivery replays CONFIRMED: no new send, no double spend.
+	if _, err := Execute(ctx, cw.w.driver, conn, cw.w.call(cap, key)); err != nil {
+		t.Fatalf("redelivery: %v", err)
+	}
+	if cap.hits.Load() != 1 {
+		t.Fatalf("hits = %d after replay, want 1", cap.hits.Load())
+	}
+	bud, _, _ = broker.GetBudget(ctx, cw.w.pool, "ten1", "fx.test")
+	if bud.SpentMinor != 7 {
+		t.Fatalf("spent after replay = %d, want 7 (idempotent)", bud.SpentMinor)
+	}
+}
+
+func TestCredentialedDenials(t *testing.T) {
+	cw := newCredWorld(t)
+	cs := newCredServer(t)
+	conn := cs.conn(t)
+	ctx := context.Background()
+
+	// (a) minter configured, no binding for capability -> fail closed.
+	cw.plantWorkload(t, "ten1", "u1")
+	cw.plantGrant(t, "g-deny-a", "workload", "u1", "fx.test", "fx.test")
+	cw.enroll(t, "testprov")
+	cw.bind(t, NewBrokerMinter(cw.brk, cw.gs), map[string]CredentialBinding{
+		"other.cap": {Kind: BindingUncredentialed},
+	})
+	capA := &httpCredCap{id: "fx.test"}
+	if _, err := Execute(ctx, cw.w.driver, conn, cw.w.call(capA, testEffectID(t, "cred-deny-nobinding"))); err == nil {
+		t.Fatal("no-binding execute accepted (must fail closed)")
+	}
+	if capA.hits.Load() != 0 {
+		t.Fatalf("no-binding hits = %d, want 0", capA.hits.Load())
+	}
+
+	// (b) grant revoked -> deny, no send.
+	cw.bind(t, NewBrokerMinter(cw.brk, cw.gs), map[string]CredentialBinding{"fx.test": credBinding()})
+	if _, err := cw.w.pool.Exec(ctx, `UPDATE studio.capability_grants SET state='revoked' WHERE tenant_id='ten1' AND id='g-deny-a'`); err != nil {
+		t.Fatal(err)
+	}
+	capB := &httpCredCap{id: "fx.test"}
+	if _, err := Execute(ctx, cw.w.driver, conn, cw.w.call(capB, testEffectID(t, "cred-deny-revoked"))); err == nil {
+		t.Fatal("revoked-grant execute accepted")
+	}
+	if capB.hits.Load() != 0 {
+		t.Fatalf("revoked-grant hits = %d, want 0", capB.hits.Load())
+	}
+
+	// (c) unknown subject (no registry row) -> fail closed.
+	cw.plantGrant(t, "g-deny-b", "workload", "u1", "fx.test", "fx.test")
+	callC := cw.w.call(&httpCredCap{id: "fx.test"}, testEffectID(t, "cred-deny-ghost"))
+	callC.Perm.Subject = "ghost"
+	capC := callC.Cap.(*httpCredCap)
+	if _, err := Execute(ctx, cw.w.driver, conn, callC); err == nil {
+		t.Fatal("ghost-subject execute accepted")
+	}
+	if capC.hits.Load() != 0 {
+		t.Fatalf("ghost hits = %d, want 0", capC.hits.Load())
+	}
+
+	// (d) provider not enrolled -> definitive mint failure, no send.
+	cw.bind(t, NewBrokerMinter(cw.brk, cw.gs), map[string]CredentialBinding{
+		"fx.test": {Kind: BindingCredentialed, Provider: "nopeprov"},
+	})
+	capD := &httpCredCap{id: "fx.test"}
+	if _, err := Execute(ctx, cw.w.driver, conn, cw.w.call(capD, testEffectID(t, "cred-deny-provider"))); err == nil {
+		t.Fatal("unenrolled-provider execute accepted")
+	}
+	if capD.hits.Load() != 0 {
+		t.Fatalf("unenrolled hits = %d, want 0", capD.hits.Load())
+	}
+	if auth := cs.authHeaders(); len(auth) != 0 {
+		t.Fatalf("provider saw %d calls across denials, want 0: %v", len(auth), auth)
+	}
+}
+
+func TestUncredentialedBindingLegacySend(t *testing.T) {
+	cw := newCredWorld(t)
+	cs := newCredServer(t)
+	conn := cs.conn(t)
+	cm := &countingMinter{inner: NewBrokerMinter(cw.brk, cw.gs)}
+	cw.bind(t, cm, map[string]CredentialBinding{"fx.test": {Kind: BindingUncredentialed}})
+	cap := &httpCredCap{id: "fx.test"}
+	if _, err := Execute(context.Background(), cw.w.driver, conn, cw.w.call(cap, testEffectID(t, "cred-uncred"))); err != nil {
+		t.Fatalf("uncredentialed execute: %v", err)
+	}
+	if mints, _ := cm.snapshot(); mints != 0 {
+		t.Fatalf("uncredentialed binding minted %d times, want 0", mints)
+	}
+	if auth := cs.authHeaders(); len(auth) != 1 || auth[0] != "" {
+		t.Fatalf("auth headers = %v, want one unauthenticated call", auth)
+	}
+}
+
+func TestCredentialedConcurrentRedelivery(t *testing.T) {
+	// P12-M1: concurrent redeliveries of one Effect serialize
+	// through dispatchGate (one claim) + journal attempt lock;
+	// exactly one provider send, per-send intents unique.
+	cw := newCredWorld(t)
+	cw.plantWorkload(t, "ten1", "u1")
+	cw.plantGrant(t, "g-conc", "workload", "u1", "fx.test", "fx.test")
+	cw.enroll(t, "testprov")
+	cs := newCredServer(t)
+	conn := cs.conn(t)
+	cm := &countingMinter{inner: NewBrokerMinter(cw.brk, cw.gs)}
+	cw.bind(t, cm, map[string]CredentialBinding{"fx.test": credBinding()})
+
+	cap := &httpCredCap{id: "fx.test"}
+	key := testEffectID(t, "cred-concurrent")
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	errs := make([]error, 2)
+	for i := range errs {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			_, errs[i] = Execute(context.Background(), cw.w.driver, conn, cw.w.call(cap, key))
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	if cap.hits.Load() != 1 {
+		t.Fatalf("provider hits = %d, want exactly 1 (errs=%v)", cap.hits.Load(), errs)
+	}
+	mints, intents := cm.snapshot()
+	seen := map[string]bool{}
+	for _, in := range intents {
+		if seen[in] {
+			t.Fatalf("duplicate intentHash across sends: %v", intents)
+		}
+		seen[in] = true
+	}
+	if mints == 0 {
+		t.Fatal("expected at least one mint for the winning send")
+	}
+}
+
+func TestCredentialedCrashWindows(t *testing.T) {
+	cw := newCredWorld(t)
+	cw.plantWorkload(t, "ten1", "u1")
+	cw.plantGrant(t, "g-crash", "workload", "u1", "fx.test", "fx.test")
+	cw.enroll(t, "testprov")
+	cs := newCredServer(t)
+	conn := cs.conn(t)
+	ctx := context.Background()
+
+	// Window (b): Consume fails -> hold Unknown, NO send; redelivery
+	// must not re-Mint (held at dispatchGate).
+	cm := &countingMinter{inner: NewBrokerMinter(cw.brk, cw.gs), consumeErr: errors.New("boom consume")}
+	cw.bind(t, cm, map[string]CredentialBinding{"fx.test": credBinding()})
+	capB := &httpCredCap{id: "fx.test"}
+	keyB := testEffectID(t, "cred-crash-consume")
+	if _, err := Execute(ctx, cw.w.driver, conn, cw.w.call(capB, keyB)); err == nil {
+		t.Fatal("consume-failure execute accepted")
+	}
+	if capB.hits.Load() != 0 {
+		t.Fatalf("consume-failure hits = %d, want 0 (no send without consume)", capB.hits.Load())
+	}
+	mintsBefore, _ := cm.snapshot()
+	if _, err := Execute(ctx, cw.w.driver, conn, cw.w.call(capB, keyB)); err == nil {
+		t.Fatal("held redelivery accepted")
+	}
+	mintsAfter, _ := cm.snapshot()
+	if mintsAfter != mintsBefore {
+		t.Fatalf("held redelivery re-minted: %d -> %d (blind re-mint forbidden)", mintsBefore, mintsAfter)
+	}
+
+	// Window (a): ambiguous Mint (transport lost) -> hold, no send.
+	cm2 := &countingMinter{inner: NewBrokerMinter(cw.brk, cw.gs), mintErr: context.DeadlineExceeded}
+	cw.bind(t, cm2, map[string]CredentialBinding{"fx.test": credBinding()})
+	capA := &httpCredCap{id: "fx.test"}
+	if _, err := Execute(ctx, cw.w.driver, conn, cw.w.call(capA, testEffectID(t, "cred-crash-mint"))); err == nil {
+		t.Fatal("ambiguous-mint execute accepted")
+	}
+	if capA.hits.Load() != 0 {
+		t.Fatalf("ambiguous-mint hits = %d, want 0", capA.hits.Load())
+	}
+	if auth := cs.authHeaders(); len(auth) != 0 {
+		t.Fatalf("provider saw %d calls across crash windows, want 0", len(auth))
+	}
+}

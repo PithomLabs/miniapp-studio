@@ -167,6 +167,16 @@ func (h *Host) BindBudgets(pool *pgxpool.Pool) {
 	h.fx.Budgets = fx.BrokerBudgets(pool)
 }
 
+// BindCredentials arms credentialed dispatch (G2-02): registers
+// the per-capability credential bindings and the minter on the
+// fx driver (fail-fast validation). Hosts that never call it
+// keep the legacy unauthenticated path; hosts that bind a
+// minter fail closed for any capability without an explicit
+// binding (credentialed or explicitly uncredentialed).
+func (h *Host) BindCredentials(minter fx.CredentialMinter, bindings map[string]fx.CredentialBinding) error {
+	return h.fx.BindCredentials(minter, bindings)
+}
+
 // BindCapability registers a capability implementation with its
 // declaration (fail-fast on declaration violations).
 func BindCapability[Req, Resp any](h *Host, cap sdk.Capability[Req, Resp], decl sdk.CapabilityDeclaration, conn *fx.Conn) error {

@@ -96,6 +96,9 @@ func (b CredentialBinding) validate(capID string) error {
 		if strings.TrimSpace(b.Provider) == "" {
 			return fmt.Errorf("fx: credential binding for %q requires Provider (fail-closed)", capID)
 		}
+		if b.TTL < 0 || b.TTL > broker.MaxLeaseTTL {
+			return fmt.Errorf("fx: credential binding for %q TTL %v outside (0, %v] (fail-closed at bind)", capID, b.TTL, broker.MaxLeaseTTL)
+		}
 		if b.Metered && b.SpendMinor <= 0 {
 			return fmt.Errorf("fx: metered credential binding for %q requires SpendMinor > 0 (fail-closed: zero is unmetered-only when Metered=false)", capID)
 		}
@@ -190,10 +193,10 @@ func NewBrokerMinter(b *broker.Broker, g GrantEvaluator) CredentialMinter {
 func (m *brokerMinter) MintForEffect(ctx context.Context, req MintRequest) (MintedLease, error) {
 	tenant, ok := tenantctx.Resolve(ctx)
 	if !ok {
-		return MintedLease{}, fmt.Errorf("fx: mint requires installed tenantctx identity (fail-closed)")
+		return MintedLease{}, fmt.Errorf("fx: mint requires installed tenantctx identity (fail-closed): %w", errMintDenied)
 	}
 	if req.SubjectID == "" {
-		return MintedLease{}, fmt.Errorf("fx: mint requires trusted subject identity (fail-closed)")
+		return MintedLease{}, fmt.Errorf("fx: mint requires trusted subject identity (fail-closed): %w", errMintDenied)
 	}
 	if err := m.resolveGrant(ctx, tenant, req); err != nil {
 		return MintedLease{}, err
@@ -207,7 +210,7 @@ func (m *brokerMinter) MintForEffect(ctx context.Context, req MintRequest) (Mint
 		return MintedLease{}, fmt.Errorf("fx: mint: %w", err)
 	}
 	if access == "" {
-		return MintedLease{}, fmt.Errorf("fx: broker returned empty access token (fail-closed)")
+		return MintedLease{}, fmt.Errorf("fx: broker returned empty access token (fail-closed): %w", errMintDenied)
 	}
 	return MintedLease{LeaseID: leaseID, ExpiresAt: expires, token: access}, nil
 }
@@ -216,7 +219,7 @@ func (m *brokerMinter) MintForEffect(ctx context.Context, req MintRequest) (Mint
 func (m *brokerMinter) ConsumeLease(ctx context.Context, req MintRequest, lease MintedLease) error {
 	tenant, ok := tenantctx.Resolve(ctx)
 	if !ok {
-		return fmt.Errorf("fx: consume requires installed tenantctx identity (fail-closed)")
+		return fmt.Errorf("fx: consume requires installed tenantctx identity (fail-closed): %w", errMintDenied)
 	}
 	if err := m.broker.Consume(ctx, tenant, lease.LeaseID, req.CapabilityID, req.IntentHash); err != nil {
 		return fmt.Errorf("fx: consume: %w", err)
@@ -246,9 +249,102 @@ func (m *brokerMinter) resolveGrant(ctx context.Context, tenant string, req Mint
 		if errors.As(err, &de) && de.Reason == grants.DeniedSubject {
 			continue // subject not in this registry; try next trusted registry
 		}
-		return fmt.Errorf("fx: grant denied: %w", err)
+		return fmt.Errorf("fx: grant denied: %w: %w", errMintDenied, err)
 	}
-	return fmt.Errorf("fx: grant denied (subject unresolved in workload/operator registries): %w", lastErr)
+	return fmt.Errorf("fx: grant denied (subject unresolved in workload/operator registries): %w: %w", errMintDenied, lastErr)
+}
+
+// errMintDenied marks definitive authorization refusals
+// (grant denial, missing trusted identity, minter contract
+// violation): terminal for this Effect, never retried blind.
+var errMintDenied = errors.New("fx: mint denied")
+
+// mintAndConsume runs the per-send credential sequence inside
+// oneProviderTry (after AuthorizeAttempt + budget, before
+// Cap.Call): bind intent -> Mint -> Consume -> injection
+// carrier. Failure classification (owner invariant):
+//
+//   - grant/identity denial, missing token, metered-without-
+//     recorder: terminal (tryTerminal, noSendMarker — zero
+//     provider contact, proven);
+//   - definitive broker failure (typed errors; no lease was
+//     finalized): tryRetryable under the retry policy — the
+//     next try re-Mints with the SAME (EffectID, seq) intent
+//     because seq is journal-depth-derived and constant
+//     across in-loop tries; evidence carries noSendMarker;
+//   - ambiguous failure (transport/context loss during Mint,
+//     or any Consume failure): tryUnknown HOLD — never blind
+//     re-Mint; recovery only via reconcile verdict exit.
+//
+// Evidence strings here carry outcome classes and lease IDs
+// (recordable metadata) — never token material.
+func (d *Driver) mintAndConsume[Req, Resp any](ctx context.Context, call Call[Req, Resp], seq int, capID string, b CredentialBinding) (context.Context, tryOutcome, string, bool) {
+	if b.Metered {
+		if _, ok := d.Budgets.(SpendRecorder); !ok {
+			return ctx, tryTerminal, fmt.Sprintf("denied: metered capability %q has no spend recorder (fail-closed); %s", capID, noSendMarker), false
+		}
+	}
+	subjectID := call.Perm.Subject
+	if subjectID == "" {
+		subjectID = call.Actor
+	}
+	target := b.Target
+	if target == "" {
+		target = b.Provider // origin-bound identity
+	}
+	intent := mintIntentHash(call.Key, seq, call.Tenant, call.Actor, b.Provider, capID, target, 0)
+	req := MintRequest{
+		EffectID: call.Key, Seq: seq, IntentHash: intent,
+		Provider: b.Provider, CapabilityID: capID, Operation: call.Decl.Name,
+		Target: target, ConnectionID: b.ConnectionID, SubjectID: subjectID, TTL: b.TTL,
+	}
+	lease, err := d.Minter.MintForEffect(ctx, req)
+	if err != nil {
+		outcome, evidence, _ := classifyMintError(err)
+		return ctx, outcome, evidence, false
+	}
+	if !lease.hasToken() {
+		return ctx, tryTerminal, fmt.Sprintf("denied: minter returned no token for capability %q (fail-closed); %s", capID, noSendMarker), false
+	}
+	if err := d.Minter.ConsumeLease(ctx, req, lease); err != nil {
+		return ctx, tryUnknown, fmt.Sprintf("consume failed for lease %s (held; send unconfirmed; no re-mint)", lease.LeaseID), false
+	}
+	headerName := b.HeaderName
+	if headerName == "" {
+		headerName = "Authorization"
+	}
+	scheme := b.Scheme
+	if scheme == "" {
+		scheme = "Bearer"
+	}
+	return withCredentialHeader(ctx, headerName, scheme+" "+lease.token), 0, "", true
+}
+
+// classifyMintError maps a Mint failure to its try outcome.
+// Definitive = broker finalized NO lease (typed errors) or a
+// local authorization refusal: safe to retry (retryable) or
+// terminal (denied) respectively, both with noSendMarker.
+// Ambiguous = the broker/provider exchange may have happened
+// (transport loss): hold as unknown, no marker, no blind
+// re-Mint — recovery is the reconcile verdict (same intent
+// only ever re-presented after a NotApplied exit).
+func classifyMintError(err error) (tryOutcome, string, bool) {
+	switch {
+	case errors.Is(err, errMintDenied):
+		return tryTerminal, fmt.Sprintf("denied: %v; %s", err, noSendMarker), false
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return tryUnknown, "mint ambiguous (transport lost; held — no blind re-mint)", false
+	case errors.Is(err, broker.ErrCredentialSuperseded):
+		return tryRetryable, fmt.Sprintf("mint superseded (definitive, no lease); %s", noSendMarker), false
+	case errors.Is(err, broker.ErrCredentialNotFound):
+		return tryRetryable, fmt.Sprintf("mint definitive failure: no credential; %s", noSendMarker), false
+	case errors.Is(err, broker.ErrCredentialRevoked):
+		return tryRetryable, fmt.Sprintf("mint definitive failure: credential revoked; %s", noSendMarker), false
+	case errors.Is(err, broker.ErrInvalidGrant):
+		return tryRetryable, fmt.Sprintf("mint definitive failure: provider rejected refresh; %s", noSendMarker), false
+	default:
+		return tryUnknown, "mint ambiguous (unclassified failure; held — no blind re-mint)", false
+	}
 }
 
 // mintIntentHash binds a lease to exactly one send: framed

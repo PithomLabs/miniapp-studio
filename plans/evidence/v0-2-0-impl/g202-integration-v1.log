@@ -1,0 +1,95 @@
+# G2-02 per-send integration + Conn injection — evidence v1
+
+Base: 2fc1d83 (vision/v02-impl, after seam commit)
+Design: amended plans/prompt82/g2-02-design.md §§B-F
+Owner constraints: execution approval 2026-12-11
+(assumption resolutions + 3 invariants, see below)
+
+## Integration (runtime/fx)
+
+- oneProviderTry: after AuthorizeAttempt + budget gate,
+  before Cap.Call — per-send credential sequence:
+  binding lookup by canonical Ref().ID; minter configured +
+  no binding -> tryTerminal denied (fail-closed, invariant:
+  omission never falls back); Uncredentialed binding ->
+  legacy send; Credentialed -> mintAndConsume.
+  No minter configured -> pre-G2-02 compat path unchanged.
+- mintAndConsume (credential.go): intent = mintIntentHash
+  (EffectID, seq, tenant, Actor, provider, capability,
+  target, grantVersion=0-not-exposed-by-Evaluate);
+  MintForEffect -> classifyMintError -> ConsumeLease ->
+  withCredentialHeader carrier.
+  Classification (owner invariant 2):
+  * grant/identity/token-contract/metered-without-recorder
+    -> tryTerminal + noSendMarker (errMintDenied chain);
+  * definitive broker typed errors (superseeded/notfound/
+    revoked/invalid-grant) -> tryRetryable + noSendMarker
+    (no lease finalized; same (EffectID,seq) intent on the
+    next try — seq is journal-depth constant in-loop);
+  * transport/context loss or unclassified -> tryUnknown
+    HOLD, no marker, no blind re-mint (recovery only via
+    reconcile NotApplied exit);
+  * Consume failure -> tryUnknown hold, lease ID in evidence.
+- Conn injection: unexported carrier ctx key; Do sets the
+  binding header after caller-header copy + blocklist.
+  Caller Authorization still refused incl. with carrier.
+  Non-credentialed sends byte-identical.
+- RecordSpend (owner restriction): Metered bindings only;
+  recorder absence fails closed PRE-send; recorded once
+  after applied (journal CONFIRMED replay never re-enters);
+  recording failure under-records silently-but-documented
+  (never re-sends). Zero SpendMinor rejected at bind for
+  Metered; Metered=false is the explicit unmetered class.
+  Rowless (unadopted) budget scopes track nothing — broker
+  semantics, unchanged.
+- Revocation semantics (owner invariant 3): grant Evaluate
+  runs immediately pre-Mint in-adapter (window = one try);
+  credential revocation enforced server-side at Consume
+  (version check, existing). Accepted residual: revocation
+  landing between Evaluate and send completes this try and
+  binds from next try/redelivery — documented in code.
+- Receipts condition: collective evidence preserved —
+  grants.Evaluate root-ledger grant.evaluated (emitter
+  attached by host wiring), broker_leases rows for every
+  minted/consumed lease, fx attempt+dispatch evidence
+  strings for every Mint/Consume/grant outcome incl.
+  failures. No second K8 receipt (write-once per attempt).
+
+## Host wiring
+
+- execb Host.BindCredentials(minter, bindings) mirrors
+  BindBudgets (fail-fast via Driver.BindCredentials).
+- execa: no fx Driver (sync Class-A engine) — no wiring,
+  consistent with BindBudgets absence there.
+
+## Tests
+
+Hermetic (pass): TestMintIntentHash, TestCredentialBinding
+Validate, TestConnCredentialInjection (carrier set, plain
+absent, caller-smuggled Authorization still blocked).
+PG18 (observed PASS individually on disposable PG18):
+TestCredentialedHappyPath (Bearer sentinel at provider,
+spend==7 once, replay idempotent spend, token absent from
+dispatch evidence), TestCredentialedDenials (no-binding /
+revoked-grant / ghost-subject / unenrolled-provider: zero
+provider hits), TestUncredentialedBindingLegacySend
+(send ok, zero mints, no auth header),
+TestCredentialedConcurrentRedelivery (P12-M1: 2 goroutines,
+exactly 1 provider hit, distinct intents),
+TestCredentialedCrashWindows (consume-fail -> hold, held
+redelivery does not re-mint; ambiguous mint -> hold, zero
+hits).
+
+## Gates
+
+- gofmt/vet clean; runtime build ok
+- task runtime:test: clean pass=58 skip=248 pkskip=6
+  (pins curated 55/243 -> 58/248: +3 hermetic, +5 PG18 legs)
+- task runtime:test:db: PASS all packages on disposable
+  Docker PG18 (fx ok 14.7s; execb ok 180s)
+
+## Status
+
+G2-02 implementation LANDED pending closeout (Commit 5:
+tracker + final report). Integrated-G2 checkpoint is next
+mandatory review (after G2-03..09 per V3/mandate).

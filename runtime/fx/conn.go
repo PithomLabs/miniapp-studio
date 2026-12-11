@@ -3,10 +3,12 @@ package fx
 // Sealed provider transport (v3 §11.2, B1 scope): relative paths,
 // no caller credential headers, no redirects, bounded bodies,
 // caller-supplied HTTP client (TLS policy rides the client).
-// Credential INJECTION from tenant bindings is AP1-B scope
-// (B1 NON-claim: the demo provider is unauthenticated) — the
-// header blocklist below already refuses caller-supplied secrets,
-// so no adapter can smuggle credentials through this transport.
+// Credential injection (G2-02): the ONLY auth header this
+// transport ever sets is the trusted fx-internal carrier below,
+// populated by the credentialed-dispatch helper after grant
+// evaluation + Mint + Consume (credential.go). Caller-supplied
+// credential headers remain refused by the blocklist — no
+// adapter can smuggle secrets through ProviderRequest.
 
 import (
 	"bytes"
@@ -77,6 +79,22 @@ var blockedHeaders = []string{
 	"cookie", "set-cookie", "x-api-key",
 }
 
+// credentialCarrier is the fx-internal trusted-injection
+// channel (G2-02 §C.5): populated only by the credentialed
+// dispatch helper (credential.go) after grant evaluation,
+// Mint, and Consume; read only here in Do. Unexported type +
+// key: Miniapp/handler code cannot forge it.
+type credentialCarrier struct {
+	headerName string
+	value      string
+}
+
+type credCtxKey struct{}
+
+func withCredentialHeader(ctx context.Context, headerName, value string) context.Context {
+	return context.WithValue(ctx, credCtxKey{}, credentialCarrier{headerName: headerName, value: value})
+}
+
 var allowedMethods = map[string]bool{
 	http.MethodGet: true, http.MethodPost: true, http.MethodPut: true,
 	http.MethodPatch: true, http.MethodDelete: true, http.MethodHead: true,
@@ -132,6 +150,12 @@ func (c *Conn) Do(ctxAny any, req sdk.ProviderRequest) (sdk.ProviderResponse, er
 	}
 	for k, v := range req.Header {
 		hreq.Header.Set(k, v)
+	}
+	// Trusted injection (G2-02): set AFTER the caller-header copy
+	// (and after the blocklist above ran), from the fx-internal
+	// carrier only. Caller headers can never reach this value.
+	if cc, ok := ctx.Value(credCtxKey{}).(credentialCarrier); ok && cc.headerName != "" {
+		hreq.Header.Set(cc.headerName, cc.value)
 	}
 	resp, err := c.client.Do(hreq)
 	if err != nil {

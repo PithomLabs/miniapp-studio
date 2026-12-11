@@ -623,6 +623,37 @@ func (d *Driver) oneProviderTry[Req, Resp any](ctx context.Context, conn *Conn, 
 			return nil, tryUnknown, fmt.Sprintf("budget exhausted: %v; %s", berr, noSendMarker)
 		}
 	}
+	// Credentialed dispatch (G2-02, amended §B steps 6–9): after
+	// authz + budget, before EVERY send (retries included — each
+	// send mints+consumes fresh under its (EffectID, seq)
+	// intent). Fail-closed rule: with a minter configured
+	// (credentialed mode), a capability WITHOUT an explicit
+	// binding is denied here — omission never silently falls
+	// back to the unauthenticated path. Explicitly
+	// Uncredentialed bindings are the only sanctioned bypass.
+	// With no minter configured (legacy hosts/tests) the
+	// pre-G2-02 path below is unchanged: the documented
+	// compatibility contract.
+	capID := ""
+	if call.Cap != nil {
+		capID = call.Cap.Ref().ID
+	}
+	var credBinding *CredentialBinding
+	if d.Minter != nil {
+		b, bound := d.credentialBinding(capID)
+		if !bound {
+			return nil, tryTerminal, fmt.Sprintf("denied: no credential binding for capability %q (fail-closed: minter configured, binding omitted); %s", capID, noSendMarker)
+		}
+		if b.Kind == BindingCredentialed {
+			cctx, outcome, evidence, ok := d.mintAndConsume(ctx, call, seq, capID, b)
+			if !ok {
+				return nil, outcome, evidence
+			}
+			ctx = cctx
+			bc := b
+			credBinding = &bc
+		}
+	}
 	eid := sdk.EffectID(call.Key)
 	got, cerr := call.Cap.Call(ctx, conn, call.Req, eid)
 	if cerr != nil {
@@ -659,6 +690,18 @@ func (d *Driver) oneProviderTry[Req, Resp any](ctx context.Context, conn *Conn, 
 	env, rerr := envelopeResponse(call.CapID, rshape, raw)
 	if rerr != nil {
 		return nil, tryUnknown, fmt.Sprintf("response envelope failed: %v; outcome recorded-ambiguous", rerr)
+	}
+	// Metered spend recording (G2-02): exactly once per APPLIED
+	// send, after the provider applied — journal CONFIRMED
+	// replay never re-enters this path, so an applied operation
+	// is never re-recorded or re-sent. A recording failure
+	// under-records (budget may over-admit until reconciled by
+	// operators) but must never fail or repeat the applied
+	// call; accepted residual, documented in evidence.
+	if credBinding != nil && credBinding.Metered {
+		if rec, ok := d.Budgets.(SpendRecorder); ok {
+			_ = rec.RecordSpend(ctx, call.Tenant, capID, credBinding.SpendMinor)
+		}
 	}
 	return []byte(env), tryApplied, ""
 }

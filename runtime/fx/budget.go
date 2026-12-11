@@ -44,3 +44,18 @@ func BrokerBudgets(pool *pgxpool.Pool) BudgetChecker {
 func (b *brokerBudgets) CheckBudget(ctx context.Context, tenant, scope string) error {
 	return broker.CheckBudget(ctx, b.pool, tenant, scope)
 }
+
+// SpendRecorder is the optional write side of the budget gate
+// (G2-02): after a metered credentialed send applies, the
+// driver records spend exactly once for that send. Recorded
+// below from the broker budgets rows; replay of a CONFIRMED
+// journal attempt never re-enters the send path, so recording
+// cannot double-count an applied operation.
+type SpendRecorder interface {
+	RecordSpend(ctx context.Context, tenant, scope string, amountMinor int64) error
+}
+
+// RecordSpend implements SpendRecorder.
+func (b *brokerBudgets) RecordSpend(ctx context.Context, tenant, scope string, amountMinor int64) error {
+	return broker.RecordSpend(ctx, b.pool, tenant, scope, amountMinor)
+}

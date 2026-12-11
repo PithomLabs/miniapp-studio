@@ -537,6 +537,14 @@ func (h *Host) BindCommander(e *execa.Executor)
     BindCommander enables Start from Task transactions (same delivery semantics
     as Command Start, same-tx for B targets).
 
+func (h *Host) BindCredentials(minter fx.CredentialMinter, bindings map[string]fx.CredentialBinding) error
+    BindCredentials arms credentialed dispatch (G2-02): registers the
+    per-capability credential bindings and the minter on the fx driver
+    (fail-fast validation). Hosts that never call it keep the legacy
+    unauthenticated path; hosts that bind a minter fail closed for any
+    capability without an explicit binding (credentialed or explicitly
+    uncredentialed).
+
 func (h *Host) BindFlowRuntime(rt *tdurable.Runtime, store FlowStore, au audit.Sink)
     BindFlowRuntime attaches the durable engine (runtime + the SAME store handle
     — the facade reads ListSteps/GetWorkflow and transitions divergence/failure
@@ -1212,6 +1220,15 @@ type RetryableError struct {
 func (e *RetryableError) Error() string
 
 func (e *RetryableError) Unwrap() error
+
+type SpendRecorder interface {
+	RecordSpend(ctx context.Context, tenant, scope string, amountMinor int64) error
+}
+    SpendRecorder is the optional write side of the budget gate (G2-02):
+    after a metered credentialed send applies, the driver records spend exactly
+    once for that send. Recorded below from the broker budgets rows; replay of a
+    CONFIRMED journal attempt never re-enters the send path, so recording cannot
+    double-count an applied operation.
 
 ===== PACKAGE ./ingress =====
 package ingress // import "github.com/PithomLabs/miniapp-studio/runtime/ingress"
