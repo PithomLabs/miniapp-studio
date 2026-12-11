@@ -1,0 +1,54 @@
+# Prompt14 remediation closeout (F-01/F-02/F-03) — evidence v1
+
+Base: 25b45be (prompt14 checkpoint HEAD)
+Final HEAD: dd58506 + prompt15 commit (this log's commit)
+Review: adv_review_prompt14.md PASS WITH REMEDIATIONS
+
+## Commits
+
+1. 4ca27b9 tracker consolidation (seeded verbatim from
+   main-worktree; this worktree now canonical)
+2. 6166b02 F-01 fresh-DB guarded grants + default
+   privileges + lifecycle test — f01-freshdb-lifecycle-v1.log
+3. 9d6cc4d F-02 execb/acc test arms (production arm
+   verification unchanged) — f02-execb-arms-v1.log
+4. dd58506 F-03 catalog policy-body pins + mutation proof
+   — f03-catalog-bodies-v1.log
+5. prompt15 narrow re-review prompt + this closeout
+
+## Fresh gates at final HEAD (this execution)
+
+- task runtime:test:db: PASS all packages (0 root catalog,
+  acc, execa, execb 180s, fx 14.5s, ingress, ids, migrate,
+  operator) — the lane that hung at prompt14 now completes.
+- task dev:test (P7): PASS 246/0/3 exit 0 (transcript
+  localgate-20261211T082326Z-p1986078).
+- task t1:test: clean 215/22/0. task kernel:test: clean
+  203/54/7 (step 1). runtime:test: clean 61/256/6.
+- Targeted observed PASS: TestFreshDBDurableLifecycle,
+  execb standalone TestApprovalAdmissionRequiresApplyingTx
+  (reviewer F-01 repro), TestApprovalCrashAtomic (0.25s,
+  was hang), TestCatalogCatchesWeakenedPolicy,
+  TestRLSCatalogPins (with body pins), app-role isolation
+  legs kernel/fx/execb/t1.
+- NOT RUN: hosted Neon/Fly (owner-terminal), t1 live
+  Neon-lane suites (owner-terminal by design), external
+  mompop suite (separate repo), kernel:test:db live lane.
+
+## Container hygiene (AGENTS_CONTAINER.md)
+
+Canonical lanes (runtime:test:db script, dev:test gate)
+used for all full-suite runs (labeled, reaped by lane
+scripts). Targeted single-test probes used disposable
+digest-pinned containers with rm -f by recorded name at
+exit; final inventory verified: only pre-existing foreign
+`bmark-pg` present, untouched. Hand-probe pattern retired
+per §3.6 in favor of canonical lanes going forward.
+
+## Status
+
+F-01/F-02/F-03 fixes LANDED pending prompt15 independent
+re-review. On APPROVE: auto-resume G2-07 under mandate.
+F-04 remains tracked hardening (empty-tenant CHECKs).
+Milestone-3 lane-pass claim remains CORRECTED per prompt14:
+lane was red at 25b45be, green now at dd58506-based HEAD.
