@@ -287,11 +287,14 @@ func imageDigestOf(uri string) string {
 	return ""
 }
 
-// SweepOrphanMachines deletes machines in app whose deployment-id
-// metadata is absent or not in keep. Unknown/foreign machines
-// without deployment-id metadata are swept too (Studio owns the
-// app namespace by metadata contract); adoption records are never
-// deleted when kept. Returns deleted IDs sorted.
+// SweepOrphanMachines deletes machines in app that are POSITIVELY
+// identified as stale Studio deployments: a non-empty
+// deployment-id AND the studio-role=2b marker written by
+// MachineRuntime at provision, with the deployment-id not in
+// keep. Missing, malformed, or unmarked ownership metadata is
+// UNKNOWN — never proof of orphanhood — and is preserved
+// (OBS-A: absence of identity must not authorize deletion).
+// Returns deleted IDs sorted.
 func SweepOrphanMachines(ctx context.Context, api machines.MachinesAPI, app string, keep map[string]bool) ([]string, error) {
 	all, err := api.ListMachines(ctx, app, machines.MetadataSelector{})
 	if err != nil {
@@ -299,8 +302,12 @@ func SweepOrphanMachines(ctx context.Context, api machines.MachinesAPI, app stri
 	}
 	var deleted []string
 	for _, m := range all {
-		dep := m.Metadata["deployment-id"]
-		if dep != "" && keep[dep] {
+		dep := strings.TrimSpace(m.Metadata["deployment-id"])
+		marker := strings.TrimSpace(m.Metadata["studio-role"])
+		if dep == "" || marker != "2b" {
+			continue // unknown ownership: do not auto-delete
+		}
+		if keep[dep] {
 			continue
 		}
 		if err := api.DeleteMachine(ctx, app, m.ID); err != nil {

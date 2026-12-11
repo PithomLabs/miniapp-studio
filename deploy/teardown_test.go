@@ -34,9 +34,18 @@ func TestTeardownHappyPathWithProofAndReceipt(t *testing.T) {
 	}
 	fakeMachines.SeedMachine("flyapp-1", machines.Machine{
 		ID: "m-live", State: "started",
-		Metadata: map[string]string{"deployment-id": rec.RelID},
+		Metadata: map[string]string{"deployment-id": rec.RelID, "studio-role": "2b"},
 	})
-	fakeMachines.SeedMachine("flyapp-1", machines.Machine{ID: "m-zombie", State: "started"})
+	fakeMachines.SeedMachine("flyapp-1", machines.Machine{
+		ID: "m-zombie", State: "started",
+		Metadata: map[string]string{"deployment-id": "dep-0", "studio-role": "2b"},
+	})
+	// OBS-A: unmarked machine is UNKNOWN ownership — teardown sweep
+	// must preserve it (absence of identity is not orphanhood).
+	fakeMachines.SeedMachine("flyapp-1", machines.Machine{
+		ID: "m-foreign", State: "started",
+		Metadata: map[string]string{"deployment-id": "other-tool"},
+	})
 	workloadDown := false
 	events, err := Teardown(ctx, d, "app-1", TeardownOptions{
 		Workspace:        ws,
@@ -59,8 +68,8 @@ func TestTeardownHappyPathWithProofAndReceipt(t *testing.T) {
 	if err := VerifyRelease(ctx, d, "app-1", rec); err == nil {
 		t.Fatal("release still verifies after teardown")
 	}
-	if left, _ := fakeMachines.ListMachines(ctx, "flyapp-1", machines.MetadataSelector{}); len(left) != 0 {
-		t.Fatalf("machines remain after sweep: %v", left)
+	if left, _ := fakeMachines.ListMachines(ctx, "flyapp-1", machines.MetadataSelector{}); len(left) != 1 || left[0].ID != "m-foreign" {
+		t.Fatalf("machines remain after sweep: %v, want only unmarked m-foreign preserved (OBS-A)", left)
 	}
 	receipts, err := ListReceipts(ws)
 	if err != nil {

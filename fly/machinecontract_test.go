@@ -156,28 +156,34 @@ func TestSweepOrphanMachines(t *testing.T) {
 	if err := fake.CreateApp(ctx, "app-1", "org"); err != nil {
 		t.Fatal(err)
 	}
-	mk := func(id, dep string) {
+	mkMarked := func(id, dep string) {
 		fake.SeedMachine("app-1", machines.Machine{
 			ID: id, State: "started",
-			Metadata: map[string]string{"deployment-id": dep},
+			Metadata: map[string]string{"deployment-id": dep, "studio-role": "2b"},
 		})
 	}
-	mk("m-keep", "dep-1")
-	mk("m-old", "dep-0")
-	mk("m-foreign", "other-tool")
+	mkMarked("m-keep", "dep-1")
+	mkMarked("m-old", "dep-0")
+	// OBS-A: unmarked machines are UNKNOWN ownership, never orphans:
+	// foreign deployment-id without the studio marker, and bare.
+	fake.SeedMachine("app-1", machines.Machine{
+		ID: "m-foreign", State: "started",
+		Metadata: map[string]string{"deployment-id": "other-tool"},
+	})
+	fake.SeedMachine("app-1", machines.Machine{ID: "m-bare", State: "started"})
 	deleted, err := SweepOrphanMachines(ctx, fake, "app-1", map[string]bool{"dep-1": true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(deleted) != 2 {
-		t.Fatalf("deleted = %v, want 2 orphans", deleted)
+	if len(deleted) != 1 || deleted[0] != "m-old" {
+		t.Fatalf("deleted = %v, want [m-old] only (marker-gated)", deleted)
 	}
 	left, err := fake.ListMachines(ctx, "app-1", machines.MetadataSelector{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(left) != 1 || left[0].ID != "m-keep" {
-		t.Fatalf("remaining = %v, want only m-keep", left)
+	if len(left) != 3 {
+		t.Fatalf("remaining = %v, want m-keep + m-foreign + m-bare (unknowns preserved)", left)
 	}
 }
 
