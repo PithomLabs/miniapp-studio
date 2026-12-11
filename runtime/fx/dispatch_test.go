@@ -6,6 +6,7 @@ package fx
 
 import (
 	"context"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -297,7 +298,6 @@ func TestDispatchIllegalCAS(t *testing.T) {
 		{DispatchNotDispatched, DispatchNotDispatched},
 		{DispatchNotDispatched, DispatchDispatched},
 		{DispatchNotDispatched, DispatchUnknown},
-		{DispatchDispatching, DispatchDispatching},
 		{DispatchDispatched, DispatchNotDispatched},
 		{DispatchDispatched, DispatchDispatching},
 		{DispatchDispatched, DispatchUnknown},
@@ -317,6 +317,11 @@ func TestDispatchIllegalCAS(t *testing.T) {
 		{DispatchDispatching, DispatchDispatched},
 		{DispatchDispatching, DispatchUnknown},
 		{DispatchDispatching, DispatchNotDispatched},
+		// R-05: the deliberate hold self-edge (EvReconcileFailed
+		// only — see legalDispatchCAS). The transition battery
+		// pins EvDispatch on Dispatching as ActIllegal, so the
+		// edge is a hold-recorder, never a re-claim.
+		{DispatchDispatching, DispatchDispatching},
 		{DispatchDispatched, DispatchDispatched},
 		{DispatchUnknown, DispatchDispatched},
 		{DispatchUnknown, DispatchNotDispatched},
@@ -520,6 +525,71 @@ func TestReconcileDispatchDB(t *testing.T) {
 	to, act, err = ReconcileDispatch(ctx, w.pool, w.stores.Journal, "ten1", "fx.job", key, "reconciler")
 	if err != nil || to != DispatchUnknown || act != ActHold {
 		t.Fatalf("unknown: (%s, %s, %v)", to, act, err)
+	}
+
+	// R-05: Dispatching + ATTEMPTING journal → clean hold via
+	// the deliberate Dispatching→Dispatching CAS: no error, and
+	// the hold decision is PERSISTED (reconciler owner + verdict
+	// evidence) — not an illegal-transition error with nothing
+	// recorded. Never a blind redispatch (ActHold, state held).
+	key = testEffectID(t, "reconcile-dispatching-attempting")
+	plantJournal(t, w, key, journal.StateAttempting)
+	plantDispatch(t, w, key, DispatchDispatching)
+	to, act, err = ReconcileDispatch(ctx, w.pool, w.stores.Journal, "ten1", "fx.job", key, "reconciler")
+	if err != nil || to != DispatchDispatching || act != ActHold {
+		t.Fatalf("dispatching+attempting: (%s, %s, %v), want clean hold", to, act, err)
+	}
+	rec, lerr := LoadDispatch(ctx, w.pool, "ten1", "fx.job", key)
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
+	if rec.State != DispatchDispatching || rec.Owner != "reconciler" ||
+		!strings.Contains(rec.Evidence, "ATTEMPTING") {
+		t.Fatalf("hold not persisted: %+v", rec)
+	}
+
+	// R-05 analog: Dispatching + UNKNOWN journal → same clean,
+	// persisted hold.
+	key = testEffectID(t, "reconcile-dispatching-unknown")
+	plantJournal(t, w, key, journal.StateUnknown)
+	plantDispatch(t, w, key, DispatchDispatching)
+	to, act, err = ReconcileDispatch(ctx, w.pool, w.stores.Journal, "ten1", "fx.job", key, "reconciler")
+	if err != nil || to != DispatchDispatching || act != ActHold {
+		t.Fatalf("dispatching+unknown: (%s, %s, %v), want clean hold", to, act, err)
+	}
+	rec, lerr = LoadDispatch(ctx, w.pool, "ten1", "fx.job", key)
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
+	if rec.State != DispatchDispatching || rec.Owner != "reconciler" ||
+		!strings.Contains(rec.Evidence, "UNKNOWN") {
+		t.Fatalf("hold not persisted: %+v", rec)
+	}
+
+	// R-05 safeguard: the hold self-edge cannot overwrite a
+	// finished record. Holder moves Dispatching→Dispatched
+	// first; the reconciler's hold CAS (from=Dispatching) must
+	// lose cleanly (won=false, no error) and leave the winner's
+	// state/owner/evidence untouched.
+	key = testEffectID(t, "reconcile-hold-loses-race")
+	plantDispatch(t, w, key, DispatchDispatching)
+	if _, err := CasDispatch(ctx, w.pool, "ten1", "fx.job", key,
+		DispatchDispatching, DispatchDispatched, "holder", "finished-first"); err != nil {
+		t.Fatal(err)
+	}
+	won, err := CasDispatch(ctx, w.pool, "ten1", "fx.job", key,
+		DispatchDispatching, DispatchDispatching, "reconciler",
+		dispatchEvidence("reconciled %s: %s", EvReconcileFailed, "journal ATTEMPTING: outcome unknowable; hold"))
+	if err != nil || won {
+		t.Fatalf("stale hold CAS: won=%v err=%v, want clean loss", won, err)
+	}
+	rec, lerr = LoadDispatch(ctx, w.pool, "ten1", "fx.job", key)
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
+	if rec.State != DispatchDispatched || rec.Owner != "holder" ||
+		!strings.Contains(rec.Evidence, "finished-first") {
+		t.Fatalf("stale hold overwrote the winner: %+v", rec)
 	}
 
 	// Settled states are no-ops WITHOUT journal contact (the

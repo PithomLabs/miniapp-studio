@@ -246,12 +246,23 @@ ON CONFLICT DO NOTHING`, tenant, namespace, key); err != nil {
 // not by caller discipline). Unknown exits only via reconcile
 // verdicts — never back to Dispatching. Self-loops cover the
 // idempotent marks (PickedUp, ReconcileFailed).
+//
+// R-05: the Dispatching→Dispatching self-edge exists for ONE
+// justified case — the ReconcileFailed hold (dispatchTransition
+// maps EvReconcileFailed→(Dispatching, ActHold); every other
+// Dispatching event is illegal or moves on). It is not a general
+// re-claim: the CAS UPDATE stays guarded by state=Dispatching,
+// so a holder who finished first makes the hold CAS lose
+// (won=false, evidence untouched) exactly like any other edge.
+// Event discipline (only the hold verdict may take this edge)
+// rides dispatchTransition + ReconcileDispatch as sole caller,
+// per the F2 split (allowlist = edges, events = caller entry).
 func legalDispatchCAS(from, to DispatchState) bool {
 	switch from {
 	case DispatchNotDispatched:
 		return to == DispatchDispatching
 	case DispatchDispatching:
-		return to == DispatchDispatched || to == DispatchUnknown || to == DispatchNotDispatched
+		return to == DispatchDispatched || to == DispatchUnknown || to == DispatchNotDispatched || to == DispatchDispatching
 	case DispatchDispatched:
 		return to == DispatchDispatched
 	case DispatchUnknown:
