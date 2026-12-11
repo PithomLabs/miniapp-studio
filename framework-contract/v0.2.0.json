@@ -2,7 +2,7 @@
   "schema": 1,
   "kind": "release-contract-candidate",
   "release": "v0.2.0-candidate",
-  "source_commit": "5c55b8c430fc5c5a1bb555dcc7d0f6fa6df4edf4",
+  "source_commit": "7a946b09e44fa486376129149fa923d88851d029",
   "modules": [
     {
       "path": "github.com/PithomLabs/miniapp-studio",
@@ -119,8 +119,8 @@
     "plan.draft": "87bd9cc8639b52f8fa0da196325540f1d51d932aef26eaf40e04aae0f5dea1fe",
     "plan.explain": "53eca68eb11537ac130027368836e0a97dbdc1f762de6c2bcf3d06cd66c81550",
     "repo.investigate": "9877cdba9456d8133d7c05b4e178a98a58479d240eec8b77abab440f32d61f75",
-    "skills-author": "a057ca00b33bb4a59ae6590c106f7bdd0fc0f80cf9f56eacb7f816f2e5316372",
-    "studio-agent-worker": "66d6f940ac2b215f8c9b30049c625610b84eab989b83174d1f263235c8e0985d"
+    "skills-author": "6ce854a0b8a914c0fc13245bf696b97b1923f402a199ad79aee0e99c4e62ddb9",
+    "studio-agent-worker": "6c7ab6880e37895f1f24bbe3a9161d0f7faff6afda3f2c099e42ec70128e46e4"
   },
   "required_checks": [
     "dev:check",
@@ -160,5 +160,5 @@
     "build_record": "admit.BuildRecord (G3-05)",
     "tightening": "admit.ClassifyTightening (G3-05)"
   },
-  "digest": "sha256:fc04061c76f14d2e85fc5be6889c72a4a553372e326c0013074441802bbe61e1"
+  "digest": "sha256:9e57129171f7276cf486e321528fe7d5ec1d09034e3a3059cbfa542ca493bfc6"
 }

@@ -385,35 +385,70 @@ func normalizeCompositionEntry(e string) string {
 	return ""
 }
 
-// parseTaskfileCmds extracts the raw list items under the first
-// `cmds:` key. Indentation-aware: collection ends at the first
-// non-empty, non-list line indented at or above the cmds key.
-// Returns nil when no cmds list exists.
+// parseTaskfileCmds extracts the raw list items under the
+// `cmds:` key of the task named `check` ONLY (E-1/E-2 hardening,
+// Prompt22 observations): indentation is structural, so
+//   - list items at or below the cmds key's indentation are NOT
+//     composition entries (a dedented decoy cannot compensate
+//     for a removed real line), and
+//   - a `cmds:` block belonging to any other task is ignored
+//     (validation inspects the named check task, never the
+//     first cmds block in the file).
+//
+// Returns nil when tasks.check.cmds does not exist.
 func parseTaskfileCmds(taskfile []byte) []string {
 	var out []string
-	inCmds := false
-	cmdsIndent := 0
-	found := false
+	tasksIndent := -1 // indent of the top-level `tasks:` key
+	childIndent := -1 // indent of task keys under tasks:
+	inCheck := false  // inside the `check:` task
+	inCmds := false   // inside check's cmds list
+	cmdsIndent := 0   // indent of the cmds: key
+	found := false    // check's cmds: seen
 	for _, line := range strings.Split(string(taskfile), "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue
 		}
 		indent := len(line) - len(strings.TrimLeft(line, " "))
+		if tasksIndent < 0 {
+			if trimmed == "tasks:" {
+				tasksIndent = indent
+			}
+			continue
+		}
+		if childIndent < 0 && indent > tasksIndent {
+			childIndent = indent
+		}
+		if childIndent >= 0 && indent == childIndent {
+			// A task-key line: entering `check:` starts scope;
+			// any other task key ends it (and collection).
+			if trimmed == "check:" {
+				inCheck = true
+				continue
+			}
+			if inCheck {
+				break // left the check task
+			}
+			continue
+		}
+		if !inCheck {
+			continue
+		}
 		if !inCmds {
-			if trimmed == "cmds:" {
+			if trimmed == "cmds:" && indent > childIndent {
 				inCmds = true
 				found = true
 				cmdsIndent = indent
 			}
 			continue
 		}
-		if strings.HasPrefix(trimmed, "- ") || trimmed == "-" {
+		// Inside check's cmds: only deeper-indented list items count.
+		if indent > cmdsIndent && (strings.HasPrefix(trimmed, "- ") || trimmed == "-") {
 			out = append(out, strings.TrimSpace(strings.TrimPrefix(trimmed, "-")))
 			continue
 		}
 		if indent <= cmdsIndent {
-			break
+			break // dedent ends the list (and the check task parse)
 		}
 	}
 	if !found {

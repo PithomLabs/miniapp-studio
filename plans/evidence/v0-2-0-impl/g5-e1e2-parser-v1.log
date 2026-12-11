@@ -1,0 +1,54 @@
+# E-1/E-2 composition parser hardening — evidence v1
+
+Base: 7a946b0 (G5-05/06). Authority: Prompt22 observations
+E-1/E-2 (non-blocking, pre-G6 hardening assigned here by owner
+instruction in the G5 GO message); plan prompt23 Phase 4.
+
+## Root causes (from adv_review_prompt22.md §E-1/E-2)
+
+- E-1: parseTaskfileCmds captured `- ` items before the dedent
+  check, so an item at LOWER indentation than the cmds: key was
+  counted — a decoy could compensate for a removed real line
+  (in YAML `task` itself cannot parse, but the validator's job
+  is to not count it).
+- E-2: only the FIRST cmds: block in the file was parsed; a
+  foreign task placed before `check` could supply the counted
+  composition instead of check's own.
+
+## Fix (policy/frameworkmanifest.go, parser only)
+
+parseTaskfileCmds rewritten task-scoped:
+- Locates top-level `tasks:`, infers task-key indentation from
+  its first child, and enters scope ONLY at the exact `check:`
+  task key; any other task key ends scope.
+- Inside check, only its `cmds:` key (indent > task indent)
+  opens collection; only list items indented DEEPER than the
+  cmds key count. Dedent to/below cmds indent ends the list.
+- Missing check/cmds returns nil -> existing fail-closed error.
+
+No change to composition semantics, mandated check set, or
+manifest (taskfile unchanged, digest still valid; manifest
+regenerated only for G5-03 skill digest currency).
+
+## Executed mutations (new tests)
+
+TestFrameworkCompositionDecoyAndForeignCmdsRejected:
+- Removed policy:check line + decoy item at cmds-key indent
+  (4sp vs real 6sp) -> still rejected naming policy:check (E-1).
+- Removed line + decoy at task-key indent after the list ->
+  still rejected (E-1).
+- Dummy task BEFORE check carrying the full mandated cmds,
+  check itself missing entries -> rejected (E-2).
+- Unmutated fixture still validates clean.
+Pre-existing executed mutations (removed/comment-masked/
+duplicate/unknown) still PASS unchanged.
+
+## Tests (observed PASS)
+
+- go test ./policy/ PASS (incl. shipped-manifest validation
+  through the hardened parser against the real taskfile).
+- vet/gofmt clean. Full composed gate at G5 acceptance.
+
+## Status
+
+E-1/E-2 CLOSED pending pre-G6 checkpoint review coverage.

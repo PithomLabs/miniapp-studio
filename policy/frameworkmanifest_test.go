@@ -131,3 +131,44 @@ func TestFrameworkCompositionExecutedMutations(t *testing.T) {
 		t.Fatal("taskfile without cmds accepted")
 	}
 }
+
+// E-1/E-2 executed mutations (Prompt22 observations, hardened in
+// G5): a dedented decoy line cannot compensate for a removed
+// composition entry, and a foreign task's cmds block is never
+// mistaken for check's composition.
+func TestFrameworkCompositionDecoyAndForeignCmdsRejected(t *testing.T) {
+	valid := validTaskfileText()
+	removed := strings.Replace(valid, "      - task policy:check\n", "", 1)
+	if removed == valid {
+		t.Fatal("mutation did not apply")
+	}
+	// E-1: decoy item at cmds-key indentation (4 spaces, real
+	// items are at 6) appended inside the list region.
+	decoyIndent := strings.Replace(removed, "      - task dev:check\n", "      - task dev:check\n    - task policy:check\n", 1)
+	if errs := ValidateFrameworkComposition([]byte(decoyIndent)); !strings.Contains(strings.Join(errs, "\n"), `"policy:check"`) {
+		t.Fatalf("dedent decoy compensated removal (E-1): %v", errs)
+	}
+	// E-1b: decoy item at task-key indentation after the list.
+	decoyTask := removed + "  - task policy:check\n"
+	if errs := ValidateFrameworkComposition([]byte(decoyTask)); !strings.Contains(strings.Join(errs, "\n"), `"policy:check"`) {
+		t.Fatalf("task-level decoy compensated removal (E-1): %v", errs)
+	}
+	// E-2: a dummy task BEFORE check carrying the full mandated
+	// cmds must not be read as check's composition.
+	foreign := "version: \"3\"\n\ntasks:\n  dummy:\n    cmds:\n"
+	for _, c := range FrameworkManifestChecks {
+		if c == "framework:manifest" {
+			foreign += "      - go run ./cmd/frameworkgen -root . -check\n"
+		} else {
+			foreign += "      - task " + c + "\n"
+		}
+	}
+	foreign += "  check:\n    desc: composed gate\n    cmds:\n      - task dev:check\n"
+	if errs := ValidateFrameworkComposition([]byte(foreign)); !strings.Contains(strings.Join(errs, "\n"), `"policy:check"`) {
+		t.Fatalf("foreign cmds block accepted as check composition (E-2): %v", errs)
+	}
+	// Sanity: the unmutated fixture still validates clean.
+	if errs := ValidateFrameworkComposition([]byte(valid)); len(errs) != 0 {
+		t.Fatalf("valid composition rejected after parser hardening: %v", errs)
+	}
+}
