@@ -147,7 +147,8 @@ func (b *Broker) Mint(ctx context.Context, tenant, provider, capability, intentH
 	if err != nil {
 		return "", "", time.Time{}, err
 	}
-	access, providerTTL, err := b.ex.Exchange(ctx, provider, string(cred.plain))
+	access, providerTTL, newRefresh, err := b.ex.Exchange(ctx, provider, string(cred.plain))
+	rotated := newRefresh != "" && newRefresh != string(cred.plain)
 	clear(cred.plain)
 	if errors.Is(err, ErrInvalidGrant) {
 		revoked, rerr := b.markRevoked(ctx, tenant, provider, cred.ct, cred.version)
@@ -180,6 +181,26 @@ WHERE tenant_id = $1 AND provider = $2 FOR UPDATE`,
 		}
 		if revoked || version != cred.version {
 			return ErrCredentialSuperseded
+		}
+		// Refresh rotation (G2-05): persist a provider-rotated
+		// refresh token sealed, in this finalize transaction,
+		// WITHOUT bumping the credential generation — the
+		// lease inserted below binds cred.version and must
+		// Consume against it. Discarding the rotation (prior
+		// behavior) stranded the broker with a dead refresh
+		// token and a spurious auto-revoke on next use.
+		if rotated {
+			nb := []byte(newRefresh)
+			ct, serr := Seal(b.kek, tenant, provider, nb)
+			clear(nb)
+			if serr != nil {
+				return serr
+			}
+			if _, err := tx.Exec(ctx, `
+UPDATE studio.broker_credentials SET refresh_ct = $3, updated_at = now()
+WHERE tenant_id = $1 AND provider = $2`, tenant, provider, ct); err != nil {
+				return err
+			}
 		}
 		if err := tx.QueryRow(ctx, `
 INSERT INTO studio.broker_leases (id, tenant_id, provider, capability, intent_hash, single_use, expires_at, credential_version)

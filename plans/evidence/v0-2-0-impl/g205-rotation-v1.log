@@ -1,0 +1,56 @@
+# G2-05 broker residual: refresh-token rotation persistence — evidence v1
+
+Base: 947e70f (vision/v02-impl, after G2-03 first slice)
+Scope: broker Exchanger contract + Mint finalize (G2-05
+first bounded slice; card remains open for audit-attribution
+and in-flight-residual hardening)
+
+## Defect (pre-fix)
+
+Exchanger returned only (access, ttl): provider-rotated
+refresh tokens (RFC 6749 §5.1 refresh_token in token
+response) were discarded. Next Mint presented the dead
+refresh -> invalid_grant -> broker auto-revoked the credential
+(store.go ErrInvalidGrant path), stranding the tenant until
+manual re-enroll. Verified in code: exchange.go doc parse
+had no refresh_token field; Mint had no persistence path.
+
+## Change
+
+- Exchanger interface: Exchange(...) (access, expiresIn,
+  newRefresh string, err error). Implementations updated:
+  HTTPExchanger (parses refresh_token), test fakes
+  (broker fake/gate, fx credExchanger).
+- HTTPExchanger: refresh_token field parsed; error paths
+  return "" newRefresh; typed invalid_grant mapping and
+  redirect refusal unchanged.
+- Broker.Mint finalize: when newRefresh non-empty and
+  differs from presented refresh, Seal it and UPDATE
+  refresh_ct inside the same finalize tx (row already
+  FOR UPDATE locked; version/revoked re-checked first).
+  Credential GENERATION NOT bumped — the lease inserted in
+  the same tx binds cred.version and Consumes against it.
+  Seal/update failure rolls back the whole Mint (no lease).
+
+## Tests
+
+- broker TestBrokerMintRefreshRotationPersists (PG18 via
+  local gate): rotating fake accepts only latest refresh;
+  Mint1 (refresh-1 -> rotated refresh-2) lease still
+  Consumes; Mint2 presents refresh-2 and succeeds. Observed
+  in focused-gate transcript (localgate-20261211T051518Z).
+- broker TestHTTPExchangerRotationParse (hermetic):
+  refresh_token surfaced; absent -> ""; invalid_grant typed.
+- task dev:test:focused PKGS=./broker/...: PASS 29/0
+  (proof localgate-20261211T051518Z-p1803012, exit 0).
+- runtime fx credential legs after signature change:
+  targeted PG18 PASS; task runtime:test clean 59/249/6.
+
+## Remaining G2-05 scope (honest)
+
+Mint-failure receipt attribution (broker root-ledger
+local-operator hardcode; fx evidence strings carry outcome
+classes today — collective-evidence condition from G2-02
+approval), in-flight revocation residual documentation
+already in design §E.10 (no code change possible: broker
+token TTL), KEK rotation (G2-06). Card stays open.

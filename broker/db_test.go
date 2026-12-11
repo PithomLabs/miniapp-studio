@@ -29,16 +29,19 @@ type fakeExchanger struct {
 	ttl         time.Duration
 	err         error
 	calls       int
+	// newRefresh, when set, is returned as the provider-rotated
+	// refresh token (G2-05 rotation persistence tests).
+	newRefresh string
 }
 
-func (f *fakeExchanger) Exchange(_ context.Context, _ string, refresh string) (string, time.Duration, error) {
+func (f *fakeExchanger) Exchange(_ context.Context, _ string, refresh string) (string, time.Duration, string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
 	if refresh != f.wantRefresh {
-		return "", 0, errors.New("fake: unexpected refresh token handed to provider")
+		return "", 0, "", errors.New("fake: unexpected refresh token handed to provider")
 	}
-	return f.access, f.ttl, f.err
+	return f.access, f.ttl, f.newRefresh, f.err
 }
 
 // gateExchanger blocks inside Exchange until released, so tests can
@@ -52,13 +55,13 @@ type gateExchanger struct {
 	err     error
 }
 
-func (g *gateExchanger) Exchange(ctx context.Context, _ string, _ string) (string, time.Duration, error) {
+func (g *gateExchanger) Exchange(ctx context.Context, _ string, _ string) (string, time.Duration, string, error) {
 	close(g.entered)
 	select {
 	case <-g.release:
-		return g.access, g.ttl, g.err
+		return g.access, g.ttl, "", g.err
 	case <-ctx.Done():
-		return "", 0, ctx.Err()
+		return "", 0, "", ctx.Err()
 	}
 }
 

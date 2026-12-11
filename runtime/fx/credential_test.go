@@ -116,11 +116,11 @@ func TestConnCredentialInjection(t *testing.T) {
 
 type credExchanger struct{ access string }
 
-func (e *credExchanger) Exchange(_ context.Context, _, refresh string) (string, time.Duration, error) {
+func (e *credExchanger) Exchange(_ context.Context, _, refresh string) (string, time.Duration, string, error) {
 	if refresh != "refresh-1" {
-		return "", 0, fmt.Errorf("unexpected refresh")
+		return "", 0, "", fmt.Errorf("unexpected refresh")
 	}
-	return e.access, time.Hour, nil
+	return e.access, time.Hour, "", nil
 }
 
 type credWorld struct {

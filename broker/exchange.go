@@ -14,11 +14,17 @@ import (
 
 // Exchanger trades a refresh token for a short-lived access token at
 // the provider. Implementations speak provider wire protocols; the
-// broker never sees anything but (access, expiresIn) or a typed
-// failure. Refresh plaintext arrives as an argument and must not be
-// retained or logged by implementations.
+// broker never sees anything but (access, expiresIn, newRefresh)
+// or a typed failure. newRefresh carries a provider-rotated
+// refresh token when the token response included one (RFC 6749
+// §5.1) — empty means the presented refresh remains valid. The
+// broker persists a rotation sealed, in the Mint finalize
+// transaction, without bumping the credential generation (the
+// just-minted lease binds the current generation). Refresh
+// plaintext arrives as an argument and must not be retained or
+// logged by implementations.
 type Exchanger interface {
-	Exchange(ctx context.Context, provider, refresh string) (access string, expiresIn time.Duration, err error)
+	Exchange(ctx context.Context, provider, refresh string) (access string, expiresIn time.Duration, newRefresh string, err error)
 }
 
 // HTTPExchanger is the generic OAuth2 refresh-token grant: one POST
@@ -67,9 +73,9 @@ var oauthErrorCodes = map[string]bool{
 // invalid_grant maps to ErrInvalidGrant (the broker auto-revokes);
 // redirects fail closed without forwarding credentials; unknown
 // provider error codes are bucketed, never echoed.
-func (h *HTTPExchanger) Exchange(ctx context.Context, provider, refresh string) (string, time.Duration, error) {
+func (h *HTTPExchanger) Exchange(ctx context.Context, provider, refresh string) (string, time.Duration, string, error) {
 	if h.Endpoint == "" {
-		return "", 0, fmt.Errorf("broker: no token endpoint for provider %q", provider)
+		return "", 0, "", fmt.Errorf("broker: no token endpoint for provider %q", provider)
 	}
 	form := url.Values{
 		"grant_type":    {"refresh_token"},
@@ -79,7 +85,7 @@ func (h *HTTPExchanger) Exchange(ctx context.Context, provider, refresh string) 
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, h.Endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", 0, fmt.Errorf("broker: token request: %w", err)
+		return "", 0, "", fmt.Errorf("broker: token request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := h.client().Do(req)
@@ -87,34 +93,35 @@ func (h *HTTPExchanger) Exchange(ctx context.Context, provider, refresh string) 
 		// errors.Is unwraps the *url.Error the client wraps
 		// CheckRedirect failures in.
 		if errors.Is(err, errNoRedirect) {
-			return "", 0, fmt.Errorf("broker: token endpoint redirected (refused, credentials not forwarded)")
+			return "", 0, "", fmt.Errorf("broker: token endpoint redirected (refused, credentials not forwarded)")
 		}
-		return "", 0, fmt.Errorf("broker: token endpoint unreachable: %w", err)
+		return "", 0, "", fmt.Errorf("broker: token endpoint unreachable: %w", err)
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
 	if err != nil {
-		return "", 0, fmt.Errorf("broker: token response: %w", err)
+		return "", 0, "", fmt.Errorf("broker: token response: %w", err)
 	}
 	var doc struct {
 		Access    string `json:"access_token"`
 		ExpiresIn int64  `json:"expires_in"`
+		Refresh   string `json:"refresh_token"`
 		ErrCode   string `json:"error"`
 	}
 	if err := json.Unmarshal(body, &doc); err != nil {
-		return "", 0, fmt.Errorf("broker: malformed token response (http %d)", resp.StatusCode)
+		return "", 0, "", fmt.Errorf("broker: malformed token response (http %d)", resp.StatusCode)
 	}
 	if doc.ErrCode == "invalid_grant" {
-		return "", 0, ErrInvalidGrant
+		return "", 0, "", ErrInvalidGrant
 	}
 	if doc.ErrCode != "" {
 		if !oauthErrorCodes[doc.ErrCode] {
-			return "", 0, fmt.Errorf("broker: token endpoint error (unrecognized code, http %d)", resp.StatusCode)
+			return "", 0, "", fmt.Errorf("broker: token endpoint error (unrecognized code, http %d)", resp.StatusCode)
 		}
-		return "", 0, fmt.Errorf("broker: token endpoint error %q (http %d)", doc.ErrCode, resp.StatusCode)
+		return "", 0, "", fmt.Errorf("broker: token endpoint error %q (http %d)", doc.ErrCode, resp.StatusCode)
 	}
 	if resp.StatusCode/100 != 2 || doc.Access == "" || doc.ExpiresIn <= 0 {
-		return "", 0, fmt.Errorf("broker: token endpoint refused (http %d)", resp.StatusCode)
+		return "", 0, "", fmt.Errorf("broker: token endpoint refused (http %d)", resp.StatusCode)
 	}
-	return doc.Access, time.Duration(doc.ExpiresIn) * time.Second, nil
+	return doc.Access, time.Duration(doc.ExpiresIn) * time.Second, doc.Refresh, nil
 }

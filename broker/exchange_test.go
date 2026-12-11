@@ -29,7 +29,7 @@ func TestHTTPExchangerWireShape(t *testing.T) {
 	}))
 	defer srv.Close()
 	ex := &HTTPExchanger{Endpoint: srv.URL, ClientID: "cid", ClientSecret: "csec"}
-	access, ttl, err := ex.Exchange(context.Background(), "prov", "refresh-123")
+	access, ttl, _, err := ex.Exchange(context.Background(), "prov", "refresh-123")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestHTTPExchangerMapsInvalidGrant(t *testing.T) {
 	}))
 	defer srv.Close()
 	ex := &HTTPExchanger{Endpoint: srv.URL}
-	if _, _, err := ex.Exchange(context.Background(), "prov", "dead"); !errors.Is(err, ErrInvalidGrant) {
+	if _, _, _, err := ex.Exchange(context.Background(), "prov", "dead"); !errors.Is(err, ErrInvalidGrant) {
 		t.Fatalf("err = %v, want ErrInvalidGrant", err)
 	}
 }
@@ -75,7 +75,7 @@ func TestHTTPExchangerRefusesRedirects(t *testing.T) {
 			w.WriteHeader(code)
 		}))
 		ex := &HTTPExchanger{Endpoint: redir.URL, ClientID: "cid", ClientSecret: "SECRET-CANARY"}
-		_, _, err := ex.Exchange(context.Background(), "prov", "REFRESH-CANARY")
+		_, _, _, err := ex.Exchange(context.Background(), "prov", "REFRESH-CANARY")
 		redir.Close()
 		if err == nil || !strings.Contains(err.Error(), "redirected (refused") {
 			t.Fatalf("status %d err = %v, want redirect refusal", code, err)
@@ -102,7 +102,7 @@ func TestHTTPExchangerCallerClientKeepsRefusal(t *testing.T) {
 	defer redir.Close()
 	caller := &http.Client{CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return nil }}
 	ex := &HTTPExchanger{Endpoint: redir.URL, Client: caller}
-	if _, _, err := ex.Exchange(context.Background(), "prov", "r"); err == nil || !strings.Contains(err.Error(), "redirected (refused") {
+	if _, _, _, err := ex.Exchange(context.Background(), "prov", "r"); err == nil || !strings.Contains(err.Error(), "redirected (refused") {
 		t.Fatalf("err = %v, want redirect refusal", err)
 	}
 	if caller.CheckRedirect == nil {
@@ -127,14 +127,14 @@ func TestHTTPExchangerBucketsUnknownErrorCodes(t *testing.T) {
 	known := mk("invalid_client")
 	defer known.Close()
 	ex := &HTTPExchanger{Endpoint: known.URL}
-	if _, _, err := ex.Exchange(context.Background(), "prov", "r"); err == nil || !strings.Contains(err.Error(), "invalid_client") {
+	if _, _, _, err := ex.Exchange(context.Background(), "prov", "r"); err == nil || !strings.Contains(err.Error(), "invalid_client") {
 		t.Fatalf("known code err = %v", err)
 	}
 	marker := "marker-exfil-probe-zz9"
 	rogue := mk(marker)
 	defer rogue.Close()
 	ex2 := &HTTPExchanger{Endpoint: rogue.URL}
-	_, _, err := ex2.Exchange(context.Background(), "prov", "r")
+	_, _, _, err := ex2.Exchange(context.Background(), "prov", "r")
 	if err == nil || strings.Contains(err.Error(), marker) {
 		t.Fatalf("unknown code echoed: %v", err)
 	}
@@ -145,7 +145,7 @@ func TestHTTPExchangerBucketsUnknownErrorCodes(t *testing.T) {
 
 func TestHTTPExchangerRefusals(t *testing.T) {
 	ex := &HTTPExchanger{}
-	if _, _, err := ex.Exchange(context.Background(), "prov", "r"); err == nil {
+	if _, _, _, err := ex.Exchange(context.Background(), "prov", "r"); err == nil {
 		t.Fatal("empty endpoint accepted")
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -153,7 +153,7 @@ func TestHTTPExchangerRefusals(t *testing.T) {
 	}))
 	defer srv.Close()
 	ex2 := &HTTPExchanger{Endpoint: srv.URL}
-	if _, _, err := ex2.Exchange(context.Background(), "prov", "r"); err == nil {
+	if _, _, _, err := ex2.Exchange(context.Background(), "prov", "r"); err == nil {
 		t.Fatal("malformed response accepted")
 	}
 }
