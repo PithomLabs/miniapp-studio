@@ -111,16 +111,30 @@ END
 $$;
 RESET ROLE;
 
-GRANT USAGE ON SCHEMA miniapp_sweep TO studio_app;
-GRANT EXECUTE ON FUNCTION miniapp_sweep.due_wakeups(timestamptz, interval, int) TO studio_app;
-GRANT EXECUTE ON FUNCTION miniapp_sweep.stuck_workflows(timestamptz, int) TO studio_app;
-GRANT EXECUTE ON FUNCTION miniapp_sweep.due_expiries(timestamptz, int) TO studio_app;
+-- Canonical provisioning order (G2-06 F-01): application
+-- roles are provisioned BEFORE migrations run (dbenv
+-- EnsureLiveRole/EnsureClusterRoles in test lanes; Neon-side
+-- provisioning in production). Grants below are
+-- role-existence-guarded so applying this migration on a
+-- fresh database without studio_app still SUCCEEDS; the
+-- provisioning grant step (direct grants on existing
+-- tables + default privileges for future tables) then
+-- completes coverage — proven end-to-end by
+-- TestFreshDBDurableLifecycle (runtime lane).
 DO $$
 BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'studio_app') THEN
+    EXECUTE 'GRANT USAGE ON SCHEMA miniapp_sweep TO studio_app';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION miniapp_sweep.due_wakeups(timestamptz, interval, int) TO studio_app';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION miniapp_sweep.stuck_workflows(timestamptz, int) TO studio_app';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION miniapp_sweep.due_expiries(timestamptz, int) TO studio_app';
+    EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT,INSERT,UPDATE,DELETE ON TABLES TO studio_app';
+  END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'studio_app_test') THEN
     EXECUTE 'GRANT USAGE ON SCHEMA miniapp_sweep TO studio_app_test';
     EXECUTE 'GRANT EXECUTE ON FUNCTION miniapp_sweep.due_wakeups(timestamptz, interval, int) TO studio_app_test';
     EXECUTE 'GRANT EXECUTE ON FUNCTION miniapp_sweep.stuck_workflows(timestamptz, int) TO studio_app_test';
     EXECUTE 'GRANT EXECUTE ON FUNCTION miniapp_sweep.due_expiries(timestamptz, int) TO studio_app_test';
+    EXECUTE 'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT,INSERT,UPDATE,DELETE ON TABLES TO studio_app_test';
   END IF;
 END $$;

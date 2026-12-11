@@ -1,0 +1,59 @@
+# F-01 fresh-DB migration + canonical provisioning order — evidence v1
+
+Base: 034033d (vision/v02-impl; tracker consolidation commit
+4ca27b9 is parent-chain sibling — see log order in git log)
+Finding: adv_review_prompt14 F-01 (MAJOR)
+
+## Defect (reviewer-reproduced at 25b45be)
+
+t1/durable/migrations/000004_rls.up.sql granted EXECUTE/USAGE
+TO studio_app unguarded (lines 114-117 in original): on any
+database where studio_app was not pre-created, migration
+failed (42704) — execb standalone suite: 83 failures, masked
+in full lane by root-package role creation ordering.
+
+## Fix (canonical order + guarded grants + default privileges)
+
+Canonical provisioning/migration order (documented in the
+migration header): roles provisioned BEFORE migrations
+(dbenv EnsureLiveRole/EnsureClusterRoles in test lanes;
+Neon-side provisioning in production) → migrations run →
+provisioning grant step covers any pre-provisioned-missing
+window. Migration changes (000004 only; broker/grants were
+already guarded by their provisioning-first flow):
+
+- studio_app grants (USAGE + 3 EXECUTE + ALTER DEFAULT
+  PRIVILEGES ... ON TABLES) wrapped in existence DO-block:
+  fresh DB without the role migrates successfully.
+- ALTER DEFAULT PRIVILEGES (for the migrating role, when
+  studio_app exists at migrate time) covers tables created
+  AFTER the role exists.
+- studio_app_test block unchanged (already guarded), plus
+  default privileges for the test role.
+
+## Fresh lifecycle test (TestFreshDBDurableLifecycle, PG18 PASS)
+
+Disposable cluster, studio_app dropped (DROP OWNED CASCADE +
+DROP ROLE): (1) fresh database + durable MigrateUp succeeds
+with NO studio_app present and migration does not create
+it; (2) EnsureLiveRole provisions LOGIN+NOBYPASSRLS+
+NOSUPERUSER; (3) provisioning grant step verifies
+has_table_privilege on existing durable tables; (4) new
+table created by migrator inherits grants via default
+privileges; (5) app-role (studio_app_test) CRUD under FORCE
+RLS: own-tenant workflow visible, cross-tenant invisible.
+Reviewer repro leg (execb standalone
+TestApprovalAdmissionRequiresApplyingTx on fresh container
+without studio_app) now PASSES.
+
+## Gates
+
+- Fresh lifecycle + execb repro legs PASS on disposable PG18.
+- Catalog/full-lane rerun lands with Commit 2 (F-02) +
+  closeout; pins unchanged this commit (new test is in
+  runtime root pkg — runtime:test pin curated there).
+
+## Status
+
+F-01 LANDED. Tracker now canonical in this worktree
+(plans/miniapp-studio-v0.2.0/, seeded 4ca27b9).
