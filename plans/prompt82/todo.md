@@ -233,3 +233,4 @@ Verdict: P6 COMPLETE (A/B/C/D/E all PASS; addendum written; A2 unblocked).
 - 2026-12-11: G2-07 CLOSED as scoped (IV+X1 landed this execution, VIII doctrine recorded; I/V/VI/VII/IX/X/XII remainders matrix-owned by G3/G4/G5/G6). Next: G2-08.
 - 2026-12-11: G2-08 slice 1 implemented locally (entry identity fence + business-authorization seam; targeted PG18 PASS, full lane pending at commit). Tracker synced: canonical here + prompt82 copy + main-worktree mirror (AGENTS_TODO one-live-tracker format preserved).
 - 2026-12-11: G2-09 slice 1 landed (a8558ad: P13-01 authorized-path credentialed reconcile; PG18 legs PASS); G2-08 CLOSED as scoped (g208-closeout-v1.log). Next: G2-09 remainder (adapters/lifecycle), then integrated-G2 checkpoint.
+- 2026-12-11: G2-09a landed (read-capability ctx threading + adapter output bounds; hermetic legs PASS). Next: fx deadline/cancel legs.

@@ -1,0 +1,31 @@
+# G2-09a read-capability ctx + bounds — evidence v1
+
+Base: 533f053 (vision/v02-impl)
+Audit: G2-09 remainder explore pass (session record)
+
+## Change (runtime/execb/taskverbs.go)
+
+- loadReader gains invCtx (invocation context threaded from
+  loadVerb at construction); ctx() returns it (Background
+  fallback for direct-construction tests). Read() pre-checks
+  ctx.Err and passes the invocation ctx to the adapter —
+  cancellation/deadlines now bound read work end-to-end
+  (previously context.Background() unconditionally).
+- Adapter-boundary output bounds in Read(): marshalBounded
+  vs host Pol.MaxResultBytes + wireschema.OfValue shape
+  check, fail-closed before handler sees the value (parity
+  with Effect path). Load's final-result bound unchanged.
+
+## Tests (hermetic, observed PASS)
+
+TestReadCapabilityHappyAndBounds: sync httptest read,
+unbound fail-closed, mutating-decl bind refusal.
+TestReadCapabilityCancelAndOversize: cancel at 100ms
+returns promptly (<4s bound asserted), oversize (16B bound)
+refused with "exceeds bound".
+
+## Gates
+
+- go vet execb clean; targeted tests PASS above.
+- Full runtime gates at G2-09 slice closeout (next commits);
+  hermetic pin curation there.
