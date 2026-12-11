@@ -1,0 +1,60 @@
+# Prompt9 execution closeout — evidence v1
+
+Worktree: studio-v02-impl, branch vision/v02-impl
+Base: 2e93eb1715ff3d54548a32a1f3a0225b2c681207
+Final HEAD: bd47c04 + this evidence commit (no push)
+Authority: owner approval 2026-12-11 (prompt9 plan, 5 phases,
+commit-per-batch, no push, G2-02 design-only)
+
+## Commits
+
+1. 1596a3e fix(g2-01-r01,r06) — secret-safe validation errors +
+   redacting Snapshot formatter (t1/config) — r01r06-secret-safety-v1.log
+2. f5baa7c fix(f1-r05) — deliberate Dispatching hold self-edge
+   (runtime/fx) — r05-dispatch-hold-v1.log
+3. 8cd3729 fix(g2-01-r02,r03) — legacy deprecate+admit-forbid,
+   ui-edge authority rejection (admit, t1/config) —
+   r02r03-legacy-uiedge-v1.log
+4. bd47c04 docs(g2-02) — design package plans/prompt82/g2-02-design.md
+   — g2-02-design-v1.log
+5. this commit — closeout evidence only
+
+## Final gates (this session, after commit 4)
+
+- task t1:test: clean pass=214 skip=22 pkskip=0 (pin 211->214
+  curated in commit 1; ran in Phase 1 and again Phase 3)
+- task runtime:test: clean pass=55 skip=242 pkskip=6 (Phase 2)
+- task runtime:test:db: PASS all packages, disposable Docker
+  PG18 (Phase 2); targeted TestReconcileDispatchDB verbose
+  PASS 0.24s observed on PG18 (executed, not skipped)
+- task dev:test (P7 local Docker PG18): pass=242 fail=0 skip=3
+  pkgs=5 exit 0 — transcript
+  plans/evidence/test-overhaul/localgate-20261211T033703Z-p1708343/
+- ./scripts/ci/hermetic-gate.sh: skipcheck clean
+  (49 classified skips, 0 failures)
+- kernel:test / sdk:test: NOT RUN this session — modules
+  untouched; predecessor greens at 2e93eb1 carried forward
+  (kernel 202/53/7, sdk 29/0/0), honestly labeled carried.
+- Hosted Neon/Fly: NOT RUN (owner-terminal G6 only).
+- task policy:check: NOT RUN — no dependency changes.
+
+## Tracker
+
+Main-worktree tracker
+/home/chaschel/Documents/go/miniapp-studio/plans/miniapp-studio-v0.2.0/todo.md
+updated (verdict line, R-01/R-02/R-03/R-05/R-06 lines, F1 R-05
+note, G2-02 design [x] / implementation [ ], activity log).
+File is untracked in that worktree (branch
+distance/a29-miniapps-pin); not committable from this worktree —
+carried by that worktree's normal process. Unrelated dirty files
+there untouched.
+
+## Dispositions
+
+R-01 LANDED (1596a3e). R-02 LANDED disposition (8cd3729;
+removal at freeze). R-03 LANDED narrow (8cd3729; D-01 G4
+binding still deferred). R-04 tracked-only (low). R-05 LANDED
+(f5baa7c; no production reconciler wiring, D-02 G4). R-06
+LANDED (1596a3e). O-01 documented in code + design §A.5.
+O-02 tracked-only. G2-02 design LANDED (bd47c04);
+implementation NOT started (needs separate authorization).
