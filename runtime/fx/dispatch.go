@@ -22,17 +22,25 @@ package fx
 //
 // Crash semantics: a dispatcher crash leaves Dispatching behind.
 // Redelivery HOLDS on Dispatching with the recorded evidence — it
-// never auto-resets (holder liveness needs the G1-04 fencing
-// primitives; until then, hold is the safe direction). A lost
-// handoff receipt (mark error) moves Dispatching → Unknown, whose
-// exits reconcile by stable identity before any re-dispatch.
+// never auto-resets. Held records exit via ReconcileDispatch,
+// which cross-checks the minirun journal by stable identity and
+// CASes the machine's reconcile verdict (landed → Dispatched /
+// replay; never-seen → NotDispatched / safe to dispatch;
+// unknowable → hold). A lost handoff receipt (mark error) moves
+// Dispatching → Unknown, whose exits reconcile the same way
+// before any re-dispatch. No automatic caller yet: redelivery
+// and operator tooling invoke the reconciler; sweeper wiring
+// follows the G4 sweep disposition (F3).
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/PithomLabs/miniapp-studio/kernel/journal"
 )
 
 // DispatchState is one dispatch-certainty state. The zero value is
@@ -114,6 +122,25 @@ func dispatchTransition(from DispatchState, ev DispatchEvent) (DispatchState, Di
 			return DispatchDispatched, ActProceed
 		case EvAmbiguous:
 			return DispatchUnknown, ActHold
+		case EvReconciledApplied:
+			// F1: journal cross-check proved the handoff
+			// landed (crashed between DoEffect and the
+			// finish-mark) — converge, replay, never
+			// re-dispatch.
+			return DispatchDispatched, ActReplay
+		case EvReconciledNotApplied:
+			// F1: journal cross-check proved the engine
+			// never saw the attempt (crashed between the
+			// claim and DoEffect, or journal PENDING) —
+			// dispatch is safe again (journal-keyed
+			// idempotence converges any race with a live
+			// holder).
+			return DispatchNotDispatched, ActProceed
+		case EvReconcileFailed:
+			// F1: journal state unknowable (ATTEMPTING /
+			// UNKNOWN / unreadable) — hold in place for
+			// redelivery/operator, never guess.
+			return DispatchDispatching, ActHold
 		}
 	case DispatchDispatched:
 		switch ev {
@@ -214,14 +241,37 @@ ON CONFLICT DO NOTHING`, tenant, namespace, key); err != nil {
 	return nil
 }
 
+// legalDispatchCAS is the machine's (from,to) allowlist, mirroring
+// dispatchTransition's legal edges (F2: illegal-by-construction,
+// not by caller discipline). Unknown exits only via reconcile
+// verdicts — never back to Dispatching. Self-loops cover the
+// idempotent marks (PickedUp, ReconcileFailed).
+func legalDispatchCAS(from, to DispatchState) bool {
+	switch from {
+	case DispatchNotDispatched:
+		return to == DispatchDispatching
+	case DispatchDispatching:
+		return to == DispatchDispatched || to == DispatchUnknown || to == DispatchNotDispatched
+	case DispatchDispatched:
+		return to == DispatchDispatched
+	case DispatchUnknown:
+		return to == DispatchDispatched || to == DispatchNotDispatched || to == DispatchUnknown
+	}
+	return false
+}
+
 // CasDispatch atomically moves (tenant, namespace, key) from→to,
 // recording owner + evidence. It reports won=false when the row is
-// in any other state (lost race or illegal attempt — the caller
-// holds; the machine never force-moves). Absent rows read as
+// in any other state (lost race — the caller holds; the machine
+// never force-moves). Machine-illegal (from,to) pairs fail with an
+// error (programming error, never contention). Absent rows read as
 // NotDispatched: a from=NotDispatched CAS inserts-or-moves.
 func CasDispatch(ctx context.Context, pool *pgxpool.Pool, tenant, namespace, key string, from, to DispatchState, owner, evidence string) (bool, error) {
 	if !validDispatchState(from) || !validDispatchState(to) {
 		return false, fmt.Errorf("fx: dispatch CAS with corrupt state %q→%q", from, to)
+	}
+	if !legalDispatchCAS(from, to) {
+		return false, fmt.Errorf("fx: illegal dispatch transition %q→%q (machine-forbidden; check the event first)", from, to)
 	}
 	if from == DispatchNotDispatched {
 		// Insert-or-claim: absent row (or still NotDispatched)
@@ -305,4 +355,102 @@ func finishDispatch(ctx context.Context, pool *pgxpool.Pool, tenant, namespace, 
 		return
 	}
 	_ = won // false = already moved (redelivery replay); evidence stands
+}
+
+// ReconcileDispatch exits a held dispatch record via the minirun
+// journal cross-check (F1). The journal key is the same stable
+// triple (tenant, namespace, key) the dispatcher claimed, so the
+// verdict is authoritative for this identity:
+//
+//   - Journal absent / PENDING → the engine never decided the
+//     attempt: EvReconciledNotApplied (safe to dispatch again).
+//     The safety assertion is recorded as CAS evidence.
+//   - Journal CONFIRMED, or terminal FAILED → the handoff landed:
+//     EvReconciledApplied (replay; never re-dispatch). FAILED
+//     replays surface the terminal outcome (denied-FAILED still
+//     restores via the Execute path); the evidence names the
+//     journal state so applied-vs-terminal stays visible.
+//   - Journal ATTEMPTING / UNKNOWN, or an unreadable journal →
+//     EvReconcileFailed (hold in place; never guess). Crash
+//     recovery deeper than journal state belongs to adapter
+//     reconcile (reconcileOnce) and operator action.
+//
+// NotDispatched/Dispatched records are no-ops returning their
+// natural action (proceed/replay) without touching the journal.
+// A lost reconcile CAS (holder or redelivery moved first)
+// reloads and reports the current state — the winner's truth,
+// never a stale verdict.
+//
+// Race safety with a live holder rests on journal-keyed
+// idempotence, not on the dispatch row: if the reconciler exits
+// to NotDispatched while an attempt is in flight, redelivery
+// re-enters DoEffect under the same journal key, which replays
+// instead of forking. The dispatch row decides WHO proceeds;
+// the journal decides WHAT ran.
+func ReconcileDispatch(ctx context.Context, pool *pgxpool.Pool, store journal.Store, tenant, namespace, key, actor string) (DispatchState, DispatchAction, error) {
+	rec, err := LoadDispatch(ctx, pool, tenant, namespace, key)
+	if err != nil {
+		return DispatchUnknown, ActHold, fmt.Errorf("fx: reconcile load: %w", err)
+	}
+	switch rec.State {
+	case DispatchNotDispatched:
+		return DispatchNotDispatched, ActProceed, nil
+	case DispatchDispatched:
+		return DispatchDispatched, ActReplay, nil
+	}
+	ev, evidence := reconcileVerdict(ctx, store, tenant, namespace, key)
+	if ev == EvReconcileFailed && evidence == "" {
+		// Unreadable journal: hold AND report the cause.
+		return rec.State, ActHold, fmt.Errorf("fx: reconcile journal unreadable for %s/%s/%s", tenant, namespace, key)
+	}
+	to, act := dispatchTransition(rec.State, ev)
+	won, err := CasDispatch(ctx, pool, tenant, namespace, key, rec.State, to, actor,
+		dispatchEvidence("reconciled %s: %s", ev, evidence))
+	if err != nil {
+		return rec.State, ActHold, fmt.Errorf("fx: reconcile CAS: %w", err)
+	}
+	if !won {
+		current, lerr := LoadDispatch(ctx, pool, tenant, namespace, key)
+		if lerr != nil {
+			return rec.State, ActHold, fmt.Errorf("fx: reconcile reload: %w", lerr)
+		}
+		return current.State, reconcileActionFor(current.State), nil
+	}
+	return to, act, nil
+}
+
+// reconcileActionFor reports the natural redelivery action for a
+// settled state (used when the reconcile CAS loses to a winner).
+func reconcileActionFor(s DispatchState) DispatchAction {
+	switch s {
+	case DispatchNotDispatched:
+		return ActProceed
+	case DispatchDispatched:
+		return ActReplay
+	default:
+		return ActHold
+	}
+}
+
+// reconcileVerdict maps the journal cross-check to a machine
+// event + evidence. An empty evidence with EvReconcileFailed
+// signals an unreadable journal (the caller reports the cause).
+func reconcileVerdict(ctx context.Context, store journal.Store, tenant, namespace, key string) (DispatchEvent, string) {
+	eff, err := store.Lookup(ctx, journal.Key{Tenant: tenant, Namespace: namespace, Key: key})
+	if err != nil {
+		if errors.Is(err, journal.ErrNoEffect) {
+			return EvReconciledNotApplied, "journal absent: engine never saw the attempt (crash between claim and DoEffect)"
+		}
+		return EvReconcileFailed, ""
+	}
+	switch eff.State {
+	case journal.StateConfirmed:
+		return EvReconciledApplied, "journal CONFIRMED: handoff landed; replay, never re-dispatch"
+	case journal.StateFailed:
+		return EvReconciledApplied, "journal terminal FAILED: handoff landed; replay surfaces the outcome, never re-dispatch"
+	case journal.StatePending:
+		return EvReconciledNotApplied, "journal PENDING: no attempt decided; DoEffect resumes the open operation idempotently"
+	default:
+		return EvReconcileFailed, "journal " + eff.State + ": outcome unknowable; hold for redelivery/operator"
+	}
 }

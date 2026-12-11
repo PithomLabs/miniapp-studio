@@ -769,10 +769,11 @@ FUNCTIONS
 
 func CasDispatch(ctx context.Context, pool *pgxpool.Pool, tenant, namespace, key string, from, to DispatchState, owner, evidence string) (bool, error)
     CasDispatch atomically moves (tenant, namespace, key) from→to, recording
-    owner + evidence. It reports won=false when the row is in any other state
-    (lost race or illegal attempt — the caller holds; the machine never
-    force-moves). Absent rows read as NotDispatched: a from=NotDispatched CAS
-    inserts-or-moves.
+    owner + evidence. It reports won=false when the row is in any other
+    state (lost race — the caller holds; the machine never force-moves).
+    Machine-illegal (from,to) pairs fail with an error (programming error,
+    never contention). Absent rows read as NotDispatched: a from=NotDispatched
+    CAS inserts-or-moves.
 
 func DefaultRetryPolicy() retry.Policy
     DefaultRetryPolicy is the provisional engine K7 policy (decided here under
@@ -807,6 +808,36 @@ func MigrateTestDB(ctx context.Context, pool *pgxpool.Pool) error
 func MigrationFiles() embed.FS
     MigrationFiles exposes the versioned migration dir for the release migrator
     (runtime/migrate). Single source: the same files MigrateTestDB applies.
+
+func ReconcileDispatch(ctx context.Context, pool *pgxpool.Pool, store journal.Store, tenant, namespace, key, actor string) (DispatchState, DispatchAction, error)
+    ReconcileDispatch exits a held dispatch record via the minirun journal
+    cross-check (F1). The journal key is the same stable triple (tenant,
+    namespace, key) the dispatcher claimed, so the verdict is authoritative for
+    this identity:
+
+      - Journal absent / PENDING → the engine never decided the attempt:
+        EvReconciledNotApplied (safe to dispatch again). The safety assertion is
+        recorded as CAS evidence.
+      - Journal CONFIRMED, or terminal FAILED → the handoff landed:
+        EvReconciledApplied (replay; never re-dispatch). FAILED replays surface
+        the terminal outcome (denied-FAILED still restores via the Execute
+        path); the evidence names the journal state so applied-vs-terminal stays
+        visible.
+      - Journal ATTEMPTING / UNKNOWN, or an unreadable journal →
+        EvReconcileFailed (hold in place; never guess). Crash recovery deeper
+        than journal state belongs to adapter reconcile (reconcileOnce) and
+        operator action.
+
+    NotDispatched/Dispatched records are no-ops returning their natural action
+    (proceed/replay) without touching the journal. A lost reconcile CAS (holder
+    or redelivery moved first) reloads and reports the current state — the
+    winner's truth, never a stale verdict.
+
+    Race safety with a live holder rests on journal-keyed idempotence, not on
+    the dispatch row: if the reconciler exits to NotDispatched while an attempt
+    is in flight, redelivery re-enters DoEffect under the same journal key,
+    which replays instead of forking. The dispatch row decides WHO proceeds;
+    the journal decides WHAT ran.
 
 func Schema() string
     Schema returns the embedded DDL text (release tooling copies it; same
