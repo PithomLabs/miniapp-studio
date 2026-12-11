@@ -19,6 +19,7 @@ func TestDownThenMigrateConverges(t *testing.T) {
 	st, ctx := testStore(t)
 	truncateRunner(t, st)
 	downs := []string{
+		"migrations/000008_rls.down.sql",
 		"migrations/000007_tick_controls.down.sql",
 		"migrations/000006_typing.down.sql",
 		"migrations/000005_cursors.down.sql",
@@ -48,15 +49,15 @@ func TestDownThenMigrateConverges(t *testing.T) {
 	} else if !strings.Contains(err.Error(), "does not exist") {
 		t.Fatalf("unexpected effects error: %v", err)
 	}
-	// Re-migrate converges: all seven versions re-recorded, stores work.
+	// Re-migrate converges: all eight versions re-recorded, stores work.
 	if err := st.Migrate(ctx); err != nil {
 		t.Fatalf("re-migrate: %v", err)
 	}
 	if err := st.pool.QueryRow(ctx, `SELECT count(*) FROM kernel_schema_migrations`).Scan(&versions); err != nil {
 		t.Fatalf("version count: %v", err)
 	}
-	if versions != 7 {
-		t.Fatalf("versions=%d after re-migrate, want 7", versions)
+	if versions != 8 {
+		t.Fatalf("versions=%d after re-migrate, want 8", versions)
 	}
 	held, _, err := st.Idempotency().Claim(context.Background(),
 		idempotency.Key{Tenant: "t", Namespace: "down-smoke", Key: "k"}, time.Minute)

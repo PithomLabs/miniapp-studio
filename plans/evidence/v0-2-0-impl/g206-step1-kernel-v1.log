@@ -1,0 +1,62 @@
+# G2-06 Step 1: kernel forced-RLS pilot — evidence v1
+
+Base: 97e7196 (vision/v02-impl, after Step 0)
+Design: plans/prompt82/g206-forced-rls-design.md §4.1 (corrected)
+
+## Migration
+
+kernel/pgstore/migrations/000008_rls.{up,down}.sql:
+ENABLE+FORCE ROW LEVEL SECURITY + tenant_isolation policies
+(tenant = current_setting('app.tenant_id', true), USING +
+WITH CHECK) on all 7 tenant tables (audit, idempotency,
+effects, attempts, receipts, cursors, tick_controls — the
+latter two DO carry tenant columns; audit correction).
+Down drops policies + NO FORCE + DISABLE + version row
+(convention). kernel_schema_migrations exempt (no tenant col).
+
+## GUC rewiring (kernel local helper — pgutil unimportable)
+
+beginTenantTx/armTenantTx in pgstore.go: BEGIN +
+set_config('app.tenant_id', $1, true) before any protected
+statement; empty tenant fails closed. All 53 tenant sites:
+21 bare-pool sites wrapped in tenant txs (idempotency
+Claim/Adopt/Renew/Complete/Fail/Lookup, audit Append,
+journal Open/Resolve/Lookup/Attempts, receipts Append/List,
+cursor Load/Save, tick-control Load) with tx-scoped fallback
+helpers (lookupTx/reconcileMissTx/loadTx); 14 pre-existing
+txs armed (attempt/decide/retry/atomic/lifecycle bundles) —
+arming precedes authz.CheckTx where present. Literal
+tenant predicates retained everywhere (defense in depth).
+Six multi-tenant-input lifecycle methods assert tenant
+equality fail-closed before Begin. Verified by grep: zero
+bare-pool tenant statements remain (migrate/Open exempt).
+
+## Tests (PG18, disposable container, observed)
+
+- New TestKernelRLSAppRoleIsolation PASS: app-role pool
+  (studio_app_test via owner-provisioned role + grants,
+  DSN derived by credential rewrite only — destination
+  scratch-verified by existing endpoint guard): happy
+  store paths (claim/lookup/complete, journal
+  open/begin/decide, receipt append); wrong-tenant store
+  lookup -> ErrNoClaim; wrong-GUC raw read 0 rows;
+  cross-tenant UPDATE 0 rows; cross-tenant INSERT refused
+  by WITH CHECK; unarmed bare conn reads 0 rows (missing
+  GUC fail-closed).
+- Full pgstore suite PASS (150s): one latent test bug fixed
+  (concurrent-boot drop list omitted kernel_tick_controls —
+  harmless pre-policies, fatal with CREATE POLICY; now
+  included) + down-stack updated (000008 first, want 8).
+- TestRLSCatalogPins PASS with kernel flips (false->true).
+- task kernel:test clean 203/54/7 (pin skip curated +1);
+  kernel:check boundary OK (from slice 3, unchanged imports:
+  pgx-only preserved — no new kernel imports).
+
+## Honest labels
+
+Owner-pool suites (existing pgstore tests) arm GUC via store
+methods and pass under FORCE; direct-pool probes in old
+tests that lacked predicates survived because store-API
+paths cover them — app-role legs above are the RLS proof,
+owner legs are regression proof. Live Neon app-role proof
+remains owner-terminal (NOT RUN).

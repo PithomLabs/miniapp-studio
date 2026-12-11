@@ -70,8 +70,13 @@ func (st *TickControlStore) Load(ctx context.Context, k minirun.TickControlKey) 
 	if err := k.Validate(); err != nil {
 		return zero, err
 	}
+	tx, err := beginTenantTx(ctx, st.pool, k.Tenant)
+	if err != nil {
+		return zero, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	var out minirun.TickControl
-	err := st.pool.QueryRow(ctx,
+	err = tx.QueryRow(ctx,
 		`SELECT state, version, actor, reason FROM kernel_tick_controls
 		 WHERE tenant = $1 AND namespace = $2 AND tick = $3`,
 		k.Tenant, k.Namespace, k.Tick).Scan(&out.State, &out.Version, &out.Actor, &out.Reason)
@@ -302,7 +307,7 @@ func (s *Store) RequestTickCancel(ctx context.Context, pol authz.TxPolicy, req m
 	}
 	key := idempotency.Key{Tenant: req.Tenant, Namespace: req.Namespace, Key: req.Tick}
 	ck := minirun.TickControlKey{Tenant: req.Tenant, Namespace: req.Namespace, Tick: req.Tick}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := beginTenantTx(ctx, s.pool, req.Tenant)
 	if err != nil {
 		return err
 	}
@@ -389,7 +394,7 @@ func (s *Store) SettleTickCancel(ctx context.Context, req minirun.TickCancelRequ
 	}
 	key := idempotency.Key{Tenant: req.Tenant, Namespace: req.Namespace, Key: req.Tick}
 	ck := minirun.TickControlKey{Tenant: req.Tenant, Namespace: req.Namespace, Tick: req.Tick}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := beginTenantTx(ctx, s.pool, req.Tenant)
 	if err != nil {
 		return err
 	}
@@ -511,7 +516,7 @@ func (s *Store) CancelBatch(ctx context.Context, pol authz.TxPolicy, req minirun
 		return fmt.Errorf("kernel: denied (no policy)")
 	}
 	ck := minirun.CursorKey{Tenant: req.Tenant, Namespace: req.Namespace, Batch: req.Batch}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := beginTenantTx(ctx, s.pool, req.Tenant)
 	if err != nil {
 		return err
 	}
@@ -587,7 +592,7 @@ func (s *Store) SettleBatchCancel(ctx context.Context, req minirun.BatchCancelRe
 		return fmt.Errorf("kernel: batch settle identity/actor required")
 	}
 	ck := minirun.CursorKey{Tenant: req.Tenant, Namespace: req.Namespace, Batch: req.Batch}
-	tx, err := s.pool.Begin(ctx)
+	tx, err := beginTenantTx(ctx, s.pool, req.Tenant)
 	if err != nil {
 		return err
 	}
@@ -632,7 +637,11 @@ func (s *Store) ClaimTickGated(ctx context.Context, key idempotency.Key, ctl min
 	if ttl <= 0 {
 		return false, zero, fmt.Errorf("kernel: tick claim ttl must be positive")
 	}
-	tx, err := s.pool.Begin(ctx)
+	// G2-06 step 1: multi-tenant inputs must agree (fail-closed).
+	if ctl.Tenant != key.Tenant {
+		return false, zero, fmt.Errorf("kernel: tenant mismatch in ClaimTickGated (fail-closed)")
+	}
+	tx, err := beginTenantTx(ctx, s.pool, key.Tenant)
 	if err != nil {
 		return false, zero, err
 	}
@@ -698,7 +707,11 @@ func (s *Store) AdoptTickGated(ctx context.Context, key idempotency.Key, ctl min
 	if ttl <= 0 {
 		return zero, fmt.Errorf("kernel: tick adopt ttl must be positive")
 	}
-	tx, err := s.pool.Begin(ctx)
+	// G2-06 step 1: multi-tenant inputs must agree (fail-closed).
+	if ctl.Tenant != key.Tenant {
+		return zero, fmt.Errorf("kernel: tenant mismatch in AdoptTickGated (fail-closed)")
+	}
+	tx, err := beginTenantTx(ctx, s.pool, key.Tenant)
 	if err != nil {
 		return zero, err
 	}
@@ -765,7 +778,11 @@ func (s *Store) ClaimItemGated(ctx context.Context, ck minirun.CursorKey, item i
 	if ttl <= 0 {
 		return false, zero, fmt.Errorf("kernel: item claim ttl must be positive")
 	}
-	tx, err := s.pool.Begin(ctx)
+	// G2-06 step 1: multi-tenant inputs must agree (fail-closed).
+	if item.Tenant != ck.Tenant {
+		return false, zero, fmt.Errorf("kernel: tenant mismatch in ClaimItemGated (fail-closed)")
+	}
+	tx, err := beginTenantTx(ctx, s.pool, ck.Tenant)
 	if err != nil {
 		return false, zero, err
 	}
@@ -819,7 +836,11 @@ func (s *Store) AdoptItemGated(ctx context.Context, ck minirun.CursorKey, item i
 	if ttl <= 0 {
 		return zero, fmt.Errorf("kernel: item adopt ttl must be positive")
 	}
-	tx, err := s.pool.Begin(ctx)
+	// G2-06 step 1: multi-tenant inputs must agree (fail-closed).
+	if item.Tenant != ck.Tenant {
+		return zero, fmt.Errorf("kernel: tenant mismatch in AdoptItemGated (fail-closed)")
+	}
+	tx, err := beginTenantTx(ctx, s.pool, ck.Tenant)
 	if err != nil {
 		return zero, err
 	}
@@ -891,7 +912,11 @@ func (s *Store) RecordTickOutcome(ctx context.Context, rec minirun.TickOutcomeRe
 	default:
 		return fmt.Errorf("kernel: tick outcome kind invalid")
 	}
-	tx, err := s.pool.Begin(ctx)
+	// G2-06 step 1: multi-tenant inputs must agree (fail-closed).
+	if rec.Key.Tenant != rec.Tenant || rec.Ctl.Tenant != rec.Tenant {
+		return fmt.Errorf("kernel: tenant mismatch in RecordTickOutcome (fail-closed)")
+	}
+	tx, err := beginTenantTx(ctx, s.pool, rec.Tenant)
 	if err != nil {
 		return err
 	}
@@ -972,7 +997,11 @@ func (s *Store) RecordItemStep(ctx context.Context, rec minirun.ItemStepRecord) 
 	if rec.New.Status == minirun.CursorCancelRequested || rec.New.Status == minirun.CursorCanceled {
 		return fmt.Errorf("kernel: item step cannot write cancel states (use the cancel bundle)")
 	}
-	tx, err := s.pool.Begin(ctx)
+	// G2-06 step 1: multi-tenant inputs must agree (fail-closed).
+	if rec.Cursor.Tenant != rec.Tenant || rec.Item.Tenant != rec.Tenant {
+		return fmt.Errorf("kernel: tenant mismatch in RecordItemStep (fail-closed)")
+	}
+	tx, err := beginTenantTx(ctx, s.pool, rec.Tenant)
 	if err != nil {
 		return err
 	}

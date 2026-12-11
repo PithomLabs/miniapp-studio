@@ -171,7 +171,7 @@ func TestMigrateConcurrentFirstBoot(t *testing.T) {
 	}
 	t.Cleanup(st.Close)
 	// Bare database: drop every Kernel table (test-only; scratch DB).
-	for _, table := range []string{"kernel_cursors", "kernel_receipts", "kernel_attempts", "kernel_effects", "kernel_idempotency", "kernel_audit_events", "kernel_schema_migrations"} {
+	for _, table := range []string{"kernel_cursors", "kernel_receipts", "kernel_attempts", "kernel_effects", "kernel_idempotency", "kernel_audit_events", "kernel_schema_migrations", "kernel_tick_controls"} {
 		if _, err := st.pool.Exec(ctx, `DROP TABLE IF EXISTS `+table); err != nil {
 			t.Fatal(err)
 		}

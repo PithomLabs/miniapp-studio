@@ -35,13 +35,13 @@ type rlsWant struct{ enable, force bool }
 
 var rlsExpectedTables = map[string]rlsWant{
 	// kernel (step 1 flips these).
-	"kernel_audit_events":  {false, false},
-	"kernel_idempotency":   {false, false},
-	"kernel_effects":       {false, false},
-	"kernel_attempts":      {false, false},
-	"kernel_receipts":      {false, false},
-	"kernel_cursors":       {false, false},
-	"kernel_tick_controls": {false, false},
+	"kernel_audit_events":  {true, true},
+	"kernel_idempotency":   {true, true},
+	"kernel_effects":       {true, true},
+	"kernel_attempts":      {true, true},
+	"kernel_receipts":      {true, true},
+	"kernel_cursors":       {true, true},
+	"kernel_tick_controls": {true, true},
 	// runtime/fx (step 2).
 	"miniapp_effect_grants":        {false, false},
 	"miniapp_effect_attempt_authz": {false, false},

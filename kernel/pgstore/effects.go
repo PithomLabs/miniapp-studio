@@ -30,8 +30,13 @@ func (st *JournalStore) Open(ctx context.Context, k journal.Key) (journal.Effect
 	if err := k.Validate(); err != nil {
 		return zero, err
 	}
+	tx, err := beginTenantTx(ctx, st.pool, k.Tenant)
+	if err != nil {
+		return zero, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	var out journal.Effect
-	err := st.pool.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 INSERT INTO kernel_effects AS e (tenant, namespace, op, state)
 VALUES ($1, $2, $3, 'PENDING')
 ON CONFLICT (tenant, namespace, op) DO NOTHING
@@ -40,15 +45,18 @@ RETURNING state, version`, k.Tenant, k.Namespace, k.Key).Scan(&out.State, &out.V
 		if err != pgx.ErrNoRows {
 			return zero, err
 		}
-		return st.Lookup(ctx, k) // idempotent open: return existing
+		return st.lookupTx(ctx, tx, k) // idempotent open: return existing
 	}
 	var n int
-	if err := st.pool.QueryRow(ctx,
+	if err := tx.QueryRow(ctx,
 		`SELECT count(*) FROM kernel_attempts WHERE tenant = $1 AND namespace = $2 AND op = $3`,
 		k.Tenant, k.Namespace, k.Key).Scan(&n); err != nil {
 		return zero, err
 	}
 	out.Attempts = n
+	if err := tx.Commit(ctx); err != nil {
+		return zero, err
+	}
 	return out, nil
 }
 
@@ -57,7 +65,7 @@ func (st *JournalStore) BeginAttempt(ctx context.Context, k journal.Key) (journa
 	if err := k.Validate(); err != nil {
 		return zero, err
 	}
-	tx, err := st.pool.Begin(ctx)
+	tx, err := beginTenantTx(ctx, st.pool, k.Tenant)
 	if err != nil {
 		return zero, err
 	}
@@ -111,7 +119,7 @@ func (st *JournalStore) Decide(ctx context.Context, k journal.Key, number int, o
 	if strings.TrimSpace(evidence) == "" {
 		return fmt.Errorf("kernel: decide requires decision evidence (a reasonless decision is H10's hole)")
 	}
-	tx, err := st.pool.Begin(ctx)
+	tx, err := beginTenantTx(ctx, st.pool, k.Tenant)
 	if err != nil {
 		return err
 	}
@@ -166,7 +174,7 @@ func (st *JournalStore) Retry(ctx context.Context, k journal.Key, noEffectEviden
 	if strings.TrimSpace(noEffectEvidence) == "" {
 		return zero, fmt.Errorf("kernel: retry requires no-effect evidence")
 	}
-	tx, err := st.pool.Begin(ctx)
+	tx, err := beginTenantTx(ctx, st.pool, k.Tenant)
 	if err != nil {
 		return zero, err
 	}
@@ -217,7 +225,12 @@ func (st *JournalStore) Resolve(ctx context.Context, k journal.Key, outcome, evi
 	if strings.TrimSpace(evidence) == "" {
 		return fmt.Errorf("kernel: resolve requires reconciler evidence")
 	}
-	tag, err := st.pool.Exec(ctx, `
+	tx, err := beginTenantTx(ctx, st.pool, k.Tenant)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `
 UPDATE kernel_effects
 SET state = $4, version = version + 1, resolved_evidence = $5, updated_at = now()
 WHERE tenant = $1 AND namespace = $2 AND op = $3 AND state = 'UNKNOWN'`,
@@ -226,9 +239,9 @@ WHERE tenant = $1 AND namespace = $2 AND op = $3 AND state = 'UNKNOWN'`,
 		return err
 	}
 	if tag.RowsAffected() != 1 {
-		return st.reconcileMiss(ctx, k, "resolve")
+		return st.reconcileMissTx(ctx, tx, k, "resolve")
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 func (st *JournalStore) Lookup(ctx context.Context, k journal.Key) (journal.Effect, error) {
@@ -236,8 +249,18 @@ func (st *JournalStore) Lookup(ctx context.Context, k journal.Key) (journal.Effe
 	if err := k.Validate(); err != nil {
 		return zero, err
 	}
+	tx, err := beginTenantTx(ctx, st.pool, k.Tenant)
+	if err != nil {
+		return zero, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	return st.lookupTx(ctx, tx, k)
+}
+
+func (st *JournalStore) lookupTx(ctx context.Context, tx pgx.Tx, k journal.Key) (journal.Effect, error) {
+	var zero journal.Effect
 	var out journal.Effect
-	err := st.pool.QueryRow(ctx, `
+	err := tx.QueryRow(ctx, `
 SELECT e.state, e.version, e.resolved_evidence, (SELECT count(*) FROM kernel_attempts a
  WHERE a.tenant = e.tenant AND a.namespace = e.namespace AND a.op = e.op)
 FROM kernel_effects e WHERE e.tenant = $1 AND e.namespace = $2 AND e.op = $3`,
@@ -255,7 +278,12 @@ func (st *JournalStore) Attempts(ctx context.Context, k journal.Key) ([]journal.
 	if err := k.Validate(); err != nil {
 		return nil, err
 	}
-	rows, err := st.pool.Query(ctx, `
+	tx, err := beginTenantTx(ctx, st.pool, k.Tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	rows, err := tx.Query(ctx, `
 SELECT a.attempt, a.state, a.open_evidence, a.close_evidence
 FROM kernel_attempts a
 JOIN kernel_effects e ON e.tenant = a.tenant AND e.namespace = a.namespace AND e.op = a.op
@@ -278,7 +306,7 @@ ORDER BY a.attempt`, k.Tenant, k.Namespace, k.Key)
 	}
 	if out == nil {
 		var n int
-		if err := st.pool.QueryRow(ctx,
+		if err := tx.QueryRow(ctx,
 			`SELECT count(*) FROM kernel_effects WHERE tenant = $1 AND namespace = $2 AND op = $3`,
 			k.Tenant, k.Namespace, k.Key).Scan(&n); err != nil {
 			return nil, err
@@ -293,9 +321,9 @@ ORDER BY a.attempt`, k.Tenant, k.Namespace, k.Key)
 	return out, nil
 }
 
-func (st *JournalStore) reconcileMiss(ctx context.Context, k journal.Key, op string) error {
+func (st *JournalStore) reconcileMissTx(ctx context.Context, tx pgx.Tx, k journal.Key, op string) error {
 	var state string
-	err := st.pool.QueryRow(ctx,
+	err := tx.QueryRow(ctx,
 		`SELECT state FROM kernel_effects WHERE tenant = $1 AND namespace = $2 AND op = $3`,
 		k.Tenant, k.Namespace, k.Key).Scan(&state)
 	if err != nil {
@@ -331,8 +359,13 @@ func (st *ReceiptStore) Append(ctx context.Context, k receipts.Key, r receipts.R
 	// Strict write-once (matches Memory): any second append fails,
 	// identical or not. A caller that lost the first response
 	// recovers via List, never via blind rewrite.
+	tx, err := beginTenantTx(ctx, st.pool, k.Tenant)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	var wrote bool
-	err = st.pool.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 INSERT INTO kernel_receipts AS r (tenant, namespace, op, attempt, outcome, evidence, at, actor, digest)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (tenant, namespace, op, attempt) DO NOTHING
@@ -343,11 +376,16 @@ RETURNING true`, k.Tenant, k.Namespace, k.Op, k.Attempt, r.Outcome, ev, r.At, r.
 		}
 		return err
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 func (st *ReceiptStore) List(ctx context.Context, tenant, namespace, op string) ([]receipts.Receipt, error) {
-	rows, err := st.pool.Query(ctx, `
+	tx, err := beginTenantTx(ctx, st.pool, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	rows, err := tx.Query(ctx, `
 SELECT outcome, evidence, at, actor, digest FROM kernel_receipts
 WHERE tenant = $1 AND namespace = $2 AND op = $3 ORDER BY attempt`,
 		tenant, namespace, op)
