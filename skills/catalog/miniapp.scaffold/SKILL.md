@@ -37,3 +37,14 @@ Miniapp; Studio governance approvals stay Studio/T0.
 - STOP if the SDK replace cannot resolve — the skeleton
   must compile against the real SDK.
 - STOP if contract check mismatches on a pristine copy.
+
+<!-- generated:framework-bindings:start -->
+## Generated framework bindings (do not edit — regenerate with `task skills:gen`)
+
+- **EX-03** (high, detected): Target and isolation requirements must be satisfied: resource and execution-profile compatibility is admitted explicitly, with a clean starting-state and disposal contract per target.
+  Remediation: Declare substrate and database explicitly (Neon is the only supported database); unknown or prohibited substrate values fail admission closed.
+- **EX-08** (critical, detected): Role/workload to Fly target binding: Role 2a runs on Sprite; Role 2b runs on Machine; UI/Edge runs on Machine without business authority; isolated tasks run on Sprite.
+  Remediation: Declare role and target in the manifest per the matrix; incompatible combinations fail admission. Do not deploy a role to an unauthorized target.
+- **EX-13** (critical, detected): Strict two-role boundary: Role 2a proposes and has no database or business-effect authority; Role 2b owns durable truth and effect authorization; the framework is not a numbered role or runtime authority; UI/Edge is non-authoritative ingress/presentation.
+  Remediation: Keep 2a free of DB/business-effect authority, 2b as sole durable authority, UI/Edge non-authoritative; declare roles in the manifest and let admission reject violations.
+<!-- generated:framework-bindings:end -->

@@ -13,6 +13,12 @@
   "classes": [],
   "description": "Draft outcomes, assumptions, acceptance scenarios, and non-goals, then freeze them as the Intent Contract via intent_submit.",
   "framework_min": "mcp-framework/1",
+  "generated": {
+    "catalog_digest": "0736ae8730acc5ff289f6701769900cf60ff6ac06745764049675077e56992a3",
+    "content_sha256": "c41656fffb01f7771087249f9c27233a02fb071621ab8159907d21b89dc7de39",
+    "policy_ids": [],
+    "registry_digest": "b645d9716a747d1e1387f974aa3d936d9575f474d0784454fd0322cfa1c7ad42"
+  },
   "inputs": [
     "clarified intent"
   ],

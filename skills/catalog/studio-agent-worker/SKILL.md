@@ -65,3 +65,9 @@ answer Owner questions, approve, merge, or deploy. Do not try.
 - End every cycle stopped or quiescent: either submitted, fenced,
   or cancel-acknowledged. Then stop, or claim the next assignment
   per your configured worker mode.
+
+<!-- generated:framework-bindings:start -->
+## Generated framework bindings (do not edit — regenerate with `task skills:gen`)
+
+No canonical EX policies cite this skill.
+<!-- generated:framework-bindings:end -->

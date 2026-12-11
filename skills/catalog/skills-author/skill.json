@@ -1,1 +1,44 @@
-{"acceptance": ["New skill passes skill-lint with zero findings", "Procedure names exact MCP tools and stop conditions", "Fingerprint recorded in review evidence"], "api_v3": "v3", "budget_minor": 0, "capabilities": [], "classes": [], "description": "Author, validate, and submit a versioned Studio skill through catalogue governance.", "framework_min": "mcp-framework/1", "inputs": ["task type", "procedure draft", "required tools"], "name": "skills-author", "outputs": ["skill directory", "lint transcript"], "permissions": ["read-only: catalogue reads", "no tools beyond skill.list/get"], "placement": "repo", "risk": "low", "stops": ["schema violation", "missing stop rules"], "task_type": "meta-authoring", "time_limit_s": 0, "trust": "scoped-worker", "validators": [], "version": "1.0.0"}
+{
+  "acceptance": [
+    "New skill passes skill-lint with zero findings",
+    "Procedure names exact MCP tools and stop conditions",
+    "Fingerprint recorded in review evidence"
+  ],
+  "api_v3": "v3",
+  "budget_minor": 0,
+  "capabilities": [],
+  "classes": [],
+  "description": "Author, validate, and submit a versioned Studio skill through catalogue governance.",
+  "framework_min": "mcp-framework/1",
+  "generated": {
+    "catalog_digest": "0736ae8730acc5ff289f6701769900cf60ff6ac06745764049675077e56992a3",
+    "content_sha256": "a057ca00b33bb4a59ae6590c106f7bdd0fc0f80cf9f56eacb7f816f2e5316372",
+    "policy_ids": [],
+    "registry_digest": "b645d9716a747d1e1387f974aa3d936d9575f474d0784454fd0322cfa1c7ad42"
+  },
+  "inputs": [
+    "task type",
+    "procedure draft",
+    "required tools"
+  ],
+  "name": "skills-author",
+  "outputs": [
+    "skill directory",
+    "lint transcript"
+  ],
+  "permissions": [
+    "read-only: catalogue reads",
+    "no tools beyond skill.list/get"
+  ],
+  "placement": "repo",
+  "risk": "low",
+  "stops": [
+    "schema violation",
+    "missing stop rules"
+  ],
+  "task_type": "meta-authoring",
+  "time_limit_s": 0,
+  "trust": "scoped-worker",
+  "validators": [],
+  "version": "1.0.0"
+}

@@ -1,9 +1,20 @@
-# Approved skill catalog (placeholder)
+# Approved skill catalog
 
-This directory will hold Studio-registered, approved skills, one
-subdirectory per skill (`<name>/skill.json` + `<name>/SKILL.md`).
-The MCP `skills.list`/`skills.get` tools serve exactly this allowlist;
-an empty catalog serves nothing.
+One subdirectory per skill (`<name>/skill.json` + `<name>/SKILL.md`).
 
-Population, format specification, and digest pinning arrive with WU-SKL.
-See `plans/prompt68.2_plan.md` §9.
+## Generation contract (G3-02)
+
+Hand-authored intent (procedure prose, inputs/outputs/stops) lives in
+each skill's files. Framework bindings are **generated** from the
+canonical sources and must not be hand-edited:
+
+- `skill.json` → `generated` block: EX registry digest, Capability
+  catalog digest, cited policy IDs, SKILL.md content digest.
+- `SKILL.md` → generated bindings block between
+  `<!-- generated:framework-bindings:start -->` and `:end` markers,
+  listing the canonical EX policies that cite the skill.
+
+Regenerate with `task skills:gen`; CI drift check is
+`task skills:check` (also composed into `task framework:check`).
+Skills are guidance for coding agents — never an authorization or
+security boundary; enforcement lives in admit/runtime.

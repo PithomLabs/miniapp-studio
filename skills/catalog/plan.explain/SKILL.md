@@ -33,3 +33,9 @@ add new business facts to Studio.
   output — fluency is not evidence.
 - STOP before suggesting plan edits — that is
   `plan.draft` with a new version, not an explanation.
+
+<!-- generated:framework-bindings:start -->
+## Generated framework bindings (do not edit — regenerate with `task skills:gen`)
+
+No canonical EX policies cite this skill.
+<!-- generated:framework-bindings:end -->

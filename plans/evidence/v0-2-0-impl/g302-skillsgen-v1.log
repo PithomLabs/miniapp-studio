@@ -1,0 +1,57 @@
+# G3-02 Skill generation + drift — evidence v1
+
+Base: 6923b76 (G3-08). Plan: prompt20_plan_g3.md (DAG step 5).
+
+## Successor determination
+
+`mcp/skills.go` did not survive G0 (hosted MCP/agent-product
+removed; no mcp/ package). The retained contract surface is
+`skills/catalog/` (14 skills: skill.json + SKILL.md). G3-02
+preserves that catalog without reintroducing hosted MCP: the
+generator is a repo tool (policy/cmd/skillsgen), catalog remains
+plain files, no serving component added.
+
+## Delivered
+
+- policy/skillsgen.go: ApplySkillGeneration(root, write) —
+  deterministic regeneration from embedded canonical EX registry
+  + Capability catalog:
+  - skill.json: `generated` block {registry_digest,
+    catalog_digest, policy_ids (EX citing the skill), content_sha256
+    of final SKILL.md}. Hand-authored fields preserved (map merge;
+    compact files normalized to indent-2 once).
+  - SKILL.md: generated bindings block between markers replaces/
+    appends; hand prose untouched.
+- policy/cmd/skillsgen: check mode exits 1 listing drift;
+  -write regenerates. Taskfile.skills.yml: `task skills:gen`,
+  `task skills:check` (included from root Taskfile).
+- Regenerated all 14 skills (28 files): generated additions only
+  (+284/-2; the 2 deletions are one-line compact JSON reformats).
+- skills/catalog/README.md: placeholder text replaced with the
+  generation contract.
+
+## Tests (observed PASS)
+
+- TestSkillsGenShippedNoDrift (check clean on shipped tree),
+  TestSkillsGenBindingsContent (security.prepare cites EX-01/02/09),
+  TestSkillsGenTamperDetectedAndRepaired (temp-root tamper →
+  detected → repaired → clean).
+- task skills:check PASS (no drift); go test ./policy/ PASS;
+  vet/gofmt clean.
+- Examples-compile requirement: skills carry no Go code blocks
+  (grep-verified); the executable example surface is the template
+  compile proof from G3-07 (TestTemplateClassACompilesAgainstSDK).
+
+## Known residual (honest)
+
+Two hand-authored SKILL.md prose bodies (skills-author,
+studio-agent-worker) still describe the retired MCP tooling
+(agent_claim_next etc.) in their procedure text. Generated
+bindings in those files are current; prose modernization is
+content work flagged for checkpoint reviewers, not silently
+rewritten here (generation scope is bindings/digests/drift).
+
+## Status
+
+G3-02 COMPLETE (generation + drift CI composition point ready for
+G3-09 framework:check).

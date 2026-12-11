@@ -12,6 +12,16 @@
   "classes": [],
   "description": "Implement Command behavior: single atomic transaction, idempotent on LogicalKey, provider work modeled as async Start only.",
   "framework_min": "mcp-framework/1",
+  "generated": {
+    "catalog_digest": "0736ae8730acc5ff289f6701769900cf60ff6ac06745764049675077e56992a3",
+    "content_sha256": "fc43a47d7fcbdcb36761930ea5ae37c5ac4ba4c9822daf208efd2b04be75c866",
+    "policy_ids": [
+      "EX-04",
+      "EX-06",
+      "EX-07"
+    ],
+    "registry_digest": "b645d9716a747d1e1387f974aa3d936d9575f474d0784454fd0322cfa1c7ad42"
+  },
   "inputs": [
     "approved plan",
     "command spec"

@@ -1,0 +1,12 @@
+version: "3"
+
+tasks:
+  gen:
+    desc: regenerate skills/catalog framework bindings from canonical EX registry + Capability catalog
+    cmds:
+      - go run ./policy/cmd/skillsgen -root . -write
+
+  check:
+    desc: fail if skills/catalog generated bindings drift from canonical sources
+    cmds:
+      - go run ./policy/cmd/skillsgen -root .

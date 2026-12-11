@@ -34,3 +34,14 @@ evidence.
   ordering assumptions — flakes have mechanisms too.
 - STOP if the fix requires a contract change — re-declare
   first, then implement.
+
+<!-- generated:framework-bindings:start -->
+## Generated framework bindings (do not edit — regenerate with `task skills:gen`)
+
+- **EX-10** (high, bounded): Cleanup is verifiable: residue isolation, bounded drain, and decommission dispose of execution state provably, and failed cleanup prevents reuse.
+  Remediation: Drain in order (stop intake, stop runners boundedly, close pools) and verify absence before reuse; failed cleanup blocks reuse.
+- **EX-11** (high, bounded): Rolling upgrades preserve durable-state compatibility: schema, config, and contract versions are checked for compatibility before rollout, with rollback armed throughout.
+  Remediation: Check schema/config compatibility before rollout and keep the prior compatible {artifact, config, migration-state} set armed for rollback; business effects are never auto-compensated.
+- **EX-12** (high, detected): Lifecycle provenance and audit are end-to-end: build, admission, deployment, and outcome records are digest-bound and tamper-evident, with secrets never recorded.
+  Remediation: Emit schema-side receipts atomically with the facts they record and verify evidence chains before trusting them; tampering must be detected.
+<!-- generated:framework-bindings:end -->

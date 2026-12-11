@@ -36,3 +36,9 @@ Studio governance approvals stay Studio/T0.
   read-only.
 - STOP before recommending ungranted capabilities as if
   available — gaps are findings, not suggestions.
+
+<!-- generated:framework-bindings:start -->
+## Generated framework bindings (do not edit — regenerate with `task skills:gen`)
+
+No canonical EX policies cite this skill.
+<!-- generated:framework-bindings:end -->

@@ -38,3 +38,9 @@ concept, STOP.
   contract.
 - STOP if non-goals are unstated — ask, then write them.
 - STOP before recording anything resembling an approval.
+
+<!-- generated:framework-bindings:start -->
+## Generated framework bindings (do not edit — regenerate with `task skills:gen`)
+
+No canonical EX policies cite this skill.
+<!-- generated:framework-bindings:end -->
