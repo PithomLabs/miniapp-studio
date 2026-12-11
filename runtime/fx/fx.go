@@ -102,6 +102,10 @@ type Driver struct {
 	// Business optionally gates credentialed sends on host
 	// business authorization (G2-08; nil = no-op).
 	Business BusinessAuthorizer
+	// Connections optionally resolves spec connection IDs to
+	// provider records for the G2-03 cross-check (nil = no
+	// registry bound, binding Provider trusted as-is).
+	Connections connector.Registry
 	// descriptors maps canonical capability ID to its
 	// registered connector.Descriptor (G2-03 runtime gate;
 	// nil = none registered → credentialed sends fail closed).

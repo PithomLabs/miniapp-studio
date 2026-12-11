@@ -1,0 +1,39 @@
+# G2-03 slice 2: real connector.Registry + fx cross-check — evidence v1
+
+Base: 06c7214 (vision/v02-impl, after G2-09d)
+Audit: G2-03 remainder explore pass (session record)
+
+## Changes
+
+- connector.MapRegistry (connector/registry.go): static
+  host-populated production Registry. Constructor validates
+  key==ID and non-empty Provider (fail-fast); Resolve is
+  fail-closed ErrUnknownConnection; immutable after
+  construction (defensive copy semantics via constructor
+  map copy). NOT a catalog/discovery mechanism.
+- fx.Driver.Connections (optional connector.Registry):
+  when bound, mintAndConsume requires binding.ConnectionID
+  non-empty, resolves it, and requires
+  registry.Provider == binding.Provider — all before
+  business authz/Mint; any failure is terminal deny with
+  noSendMarker (zero mints/sends). Nil registry = prior
+  behavior (binding Provider trusted as-is).
+- execb Host.BindConnections passthrough.
+
+## Tests
+
+- connector TestMapRegistry PASS hermetic (validation +
+  hit/miss ErrUnknownConnection typing).
+- PG18 TestRegistryCrossCheckDenials PASS: canonical
+  resolves+sends (mints==1); unknown connection denied;
+  provider mismatch denied; missing ConnectionID denied —
+  all denials zero provider hits and zero additional mints.
+- task runtime:test clean 63/261/6 (pin curated +1 skip).
+
+## Remaining G2-03 (tracked)
+
+Grant type split encoding (deferred to G2-08/D-01 per
+decision record — subject-kind consequence already encoded
+at mint descriptor gate); fx.GrantStore<->grants.Store
+merge (G2-08 reconciliation, both-must-pass today);
+structured descriptor Grants (G3-08). Card stays open.

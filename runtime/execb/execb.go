@@ -191,6 +191,11 @@ func (h *Host) BindBusinessAuthorizer(b fx.BusinessAuthorizer) {
 	h.fx.Business = b
 }
 
+// BindConnections arms the G2-03 connection registry cross-check.
+func (h *Host) BindConnections(r connector.Registry) {
+	h.fx.Connections = r
+}
+
 // BindCapability registers a capability implementation with its
 // declaration (fail-fast on declaration violations).
 func BindCapability[Req, Resp any](h *Host, cap sdk.Capability[Req, Resp], decl sdk.CapabilityDeclaration, conn *fx.Conn) error {

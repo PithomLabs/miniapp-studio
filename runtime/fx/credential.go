@@ -361,6 +361,24 @@ func (d *Driver) mintAndConsume[Req, Resp any](ctx context.Context, call Call[Re
 	if outcome, evidence, ok := d.checkDescriptor(capID, target); !ok {
 		return ctx, outcome, evidence, false
 	}
+	// G2-03 registry cross-check (only when a Registry is
+	// bound): the binding's connection must resolve and its
+	// registered provider must equal the binding provider —
+	// a spec connection ID can never silently redirect
+	// credentials to a different provider. Missing ID under
+	// a bound registry fails closed.
+	if d.Connections != nil {
+		if b.ConnectionID == "" {
+			return ctx, tryTerminal, fmt.Sprintf("denied: credentialed binding for %q carries no ConnectionID (registry bound, fail-closed); %s", capID, noSendMarker), false
+		}
+		connRec, rerr := d.Connections.Resolve(ctx, b.ConnectionID)
+		if rerr != nil {
+			return ctx, tryTerminal, fmt.Sprintf("denied: connection %q unresolvable: %v; %s", b.ConnectionID, rerr, noSendMarker), false
+		}
+		if connRec.Provider != b.Provider {
+			return ctx, tryTerminal, fmt.Sprintf("denied: connection %q provider %q != binding provider %q (fail-closed); %s", b.ConnectionID, connRec.Provider, b.Provider, noSendMarker), false
+		}
+	}
 	// G2-08 business authorization: after descriptor gate,
 	// before any Mint. Denial is terminal (a business refusal
 	// is a decision, never a retryable transient).

@@ -998,3 +998,58 @@ func TestFxExecuteObservability(t *testing.T) {
 		t.Fatalf("credential leaked into telemetry:\n%s", out)
 	}
 }
+
+// TestRegistryCrossCheckDenials pins G2-03: with a Registry
+// bound, unknown connection IDs, provider mismatches, and
+// missing ConnectionIDs all deny before Mint (zero mints,
+// zero send hits); the matching connection passes.
+func TestRegistryCrossCheckDenials(t *testing.T) {
+	cw := newCredWorld(t)
+	cw.plantWorkload(t, "ten1", "u1")
+	cw.plantGrant(t, "g-reg", "workload", "u1", "fx.test", "fx.test")
+	cw.enroll(t, "testprov")
+	cs := newCredServer(t)
+	conn := cs.conn(t)
+	ctx := context.Background()
+	reg, err := connector.NewMapRegistry(map[string]connector.Connection{
+		"conn1": {ID: "conn1", Provider: "testprov"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cm := &countingMinter{inner: NewBrokerMinter(cw.brk, cw.gs)}
+
+	run := func(name, connID, provider string) (error, int32) {
+		b := credBinding()
+		b.Provider = provider
+		b.ConnectionID = connID
+		cw.bind(t, cm, map[string]CredentialBinding{"fx.test": b})
+		cw.w.driver.Connections = reg
+		cap := &httpCredCap{id: "fx.test"}
+		_, err := Execute(ctx, cw.w.driver, conn, cw.w.call(cap, testEffectID(t, "reg-"+name)))
+		return err, cap.hits.Load()
+	}
+
+	// Canonical: resolves, providers match -> sends.
+	if err, hits := run("ok", "conn1", "testprov"); err != nil || hits != 1 {
+		t.Fatalf("canonical registry binding: err=%v hits=%d, want nil/1", err, hits)
+	}
+	if mints, _ := cm.snapshot(); mints != 1 {
+		t.Fatalf("canonical mints = %d, want 1", mints)
+	}
+	// Unknown connection.
+	if err, hits := run("unknown", "ghost", "testprov"); err == nil || hits != 0 {
+		t.Fatalf("unknown connection: err=%v hits=%d, want deny/0", err, hits)
+	}
+	// Provider mismatch (registry says testprov, binding says other).
+	if err, hits := run("mismatch", "conn1", "otherprov"); err == nil || hits != 0 {
+		t.Fatalf("provider mismatch: err=%v hits=%d, want deny/0", err, hits)
+	}
+	// Missing ConnectionID under bound registry.
+	if err, hits := run("noid", "", "testprov"); err == nil || hits != 0 {
+		t.Fatalf("missing ConnectionID: err=%v hits=%d, want deny/0", err, hits)
+	}
+	if mints, _ := cm.snapshot(); mints != 1 {
+		t.Fatalf("denials minted: total mints = %d, want 1 (canonical only)", mints)
+	}
+}

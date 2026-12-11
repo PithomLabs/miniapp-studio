@@ -541,6 +541,9 @@ func (h *Host) BindCommander(e *execa.Executor)
     BindCommander enables Start from Task transactions (same delivery semantics
     as Command Start, same-tx for B targets).
 
+func (h *Host) BindConnections(r connector.Registry)
+    BindConnections arms the G2-03 connection registry cross-check.
+
 func (h *Host) BindCredentials(minter fx.CredentialMinter, bindings map[string]fx.CredentialBinding) error
     BindCredentials arms credentialed dispatch (G2-02): registers the
     per-capability credential bindings and the minter on the fx driver
@@ -1130,6 +1133,10 @@ type Driver struct {
 	// Business optionally gates credentialed sends on host
 	// business authorization (G2-08; nil = no-op).
 	Business BusinessAuthorizer
+	// Connections optionally resolves spec connection IDs to
+	// provider records for the G2-03 cross-check (nil = no
+	// registry bound, binding Provider trusted as-is).
+	Connections connector.Registry
 
 	// Has unexported fields.
 }
