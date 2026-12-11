@@ -47,7 +47,7 @@ func TestValidateNetworkPolicy(t *testing.T) {
 func TestSpriteRuntimeEgressRestrictedAppliesPolicy(t *testing.T) {
 	prov := NewFakeLifecycleProvider()
 	lc := NewLifecycle(prov, DecisionAuthorizer{}, &MemoryRecorder{}, SystemClock{})
-	rt := NewSpriteRuntime(lc, prov, nil)
+	rt := NewSpriteRuntime(lc, prov, nil, nil)
 	spec := SpriteSpec{App: "demo", Tenant: "tenant-a", EgressRestricted: true}
 	auth := testTurnAuth()
 	ctx := context.Background()
@@ -64,7 +64,7 @@ func TestSpriteRuntimeEgressRestrictedAppliesPolicy(t *testing.T) {
 	// Invalid custom policy fails the turn closed at provision.
 	prov2 := NewFakeLifecycleProvider()
 	lc2 := NewLifecycle(prov2, DecisionAuthorizer{}, &MemoryRecorder{}, SystemClock{})
-	rt2 := NewSpriteRuntime(lc2, prov2, nil)
+	rt2 := NewSpriteRuntime(lc2, prov2, nil, nil)
 	badSpec := SpriteSpec{App: "demo", Tenant: "tenant-b", EgressRestricted: true,
 		EgressPolicy: &NetworkPolicy{Rules: []NetworkPolicyRule{{Domain: "*", Action: "allow"}}}}
 	if err := rt2.RunTurn(ctx, badSpec, auth, func(_ context.Context, _ string, _ uint64) error { return nil }); err == nil {
@@ -80,7 +80,7 @@ func TestSpriteRuntimeEgressRestrictedFailsClosedWithoutApplier(t *testing.T) {
 	// would promote it, so use a minimal forwarding provider instead.
 	prov := &noApplierAdapter{inner: inner}
 	lc := NewLifecycle(prov, DecisionAuthorizer{}, &MemoryRecorder{}, SystemClock{})
-	rt := NewSpriteRuntime(lc, prov, nil)
+	rt := NewSpriteRuntime(lc, prov, nil, nil)
 	spec := SpriteSpec{App: "demo", Tenant: "tenant-a", EgressRestricted: true}
 	auth := testTurnAuth()
 	err := rt.RunTurn(context.Background(), spec, auth, func(_ context.Context, _ string, _ uint64) error { return nil })

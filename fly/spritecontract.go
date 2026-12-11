@@ -107,6 +107,32 @@ func (a TurnAuth) decision(tr Transition, sprite string) *AuthDecision {
 // still applies).
 type FileLister func(ctx context.Context, sprite string) ([]string, error)
 
+// LinkResolver resolves a path's canonical location (symlinks
+// followed) inside the sprite. Lexical path comparison alone is
+// NOT confinement (Prompt26): a symlink inside the cache dir
+// pointing outside must be detected by resolution. A resolver
+// error on a NEW path fails closed (treated as residue).
+type LinkResolver func(ctx context.Context, sprite, p string) (string, error)
+
+// ExecLinkResolver builds a LinkResolver over SpriteManager.Exec
+// (`readlink -f <path>` fixed argv).
+func ExecLinkResolver(mgr SpriteManager) LinkResolver {
+	return func(ctx context.Context, sprite, p string) (string, error) {
+		res, err := mgr.Exec(ctx, sprite, []string{"readlink", "-f", p})
+		if err != nil {
+			return "", err
+		}
+		if res.ExitCode != 0 {
+			return "", fmt.Errorf("sprite contract: readlink -f %s exited %d", p, res.ExitCode)
+		}
+		out := strings.TrimSpace(res.Stdout)
+		if out == "" {
+			return "", fmt.Errorf("sprite contract: readlink -f %s returned empty", p)
+		}
+		return out, nil
+	}
+}
+
 // ExecFileLister builds a FileLister over SpriteManager.Exec
 // (`ls -1R /home` fixed argv; output capped by the owned layer).
 func ExecFileLister(mgr SpriteManager) FileLister {
@@ -133,6 +159,7 @@ type SpriteRuntime struct {
 	lc       *Lifecycle
 	provider LifecycleProvider
 	lister   FileLister
+	resolver LinkResolver
 	clock    Clock
 
 	mu       sync.Mutex
@@ -144,7 +171,7 @@ type SpriteRuntime struct {
 // NewSpriteRuntime binds a Lifecycle (provider+authorizer+recorder
 // already configured), its provider (for egress policy application),
 // and an optional file lister.
-func NewSpriteRuntime(lc *Lifecycle, provider LifecycleProvider, lister FileLister) *SpriteRuntime {
+func NewSpriteRuntime(lc *Lifecycle, provider LifecycleProvider, lister FileLister, resolver LinkResolver) *SpriteRuntime {
 	if lc == nil {
 		return nil
 	}
@@ -152,6 +179,7 @@ func NewSpriteRuntime(lc *Lifecycle, provider LifecycleProvider, lister FileList
 		lc:       lc,
 		provider: provider,
 		lister:   lister,
+		resolver: resolver,
 		clock:    SystemClock{},
 		gens:     map[string]uint64{},
 		lastUsed: map[string]time.Time{},
@@ -298,7 +326,21 @@ func (r *SpriteRuntime) RunTurn(ctx context.Context, spec SpriteSpec, auth TurnA
 		} else {
 			var residue []string
 			for f := range stringSet(after) {
-				if !before[f] && !isCachePath(f, spec.cacheDir()) {
+				if before[f] {
+					continue
+				}
+				// Confinement is checked on the RESOLVED path when a
+				// resolver is configured: a lexical cache path whose
+				// symlink target escapes the cache is residue, and an
+				// unresolvable new path fails closed as residue.
+				violating := !isCachePath(f, spec.cacheDir())
+				if !violating && r.resolver != nil {
+					resolved, rerr := r.resolver(ictx, sprite, f)
+					if rerr != nil || !isCachePath(resolved, spec.cacheDir()) {
+						violating = true
+					}
+				}
+				if violating {
 					residue = append(residue, f)
 				}
 			}

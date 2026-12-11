@@ -21,7 +21,7 @@ func testSpriteRuntime(lister FileLister) (*SpriteRuntime, *Lifecycle) {
 func testSpriteRuntimeProv(lister FileLister) (*SpriteRuntime, *Lifecycle, *FakeLifecycleProvider) {
 	prov := NewFakeLifecycleProvider()
 	lc := NewLifecycle(prov, DecisionAuthorizer{}, &MemoryRecorder{}, SystemClock{})
-	return NewSpriteRuntime(lc, prov, lister), lc, prov
+	return NewSpriteRuntime(lc, prov, lister, nil), lc, prov
 }
 
 func testTurnAuth() TurnAuth {
@@ -268,5 +268,79 @@ func TestRunTurnResidueReplacementFailurePreservesAll(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "residue") || !strings.Contains(err.Error(), "destroy boom") {
 		t.Fatalf("joined err missing residue/destroy failure: %v", err)
+	}
+}
+
+// --- Prompt26 symlink confinement: a symlink inside the permitted
+// cache dir pointing OUTSIDE it, written through during the turn,
+// must be detected by RESOLUTION (lexical check passes) and
+// trigger fencing/replacement. Resolver failure also fails closed.
+
+func TestRunTurnSymlinkEscapeDetected(t *testing.T) {
+	ml := &memLister{files: map[string]bool{"/home/a.txt": true}}
+	resolver := func(_ context.Context, _ string, p string) (string, error) {
+		if p == "/tmp/studio-cache/link" {
+			return "/etc/evil-target", nil // symlink target escapes cache
+		}
+		return p, nil
+	}
+	prov := NewFakeLifecycleProvider()
+	lc := NewLifecycle(prov, DecisionAuthorizer{}, &MemoryRecorder{}, SystemClock{})
+	rt := NewSpriteRuntime(lc, prov, ml.list, resolver)
+	spec := SpriteSpec{App: "demo", Tenant: "tenant-a"}
+	auth := testTurnAuth()
+	err := rt.RunTurn(context.Background(), spec, auth, func(_ context.Context, _ string, _ uint64) error {
+		ml.files["/tmp/studio-cache/link"] = true // lexically inside cache!
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "residue") {
+		t.Fatalf("symlink escape not detected: %v", err)
+	}
+}
+
+func TestRunTurnSymlinkInsideCacheAllowedAndResolverFailureClosed(t *testing.T) {
+	ml := &memLister{files: map[string]bool{}}
+	prov := NewFakeLifecycleProvider()
+	lc := NewLifecycle(prov, DecisionAuthorizer{}, &MemoryRecorder{}, SystemClock{})
+	resolver := func(_ context.Context, _ string, p string) (string, error) {
+		if strings.Contains(p, "broken") {
+			return "", errors.New("readlink failed")
+		}
+		return "/tmp/studio-cache/real", nil // resolved inside cache
+	}
+	rt := NewSpriteRuntime(lc, prov, ml.list, resolver)
+	spec := SpriteSpec{App: "demo", Tenant: "tenant-a"}
+	auth := testTurnAuth()
+	ctx := context.Background()
+	if err := rt.RunTurn(ctx, spec, auth, func(_ context.Context, _ string, _ uint64) error {
+		ml.files["/tmp/studio-cache/link"] = true
+		return nil
+	}); err != nil {
+		t.Fatalf("inside-cache symlink rejected: %v", err)
+	}
+	// Unresolvable new path fails closed as residue.
+	err := rt.RunTurn(ctx, spec, auth, func(_ context.Context, _ string, _ uint64) error {
+		ml.files["/tmp/studio-cache/broken"] = true
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "residue") {
+		t.Fatalf("unresolvable new path not failed-closed: %v", err)
+	}
+}
+
+func TestExecLinkResolverParses(t *testing.T) {
+	mgr := &FakeSpriteManager{
+		Sprites:     map[string]Sprite{"spr-x": {ID: "spr-x"}},
+		ExecOutputs: map[string]ExecResult{},
+	}
+	key := "spr-x\x00readlink\x00-f\x00/tmp/studio-cache/link"
+	mgr.ExecOutputs[key] = ExecResult{Stdout: "/resolved/target\n"}
+	resolve := ExecLinkResolver(mgr)
+	out, err := resolve(context.Background(), "spr-x", "/tmp/studio-cache/link")
+	if err != nil || out != "/resolved/target" {
+		t.Fatalf("resolve = %q err=%v", out, err)
+	}
+	if _, err := resolve(context.Background(), "spr-x", "/tmp/studio-cache/missing"); err == nil {
+		t.Fatal("empty readlink output accepted (must fail closed)")
 	}
 }
