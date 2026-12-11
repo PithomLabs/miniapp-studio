@@ -270,6 +270,9 @@ func (m *brokerMinter) MintForEffect(ctx context.Context, req MintRequest) (Mint
 	if ttl == 0 {
 		ttl = DefaultMintTTL
 	}
+	// Attribution (G2-05b): broker receipts carry the trusted
+	// subject as AuthorityID (fx-filled from Perm/Actor).
+	ctx = broker.WithPrincipal(ctx, req.SubjectID)
 	leaseID, access, expires, err := m.broker.Mint(ctx, tenant, req.Provider, req.CapabilityID, req.IntentHash, ttl, true)
 	if err != nil {
 		return MintedLease{}, fmt.Errorf("fx: mint: %w", err)
@@ -280,12 +283,22 @@ func (m *brokerMinter) MintForEffect(ctx context.Context, req MintRequest) (Mint
 	return MintedLease{LeaseID: leaseID, ExpiresAt: expires, token: access}, nil
 }
 
-// ConsumeLease consumes a minted single-use lease for this send.
+// ConsumeLease re-evaluates the canonical grant (G2-05
+// tightening: revocation between Mint and Consume now binds
+// at Consume instead of only at Mint), then consumes the
+// single-use lease. The residual window after Consume
+// (revoke landing between Consume and provider send inside
+// one try) completes this try — documented in-flight
+// residual (design §E.10), bounded by lease TTL.
 func (m *brokerMinter) ConsumeLease(ctx context.Context, req MintRequest, lease MintedLease) error {
 	tenant, ok := tenantctx.Resolve(ctx)
 	if !ok {
 		return fmt.Errorf("fx: consume requires installed tenantctx identity (fail-closed): %w", errMintDenied)
 	}
+	if err := m.resolveGrant(ctx, tenant, req); err != nil {
+		return err
+	}
+	ctx = broker.WithPrincipal(ctx, req.SubjectID)
 	if err := m.broker.Consume(ctx, tenant, lease.LeaseID, req.CapabilityID, req.IntentHash); err != nil {
 		return fmt.Errorf("fx: consume: %w", err)
 	}

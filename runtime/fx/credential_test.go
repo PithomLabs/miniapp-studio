@@ -1053,3 +1053,40 @@ func TestRegistryCrossCheckDenials(t *testing.T) {
 		t.Fatalf("denials minted: total mints = %d, want 1 (canonical only)", mints)
 	}
 }
+
+// flipEvaluator allows the first Evaluate (Mint) and denies
+// the second (Consume re-evaluation, G2-05 tightening).
+type flipEvaluator struct {
+	inner GrantEvaluator
+	calls atomic.Int32
+}
+
+func (f *flipEvaluator) Evaluate(ctx context.Context, tenant, subjectType, subjectID, object, operation string) error {
+	if f.calls.Add(1) == 1 {
+		return f.inner.Evaluate(ctx, tenant, subjectType, subjectID, object, operation)
+	}
+	return &grants.DeniedError{Reason: grants.DeniedState}
+}
+
+// TestConsumeReevaluateDenies pins G2-05: a grant revoked
+// between Mint and Consume binds at Consume — no send.
+func TestConsumeReevaluateDenies(t *testing.T) {
+	cw := newCredWorld(t)
+	cw.plantWorkload(t, "ten1", "u1")
+	cw.plantGrant(t, "g-flip", "workload", "u1", "fx.test", "fx.test")
+	cw.enroll(t, "testprov")
+	cs := newCredServer(t)
+	conn := cs.conn(t)
+	flip := &flipEvaluator{inner: cw.gs}
+	cw.bind(t, NewBrokerMinter(cw.brk, flip), map[string]CredentialBinding{"fx.test": credBinding()})
+	cap := &httpCredCap{id: "fx.test"}
+	if _, err := Execute(context.Background(), cw.w.driver, conn, cw.w.call(cap, testEffectID(t, "cred-consume-reeval"))); err == nil {
+		t.Fatal("execute accepted despite Consume-time grant denial")
+	}
+	if cap.hits.Load() != 0 {
+		t.Fatalf("hits = %d, want 0 (consume denied before send)", cap.hits.Load())
+	}
+	if auth := cs.authHeaders(); len(auth) != 0 {
+		t.Fatalf("provider saw calls: %v", auth)
+	}
+}

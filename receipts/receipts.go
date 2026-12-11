@@ -52,6 +52,10 @@ var detailKeys = map[string][]string{
 	"credential.auto-revoked": {"provider"},
 	"lease.minted":            {"provider", "capability", "lease", "single_use"},
 	"lease.consumed":          {"provider", "capability", "lease"},
+	// G2-05b failure receipts (broker emitFailure): class-only
+	// details, never credential material.
+	"lease.mint":    {"provider", "capability", "error_class"},
+	"lease.consume": {"capability", "lease", "error_class"},
 	"invitation.created":      {"binding", "invite", "invited_by"},
 	"invitation.accepted":     {"binding", "invite"},
 	"invitation.revoked":      {"binding", "invite"},

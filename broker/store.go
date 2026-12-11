@@ -58,16 +58,53 @@ func (b *Broker) WithEmitter(e *receipts.Emitter) *Broker {
 	return b
 }
 
+// principalCtxKey carries the authenticated acting principal
+// for receipt attribution (G2-05b). Callers at trust
+// boundaries (fx credential adapter) set it from tenantctx
+// identity; absent means the historical owner-terminal
+// default ("local-operator") for operator verbs.
+type principalCtxKey struct{}
+
+// WithPrincipal returns a context carrying the acting
+// principal for receipt attribution.
+func WithPrincipal(ctx context.Context, principal string) context.Context {
+	return context.WithValue(ctx, principalCtxKey{}, principal)
+}
+
+func principalFrom(ctx context.Context) string {
+	if v, ok := ctx.Value(principalCtxKey{}).(string); ok && v != "" {
+		return v
+	}
+	return "local-operator"
+}
+
 func (b *Broker) receipt(ctx context.Context, tx pgx.Tx, tenant, action, outcome string, details map[string]string) error {
 	if b.emit == nil {
 		return nil
 	}
-	// Authority is the owner terminal (verbs carry no session
-	// identity yet); server handlers will bind real bindings later.
 	return b.emit.EmitTx(ctx, tx, receipts.Receipt{
 		Tenant: tenant, Tool: receipts.ToolBroker, Action: action, Outcome: outcome,
-		Agent: "studio-broker", AuthorityKind: receipts.AuthorityOwner, AuthorityID: "local-operator",
+		Agent: "studio-broker", AuthorityKind: receipts.AuthorityOwner, AuthorityID: principalFrom(ctx),
 		Details: details,
+	})
+}
+
+// emitFailure best-effort records a Mint/Consume failure
+// outcome (G2-05b): failures previously left no broker-side
+// record (fx journal evidence only). Class-only details —
+// never token material. Emission errors never mask the
+// original failure.
+func (b *Broker) emitFailure(ctx context.Context, tenant, action, class string, details map[string]string) {
+	if b.emit == nil {
+		return
+	}
+	d := make(map[string]string, len(details)+1)
+	for k, v := range details {
+		d[k] = v
+	}
+	d["error_class"] = class
+	_ = pgutil.InTenantTx(ctx, b.db, tenant, func(tx pgx.Tx) error {
+		return b.receipt(ctx, tx, tenant, action, "error", d)
 	})
 }
 
@@ -145,11 +182,32 @@ func (b *Broker) Mint(ctx context.Context, tenant, provider, capability, intentH
 	}
 	cred, err := b.refreshFor(ctx, tenant, provider)
 	if err != nil {
+		// G2-05b: load failures (not-enrolled/revoked) also
+		// leave a broker-side failure record (class only).
+		class := "load_error"
+		switch {
+		case errors.Is(err, ErrCredentialNotFound):
+			class = "not_found"
+		case errors.Is(err, ErrCredentialRevoked):
+			class = "revoked"
+		}
+		b.emitFailure(ctx, tenant, "lease.mint", class, map[string]string{
+			"provider": provider, "capability": capability,
+		})
 		return "", "", time.Time{}, err
 	}
 	access, providerTTL, newRefresh, err := b.ex.Exchange(ctx, provider, string(cred.plain))
 	rotated := newRefresh != "" && newRefresh != string(cred.plain)
 	clear(cred.plain)
+	if err != nil {
+		class := "exchange_error"
+		if errors.Is(err, ErrInvalidGrant) {
+			class = "invalid_grant"
+		}
+		b.emitFailure(ctx, tenant, "lease.mint", class, map[string]string{
+			"provider": provider, "capability": capability,
+		})
+	}
 	if errors.Is(err, ErrInvalidGrant) {
 		revoked, rerr := b.markRevoked(ctx, tenant, provider, cred.ct, cred.version)
 		if rerr != nil {
@@ -196,10 +254,17 @@ WHERE tenant_id = $1 AND provider = $2 FOR UPDATE`,
 			if serr != nil {
 				return serr
 			}
-			if _, err := tx.Exec(ctx, `
+			// CAS on the presented ciphertext (P13-06/G2-05):
+			// a concurrent Mint that already rotated wins; we
+			// supersede instead of overwriting its rotation.
+			tag, err := tx.Exec(ctx, `
 UPDATE studio.broker_credentials SET refresh_ct = $3, updated_at = now()
-WHERE tenant_id = $1 AND provider = $2`, tenant, provider, ct); err != nil {
+WHERE tenant_id = $1 AND provider = $2 AND refresh_ct = $4`, tenant, provider, ct, cred.ct)
+			if err != nil {
 				return err
+			}
+			if tag.RowsAffected() != 1 {
+				return ErrCredentialSuperseded
 			}
 		}
 		if err := tx.QueryRow(ctx, `
@@ -218,6 +283,13 @@ RETURNING expires_at`,
 		})
 	})
 	if err != nil {
+		class := "finalize_error"
+		if errors.Is(err, ErrCredentialSuperseded) {
+			class = "superseded"
+		}
+		b.emitFailure(ctx, tenant, "lease.mint", class, map[string]string{
+			"provider": provider, "capability": capability,
+		})
 		if errors.Is(err, ErrCredentialSuperseded) {
 			return "", "", time.Time{}, fmt.Errorf("broker: mint %s/%s: %w (retry binds the current generation)", tenant, provider, err)
 		}
@@ -270,7 +342,29 @@ WHERE l.tenant_id = $1 AND l.id = $2 AND l.capability = $3 AND l.intent_hash = $
 	if consumed {
 		return nil
 	}
-	return b.classifyRefusal(ctx, tenant, leaseID, capability, intentHash)
+	rerr := b.classifyRefusal(ctx, tenant, leaseID, capability, intentHash)
+	b.emitFailure(ctx, tenant, "lease.consume", refusalClass(rerr), map[string]string{
+		"capability": capability, "lease": leaseID,
+	})
+	return rerr
+}
+
+// refusalClass maps typed consume refusals to receipt classes.
+func refusalClass(err error) string {
+	switch {
+	case errors.Is(err, ErrLeaseNotFound):
+		return "not_found"
+	case errors.Is(err, ErrLeaseExpired):
+		return "expired"
+	case errors.Is(err, ErrLeaseConsumed):
+		return "consumed"
+	case errors.Is(err, ErrLeaseMismatch):
+		return "mismatch"
+	case errors.Is(err, ErrLeaseSuperseded):
+		return "superseded"
+	default:
+		return "refused"
+	}
 }
 
 // Revoke marks a credential dead and retires its generation: future

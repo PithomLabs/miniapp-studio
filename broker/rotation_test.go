@@ -5,8 +5,11 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
+
+	"github.com/PithomLabs/miniapp-studio/receipts"
 	"time"
 )
 
@@ -105,5 +108,153 @@ func TestHTTPExchangerRotationParse(t *testing.T) {
 	ex3 := mk(`{"error":"invalid_grant"}`)
 	if _, _, _, err := ex3.Exchange(context.Background(), "prov", "dead"); !errors.Is(err, ErrInvalidGrant) {
 		t.Fatalf("invalid_grant err = %v", err)
+	}
+}
+
+// casRaceExchanger deterministically interleaves two Mints
+// presenting the same refresh: the first blocks mid-exchange
+// while the second completes a rotation; the first's
+// finalize must then lose the CAS (superseded), never
+// overwrite the winner's rotation.
+type casRaceExchanger struct {
+	mu      sync.Mutex
+	calls   int
+	current string
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (e *casRaceExchanger) Exchange(_ context.Context, _, refresh string) (string, time.Duration, string, error) {
+	e.mu.Lock()
+	e.calls++
+	n := e.calls
+	e.mu.Unlock()
+	switch {
+	case n == 1 && refresh == "refresh-1":
+		e.once.Do(func() { close(e.entered) })
+		<-e.release
+		return "access-A", time.Hour, "refresh-A2", nil
+	case refresh == "refresh-1":
+		e.mu.Lock()
+		e.current = "refresh-B2"
+		e.mu.Unlock()
+		return "access-B", time.Hour, "refresh-B2", nil
+	case refresh == "refresh-B2":
+		return "access-C", time.Hour, "", nil
+	default:
+		return "", 0, "", ErrInvalidGrant
+	}
+}
+
+// TestBrokerRotationCASPins pins G2-05a: concurrent rotation
+// finalize is CAS-guarded on the presented ciphertext.
+func TestBrokerRotationCASPins(t *testing.T) {
+	ex := &casRaceExchanger{current: "refresh-1", entered: make(chan struct{}), release: make(chan struct{})}
+	b, _ := testBroker(t, ex)
+	ctx := context.Background()
+	if err := b.Enroll(ctx, "tenant-rot", "prov", []byte("refresh-1")); err != nil {
+		t.Fatal(err)
+	}
+	errCh := make(chan error, 1)
+	go func() {
+		_, _, _, err := b.Mint(ctx, "tenant-rot", "prov", "cap", intentFor("raceA"), time.Minute, true)
+		errCh <- err
+	}()
+	<-ex.entered
+	// B completes first and rotates the stored refresh.
+	leaseB, accessB, _, err := b.Mint(ctx, "tenant-rot", "prov", "cap", intentFor("raceB"), time.Minute, true)
+	if err != nil || accessB != "access-B" {
+		t.Fatalf("mint B: access=%q err=%v", accessB, err)
+	}
+	close(ex.release)
+	if err := <-errCh; !errors.Is(err, ErrCredentialSuperseded) {
+		t.Fatalf("racing mint A err = %v, want ErrCredentialSuperseded (CAS loss)", err)
+	}
+	// Winner's lease still consumes; next Mint presents the
+	// winner's rotation (refresh-B2), never the loser's.
+	if err := b.Consume(ctx, "tenant-rot", leaseB, "cap", intentFor("raceB")); err != nil {
+		t.Fatalf("consume winner lease: %v", err)
+	}
+	if _, _, _, err := b.Mint(ctx, "tenant-rot", "prov", "cap", intentFor("raceC"), time.Minute, true); err != nil {
+		t.Fatalf("mint C with winner rotation: %v", err)
+	}
+}
+
+// TestBrokerReceiptAttributionAndFailures pins G2-05b:
+// principal-threaded AuthorityID on success receipts and
+// class-only failure receipts for mint/consume refusals.
+func TestBrokerReceiptAttributionAndFailures(t *testing.T) {
+	ex := &fakeExchanger{wantRefresh: "refresh-attr", access: "access-attr", ttl: time.Hour}
+	b, owner := testBroker(t, ex)
+	ctx := context.Background()
+	b.WithEmitter(receipts.New(b.db))
+	if err := b.Enroll(ctx, "tenant-em-3", "prov", []byte("refresh-attr")); err != nil {
+		t.Fatal(err)
+	}
+	actx := WithPrincipal(ctx, "alice")
+	leaseID, _, _, err := b.Mint(actx, "tenant-em-3", "prov", "cap", intentFor("attr1"), time.Minute, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Consume(actx, "tenant-em-3", leaseID, "cap", intentFor("attr1")); err != nil {
+		t.Fatal(err)
+	}
+	// Failure receipts: unenrolled provider (load) + wrong-intent consume.
+	bctx := WithPrincipal(ctx, "bob")
+	if _, _, _, err := b.Mint(bctx, "tenant-em-3", "prov2", "cap", intentFor("attr2"), time.Minute, true); err == nil {
+		t.Fatal("unenrolled mint accepted")
+	}
+	lease2, _, _, err := b.Mint(actx, "tenant-em-3", "prov", "cap", intentFor("attr3"), time.Minute, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Consume(actx, "tenant-em-3", lease2, "cap", intentFor("wrong")); err == nil {
+		t.Fatal("wrong-intent consume accepted")
+	}
+
+	rows, err := owner.Query(ctx, `SELECT action, outcome, authority_id, details::text FROM app.audit_events WHERE tenant_id = 'tenant-em-3' ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var dump strings.Builder
+	type rec struct{ action, outcome, authority, details string }
+	var recs []rec
+	for rows.Next() {
+		var r rec
+		if err := rows.Scan(&r.action, &r.outcome, &r.authority, &r.details); err != nil {
+			t.Fatal(err)
+		}
+		recs = append(recs, r)
+		dump.WriteString(r.details)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	find := func(action, outcome, authority, substr string) bool {
+		for _, r := range recs {
+			if r.action == action && r.outcome == outcome && r.authority == authority && strings.Contains(r.details, substr) {
+				return true
+			}
+		}
+		return false
+	}
+	if !find("lease.minted", "ok", "alice", "attr-not-checked") && !find("lease.minted", "ok", "alice", "prov") {
+		t.Fatalf("minted receipt with alice attribution missing: %+v", recs)
+	}
+	if !find("lease.consumed", "ok", "alice", "prov") {
+		t.Fatalf("consumed receipt with alice attribution missing: %+v", recs)
+	}
+	if !find("lease.mint", "error", "bob", "not_found") {
+		t.Fatalf("mint failure receipt (bob/not_found) missing: %+v", recs)
+	}
+	if !find("lease.consume", "error", "alice", "mismatch") {
+		t.Fatalf("consume refusal receipt (alice/mismatch) missing: %+v", recs)
+	}
+	for _, leak := range []string{"refresh-attr", "access-attr"} {
+		if strings.Contains(dump.String(), leak) {
+			t.Fatalf("receipt details leaked %q", leak)
+		}
 	}
 }
