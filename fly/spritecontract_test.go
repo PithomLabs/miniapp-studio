@@ -183,8 +183,8 @@ func TestExecFileListerParsesOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 2 || files[0] != "a.txt" || files[1] != "b.txt" {
-		t.Fatalf("files = %v, want [a.txt b.txt]", files)
+	if len(files) != 2 || files[0] != "/home/a.txt" || files[1] != "/home/sub/b.txt" {
+		t.Fatalf("files = %v, want [/home/a.txt /home/sub/b.txt] (header-parsed full paths)", files)
 	}
 }
 
@@ -342,5 +342,79 @@ func TestExecLinkResolverParses(t *testing.T) {
 	}
 	if _, err := resolve(context.Background(), "spr-x", "/tmp/studio-cache/missing"); err == nil {
 		t.Fatal("empty readlink output accepted (must fail closed)")
+	}
+}
+
+// --- Prompt27 hardening: resolver output contract. Relative,
+// empty, or unclean resolver results are invalid output and must
+// fail closed as residue — never normalized into the cache.
+
+func TestValidResolvedPathContract(t *testing.T) {
+	good := []string{"/tmp/studio-cache/z", "/etc/passwd", "/a"}
+	for _, p := range good {
+		if !validResolvedPath(p) {
+			t.Fatalf("validResolvedPath(%q) = false, want true", p)
+		}
+	}
+	bad := []string{"", "relative/path", "../../tmp/studio-cache/z", "/tmp/studio-cache/./z", "/tmp//x", "tmp/studio-cache/z"}
+	for _, p := range bad {
+		if validResolvedPath(p) {
+			t.Fatalf("validResolvedPath(%q) = true, want false", p)
+		}
+	}
+}
+
+func TestRunTurnRelativeResolverOutputRejected(t *testing.T) {
+	cases := []struct {
+		name     string
+		resolved string
+	}{
+		{"relative escaping then folding", "../../tmp/studio-cache/z"},
+		{"relative plain", "tmp/studio-cache/z"},
+		{"empty", ""},
+		{"unclean dot segment", "/tmp/studio-cache/./z"},
+		{"unclean double slash", "/tmp//studio-cache/z"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ml := &memLister{files: map[string]bool{}}
+			prov := NewFakeLifecycleProvider()
+			lc := NewLifecycle(prov, DecisionAuthorizer{}, &MemoryRecorder{}, SystemClock{})
+			resolver := func(_ context.Context, _ string, _ string) (string, error) {
+				return tc.resolved, nil
+			}
+			rt := NewSpriteRuntime(lc, prov, ml.list, resolver)
+			spec := SpriteSpec{App: "demo", Tenant: "tenant-a"}
+			err := rt.RunTurn(context.Background(), spec, testTurnAuth(), func(_ context.Context, _ string, _ uint64) error {
+				ml.files["/tmp/studio-cache/link"] = true
+				return nil
+			})
+			if err == nil || !strings.Contains(err.Error(), "residue") {
+				t.Fatalf("resolved %q accepted (err=%v), want residue rejection", tc.resolved, err)
+			}
+		})
+	}
+}
+
+func TestRunTurnSymlinkChainEscape(t *testing.T) {
+	// link -> hop -> /etc/final: resolver returns the FINAL target
+	// (readlink -f semantics); chain must not launder the escape.
+	ml := &memLister{files: map[string]bool{}}
+	prov := NewFakeLifecycleProvider()
+	lc := NewLifecycle(prov, DecisionAuthorizer{}, &MemoryRecorder{}, SystemClock{})
+	resolver := func(_ context.Context, _ string, p string) (string, error) {
+		if p == "/tmp/studio-cache/link" {
+			return "/etc/final", nil
+		}
+		return p, nil
+	}
+	rt := NewSpriteRuntime(lc, prov, ml.list, resolver)
+	spec := SpriteSpec{App: "demo", Tenant: "tenant-a"}
+	err := rt.RunTurn(context.Background(), spec, testTurnAuth(), func(_ context.Context, _ string, _ uint64) error {
+		ml.files["/tmp/studio-cache/link"] = true
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "residue") {
+		t.Fatalf("symlink chain escape not detected: %v", err)
 	}
 }

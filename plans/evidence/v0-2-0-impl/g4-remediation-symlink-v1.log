@@ -1,0 +1,63 @@
+# Prompt27 final symlink hardening — evidence v1
+
+Base: 1d806c5 (Prompt26 remediation stop). Trigger:
+adv_review_prompt27.md closes OBS-A/OBS-B; owner assessment
+downgrades symlink confinement to OPEN on one executed-evidence
+gap: a resolver returning a RELATIVE path
+(`../../tmp/studio-cache/z`) was folded by isCachePath's forced-
+absolute Clean into the permitted cache and accepted.
+
+## Root cause
+
+The residue check trusted resolver output shape: isCachePath
+normalizes any input to a forced-absolute clean path, so
+relative/empty/unclean resolver results could masquerade as
+in-cache. The shipped readlink -f resolver always returns
+absolute clean paths, but the exported seam validated nothing —
+a security boundary must check its resolver's contract, not
+trust every implementation. Companion gap (same inspection):
+ExecFileLister discarded ls -R directory headers (bare
+basenames, incomparable across dirs) and listed only /home, so
+cache-dir entries/symlinks outside /home were invisible.
+
+## Fix (fly/spritecontract.go only)
+
+- validResolvedPath: non-empty + path.IsAbs + already-clean
+  (p == path.Clean(p)). Residue loop now requires it in
+  addition to cache membership; relative/empty/unclean/error
+  all fail closed as residue -> fence+replace. No normalization
+  of resolver output into validity.
+- ExecFileLister: header-aware full-path parsing; lists /home
+  AND the default cache dir by default (roots parameterizable),
+  so cache-resident symlinks are actually inspected.
+- Docs honesty: LinkResolver contract + NewSpriteRuntime doc
+  state nil resolver = weaker lexical-only checking, NOT
+  symlink confinement; production requires a resolver.
+  Production callsites inspected: ZERO non-test NewSpriteRuntime
+  callsites exist in this repo today (grep-verified; tests pass
+  nil in test-only constructions). No production behavior change.
+
+## Tests (observed PASS)
+
+- TestValidResolvedPathContract (good/bad tables).
+- TestRunTurnRelativeResolverOutputRejected: relative-escape,
+  relative-plain, empty, unclean-dot, unclean-double-slash —
+  each executed and rejected as residue.
+- TestRunTurnSymlinkChainEscape: chain to /etc/final rejected.
+- Prior legs intact: inside-cache resolution accepted, escape
+  detected, resolver-error fail-closed, ExecLinkResolver parse
+  (now full-path expectations).
+- go test ./fly/ PASS; vet/gofmt clean.
+- task framework:check (once, final HEAD): EXIT 0 — manifest OK,
+  policy gates passed, kernel 203/54/7, sdk 29/0/0, runtime
+  63/262/6, t1 217/22/0, P7 249/0/3 (transcript
+  localgate-20261211T165046Z-p2471131), runtime PG18 -race green;
+  managed-container inventory EMPTY.
+
+## Status
+
+Symlink seam hardened at code+test level; pending narrow
+independent re-review (prompt28) covering only relative-output
+rejection, nil-resolver documentation/callsites, and OBS-A/B
+preservation. OBS-A/OBS-B untouched by this change. No push/
+PR/merge/G5/hosted ops.

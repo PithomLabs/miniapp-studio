@@ -112,6 +112,19 @@ type FileLister func(ctx context.Context, sprite string) ([]string, error)
 // NOT confinement (Prompt26): a symlink inside the cache dir
 // pointing outside must be detected by resolution. A resolver
 // error on a NEW path fails closed (treated as residue).
+//
+// Contract (Prompt27 hardening): a successful result MUST be a
+// non-empty, absolute, already-clean path. Relative, empty, or
+// unclean output is invalid resolver output and fails closed as
+// residue — the runtime never normalizes resolver output into
+// apparent validity. The shipped ExecLinkResolver (`readlink -f`)
+// always satisfies this contract.
+//
+// A nil LinkResolver explicitly selects WEAKER lexical-only
+// checking: it does NOT establish symlink confinement. Production
+// configurations requiring the Sprite isolation guarantee must
+// provide a resolver (there are currently no production
+// NewSpriteRuntime callsites in this repo; tests pass nil).
 type LinkResolver func(ctx context.Context, sprite, p string) (string, error)
 
 // ExecLinkResolver builds a LinkResolver over SpriteManager.Exec
@@ -134,20 +147,39 @@ func ExecLinkResolver(mgr SpriteManager) LinkResolver {
 }
 
 // ExecFileLister builds a FileLister over SpriteManager.Exec
-// (`ls -1R /home` fixed argv; output capped by the owned layer).
-func ExecFileLister(mgr SpriteManager) FileLister {
+// (`ls -1R <root>` fixed argv per root; output capped by the
+// owned layer). Directory headers are parsed into full paths so
+// entries are absolute and comparable across listings. With no
+// roots given it lists /home and the default cache dir — listing
+// only /home would make cache-dir symlinks and their targets
+// outside /home invisible to residue inspection.
+func ExecFileLister(mgr SpriteManager, roots ...string) FileLister {
+	if len(roots) == 0 {
+		roots = []string{"/home", DefaultSpriteCacheDir}
+	}
 	return func(ctx context.Context, sprite string) ([]string, error) {
-		res, err := mgr.Exec(ctx, sprite, []string{"ls", "-1R", "/home"})
-		if err != nil {
-			return nil, err
-		}
 		var out []string
-		for _, line := range strings.Split(string(res.Stdout), "\n") {
-			line = strings.TrimSpace(line)
-			if line == "" || strings.HasSuffix(line, ":") {
-				continue
+		for _, root := range roots {
+			res, err := mgr.Exec(ctx, sprite, []string{"ls", "-1R", root})
+			if err != nil {
+				return nil, err
 			}
-			out = append(out, line)
+			cur := ""
+			for _, line := range strings.Split(string(res.Stdout), "\n") {
+				line = strings.TrimSpace(line)
+				if line == "" {
+					continue
+				}
+				if strings.HasSuffix(line, ":") {
+					cur = strings.TrimSuffix(line, ":")
+					continue
+				}
+				if cur != "" {
+					out = append(out, path.Join(cur, line))
+				} else {
+					out = append(out, line)
+				}
+			}
 		}
 		sort.Strings(out)
 		return out, nil
@@ -171,6 +203,14 @@ type SpriteRuntime struct {
 // NewSpriteRuntime binds a Lifecycle (provider+authorizer+recorder
 // already configured), its provider (for egress policy application),
 // and an optional file lister.
+//
+// Resolver honesty (Prompt27): a nil resolver selects weaker
+// lexical-only confinement checking — cache-symlink escapes are
+// then NOT detected, and statelessness claims must not be read as
+// symlink confinement. Production configurations requiring the
+// Sprite isolation guarantee must pass a LinkResolver (see
+// ExecLinkResolver); no production callsites exist in this repo
+// today (tests only), recorded in the G4 remediation evidence.
 func NewSpriteRuntime(lc *Lifecycle, provider LifecycleProvider, lister FileLister, resolver LinkResolver) *SpriteRuntime {
 	if lc == nil {
 		return nil
@@ -336,7 +376,11 @@ func (r *SpriteRuntime) RunTurn(ctx context.Context, spec SpriteSpec, auth TurnA
 				violating := !isCachePath(f, spec.cacheDir())
 				if !violating && r.resolver != nil {
 					resolved, rerr := r.resolver(ictx, sprite, f)
-					if rerr != nil || !isCachePath(resolved, spec.cacheDir()) {
+					// Resolver contract: output must be non-empty,
+					// absolute, and already clean. Relative/empty/
+					// unclean output is invalid — never normalized
+					// into apparent validity (Prompt27).
+					if rerr != nil || !validResolvedPath(resolved) || !isCachePath(resolved, spec.cacheDir()) {
 						violating = true
 					}
 				}
@@ -448,6 +492,12 @@ func stringSet(xs []string) map[string]bool {
 		m[x] = true
 	}
 	return m
+}
+
+// validResolvedPath enforces the LinkResolver output contract:
+// non-empty, absolute, and clean (path.Clean is identity).
+func validResolvedPath(p string) bool {
+	return p != "" && path.IsAbs(p) && p == path.Clean(p)
 }
 
 func isCachePath(f, cacheDir string) bool {
