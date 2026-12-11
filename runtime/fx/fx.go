@@ -182,6 +182,9 @@ func Execute[Req, Resp any](ctx context.Context, d *Driver, conn *Conn, call Cal
 	if err := checkDecl(call); err != nil {
 		return zero, err
 	}
+	if err := checkCapID(call); err != nil {
+		return zero, err
+	}
 	op := minirun.Key{Tenant: call.Tenant, Namespace: call.Op, Key: call.Key}
 	spec := minirun.EffectSpec{Op: op, Perm: call.Perm, Actor: call.Actor, Lease: d.Lease}
 	// Provider limits BEFORE any journal mutation (exhaustion
@@ -726,6 +729,27 @@ func checkUses[Req, Resp any](call Call[Req, Resp]) error {
 		}
 	}
 	return fmt.Errorf("fx: capability %q not in Uses (fail-closed)", want)
+}
+
+// checkCapID enforces P12-M2 identity consistency at the entry
+// boundary (with checkUses/checkDecl, before any journal or
+// dispatch mutation): call.Cap.Ref().ID is the canonical
+// capability identity; a separately-carried CapID, when present,
+// must equal it — two competing authorities are refused. Empty
+// CapID passes unchanged (legacy unframed-envelope and
+// bare-driver compatibility: envelopeResponse keeps consuming
+// CapID exactly as before, and replay fallbacks are untouched).
+func checkCapID[Req, Resp any](call Call[Req, Resp]) error {
+	if call.CapID == "" {
+		return nil
+	}
+	if call.Cap == nil {
+		return fmt.Errorf("fx: CapID %q set without a capability (fail-closed)", call.CapID)
+	}
+	if want := call.Cap.Ref().ID; call.CapID != want {
+		return fmt.Errorf("fx: CapID %q does not match capability Ref ID %q (fail-closed)", call.CapID, want)
+	}
+	return nil
 }
 
 // checkDecl enforces declaration binding: the capability must be

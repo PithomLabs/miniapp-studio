@@ -699,3 +699,48 @@ WHERE tenant = 'ten1'`).Scan(&n); err != nil {
 		t.Fatalf("provider calls = %d", cap.calls)
 	}
 }
+
+// TestCapIDMismatchRefusedAtEntry pins P12-M2: a CapID that
+// disagrees with the canonical call.Cap.Ref().ID fails closed
+// at the Execute entry boundary — before any journal or
+// dispatch mutation and with zero provider contact. Matching
+// CapID executes normally; empty CapID (legacy/bare-driver
+// envelope path) is unchanged (covered by every drvWorld.call
+// user, which leaves CapID empty).
+func TestCapIDMismatchRefusedAtEntry(t *testing.T) {
+	w := newDrvWorld(t)
+	w.grant(t)
+	ctx := context.Background()
+
+	bad := &scriptCap{id: "fx.test"}
+	call := w.call(bad, testEffectID(t, "capid-mismatch"))
+	call.CapID = "bogus.cap"
+	if _, err := Execute(ctx, w.driver, w.conn, call); err == nil ||
+		!strings.Contains(err.Error(), "does not match") {
+		t.Fatalf("mismatched CapID accepted: err = %v", err)
+	}
+	if bad.calls != 0 {
+		t.Fatalf("provider calls = %d (must be 0)", bad.calls)
+	}
+	jk := journal.Key{Tenant: call.Tenant, Namespace: call.Op, Key: call.Key}
+	if _, lerr := w.stores.Journal.Lookup(ctx, jk); !errors.Is(lerr, journal.ErrNoEffect) {
+		t.Fatalf("journal lookup err = %v (entry refusal must not mutate journal)", lerr)
+	}
+	rec, derr := LoadDispatch(ctx, w.pool, call.Tenant, call.Op, call.Key)
+	if derr != nil {
+		t.Fatal(derr)
+	}
+	if rec.State != DispatchNotDispatched {
+		t.Fatalf("dispatch state = %s (entry refusal must not claim)", rec.State)
+	}
+
+	good := &scriptCap{id: "fx.test"}
+	call = w.call(good, testEffectID(t, "capid-match"))
+	call.CapID = "fx.test"
+	if _, err := Execute(ctx, w.driver, w.conn, call); err != nil {
+		t.Fatalf("matching CapID refused: %v", err)
+	}
+	if good.calls != 1 {
+		t.Fatalf("provider calls = %d, want 1", good.calls)
+	}
+}
