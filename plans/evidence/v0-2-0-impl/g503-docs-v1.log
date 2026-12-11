@@ -1,0 +1,72 @@
+# G5-03 documentation REPLACE batch — evidence v1
+
+Base: fb08b0b (G5-02). Method: per-document stale-claim audit
+(grep + read), targeted replacements only where claims were
+actually stale; instruction-drift guard as regression proof.
+
+## README.md (rewritten where stale)
+- Opening posture replaced: legacy "multi-tenant operating
+  platform / durable Studio conversation / customer value"
+  framing -> framework+toolchain+conformance posture with
+  current milestone status. (First draft used banned tokens
+  "Builder"/"agent gateway" in negation; instruction-drift
+  guard caught it — reworded, guard green.)
+- Limitations: Neon-binding requirement -> local-first Docker
+  PG18 statement (was contradicting the page's own local-first
+  testing note).
+- Prerequisites: Neon account demoted to hosted-legs-only;
+  Docker now stated for local pipelines.
+- Quickstart: DB path now starts `task dev:test` (local gate);
+  dev:setup marked hosted-leg preflight only.
+- Layout: fly/ row updated (lifecycle contracts + custody);
+  docs index gained api-v3-authoring, ex-traceability,
+  growth-gate-template, framework-contract entries.
+- Architecture/invariant sections verified already V3-aligned
+  (unchanged).
+
+## Verified aligned — no edits needed (recorded honestly)
+- AGENTS_GUIDELINES §2 (locked architecture) and §8.3 (PG18-only
+  baseline, PG19 deferred): already V3-accurate.
+- AGENTS_PROTOCOL.md: no PG19/5434/legacy-plane claims found.
+- docs/dev-contract.md: no PG19/5434 lane claims found.
+- SKILLS.md (root): single MCP mention is a caution ("do not
+  invent an MCP tool") — accurate; no stale claims found.
+- Instruction-drift guard (scripts/instruction_drift_test.go)
+  green over the whole set post-edit (`task dev:test:scripts` PASS).
+
+## Stale skill prose rewritten
+- skills-author/SKILL.md: retired `task vision:skills:lint`
+  procedure replaced with the real generation contract
+  (`task skills:gen` + `skills:check`, generated block/digest
+  never hand-edited); MCP-tool naming replaced with
+  existing-repo-commands rule; framework_min documented as
+  legacy retained field.
+- studio-agent-worker/SKILL.md: full procedure rewrite —
+  retired agent_claim_next/submit/cancel MCP cycle replaced
+  with the current prompt-file + worktree + evidence +
+  focused-commit workflow; hard rules (domain boundary,
+  secrets, stale-instruction fencing) carried over adapted.
+  skill.json description updated to match. Generated bindings
+  regenerated (`task skills:gen`: 3 files).
+
+## TB policy v2 draft (approval track, not enacted)
+- docs/architecture/technology-boundary-policy-v2-DRAFT.md:
+  v1 structure retained; six evidence-backed amendments
+  (PG18-only standardization, forced-RLS/Managed exclusion,
+  R-TB7-1 pool discipline, EX registry companion, machines
+  fence G4 extensions, runtime dependency record). Header and
+  approval block state DRAFT/not enforceable until owner
+  approval; policy:check continues enforcing v1 gates.
+
+## Tests (observed PASS)
+
+- task dev:test:scripts PASS (instruction drift green).
+- task skills:check PASS (no drift after regen).
+- No code changes in this batch (docs + 2 skill prose files +
+  1 skill.json description) — suites beyond scripts not rerun
+  per risk-based discipline; full gate at G5 acceptance.
+
+## Status
+
+G5-03 COMPLETE as scoped batch. capability.md full alignment
+remains G5-06 (next phase).

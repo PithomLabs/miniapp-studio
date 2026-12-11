@@ -10,11 +10,11 @@
   "budget_minor": 0,
   "capabilities": [],
   "classes": [],
-  "description": "Claim, execute, and submit one bounded Studio assignment through the local-agent MCP tools.",
+  "description": "Execute one bounded Studio assignment from its prompt file: implement, test, evidence, commit locally, report to the owner.",
   "framework_min": "mcp-framework/1",
   "generated": {
     "catalog_digest": "0736ae8730acc5ff289f6701769900cf60ff6ac06745764049675077e56992a3",
-    "content_sha256": "66d6f940ac2b215f8c9b30049c625610b84eab989b83174d1f263235c8e0985d",
+    "content_sha256": "6c7ab6880e37895f1f24bbe3a9161d0f7faff6afda3f2c099e42ec70128e46e4",
     "policy_ids": [],
     "registry_digest": "70925527926ebb1b601dabf63ce0f5db359b5f9e486575bf9a3d42e08bffc4b2"
   },
