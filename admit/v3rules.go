@@ -174,21 +174,31 @@ func checkV3Registration(m Manifest, r *V3Registration, declared map[string]bool
 			emit("v3/capability-ref", fmt.Sprintf("Uses %q not declared in the analyzed files", u), "declare the capability or drop it from Uses")
 		}
 	}
-	// R6: Effect site → Uses membership (identifier refs only;
-	// dynamic refs are runtime-rejected per §11.4).
+	// R6: Effect site → Uses membership (identifier refs only).
+	// G3-07: statically unprovable site/capability references are
+	// now denied at admission (previously deferred to runtime
+	// rejection per §11.4 — defense in depth: admission is the
+	// earliest authoritative boundary that can prove identity).
 	if r.HandlerBody != nil {
 		for _, sc := range scanV3Sites(r.HandlerBody, r.Qualifier) {
-			if sc.Verb == "Effect" && sc.CapRef != "" {
-				found := false
-				for _, u := range r.Uses {
-					if u == sc.CapRef {
-						found = true
-						break
+			if sc.Verb == "Effect" {
+				if sc.CapRef == "" {
+					emit("v3/site-uses", "Effect site capability reference is not a provable identifier", "pass the declared capability identifier directly (dynamic refs cannot be admitted)")
+				} else {
+					found := false
+					for _, u := range r.Uses {
+						if u == sc.CapRef {
+							found = true
+							break
+						}
+					}
+					if !found {
+						emit("v3/site-uses", fmt.Sprintf("Effect site uses %q outside Uses", sc.CapRef), "declare the capability in Uses or remove the call")
 					}
 				}
-				if !found {
-					emit("v3/site-uses", fmt.Sprintf("Effect site uses %q outside Uses", sc.CapRef), "declare the capability in Uses or remove the call")
-				}
+			}
+			if (sc.Verb == "Effect" || sc.Verb == "Load") && sc.Site == "" {
+				emit("v3/site-uses", sc.Verb+" site name is not a provable literal", "name sites with Site(\"...\") literals so admission can pin identity")
 			}
 		}
 	}

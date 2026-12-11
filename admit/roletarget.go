@@ -1,6 +1,13 @@
 package admit
 
-import "fmt"
+import (
+	"fmt"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
 
 // G3-03 role/target admission (EX-08 + EX-13): every classified
 // workflow declares its numbered application role and workload
@@ -72,6 +79,64 @@ func RoleTargetAllowed(role, target string, isolated bool) bool {
 		return target == TargetMachine
 	}
 	return false
+}
+
+// dbAuthorityImports are import path prefixes that confer database
+// authority. Files bound to authority-free roles (2a, ui-edge) may
+// not import them (EX-13 source-level complement to the manifest
+// declaration checks).
+var dbAuthorityImports = []string{
+	"database/sql",
+	"github.com/jackc/pgx",
+	"github.com/PithomLabs/miniapp-studio/dbenv",
+	"github.com/PithomLabs/miniapp-studio/broker",
+	"github.com/PithomLabs/miniapp-studio/t1/durable",
+	"github.com/PithomLabs/miniapp-studio/kernel/pgstore",
+}
+
+// checkRoleSourceImports denies database-authority imports in files
+// bound (by workflow Files globs) to authority-free roles. Files
+// bound to no workflow, or to 2b workflows, are unaffected (2a files
+// also bound to a 2b workflow glob are the author's declared
+// overlap — the 2a declaration still governs its own files).
+func checkRoleSourceImports(m Manifest, srcDir string, files []string) []Finding {
+	var out []Finding
+	for i := range m.Workflows {
+		w := &m.Workflows[i]
+		if w.Role != Role2a && w.Role != RoleUIEdge {
+			continue
+		}
+		for _, rel := range files {
+			bound := len(w.Files) == 0
+			for _, pat := range w.Files {
+				if matchGlob(pat, rel) {
+					bound = true
+					break
+				}
+			}
+			if !bound {
+				continue
+			}
+			fset := token.NewFileSet()
+			f, err := parser.ParseFile(fset, filepath.Join(srcDir, filepath.FromSlash(rel)), nil, parser.ImportsOnly)
+			if err != nil {
+				continue // parse failures surface in the main checks
+			}
+			for _, imp := range f.Imports {
+				path, _ := strconv.Unquote(imp.Path.Value)
+				for _, bad := range dbAuthorityImports {
+					if path == bad || strings.HasPrefix(path, bad+"/") {
+						pos := fset.Position(imp.Pos())
+						out = append(out, Finding{File: rel, Line: pos.Line, Rule: "v3/role-db",
+							Message: fmt.Sprintf("role %s workflow %q file imports database authority %q (EX-13)", w.Role, w.ID, path),
+							Fix:     "Role " + w.Role + " holds no DB authority; move durable access to a 2b workflow"})
+						break
+					}
+				}
+			}
+		}
+	}
+	return out
 }
 
 func checkRoleTarget(m Manifest) []Finding {

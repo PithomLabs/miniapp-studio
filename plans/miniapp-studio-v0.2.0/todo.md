@@ -159,7 +159,7 @@ Verdict: V3 adopted; G0 done; G1-01..11 + F1–F10 + R-05 LANDED; G2-01 + R-01/R
 - [ ] V0-G3-04 CI meta-tests + divergence fixture [agent] — V3 NEW (policy meta-tests exist; no EX registry to bind yet).
 - [ ] V0-G3-05 Provenance + tightening semantics [agent] — foundations landed (admit digest/verify, t1 evidence); tightening classes + admission record wiring remain.
 - [ ] V0-G3-06 Conformance suites [agent] — V3 NEW (restart/fencing/residue/egress/rotation/upgrade batteries; per-package tests only today).
-- [ ] V0-G3-07 API v3 agent-authoring enforcement [agent] — V3 NEW (scaffold, extraction, static rules, derived-vs-miniapp.json, snapshot binding, runtime split, malformed/dynamic fail-closed).
+- [x] V0-G3-07 API v3 agent-authoring enforcement [agent] — LANDED (existing extraction/rules/derived/Verify surface hardened: dot-import SDK denial v3/registration, dynamic Effect-site ref denial v3/site-uses, role-2a/ui-edge DB import ban v3/role-db; fixtures fail-v3-dotimport/fail-v3-dynamic-site/fail-role2a-db; templates/class-a compile proof vs retained SDK; contract doc docs/architecture/api-v3-authoring.md with per-negative layer mapping; evidence g307-authoring-v1.log; admit suite PASS).
 - [ ] V0-G3-08 Capability catalog/conformance [agent] — V3 NEW (eight-area inventory, descriptors, ID/version/role/target/EX/effect/lifecycle validation, unknown fail-closed, no duplicate registry).
 - [ ] V0-G3-09 Framework contract manifest + public-surface freeze [agent] — V3 NEW (framework-contract/v0.2.0.json, snapshots, `task framework:check`, drift-failure proof).
 - [ ] V0-G3-10 Growth Gate + drift meta-tests [agent] — V3 NEW (eight-criterion template, ADR/approval path, negative divergence tests; governance, not a policy engine).

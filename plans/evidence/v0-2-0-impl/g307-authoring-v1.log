@@ -1,0 +1,61 @@
+# G3-07 API v3 authoring enforcement — evidence v1
+
+Base: f7105f2 (G3-03). Plan: prompt20_plan_g3.md (DAG step 3).
+
+## Gap analysis (source-verified before coding)
+
+Existing surface was already deep: import-aware extraction
+(v3register.go), 12 rule families (v3rules.go: permission,
+logicalkey, unkeyed, version, capability-ref, site-uses, classa,
+batch-source, signal, flow-handler, class-manifest, registration),
+derived-vs-manifest comparison (derived.go), snapshot Verify,
+runtime-policy reader (admit/policy.go, rule v3/tx-policy).
+Three concrete gaps vs Prompt20 §3 G3-07 remained:
+
+1. Dynamic Effect-site capability/site references produced
+   CapRef=""/Site="" and were silently skipped at admission
+   (deferred to runtime §11.4). Now denied at admission.
+2. Dot-imported SDK made registrations invisible to extraction
+   (relied on derived mismatch as indirect backstop). Now an
+   explicit located v3/registration finding.
+3. No source-level Role-2a/ui-edge DB-authority ban (manifest
+   declaration rules existed post-G3-03; files could still import
+   database/sql unnoticed). Now v3/role-db import scan over
+   workflow-bound files.
+
+## Delivered
+
+- admit/v3register.go: sdkDotImported detection in extractV3 —
+  unqualified Query/Command/Job/Batch/Flow calls under a dot
+  import emit v3/registration denial.
+- admit/v3rules.go R6: Effect sites with non-identifier capability
+  refs or non-literal site names (Effect/Load) emit v3/site-uses
+  dynamic-ref findings; membership check retained.
+- admit/roletarget.go checkRoleSourceImports: parser.ImportsOnly
+  scan of files glob-bound to 2a/ui-edge workflows; database/sql,
+  pgx, dbenv, broker, t1/durable, kernel/pgstore imports denied
+  with file:line (rule v3/role-db). Wired in CheckEx.
+- Fixtures: fail-v3-dotimport (pass-v3 copy, dot import),
+  fail-v3-dynamic-site (site-uses copy, pickCap() dynamic ref),
+  fail-role2a-db (2a workflow + database/sql import).
+- TestTemplateClassACompilesAgainstSDK: templates/class-a copied
+  to temp, placeholder replace substituted with this checkout's
+  sdk/, go directive from sdk/go.mod, real `go build` offline.
+- docs/architecture/api-v3-authoring.md: discovery/scaffold
+  contract + static/admission/runtime responsibility table mapping
+  every Prompt20 negative to its layer and proof. Grant-less
+  declaration is honestly runtime-layer (fx mint gate); uncertain-
+  op bypass residual beyond site verbs stated, not concealed.
+
+## Tests (observed PASS)
+
+- TestV3DotImportDenied, TestV3DynamicSiteRefDenied,
+  TestRole2aDBImportDenied, TestTemplateClassACompilesAgainstSDK.
+- Full admit suite PASS (11.4s) — no regression on existing
+  fixtures from R6/dot-import changes.
+- go vet admit clean; gofmt clean.
+
+## Status
+
+G3-07 COMPLETE. Catalog-binding negative (row 14) strengthens with
+G3-08 catalog digests; runtime grant layer unchanged from G2-08.

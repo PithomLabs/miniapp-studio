@@ -314,6 +314,7 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 	// G3-03 role/target (EX-08/EX-13) runs just before substrate so
 	// its findings precede substrate's deliberately-last block.
 	out = append(out, checkRoleTarget(m)...)
+	out = append(out, checkRoleSourceImports(m, srcDir, files)...)
 	out = append(out, checkSubstrate(m, srcDir)...)
 	return out, nil
 }
