@@ -13,7 +13,7 @@
     "catalog_digest": "0736ae8730acc5ff289f6701769900cf60ff6ac06745764049675077e56992a3",
     "content_sha256": "34e5d750049b586cc425f93722350c76a9a8597750bad0b67d658d9d5f5c264b",
     "policy_ids": [],
-    "registry_digest": "3ccbf727a2f2a8fdc8e07d9b58d3df315912d9b6075d5f9658dae01913fca631"
+    "registry_digest": "70925527926ebb1b601dabf63ce0f5db359b5f9e486575bf9a3d42e08bffc4b2"
   },
   "inputs": [
     "plan acceptance scenarios"

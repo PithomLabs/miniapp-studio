@@ -14,13 +14,13 @@
   "framework_min": "mcp-framework/1",
   "generated": {
     "catalog_digest": "0736ae8730acc5ff289f6701769900cf60ff6ac06745764049675077e56992a3",
-    "content_sha256": "6079f1ee0e864620f9fe971ed16d23fe5ce06ae65a592362ed0b25a6deca68f4",
+    "content_sha256": "30df855b0648f713ecb76ff246f44087782de37f1f3570efa485ee22be88d833",
     "policy_ids": [
       "EX-10",
       "EX-11",
       "EX-12"
     ],
-    "registry_digest": "3ccbf727a2f2a8fdc8e07d9b58d3df315912d9b6075d5f9658dae01913fca631"
+    "registry_digest": "70925527926ebb1b601dabf63ce0f5db359b5f9e486575bf9a3d42e08bffc4b2"
   },
   "inputs": [
     "failing test output"

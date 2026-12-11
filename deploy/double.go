@@ -147,12 +147,19 @@ func (d *SpriteDouble) ListDir(_ context.Context, path string) ([]string, error)
 	var names []string
 	for f := range d.Files {
 		rest, ok := strings.CutPrefix(f, prefix)
-		if !ok || strings.Contains(rest, "/") {
+		if !ok {
 			continue
 		}
-		if !seen[rest] {
-			seen[rest] = true
-			names = append(names, rest)
+		// Immediate children only — but names include subdirectory
+		// prefixes (like real ls/ReadDir), not just files: walkers
+		// distinguish via DigestFile success.
+		name := rest
+		if i := strings.Index(rest, "/"); i >= 0 {
+			name = rest[:i]
+		}
+		if !seen[name] {
+			seen[name] = true
+			names = append(names, name)
 		}
 	}
 	sort.Strings(names)

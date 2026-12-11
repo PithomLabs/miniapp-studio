@@ -402,23 +402,23 @@
         "XII"
       ],
       "severity": "high",
-      "guarantee": "bounded",
+      "guarantee": "detected",
       "enforced": true,
-      "gap": "Bounded drain and container-lifecycle cleanup are enforced locally; full teardown/decommission proof (re-list absent) is G4-06 work.",
-      "follow_up": "G4-06",
       "enforcement": {
         "layer": "runtime",
-        "mechanism": "t1/lifecycle/lifecycle.go",
-        "symbol": "OnDrain"
+        "mechanism": "deploy/teardown.go",
+        "symbol": "Teardown"
       },
       "negative_tests": [
         "t1/lifecycle/lifecycle_test.go#TestLifecycle_DrainBounded",
-        "t1/lifecycle/lifecycle_test.go#TestLifecycle_Drain"
+        "t1/lifecycle/lifecycle_test.go#TestLifecycle_Drain",
+        "deploy/teardown_test.go#TestTeardownDestructionProofRefusesResidue",
+        "deploy/teardown_test.go#TestTeardownPartialFailureResumes"
       ],
       "skill_refs": [
         "miniapp.test.diagnose"
       ],
-      "remediation": "Drain in order (stop intake, stop runners boundedly, close pools) and verify absence before reuse; failed cleanup blocks reuse.",
+      "remediation": "Decommission in exact order: stop service, tear down workload, sweep orphan machines, remove current, delete release trees, PROVE absence by re-listing, retain the teardown receipt (records only, never secrets). Partial failures resume idempotently.",
       "exception_owner": "studio-owner",
       "rollout": "block-new"
     },

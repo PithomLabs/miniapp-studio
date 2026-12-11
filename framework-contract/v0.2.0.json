@@ -2,7 +2,7 @@
   "schema": 1,
   "kind": "release-contract-candidate",
   "release": "v0.2.0-candidate",
-  "source_commit": "28c752966dbf145e65bbb5fbe5d9f32fed1021d1",
+  "source_commit": "ea7048d1b77914afa9e11865896c10b6fac9cd81",
   "modules": [
     {
       "path": "github.com/PithomLabs/miniapp-studio",
@@ -101,10 +101,10 @@
   "digests": {
     "catalog": "sha256:0736ae8730acc5ff289f6701769900cf60ff6ac06745764049675077e56992a3",
     "conformance": "sha256:7b23d9f6be786b7e5a471ad90976a9418fe57e6a4a4e9bbce742e0f6a435de98",
-    "ex_registry": "sha256:3ccbf727a2f2a8fdc8e07d9b58d3df315912d9b6075d5f9658dae01913fca631",
+    "ex_registry": "sha256:70925527926ebb1b601dabf63ce0f5db359b5f9e486575bf9a3d42e08bffc4b2",
     "framework_taskfile": "sha256:fe881fc348d750b69a0f9fcd5e0f0dcc716fce80a434ba89a7991fb9dd3b2c76",
     "policy_exports": "sha256:53b3ca0f1c90e471c268e3094818dd67cc29db783a166de3c9f6e88506507d8a",
-    "traceability": "sha256:7a3c9f7fb9d22ba98eeb2ab9d94e406cf03d10425046a2821f85939110b21c84"
+    "traceability": "sha256:3531404deb2071f11050c19346be998064e2430228791904687f87f9b6a07482"
   },
   "skill_digests": {
     "intent.clarify": "30dda4472255a7810b59b441c7d236309f96c222ce7f1664fc6a879ad88c6403",
@@ -115,7 +115,7 @@
     "miniapp.scaffold": "af712d9fabe75a1fa3b5325df9ee6165b8837a7bfc53bca4aa5f8b90ae32145a",
     "miniapp.security.prepare": "bd331de689492c7128e847ed3829aed1a2087352718500e4f321bf81be097d02",
     "miniapp.test.author": "34e5d750049b586cc425f93722350c76a9a8597750bad0b67d658d9d5f5c264b",
-    "miniapp.test.diagnose": "6079f1ee0e864620f9fe971ed16d23fe5ce06ae65a592362ed0b25a6deca68f4",
+    "miniapp.test.diagnose": "30df855b0648f713ecb76ff246f44087782de37f1f3570efa485ee22be88d833",
     "plan.draft": "87bd9cc8639b52f8fa0da196325540f1d51d932aef26eaf40e04aae0f5dea1fe",
     "plan.explain": "53eca68eb11537ac130027368836e0a97dbdc1f762de6c2bcf3d06cd66c81550",
     "repo.investigate": "9877cdba9456d8133d7c05b4e178a98a58479d240eec8b77abab440f32d61f75",
@@ -158,5 +158,5 @@
     "build_record": "admit.BuildRecord (G3-05)",
     "tightening": "admit.ClassifyTightening (G3-05)"
   },
-  "digest": "sha256:af99c6c181ca4dce7dba591049e57cdea0c3a88b388bccaacda8c5d225cd9656"
+  "digest": "sha256:d1edfe73e470804056d15c301df80c04d7fc0b06e5e0a3ba14504570981a7300"
 }
