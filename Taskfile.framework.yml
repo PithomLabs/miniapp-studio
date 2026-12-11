@@ -1,0 +1,25 @@
+version: "3"
+
+# Composed framework contract gate (G3-09). framework:manifest is
+# this gate's manifest-integrity check (cmd/frameworkgen -check);
+# every other entry composes an existing canonical task — this file
+# duplicates no test logic and becomes a second policy engine under
+# no circumstances. Required check IDs are pinned in
+# policy.FrameworkManifestChecks; removing a composition line here
+# fails framework:manifest validation (G3-04 mutation, landed here).
+tasks:
+  check:
+    desc: composed framework contract gate (static + admission + policy + conformance + PG18 lanes)
+    cmds:
+      - go run ./cmd/frameworkgen -root . -check
+      - task dev:check
+      - task policy:check
+      - task kernel:check
+      - task kernel:test
+      - task sdk:offline
+      - task sdk:test
+      - task skills:check
+      - task runtime:test
+      - task t1:test
+      - task dev:test
+      - task runtime:test:db

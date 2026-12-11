@@ -1,0 +1,61 @@
+# G3-09 composition hardening (Prompt21 OBS-1/OBS-2) — evidence v1
+
+Base: 6525f88 (post-G3 checkpoint stop). Authority: owner
+instruction accepting Prompt21 APPROVE with this bounded
+pre-publication hardening. Scope: validator only — Taskfile,
+manifest, and all 12 required checks unchanged.
+
+## Defect (from adv_review_prompt21.md OBS-1/OBS-2)
+
+ValidateFrameworkManifest verified Taskfile composition by
+strings.Contains over the whole file: a comment containing a
+check token could mask a removed composition line (OBS-2), and
+the taskfile-removal mutation had only been inspected, never
+executed (OBS-1). The g309 evidence wording ("from manifest or
+Taskfile.framework.yml") was stronger than the executed proof.
+
+## Fix
+
+policy/frameworkmanifest.go:
+- ValidateFrameworkComposition(taskfile []byte) []string parses
+  the actual `cmds:` list items (indentation-aware; comments and
+  descriptions never count). Normalizes the frameworkgen
+  invocation to framework:manifest and `task X` / `- task: X`
+  forms to X. Fails closed on: missing mandated checks,
+  duplicates, unknown composition entries (strict set equality
+  with FrameworkManifestChecks — owner-approved strictness over
+  allow-extras), unparsable/absent cmds list.
+- ValidateFrameworkManifest now calls it on the real
+  Taskfile.framework.yml bytes instead of the substring scan.
+  Manifest digests unaffected (taskfile unchanged, still valid).
+
+## Executed mutations (new tests, this commit)
+
+TestFrameworkCompositionExecutedMutations:
+- valid 12-check composition -> clean
+- `- task policy:check` line deleted -> rejected, names the check
+- same deletion + token left in desc comment -> still rejected
+  (OBS-2 masking case executed)
+- duplicate entry -> rejected
+- unknown extra entry (`echo hi`) -> rejected
+- no cmds list -> rejected
+Plus pre-existing manifest-list mutations still green.
+
+## Gates (observed this session)
+
+- go test ./policy/ -run TestFramework: PASS (incl. shipped
+  manifest validation through the new parser against the real
+  Taskfile.framework.yml).
+- go test ./policy/ full: PASS; vet/gofmt clean.
+- task framework:check (once, post-fix): EXIT 0 —
+  framework:manifest OK; policy gates passed; kernel 203/54/7;
+  sdk 29/0/0; runtime 63/262/6; t1 217/22/0; P7 249/0/3
+  (transcript localgate-20261211T141203Z-p2295536);
+  runtime PG18 -race lane green (in composed run).
+- Managed-container inventory after gates: EMPTY.
+
+## Status
+
+OBS-1/OBS-2 remediated (evidence side); pending narrow
+independent re-review (prompt22). G3 acceptance (Prompt21
+APPROVE) otherwise stands. No push/merge authorized.

@@ -41,3 +41,9 @@ concept, STOP.
 - STOP before recording anything resembling an approval —
   agents request approvals; only the human ceremony grants
   them.
+
+<!-- generated:framework-bindings:start -->
+## Generated framework bindings (do not edit — regenerate with `task skills:gen`)
+
+No canonical EX policies cite this skill.
+<!-- generated:framework-bindings:end -->

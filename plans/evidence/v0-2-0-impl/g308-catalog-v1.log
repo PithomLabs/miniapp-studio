@@ -1,0 +1,59 @@
+# G3-08 Capability catalog — evidence v1
+
+Base: 466cdf5 (G3-07). Plan: prompt20_plan_g3.md (DAG step 4).
+
+## Home decision (revised by frozen contract)
+
+First attempted connector/catalog.go importing policy/ for the EX
+cross-check — rejected by the pre-existing frozen invariant
+TestConnectorStdlibOnly (connector/ Layer-2 purity, G1): non-test
+connector sources are stdlib-only. Catalog therefore lives in
+policy/ (policy/catalog.json + catalog.go), same layering logic as
+the EX registry: connector/ untouched, policy:check-family
+consumers import freely, no cycle (policy does not import
+connector/admit).
+
+## Delivered
+
+- policy/catalog.json schema v1: 19 entries across all eight areas
+  (Foundation 3, Database 2, Background execution 3, Security 3,
+  Infrastructure 2, Execution 2, Observability 2, DX 2), each with
+  stable ID, purpose, responsibility, implementation file#symbol,
+  owner package, roles, targets, EX policy IDs, LC stages, effect
+  class, lifecycle, tests, negative tests, status, evidence, card.
+- Supported (15): lifecycle-manager, typed-config, checked-pool,
+  migrations, river-runner, durable-dispatch, grant-evaluation,
+  credential-broker, connector-custody, fly-adapters (adapter-level;
+  G4 owns contracts), fx-effect-path, receipts, log-scrubbing,
+  scaffold-templates, admission-diagnostics. Every supported entry
+  resolves implementation + ≥1 negative test + ≥1 canonical EX ID
+  (machine-checked).
+- Deferred/unsupported (4), honest per O-05: execution.provider-
+  operations (zero prod Layer-2 impls; follow G6), background.
+  pubsub (no product; Growth Gate), foundation.actors (rejected
+  v0.2.0), security.crypto-block (deferred; broker KEK custody is
+  cataloged under credential-broker).
+- policy/catalog.go: embedded load, CatalogDigest (SHA-256 of file
+  bytes), ValidateCatalog fail-closed (vocabularies, ID uniqueness,
+  eight-area completeness, EX cross-check vs policy registry,
+  supported⇒impl+proof, deferred⇒gap+follow_up, FS resolution in
+  repo-root mode). Descriptor/Registry contracts untouched.
+- Ride-along fix: admit/roletarget.go deny-list now builds studio
+  import prefixes by concatenation (data strings, not imports) so
+  the dbenv production-import guard (TestNoProdDbenvImport) stays
+  exact for real imports; flagged by that guard this session.
+
+## Tests (observed PASS)
+
+- policy/catalog_test.go: shipped-valid (both modes, digest,
+  provider-operations deferred spot-check) + mutations rejected:
+  supported-without-proof, deferred-dressed-as-supported, unknown
+  EX ref, dangling implementation, whole area removed, deferred
+  without follow_up.
+- Full suites PASS: policy, connector (stdlib-only purity intact),
+  admit. go vet clean; gofmt clean.
+
+## Status
+
+G3-08 COMPLETE. Catalog digest binds into G3-09 manifest; Layer-2
+product capabilities remain G6/Growth-Gate territory by record design.

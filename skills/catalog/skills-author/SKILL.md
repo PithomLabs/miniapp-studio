@@ -45,3 +45,9 @@ with exactly two files: `skill.json` (schema below) and
 - STOP if the skill encodes business-domain concepts for
   Studio core — domain logic belongs in Miniapps
   (ADR-0017).
+
+<!-- generated:framework-bindings:start -->
+## Generated framework bindings (do not edit — regenerate with `task skills:gen`)
+
+No canonical EX policies cite this skill.
+<!-- generated:framework-bindings:end -->

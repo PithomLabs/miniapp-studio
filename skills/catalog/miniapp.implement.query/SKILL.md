@@ -34,3 +34,9 @@ license to reach into Studio internals.
 - STOP if the query needs writes — wrong class, re-plan.
 - STOP before caching across requests — Query has no
   durable state by construction.
+
+<!-- generated:framework-bindings:start -->
+## Generated framework bindings (do not edit — regenerate with `task skills:gen`)
+
+No canonical EX policies cite this skill.
+<!-- generated:framework-bindings:end -->

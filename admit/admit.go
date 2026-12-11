@@ -82,6 +82,15 @@ type WorkflowDecl struct {
 	// Database declares the database substrate; "neon" is the only
 	// supported value (TB6).
 	Database string `json:"database,omitempty"`
+	// Role and Target bind the workflow to the numbered application
+	// role and Fly target (G3-03, EX-08/EX-13): Role ∈ 2a|2b|ui-edge,
+	// Target ∈ sprite|machine|local. Required for classified
+	// workflows (A/B/C/D); combinations are matrix-checked by
+	// checkRoleTarget. IsolatedTask marks dispatch-isolated task
+	// execution, which binds to Sprite regardless of role (2a/2b).
+	Role         string `json:"role,omitempty"`
+	Target       string `json:"target,omitempty"`
+	IsolatedTask bool   `json:"isolated_task,omitempty"`
 }
 
 // Finding is one rails violation with its fix.
@@ -233,6 +242,9 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 			Message: fmt.Sprintf("manifest owner %q does not match tenant %q", m.Owner, o.Owner),
 			Fix:     "align the manifest owner with the calling tenant"})
 	}
+	// G3-01: the canonical EX policy registry must itself be valid;
+	// admission on a broken policy source of truth fails closed.
+	out = append(out, checkEXRegistry()...)
 	for i := range m.Workflows {
 		w := &m.Workflows[i]
 		switch w.Class {
@@ -299,6 +311,10 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 	// verdicts are binary (any finding rejects), so placement no longer
 	// affects outcomes, only finding order. Kept last deliberately:
 	// moving it would churn exact-assertion tests for zero verdict change.
+	// G3-03 role/target (EX-08/EX-13) runs just before substrate so
+	// its findings precede substrate's deliberately-last block.
+	out = append(out, checkRoleTarget(m)...)
+	out = append(out, checkRoleSourceImports(m, srcDir, files)...)
 	out = append(out, checkSubstrate(m, srcDir)...)
 	return out, nil
 }

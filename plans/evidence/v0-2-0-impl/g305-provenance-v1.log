@@ -1,0 +1,51 @@
+# G3-05 provenance + tightening — evidence v1
+
+Base: f305ef0 (G3-02). Plan: prompt20_plan_g3.md (DAG step 6).
+
+## Delivered
+
+- admit/provenance.go:
+  - BuildRecord {source identity, toolchain (runtime.Version()),
+    sorted module@version dependencies from debug.ReadBuildInfo} +
+    canonical digest.
+  - ArtifactIdentity {digest} with sha256:hex64 validation.
+  - AdmissionRecord {snapshot digest, framework contract identity
+    (admit/<AdmitVersion>+contract/<v>), EX registry version+digest,
+    catalog version+digest, verdict, validators, scenarios} with
+    canonical self-digest; ValidateAdmissionRecord recomputes and
+    binds expected snapshot — records are non-reusable across
+    different source bytes or mutated fields (tested).
+  - DeploymentProvenanceContract {artifact digest, config
+    version+digest, target ∈ sprite|machine|local, grant identity}
+    shape validation only — G4 owns deployment wiring, G6 hosted
+    proof; nothing here claims a deployment occurred.
+  - Wired into Verify: completed evaluations populate
+    Verdict.Admission (omitempty; early input-gate failures leave
+    it nil). No second verification authority — records derive from
+    the single Verify verdict.
+- admit/tightening.go: ClassifyTightening(old, new, grandfather[],
+  now) over EX registry snapshots implementing the documented
+  table: removed→revoke-stop; added→warn/block-new by rollout;
+  critical enforced-flip or guarantee downgrade→revoke-stop
+  (grandfather cannot waive); binding/test change→rebuild-required;
+  severity increase→block-new; unexpired grandfather→bounded-
+  grandfather; expired or zero-expiry grandfather→error (+block-
+  new), i.e. silent grandfathering is rejected outright.
+
+## Tests (observed PASS)
+
+- TestAdmissionRecordBinding: real Verify over pass-v3 fixture —
+  record digests match canonical policy/catalog digests, tamper
+  and cross-snapshot reuse both rejected, build record + deployment
+  contract shape legs.
+- TestTighteningClasses: removed/added-warn/added-enforced/
+  critical-flip-with-grandfather/binding-change/severity-increase/
+  expired-grandfather/zero-expiry/unchanged — all exact.
+- Full admit suite PASS (11.4s) incl. all pre-existing Verify legs;
+  vet/gofmt clean.
+
+## Status
+
+G3-05 COMPLETE (admission/provenance contract + tightening
+semantics). Deployment provenance integration remains G4/G6 by
+record design.

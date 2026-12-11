@@ -127,12 +127,59 @@ func sdkQualifier(f *ast.File) (string, bool) {
 	return "", false
 }
 
+// sdkDotImported reports whether the file dot-imports the SDK.
+func sdkDotImported(f *ast.File) bool {
+	for _, imp := range f.Imports {
+		path, _ := strconv.Unquote(imp.Path.Value)
+		if path == sdkImportPath && imp.Name != nil && imp.Name.Name == "." {
+			return true
+		}
+	}
+	return false
+}
+
 // extractV3 walks one parsed file for registrations.
 func extractV3(file string, f *ast.File) ([]V3Registration, []Finding) {
 	var regs []V3Registration
 	var out []Finding
 	qual, ok := sdkQualifier(f)
 	if !ok {
+		// G3-07: a dot-imported SDK makes registrations
+		// unqualifiable — their meaning cannot be proven at
+		// admission. Any unqualified registration-shaped call
+		// is denied explicitly instead of silently invisible
+		// (derived-contract comparison would also catch it, but
+		// the author deserves the located reason).
+		if sdkDotImported(f) {
+			found := false
+			ast.Inspect(f, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok || found {
+					return true
+				}
+				name := ""
+				switch fn := call.Fun.(type) {
+				case *ast.Ident:
+					name = fn.Name
+				case *ast.IndexExpr:
+					if id, ok := fn.X.(*ast.Ident); ok {
+						name = id.Name
+					}
+				case *ast.IndexListExpr:
+					if id, ok := fn.X.(*ast.Ident); ok {
+						name = id.Name
+					}
+				}
+				switch name {
+				case "Query", "Command", "Job", "Batch", "Flow":
+					found = true
+					out = append(out, Finding{File: file, Rule: "v3/registration",
+						Message: "SDK dot-imported: registration " + name + " cannot be proven at admission",
+						Fix:     "import the SDK with an explicit qualifier (miniapp.Query, ...)"})
+				}
+				return true
+			})
+		}
 		return regs, out
 	}
 	ast.Inspect(f, func(n ast.Node) bool {

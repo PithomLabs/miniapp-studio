@@ -1,1 +1,1 @@
-{"id":"fail-transport-direct","owner":"t","workflows":[{"id":"tick","class":"A","substrate":"go","database":"neon","files":["*.go"]}],"allow_modules":[]}
+{"id":"fail-transport-direct","owner":"t","workflows":[{"id":"tick","class":"A","substrate":"go","database":"neon","files":["*.go"],"role":"2b","target":"machine"}],"allow_modules":[]}

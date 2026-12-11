@@ -1,1 +1,1 @@
-{"id":"fail-transitive","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}],"allow_modules":["fixture.local/helper","fixture.local/evilstore"],"deny_imports":["fixture.local/evilstore"]}
+{"id":"fail-transitive","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"],"role":"2b","target":"machine"}],"allow_modules":["fixture.local/helper","fixture.local/evilstore"],"deny_imports":["fixture.local/evilstore"]}

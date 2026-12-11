@@ -79,6 +79,10 @@ type Verdict struct {
 	AdmitVersion    string            `json:"admit_version"`
 	Validators      []ValidatorResult `json:"validators"`
 	Scenarios       []string          `json:"scenarios"`
+	// Admission is the G3-05 provenance record bound to this
+	// verdict (snapshot + registry/catalog identities). Nil on
+	// early input-gate failures that never reach evaluation.
+	Admission *AdmissionRecord `json:"admission_record,omitempty"`
 }
 
 // Verify evaluates one request. A non-nil error means the
@@ -161,6 +165,9 @@ func Verify(req VerifyRequest) (Verdict, error) {
 			break
 		}
 	}
+	// G3-05: bind the completed evaluation to its provenance record.
+	rec := AdmissionRecordFor(out)
+	out.Admission = &rec
 	return out, nil
 }
 

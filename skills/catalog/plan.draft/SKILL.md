@@ -38,3 +38,9 @@ seems to need a Studio-side domain concept, STOP.
   version.
 - STOP if the Studio summary disagrees with the
   submission — divergence is evidence, not noise.
+
+<!-- generated:framework-bindings:start -->
+## Generated framework bindings (do not edit — regenerate with `task skills:gen`)
+
+No canonical EX policies cite this skill.
+<!-- generated:framework-bindings:end -->

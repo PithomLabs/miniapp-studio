@@ -38,3 +38,9 @@ behavior. They never assert Studio internals.
   Miniapp suite — test the Miniapp.
 - STOP before weakening an assertion to green — red is
   information.
+
+<!-- generated:framework-bindings:start -->
+## Generated framework bindings (do not edit — regenerate with `task skills:gen`)
+
+No canonical EX policies cite this skill.
+<!-- generated:framework-bindings:end -->

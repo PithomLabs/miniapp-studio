@@ -32,3 +32,9 @@ Studio/T0.
 - STOP if no remaining unknown is material — the intent
   is submittable as-is.
 - STOP before inventing answers the user did not give.
+
+<!-- generated:framework-bindings:start -->
+## Generated framework bindings (do not edit — regenerate with `task skills:gen`)
+
+No canonical EX policies cite this skill.
+<!-- generated:framework-bindings:end -->

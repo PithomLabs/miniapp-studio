@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "families": [
+    {
+      "id": "restart-recovery",
+      "name": "Restart and recovery",
+      "proves": "Durable work completes or adopts exactly once across process restart, including restart while waiting and lost-enqueue healing by sweep.",
+      "cannot_prove": "Hosted Fly Machine/Sprite restart behavior (owner-terminal G6); in-process restart semantics only.",
+      "lane": "pg18",
+      "tests": [
+        "t1/durable/recovery_test.go#TestRecovery_RestartCompletesWithoutReplay",
+        "t1/durable/recovery_test.go#TestRecovery_RestartWhileWaiting",
+        "t1/durable/recovery_test.go#TestSweep_GraceBackstopHealsLostEnqueue"
+      ],
+      "policy_ids": ["EX-07", "EX-11"]
+    },
+    {
+      "id": "fencing",
+      "name": "Fencing and stale-owner rejection",
+      "proves": "Stale owners and zombie leases are fenced by generation checks in memory and Postgres stores; concurrent resume runs exactly once.",
+      "cannot_prove": "Multi-host fencing under real Fly placement (G4/G6).",
+      "lane": "mixed",
+      "tests": [
+        "kernel/kerneltest/memory_test.go#TestK6FencesMemory",
+        "kernel/pgstore/pgstore_test.go#TestK6FencesPostgres",
+        "kernel/pgstore/pending_adopt_test.go#TestPendingZombieFencedPostgres",
+        "t1/durable/recovery_test.go#TestFencing_ConcurrentResumeRunsOnce"
+      ],
+      "policy_ids": ["EX-02", "EX-07"]
+    },
+    {
+      "id": "lease-concurrency",
+      "name": "Lease and concurrency behavior",
+      "proves": "Live leases block duplicate adoption, concurrent mint/revoke yields only typed outcomes, and bounded concurrency (bulkhead) holds under contention.",
+      "cannot_prove": "Cross-region lease behavior (single Neon primary by design).",
+      "lane": "mixed",
+      "tests": [
+        "kernel/pgstore/pending_adopt_test.go#TestPendingLiveLeasePostgres",
+        "broker/db_test.go#TestBrokerConcurrentMintRevokeStaysTyped",
+        "t1/resilience/resilience_test.go#TestResilience_BulkheadBoundsConcurrency"
+      ],
+      "policy_ids": ["EX-07", "EX-09"]
+    },
+    {
+      "id": "residue-cleanup",
+      "name": "Residue and cleanup behavior",
+      "proves": "Lifecycle composition drains in order (stop-intake, runner stop, pool close), readiness/claim gate flips correctly, and bounded drain refuses unbounded waits.",
+      "cannot_prove": "Full teardown/decommission proof (re-list absent) — G4-06; container residue is gate-harness accounting at acceptance time.",
+      "lane": "mixed",
+      "tests": [
+        "runtime/execb/lifecycle_compose_test.go#TestLifecycleCompositionOrder",
+        "t1/lifecycle/lifecycle_test.go#TestLifecycle_DrainBounded"
+      ],
+      "policy_ids": ["EX-10", "EX-04"]
+    },
+    {
+      "id": "egress",
+      "name": "Egress behavior per target (admission boundary)",
+      "proves": "Admission rejects unknown targets and authority-violating role/target combinations fail-closed (G3-03 matrix); no target is admitted with an undeclared egress posture.",
+      "cannot_prove": "Actual provider egress enforcement — no enforceable point exists on any current target (EX-05 bounded-gap, G4-07). Hosted egress is NOT RUN.",
+      "lane": "hermetic",
+      "tests": [
+        "admit/roletarget_test.go#TestCheckRoleTargetFindings",
+        "admit/roletarget_test.go#TestRoleTargetMatrix"
+      ],
+      "policy_ids": ["EX-05", "EX-08"]
+    },
+    {
+      "id": "credential-rotation",
+      "name": "Credential rotation races and failure windows",
+      "proves": "Refresh-token rotation CAS lets exactly one concurrent Mint win (loser superseded-retryable), KEK rotation dual-reads and re-seals per credential, and crash windows hold (mint-not-consumed expires, consumed-unconfirmed holds).",
+      "cannot_prove": "Live provider invalidation semantics for cross-Effect rotation (provider-defined; no live access in G3).",
+      "lane": "pg18",
+      "tests": [
+        "broker/rotation_test.go#TestBrokerRotationCASPins",
+        "broker/rotation_test.go#TestBrokerKEKRotationDualRead",
+        "broker/rotation_test.go#TestBrokerReceiptAttributionAndFailures"
+      ],
+      "policy_ids": ["EX-09"]
+    },
+    {
+      "id": "upgrade-compat",
+      "name": "Upgrade and contract compatibility",
+      "proves": "Schema/config compatibility verdicts reject incompatible pairs, migration chains are non-empty and versioned, and policy tightening classifies registry changes (incl. silent-grandfather rejection).",
+      "cannot_prove": "Rolling update/rollback mechanics (G4-05); compat verdicts here are config/schema-level.",
+      "lane": "mixed",
+      "tests": [
+        "t1/config/spec_test.go#TestCompatible",
+        "t1/river/migrate_test.go#TestMigrationVersions_NonEmpty",
+        "admit/provenance_test.go#TestTighteningClasses"
+      ],
+      "policy_ids": ["EX-11"]
+    },
+    {
+      "id": "capability-pos-neg",
+      "name": "Capability positive and negative behavior",
+      "proves": "Credentialed happy path mints/consumes/injects exactly once; forged identity, grant revocation between Mint and Consume, and registry cross-check denials all fail before any provider send.",
+      "cannot_prove": "Real provider operations — zero production Layer-2 implementations exist (catalog execution.provider-operations, deferred to G6).",
+      "lane": "pg18",
+      "tests": [
+        "runtime/fx/credential_test.go#TestCredentialedHappyPath",
+        "runtime/fx/credential_test.go#TestExecuteForgedIdentityRefused",
+        "runtime/fx/credential_test.go#TestConsumeReevaluateDenies",
+        "runtime/fx/credential_test.go#TestRegistryCrossCheckDenials"
+      ],
+      "policy_ids": ["EX-02", "EX-09"]
+    },
+    {
+      "id": "apiv3-admission-derived",
+      "name": "API v3 authoring, admission, and derived contract",
+      "proves": "Registration extraction rules, derived-vs-declared contract comparison, snapshot digest binding, and malformed/dynamic/dot-import denial all fail closed at admission.",
+      "cannot_prove": "Arbitrary Go safety — static analysis proves only the implemented AST/import/registration constraints (see docs/architecture/api-v3-authoring.md).",
+      "lane": "hermetic",
+      "tests": [
+        "admit/v3rules_test.go#TestV3Fixtures",
+        "admit/v3rules_test.go#TestDerivedComparison",
+        "admit/v3g307_test.go#TestV3DotImportDenied",
+        "admit/v3g307_test.go#TestV3DynamicSiteRefDenied"
+      ],
+      "policy_ids": ["EX-06", "EX-13"]
+    },
+    {
+      "id": "runtime-policy",
+      "name": "Runtime policy obligations",
+      "proves": "Finite Class A transaction policy profiles validate (and malformed ones fail closed) at the runtime boundary reader shared with executor startup.",
+      "cannot_prove": "Executor-internal enforcement under live load (runtime lanes exercise it; hosted proof is G6).",
+      "lane": "hermetic",
+      "tests": [
+        "admit/policy_test.go#TestCheckRuntimePolicyAcceptsShippedProfile",
+        "admit/policy_test.go#TestCheckRuntimePolicyMatrix"
+      ],
+      "policy_ids": ["EX-03", "EX-06"]
+    }
+  ]
+}

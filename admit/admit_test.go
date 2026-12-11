@@ -334,7 +334,7 @@ func symlinkWorkspace(t *testing.T, manifest string) string {
 // reachable ONLY through a symlinked dir is still flagged (pre-fix
 // walk never descended into it).
 func TestAdmitSymlinkHiddenImport(t *testing.T) {
-	dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["linkdir/*.go"]}]}`)
+	dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","role":"2b","target":"machine","files":["linkdir/*.go"]}]}`)
 	real := filepath.Join(dir, "realdir")
 	if err := os.Mkdir(real, 0o755); err != nil {
 		t.Fatal(err)
@@ -369,7 +369,7 @@ func TestAdmitSymlinkHiddenImport(t *testing.T) {
 // TestAdmitSymlinkLoop pins loud rejection: a link cycle blocks the
 // check with the loop named (never a hang, never silent).
 func TestAdmitSymlinkLoop(t *testing.T) {
-	dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}]}`)
+	dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","role":"2b","target":"machine","files":["*.go"]}]}`)
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -430,7 +430,7 @@ func mkdepth(t *testing.T, dir string, hops int) {
 func TestAdmitSymlinkDepth(t *testing.T) {
 	t.Run("eight-passes", func(t *testing.T) {
 		// 8 hops тихrough nested links: allowed.
-		dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}]}`)
+		dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","role":"2b","target":"machine","files":["*.go"]}]}`)
 		if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -441,7 +441,7 @@ func TestAdmitSymlinkDepth(t *testing.T) {
 		}
 	})
 	t.Run("nine-refuses", func(t *testing.T) {
-		dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}]}`)
+		dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","role":"2b","target":"machine","files":["*.go"]}]}`)
 		if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -457,7 +457,7 @@ func TestAdmitSymlinkDepth(t *testing.T) {
 // outside the workspace blocks loudly (outside content must never
 // scan under an inside name).
 func TestAdmitSymlinkEscape(t *testing.T) {
-	dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}]}`)
+	dir := symlinkWorkspace(t, `{"id":"links","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","role":"2b","target":"machine","files":["*.go"]}]}`)
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -676,7 +676,7 @@ func TestAdmitEmptyJustification(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module fixture.local/emptyjust\n\ngo 1.24\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	manifest := `{"id":"x","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}]}`
+	manifest := `{"id":"x","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","role":"2b","target":"machine","files":["*.go"]}]}`
 	fs, err := Check([]byte(manifest), dir)
 	if err != nil {
 		t.Fatalf("check error: %v", err)
@@ -1085,7 +1085,7 @@ func TestIdentityAliasingClose(t *testing.T) {
 func TestIdentityWiredIntoCheck(t *testing.T) {
 	pkg := "github.com/PithomLabs/miniapp-studio/sdk"
 	dir := t.TempDir()
-	manifest := `{"id":"identity-wire","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"]}],"allow_modules":["` + pkg + `"]}`
+	manifest := `{"id":"identity-wire","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","role":"2b","target":"machine","files":["*.go"]}],"allow_modules":["` + pkg + `"]}`
 	if err := os.WriteFile(filepath.Join(dir, "miniapp.json"), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
 	}

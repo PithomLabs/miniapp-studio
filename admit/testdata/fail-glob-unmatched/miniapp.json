@@ -1,1 +1,1 @@
-{"id":"fail-glob-unmatched","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["nomatch/*.go"]}],"allow_modules":[]}
+{"id":"fail-glob-unmatched","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["nomatch/*.go"],"role":"2b","target":"machine"}],"allow_modules":[]}

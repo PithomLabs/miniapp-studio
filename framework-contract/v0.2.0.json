@@ -1,0 +1,162 @@
+{
+  "schema": 1,
+  "kind": "release-contract-candidate",
+  "release": "v0.2.0-candidate",
+  "source_commit": "5acab079224599a1918c20426d648cc1bff3b304",
+  "modules": [
+    {
+      "path": "github.com/PithomLabs/miniapp-studio",
+      "go_version": "1.27.3"
+    },
+    {
+      "path": "github.com/PithomLabs/miniapp-studio/kernel",
+      "go_version": "1.27.3"
+    },
+    {
+      "path": "github.com/PithomLabs/miniapp-studio/runtime",
+      "go_version": "1.27.3"
+    },
+    {
+      "path": "github.com/PithomLabs/miniapp-studio/sdk",
+      "go_version": "1.27.3"
+    },
+    {
+      "path": "github.com/PithomLabs/miniapp-studio/t1",
+      "go_version": "1.27.3"
+    }
+  ],
+  "api_versions": {
+    "admit": "1.0.0",
+    "capability_contract": "1",
+    "contract": "v3",
+    "spec": "v4"
+  },
+  "kernel_k1_k8": [
+    "K1 identity",
+    "K2 tenancy",
+    "K3 authz",
+    "K4 audit",
+    "K5 journal",
+    "K6 idempotency",
+    "K7 retry",
+    "K8 receipts"
+  ],
+  "role_targets": [
+    {
+      "role": "2a",
+      "target": "sprite",
+      "isolated": false
+    },
+    {
+      "role": "2a",
+      "target": "sprite",
+      "isolated": true
+    },
+    {
+      "role": "2a",
+      "target": "local",
+      "isolated": false
+    },
+    {
+      "role": "2a",
+      "target": "local",
+      "isolated": true
+    },
+    {
+      "role": "2b",
+      "target": "sprite",
+      "isolated": true
+    },
+    {
+      "role": "2b",
+      "target": "machine",
+      "isolated": false
+    },
+    {
+      "role": "2b",
+      "target": "local",
+      "isolated": false
+    },
+    {
+      "role": "2b",
+      "target": "local",
+      "isolated": true
+    },
+    {
+      "role": "ui-edge",
+      "target": "machine",
+      "isolated": false
+    },
+    {
+      "role": "ui-edge",
+      "target": "local",
+      "isolated": false
+    },
+    {
+      "role": "ui-edge",
+      "target": "local",
+      "isolated": true
+    }
+  ],
+  "digests": {
+    "catalog": "sha256:0736ae8730acc5ff289f6701769900cf60ff6ac06745764049675077e56992a3",
+    "conformance": "sha256:7b23d9f6be786b7e5a471ad90976a9418fe57e6a4a4e9bbce742e0f6a435de98",
+    "ex_registry": "sha256:b645d9716a747d1e1387f974aa3d936d9575f474d0784454fd0322cfa1c7ad42",
+    "framework_taskfile": "sha256:fe881fc348d750b69a0f9fcd5e0f0dcc716fce80a434ba89a7991fb9dd3b2c76",
+    "policy_exports": "sha256:53b3ca0f1c90e471c268e3094818dd67cc29db783a166de3c9f6e88506507d8a",
+    "traceability": "sha256:f9d035820a1ac4b0c081853294fa4d9e261c8bb5219dff00a693dbd143ca0a85"
+  },
+  "skill_digests": {
+    "intent.clarify": "30dda4472255a7810b59b441c7d236309f96c222ce7f1664fc6a879ad88c6403",
+    "intent.contract": "c41656fffb01f7771087249f9c27233a02fb071621ab8159907d21b89dc7de39",
+    "intent.extract": "b5c4fc1939469b61366b846310e098e5daa17d291a21469568da88af3a1b33fe",
+    "miniapp.implement.command": "fc43a47d7fcbdcb36761930ea5ae37c5ac4ba4c9822daf208efd2b04be75c866",
+    "miniapp.implement.query": "121f08e658a43579efc4393a713250aed5ab9bef2275c2ad3fce2ed4a683f18c",
+    "miniapp.scaffold": "af712d9fabe75a1fa3b5325df9ee6165b8837a7bfc53bca4aa5f8b90ae32145a",
+    "miniapp.security.prepare": "613f00e187e59f3ef32de00836cd43cbfc98bad3c6857cddda52bce5bcc47586",
+    "miniapp.test.author": "34e5d750049b586cc425f93722350c76a9a8597750bad0b67d658d9d5f5c264b",
+    "miniapp.test.diagnose": "cebffb1e90b19797d9032cf0350f67b7c542b5f7a0fe222bdd2231f2e11accd7",
+    "plan.draft": "87bd9cc8639b52f8fa0da196325540f1d51d932aef26eaf40e04aae0f5dea1fe",
+    "plan.explain": "53eca68eb11537ac130027368836e0a97dbdc1f762de6c2bcf3d06cd66c81550",
+    "repo.investigate": "9877cdba9456d8133d7c05b4e178a98a58479d240eec8b77abab440f32d61f75",
+    "skills-author": "a057ca00b33bb4a59ae6590c106f7bdd0fc0f80cf9f56eacb7f816f2e5316372",
+    "studio-agent-worker": "66d6f940ac2b215f8c9b30049c625610b84eab989b83174d1f263235c8e0985d"
+  },
+  "required_checks": [
+    "dev:check",
+    "policy:check",
+    "kernel:check",
+    "kernel:test",
+    "sdk:offline",
+    "sdk:test",
+    "skills:check",
+    "framework:manifest",
+    "runtime:test",
+    "t1:test",
+    "dev:test",
+    "runtime:test:db"
+  ],
+  "assumptions": {
+    "dbos_runtime": "deferred (no class needs it in v0.2.0)",
+    "fly": "exclusive PaaS/compute target",
+    "local_db": "Docker PostgreSQL 18, digest-pinned canonical lane",
+    "neon": "deployed PostgreSQL (hosted PG18)",
+    "pg19": "deferred post-v0.2.0 (no lane, no requirement)",
+    "tls": "sslmode=verify-full on all Neon connections"
+  },
+  "deferred": [
+    "DBOS runtime (deferred; gates stay)",
+    "PG19 lane and compatibility commitment (owner-deferred)",
+    "EX-05 provider egress enforcement (G4-07)",
+    "EX-11 rolling update/rollback mechanics (G4-05)",
+    "Layer-2 provider Capability operations (G6 representative Miniapp)",
+    "hosted Neon/Fly acceptance (G6, owner-terminal)",
+    "final v0.2.0 freeze (G6, owner-approved)"
+  ],
+  "provenance": {
+    "admission_record": "admit.AdmissionRecord (G3-05)",
+    "build_record": "admit.BuildRecord (G3-05)",
+    "tightening": "admit.ClassifyTightening (G3-05)"
+  },
+  "digest": "sha256:e89cf696435ad8e9a7cff59ed52c42d28d87bbaa52dcff57c0ac92c7342c09d0"
+}

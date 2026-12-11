@@ -1,0 +1,33 @@
+# G3-10 Growth Gate — evidence v1
+
+Base: d437e5d (G3-09). Plan: prompt20_plan_g3.md (DAG step 10).
+
+## Delivered
+
+- docs/architecture/growth-gate-template.md (v1): versioned proposal
+  template requiring all eight V3 criteria (generic responsibility;
+  repeated-need evidence; existing-mechanism search; minimal surface
+  + exclusions; authority/enforcement/proof per EX ID; correct
+  Layer 1/2/3 + package/role placement with K1-K8/role-model
+  invariants; versioning/compat/rollback/tightening; complete
+  implementation incl. Skills/enforcement/tests/evidence/
+  framework-check integration) plus §A approval path (proposal →
+  ADR where required → explicit recorded owner approval → focused
+  implementation commits with framework:check green → drift-gate
+  verification). Agents may prepare, never self-approve.
+- policy/growthgate_test.go TestGrowthGateTemplateComplete:
+  deterministic drift test asserting all eight criteria + approval
+  path + self-approval prohibition remain in the template.
+- Drift companions already landed and composed: registry/catalog/
+  skills/manifest mutation + drift tests (G3-01/02/04/08/09);
+  tightening classifier (G3-05) governs registry-change handling
+  for approved proposals.
+
+## Tests (observed PASS)
+
+- TestGrowthGateTemplateComplete PASS; policy suite PASS at commit.
+
+## Status
+
+G3-10 COMPLETE. All ten G3 cards landed; acceptance boundary +
+post-G3 checkpoint packet follow in the same workstream.

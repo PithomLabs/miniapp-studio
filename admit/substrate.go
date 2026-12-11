@@ -53,11 +53,14 @@ func checkSubstrate(m Manifest, srcDir string) []Finding {
 				Message: fmt.Sprintf("workflow %q declares class %s but no substrate", w.ID, w.Class),
 				Fix:     "declare substrate go|river|dbos|pgnative matching the approved matrix"})
 		}
-		if w.Database == "" {
+		if w.Database == "" && w.Role != Role2a && w.Role != RoleUIEdge {
+			// EX-13: 2a/ui-edge workflows hold no DB authority and
+			// must NOT declare one (checkRoleTarget rejects it);
+			// every other classified workflow requires neon.
 			out = append(out, Finding{File: "miniapp.json", Rule: "substrate/database",
 				Message: fmt.Sprintf("workflow %q declares no database substrate", w.ID),
 				Fix:     `declare "database": "neon" (the only supported value)`})
-		} else if w.Database != "neon" {
+		} else if w.Database != "" && w.Database != "neon" {
 			msg := fmt.Sprintf("workflow %q declares database %q; only neon is supported", w.ID, w.Database)
 			switch w.Database {
 			case "mpg", "fly-managed-postgres", "managed-postgres", "fly-postgres":

@@ -1,0 +1,64 @@
+# G3-01 EX policy registry — evidence v1
+
+Base: f418470 (on reviewed G2 6406f4d; ancestry in origin/main
+0fef066 verified by fetch + merge-base). Plan: prompt20_plan_g3.md.
+
+## Preflight (observed)
+
+- git fetch origin; merge-base --is-ancestor 6406f4d origin/main OK.
+- origin/main = 0fef0668...; remote vision/v02-impl absent.
+- miniapp-studio-v0.2.0-implementation-plan-v3.md and v3_plan.md
+  byte-identical (diff -q).
+- Preserved dirt recorded + excluded: AGENTS_CONTAINER.md (M),
+  CONTAINERS.md (??), prompt19_post.md (??), localgate artifacts.
+
+## Home decision
+
+`policy/` — see g3-01-exregistry-design.md (policy must not import
+admit, policy/boundary.go:88; single new edge admit->policy).
+
+## Delivered
+
+- policy/exregistry.json: schema v1, EX-01..EX-13 records with all
+  Prompt20 required fields (invariant, purpose, LC stages, roles,
+  targets, factors, severity, guarantee, enforcement binding,
+  negative tests, Skill refs, remediation, exception owner, rollout).
+  Definitions recovered from roadmap3_consolidated.md §5 (EX-01..07)
+  and prompt4.md §13 (EX-08..13); planning-era d3-policy-v1.log not
+  found in worktree (documented in design note).
+- policy/exregistry.go: embeds JSON; LoadEXRegistry, digest
+  (SHA-256 of file bytes), RecordByID, fail-closed
+  ValidateEXRegistry (vocabularies, completeness EX-01..13 exact,
+  honesty shape, optional repo-root FS resolution of mechanism
+  file+symbol, negative tests, Skill dirs).
+- Honesty split at v1: enforced=true for EX-01/02/03/04/06/07/09/10/
+  12 (resolvable binding + tests); enforced=false bounded-gap for
+  EX-05 (->G3-03+G4-07), EX-08 (->G3-03), EX-11 (->G4-05),
+  EX-13 (->G3-03). EX-04/EX-10 enforced with guarantee=bounded +
+  residual gap notes (Fly process bounds G4 / teardown G4-06).
+- Consumption: admit/exregistry.go validates schema at every
+  CheckEx (policy/ex-registry findings, fail-closed);
+  policy/cmd/check validates with FS resolution when the tree
+  carries the canonical file (synthetic roots: schema-only).
+- Matrices: policy/cmd/exregistry renders LC×EX + Factor×EX +
+  records table to docs/architecture/ex-traceability.md; drift
+  pinned by TestEXMatricesNoDrift.
+
+## Tests (observed PASS)
+
+- go test ./policy/... : ok (incl. TestEXRegistryShippedValid
+  both modes, TestEXRegistryMutationsFailClosed: missing/duplicate
+  ID, enforced-without-proof, gap-without-follow_up, dangling test,
+  unknown LC, dangling mechanism, dangling Skill — all rejected).
+- go test ./admit/: ok (consumption wired, no regression).
+- task policy:check: PASS (deps+boundary+endpoint gates; registry
+  validation composed in).
+- go vet ./policy/... ./admit/: clean; gofmt clean.
+
+## Status
+
+G3-01 COMPLETE per acceptance (registry + consumption + matrices +
+validation + mutations). EX-05/08/13 flip to enforced in G3-03;
+EX-11 rolling half remains G4-05 by record design.
+
+Commit: see git log (this evidence lands with the card commit).

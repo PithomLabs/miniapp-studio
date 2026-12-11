@@ -1,1 +1,45 @@
-{"acceptance": ["Claims exactly one assignment per cycle through agent_claim_next", "Heartbeats within the lease window and adopts the returned generation", "Stops at the next safe boundary on cancel and acknowledges with agent_ack_cancel", "Submits exactly once per assignment through agent_submit_result", "Never calls owner-control tools and never answers Owner questions"], "api_v3": "v3", "budget_minor": 0, "capabilities": [], "classes": [], "description": "Claim, execute, and submit one bounded Studio assignment through the local-agent MCP tools.", "framework_min": "mcp-framework/1", "inputs": ["assignment brief from the claim response"], "name": "studio-agent-worker", "outputs": ["progress evidence", "result manifest", "submission receipt"], "permissions": ["agent-worker MCP tools only", "assigned-build reads only"], "placement": "machine", "risk": "standard", "stops": ["cancel acknowledged", "lease window respected"], "task_type": "assignment-execution", "time_limit_s": 0, "trust": "scoped-worker", "validators": [], "version": "1.0.0"}
+{
+  "acceptance": [
+    "Claims exactly one assignment per cycle through agent_claim_next",
+    "Heartbeats within the lease window and adopts the returned generation",
+    "Stops at the next safe boundary on cancel and acknowledges with agent_ack_cancel",
+    "Submits exactly once per assignment through agent_submit_result",
+    "Never calls owner-control tools and never answers Owner questions"
+  ],
+  "api_v3": "v3",
+  "budget_minor": 0,
+  "capabilities": [],
+  "classes": [],
+  "description": "Claim, execute, and submit one bounded Studio assignment through the local-agent MCP tools.",
+  "framework_min": "mcp-framework/1",
+  "generated": {
+    "catalog_digest": "0736ae8730acc5ff289f6701769900cf60ff6ac06745764049675077e56992a3",
+    "content_sha256": "66d6f940ac2b215f8c9b30049c625610b84eab989b83174d1f263235c8e0985d",
+    "policy_ids": [],
+    "registry_digest": "b645d9716a747d1e1387f974aa3d936d9575f474d0784454fd0322cfa1c7ad42"
+  },
+  "inputs": [
+    "assignment brief from the claim response"
+  ],
+  "name": "studio-agent-worker",
+  "outputs": [
+    "progress evidence",
+    "result manifest",
+    "submission receipt"
+  ],
+  "permissions": [
+    "agent-worker MCP tools only",
+    "assigned-build reads only"
+  ],
+  "placement": "machine",
+  "risk": "standard",
+  "stops": [
+    "cancel acknowledged",
+    "lease window respected"
+  ],
+  "task_type": "assignment-execution",
+  "time_limit_s": 0,
+  "trust": "scoped-worker",
+  "validators": [],
+  "version": "1.0.0"
+}

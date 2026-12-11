@@ -1,0 +1,1 @@
+{"id":"fail-role2a-db","owner":"t","workflows":[{"id":"conv","class":"A","substrate":"go","role":"2a","target":"sprite","files":["*.go"]}]}

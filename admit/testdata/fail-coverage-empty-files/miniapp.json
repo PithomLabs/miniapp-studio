@@ -1,1 +1,1 @@
-{"id":"fail-coverage-empty-files","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":[],"crash_tests":["crash_test.go"]}],"allow_modules":[]}
+{"id":"fail-coverage-empty-files","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":[],"crash_tests":["crash_test.go"],"role":"2b","target":"machine"}],"allow_modules":[]}

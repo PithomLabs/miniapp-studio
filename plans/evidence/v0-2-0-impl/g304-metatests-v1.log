@@ -1,0 +1,50 @@
+# G3-04 CI meta-tests + divergence fixtures — evidence v1
+
+Base: 25f8728 (G3-05). Plan: prompt20_plan_g3.md (DAG step 7).
+
+## Delivered
+
+policy/g304_metatest_test.go — hermetic FS-level meta-tests
+(temp copies / in-memory only; canonical tree never mutated,
+restoration by construction):
+- TestMetaRegistryJSONMutationsFail: exregistry.json mutations —
+  enforcement binding removed (rejected, names EX-01+binding),
+  negative-test reference dangling (rejected), record dropped
+  (completeness rejection).
+- TestMetaCatalogJSONMutationFails: supported catalog entry
+  stripped of negative proof -> rejected.
+- TestMetaSkillDigestTamperDetected: generated registry_digest
+  tampered in a temp-root skill copy -> ApplySkillGeneration
+  drift check flags skill.json (registry change without
+  regeneration cannot pass silently).
+
+## Pre-existing mutation coverage this card composes (not duplicated)
+
+- Registry/catalog struct-level mutations (duplicate/missing IDs,
+  enforced-without-proof, gap-without-follow-up, unknown LC/EX,
+  dangling mechanism/Skill): exregistry_test.go,
+  catalog_test.go.
+- Skills block tamper detect+repair: skillsgen_test.go.
+- Matrices drift: TestEXMatricesNoDrift.
+- Role/target post-admission mutation digest:
+  TestRoleTargetPostAdmissionMutationDigest (admit).
+- Silent grandfathering + tightening mutations:
+  TestTighteningClasses (admit).
+- Export-surface drift: TestExportFreeze (policy).
+
+## Deferred-by-dependency (explicit)
+
+"Canonical check removed from composed framework gate" mutation
+requires task framework:check, which is G3-09 (DAG step 9, after
+this card). That mutation proof lands with G3-09 and is recorded
+there; G3-04 does not claim it.
+
+## Tests (observed PASS)
+
+- TestMeta* (3) PASS; full policy suite PASS (run at commit);
+  vet/gofmt clean.
+
+## Status
+
+G3-04 COMPLETE with the single composed-gate mutation explicitly
+carried into G3-09 evidence.

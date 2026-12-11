@@ -188,6 +188,23 @@ func run(root string, out io.Writer) int {
 		return 2
 	}
 	findings = append(findings, policy.CheckSites(sites, policy.DefaultEndpointConfig())...)
+	// G3-01: canonical EX registry must validate against the tree
+	// (bindings, negative tests, Skill refs all resolve). Trees
+	// without the canonical file (synthetic test roots) get
+	// schema-only validation; filesystem resolution requires the
+	// real tree by definition.
+	exreg, err := policy.LoadEXRegistry()
+	if err != nil {
+		fmt.Fprintf(out, "policy: %v\n", err)
+		return 2
+	}
+	exRoot := ""
+	if _, serr := os.Stat(filepath.Join(root, "policy", "exregistry.json")); serr == nil {
+		exRoot = root
+	}
+	for _, msg := range policy.ValidateEXRegistry(exreg, exRoot) {
+		findings = append(findings, policy.Finding{Rule: "policy/ex-registry", Module: "EX", Message: msg})
+	}
 	for _, f := range findings {
 		fmt.Fprintf(out, "%s %s: %s\n", f.Rule, f.Module, f.Message)
 	}

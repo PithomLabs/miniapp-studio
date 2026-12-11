@@ -1,1 +1,1 @@
-{"id":"fail-class","owner":"t","workflows":[{"id":"run","class":"Z","files":["*.go"]}],"allow_modules":[]}
+{"id":"fail-class","owner":"t","workflows":[{"id":"run","class":"Z","files":["*.go"],"role":"2b","target":"machine"}],"allow_modules":[]}
