@@ -1,0 +1,27 @@
+# G2-09b fx deadline/cancel legs — evidence v1
+
+Base: f7594d3 (vision/v02-impl, after read-capability slice)
+Scope: tests only (no production numerics invented)
+
+## Legs (TestFxDeadlineCancelHolds, PG18 PASS 0.64s)
+
+Slow httptest provider (blocks until request ctx ends):
+- (a) transport timeout (300ms client): journal decides
+  UNKNOWN (hold, never CONFIRMED), prompt return.
+- (b) caller cancellation mid-Call: minirun Canceled
+  stand-down semantics verified — journal stays ATTEMPTING
+  for adoption on redelivery (by design in
+  kernel/minirun doEffectOwned), prompt return, never
+  confirmed.
+
+## Test-harness fix discovered en route
+
+slowServer cleanup ordering: release channel registered
+after srv.Close (LIFO: release first) so blocked handlers
+exit before Close waits — previous ordering hung the suite
+to timeout (test-harness defect, not framework).
+
+## Status
+
+Deadline/cancellation behavior PROVEN for the fx transport
+path. No production code changed in this commit.

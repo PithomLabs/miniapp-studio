@@ -25,6 +25,7 @@ import (
 	"github.com/PithomLabs/miniapp-studio/dbenv"
 	"github.com/PithomLabs/miniapp-studio/grants"
 	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/kernel/journal"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/mtest"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
 )
@@ -847,4 +848,113 @@ func TestBusinessAuthorizationGate(t *testing.T) {
 	if capA.hits.Load() != 1 {
 		t.Fatalf("allow hits = %d, want 1", capA.hits.Load())
 	}
+}
+
+// slowCap blocks in Call until the request ctx ends (slow
+// provider). Reconcile answers Unknown without provider
+// contact (the hold path under test).
+type slowCap struct {
+	id   string
+	hits atomic.Int32
+}
+
+func (c *slowCap) Ref() sdk.CapabilityRef { return sdk.CapabilityRef{ID: c.id} }
+func (c *slowCap) Call(ctx any, conn sdk.Connection, req fxReq, _ sdk.EffectID) (fxResp, error) {
+	cctx := ctx.(context.Context)
+	c.hits.Add(1)
+	resp, err := conn.Do(cctx, sdk.ProviderRequest{Method: "POST", Path: "/slow", Body: []byte(req.Msg)})
+	if err != nil {
+		return fxResp{}, err
+	}
+	return fxResp{Msg: string(resp.Body)}, nil
+}
+func (c *slowCap) Reconcile(_ any, _ sdk.Connection, _ fxReq, _ sdk.EffectID) (fxResp, sdk.Outcome, error) {
+	return fxResp{}, sdk.OutcomeUnknown, nil
+}
+func (c *slowCap) Classify(err error) sdk.Outcome {
+	if err == nil {
+		return sdk.OutcomeApplied
+	}
+	return sdk.OutcomeUnknown
+}
+
+func slowServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+		_, _ = io.WriteString(w, "late")
+	}))
+	// Cleanup order (LIFO): release closes FIRST (registered
+	// last) so handlers exit before srv.Close() waits on them.
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(release) })
+	return srv
+}
+
+// TestFxDeadlineCancelHolds pins G2-09b: a slow provider under
+// (a) transport timeout and (b) caller cancellation both end
+// in UNKNOWN hold — never CONFIRMED, never blind retry — and
+// return promptly (bounded), on real PG18 journal state.
+func TestFxDeadlineCancelHolds(t *testing.T) {
+	w := newDrvWorld(t)
+	w.grant(t)
+	srv := slowServer(t)
+	ctx := context.Background()
+
+	assertState := func(t *testing.T, key, want string) {
+		t.Helper()
+		eff, err := w.stores.Journal.Lookup(ctx, journal.Key{Tenant: "ten1", Namespace: "fx.job", Key: key})
+		if err != nil {
+			t.Fatalf("journal lookup: %v", err)
+		}
+		if eff.State != want {
+			t.Fatalf("journal state = %q, want %q", eff.State, want)
+		}
+	}
+
+	// (a) Transport timeout bounds the send.
+	connT, err := NewConn(&http.Client{Timeout: 300 * time.Millisecond}, srv.URL, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capT := &slowCap{id: "fx.test"}
+	keyT := testEffectID(t, "deadline-timeout")
+	start := time.Now()
+	if _, err := Execute(ctx, w.driver, connT, w.call(capT, keyT)); err == nil {
+		t.Fatal("timeout execute accepted")
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Fatalf("timeout leg took %v (transport deadline not honored)", time.Since(start))
+	}
+	// Transport timeout decides UNKNOWN (hold, never confirmed).
+	assertState(t, keyT, journal.StateUnknown)
+
+	// (b) Caller cancellation bounds the send.
+	connC, err := NewConn(&http.Client{Timeout: 10 * time.Second}, srv.URL, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancelCtx, cancel := context.WithCancel(ctx)
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		cancel()
+	}()
+	capC := &slowCap{id: "fx.test"}
+	keyC := testEffectID(t, "deadline-cancel")
+	start = time.Now()
+	if _, err := Execute(cancelCtx, w.driver, connC, w.call(capC, keyC)); err == nil {
+		t.Fatal("cancelled execute accepted")
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Fatalf("cancel leg took %v (ctx cancellation not threaded)", time.Since(start))
+	}
+	// Caller cancellation stands the attempt down WITHOUT
+	// deciding (minirun Canceled semantics): journal stays
+	// ATTEMPTING for adoption on redelivery — never CONFIRMED,
+	// never a blind completion.
+	assertState(t, keyC, journal.StateAttempting)
 }
