@@ -46,11 +46,12 @@ remediation); approval block remains blank.
 
 - go test ./policy/ -run TestFramework: PASS (incl. shipped
   manifest validation through hardened parser).
-- Full task framework:check at final remediation HEAD:
-  see acceptance run recorded in this commit's companion
-  evidence update / session log (EXIT 0 required; counts
-  unchanged: kernel 203/54/7, sdk 29/0/0, runtime 63/262/6,
-  t1 217/22/0, P7 249/0/3).
+- Full task framework:check at final remediation HEAD
+  (c367796): EXIT 0 — manifest OK, policy gates passed,
+  kernel 203/54/7, sdk 29/0/0, runtime 63/262/6, t1 217/22/0,
+  P7 249/0/3 (transcript
+  localgate-20261211T233317Z-p2693297), runtime PG18 -race
+  green in composed run; container inventory empty.
 - Container inventory empty after composed runs.
 
 ## Status
