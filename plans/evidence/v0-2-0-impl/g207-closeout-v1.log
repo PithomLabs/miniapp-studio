@@ -1,0 +1,46 @@
+# G2-07 factor-gap closure closeout — evidence v1
+
+Base: 6c1306e (vision/v02-impl)
+Matrix: plans/evidence/v0-2-0-impl/c1-twelvefactor-v1.log
+(I-XII ownership per matrix; G2-scoped gaps closed here,
+remainders owned by G3/G4/G5/G6 cards per matrix itself)
+
+## Disposition per factor
+
+- I Codebase → G3 (matrix-owned; no G2 code owed).
+- II Dependencies → G1+G3 (G1 pins/policy/admit done;
+  residual G3).
+- III Config → G2-01 + prompt8/prompt14 remediations
+  (closed; N-06 guard in 093cfe7).
+- IV Backing services → G2 slice landed (954cb3e admit
+  no-embedded-dsn; G2-06 Neon enforcement slices).
+  Remainder: Neon deploy contract (G5, matrix-owned).
+- V Build/release/run → G3+G4 (matrix-owned).
+- VI Processes → G4+G5 (matrix-owned; restart drills).
+- VII Port binding → G4 (matrix-owned).
+- VIII Concurrency → G1 present + this doctrine note
+  (plans/prompt82/g207-factor8-doctrine.md): bounds
+  inventory + new-work rules. CLOSED as doctrine.
+- IX Disposability → G4 (matrix-owned).
+- X Dev/prod parity → G5+G6 (matrix-owned; PG19 lane
+  explicitly deferred by owner PG18-only decision).
+- XI Logs → G1 present + this execution's scrubbing slice
+  (6c1306e: value-pattern redaction, api_key denylist,
+  retention/cardinality doctrine in t1/observe/doc.go).
+- XII Admin processes → G4+G6 (matrix-owned).
+
+## Gates this closeout
+
+- Docs-only commit (doctrine note + evidence + tracker);
+  no code changes, no test gates applicable beyond prior
+  slices' observed results (t1 216 clean, runtime 61/256,
+  PG18 lanes PASS, P7 PASS — recorded in slice logs).
+
+## Status
+
+G2-07 CLOSED as scoped: every G2-closable factor gap is
+landed (III, IV-admit, VIII doctrine, XI scrubbing);
+all other factors' remaining builds are owned by their
+matrix-assigned workstreams (G3/G4/G5/G6 cards), not
+dropped. Next per mandate DAG: G2-08 Capability
+authorization boundary.
