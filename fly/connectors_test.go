@@ -9,6 +9,17 @@ import (
 	"testing"
 )
 
+// newTestConnectorClient builds a client for srv, failing the
+// test on custody validation errors (G2-04 constructor).
+func newTestConnectorClient(t *testing.T, srv *httptest.Server) *ConnectorClient {
+	t.Helper()
+	c, err := NewConnectorClient("test-token", srv.URL)
+	if err != nil {
+		t.Fatalf("NewConnectorClient: %v", err)
+	}
+	return c
+}
+
 // contractServer runs one scripted exchange: it asserts the request contract
 // and serves the canned response. Every assertion failure fails the test.
 func contractServer(t *testing.T, wantMethod, wantPath string, wantBody map[string]any, status int, response string) *httptest.Server {
@@ -50,7 +61,7 @@ func TestListConnectionsContract(t *testing.T) {
 			`"access_policy":{"allow_all":false,"allowed_endpoints":["/files/*"],"name_prefix":"studio-"},`+
 			`"provider_account_id":"A1","transport":"http","usage_snippet":"curl X"}]}`)
 	defer srv.Close()
-	client := NewConnectorClient("test-token", srv.URL)
+	client := newTestConnectorClient(t, srv)
 	conns, err := client.ListConnections(context.Background(), "")
 	if err != nil {
 		t.Fatalf("ListConnections: %v", err)
@@ -73,7 +84,7 @@ func TestListConnectionsProviderFilter(t *testing.T) {
 		w.Write([]byte(`{"connections":[]}`))
 	}))
 	defer srv.Close()
-	client := NewConnectorClient("test-token", srv.URL)
+	client := newTestConnectorClient(t, srv)
 	if _, err := client.ListConnections(context.Background(), "slack"); err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +101,7 @@ func TestCreateCustomAPIContract(t *testing.T) {
 			"access_policy": map[string]any{"allow_all": false, "name_prefix": "studio-"},
 		}, 201, `{"connection":{"id":"conn_acme","provider":"custom_api","connection_type":"api_key"}}`)
 	defer srv.Close()
-	client := NewConnectorClient("test-token", srv.URL)
+	client := newTestConnectorClient(t, srv)
 	conn, err := client.CreateCustomAPI(context.Background(), CustomAPIRequest{
 		Name: "acme", BaseAPIURL: "https://api.acme.example",
 		AuthMethod: AuthHeader, AccessToken: "sk-test",
@@ -107,7 +118,7 @@ func TestCreateCustomAPIContract(t *testing.T) {
 func TestCustomAPIErrorStatuses(t *testing.T) {
 	for _, status := range []int{400, 401, 403, 422} {
 		srv := contractServer(t, http.MethodPost, "/v1/oauth/connections/custom_api", nil, status, `{"error":"nope"}`)
-		client := NewConnectorClient("test-token", srv.URL)
+		client := newTestConnectorClient(t, srv)
 		_, err := client.CreateCustomAPI(context.Background(), CustomAPIRequest{})
 		srv.Close()
 		apiErr, ok := err.(*APIError)
@@ -125,7 +136,7 @@ func TestTestCustomAPIContract(t *testing.T) {
 		map[string]any{"connection_id": "conn_acme"}, 200,
 		`{"status":"ok","message":"connected"}`)
 	defer srv.Close()
-	client := NewConnectorClient("test-token", srv.URL)
+	client := newTestConnectorClient(t, srv)
 	res, err := client.TestCustomAPI(context.Background(), CustomAPITestRequest{ConnectionID: "conn_acme"})
 	if err != nil {
 		t.Fatalf("TestCustomAPI: %v", err)
@@ -139,7 +150,7 @@ func TestTestCustomAPIErrorStatus(t *testing.T) {
 	srv := contractServer(t, http.MethodPost, "/v1/oauth/connections/custom_api/test", nil, 200,
 		`{"status":"error","error":"bad credentials"}`)
 	defer srv.Close()
-	client := NewConnectorClient("test-token", srv.URL)
+	client := newTestConnectorClient(t, srv)
 	res, err := client.TestCustomAPI(context.Background(), CustomAPITestRequest{ConnectionID: "c"})
 	if err != nil {
 		t.Fatalf("TestCustomAPI: %v", err)
@@ -153,12 +164,69 @@ func TestUpdateCustomAPIContract(t *testing.T) {
 	srv := contractServer(t, http.MethodPut, "/v1/oauth/connections/custom_api/conn_acme",
 		map[string]any{"description": "new"}, 200, `{}`)
 	defer srv.Close()
-	client := NewConnectorClient("test-token", srv.URL)
+	client := newTestConnectorClient(t, srv)
 	if err := client.UpdateCustomAPI(context.Background(), "conn_acme",
 		CustomAPIUpdateRequest{Description: "new"}); err != nil {
 		t.Fatalf("UpdateCustomAPI: %v", err)
 	}
 	if err := client.UpdateCustomAPI(context.Background(), "", CustomAPIUpdateRequest{}); err == nil {
 		t.Error("empty ID accepted, want error")
+	}
+}
+
+// TestConnectorClientCustody pins G2-04 token custody: empty
+// token refused, plaintext non-loopback refused, redirects
+// refused without leaking, and server-echoed tokens redacted
+// from APIError text.
+func TestConnectorClientCustody(t *testing.T) {
+	if _, err := NewConnectorClient("", "https://api.sprites.dev"); err == nil {
+		t.Fatal("empty token accepted")
+	}
+	if _, err := NewConnectorClient("tok", "http://api.sprites.dev"); err == nil {
+		t.Fatal("plaintext non-loopback base accepted")
+	}
+	if _, err := NewConnectorClient("tok", "ftp://api.sprites.dev"); err == nil {
+		t.Fatal("non-http(s) scheme accepted")
+	}
+	if _, err := NewConnectorClient("tok", "https://api.sprites.dev"); err != nil {
+		t.Fatalf("https base refused: %v", err)
+	}
+
+	// Redirect: refused, second hop never reached.
+	var hits int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		if r.URL.Path == "/v1/oauth/connections" {
+			http.Redirect(w, r, "/elsewhere", http.StatusFound)
+			return
+		}
+		_, _ = w.Write([]byte(`{"connections":[]}`))
+	}))
+	defer srv.Close()
+	client := newTestConnectorClient(t, srv)
+	if _, err := client.ListConnections(context.Background(), ""); err == nil ||
+		!strings.Contains(err.Error(), "redirects rejected") {
+		t.Fatalf("redirect not refused cleanly: %v", err)
+	}
+	if hits != 1 {
+		t.Fatalf("redirect followed: hits = %d, want 1 (no second hop)", hits)
+	}
+
+	// Server error echoing the token: redacted from APIError.
+	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"bad token test-token echoed"}`))
+	}))
+	defer srv2.Close()
+	client2 := newTestConnectorClient(t, srv2)
+	_, err := client2.ListConnections(context.Background(), "")
+	if err == nil {
+		t.Fatal("500-class response accepted")
+	}
+	if strings.Contains(err.Error(), "test-token") {
+		t.Fatalf("token leaked into APIError: %v", err)
+	}
+	if !strings.Contains(err.Error(), "<redacted>") {
+		t.Fatalf("expected redaction marker in APIError: %v", err)
 	}
 }

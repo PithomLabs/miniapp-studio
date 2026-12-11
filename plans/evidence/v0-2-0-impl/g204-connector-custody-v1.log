@@ -1,0 +1,49 @@
+# G2-04 ConnectorClient custody (first slice) — evidence v1
+
+Base: 947e70f (vision/v02-impl)
+Scope: fly/connectors.go management-plane client (zero
+production callers today — custody hardening lands before
+first wiring, G2-04/G2-3)
+
+## Changes
+
+- NewConnectorClient now returns error (fail-fast custody):
+  * empty/blank management token refused;
+  * base URL must be https, or http only for loopback
+    literals (127.0.0.1/localhost/::1) — Bearer token never
+    crosses plaintext to routable hosts;
+  * trailing slash normalized.
+- HTTP client redirects refused (CheckRedirect poison):
+  Authorization can never be carried off-origin by redirect.
+- do(): zero-value/empty-token client refused per call
+  (defense in depth).
+- APIError text redacts the management token
+  (strings.ReplaceAll -> <redacted>): server-echoed error
+  payloads can no longer carry the credential into logs,
+  evidence, or caller error chains.
+- Unchanged: 30s timeout, 1MiB bounded body read, requests
+  never logged, wire shapes.
+
+## Tests
+
+- Updated 6 contract-test call sites via helper
+  newTestConnectorClient (loopback httptest unchanged).
+- New TestConnectorClientCustody: empty token refused;
+  plaintext non-loopback refused; non-http(s) refused;
+  https accepted; redirect refused with exactly 1 hit (no
+  second hop); 400 echoing "test-token" -> APIError carries
+  <redacted>, never the token.
+- go test ./fly/: PASS (all incl custody).
+- go test ./policy/ -run TestExportFreeze: PASS (fly not in
+  frozen set; no golden owed).
+- go test ./... (root, hermetic-only per AGENTS_TODO §2.1):
+  no FAIL. DB legs skip hermetically — dev:test NOT RUN
+  this commit (fly package has no DB lane; carried label).
+
+## Remaining G2-04 scope (honest)
+
+Live Fly Connector verification (Machine surface, GAP-1)
+is owner-terminal/hosted — NOT RUN here. Token rotation/
+scoping semantics beyond fail-closed construction, and any
+production wiring of ConnectorClient, remain open. Card
+stays open in tracker.

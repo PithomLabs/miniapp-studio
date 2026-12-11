@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -26,12 +27,43 @@ type ConnectorClient struct {
 
 // NewConnectorClient returns a client authenticated with token. An empty
 // baseURL selects SpritesAPIBase (overridable for contract tests).
-func NewConnectorClient(token, baseURL string) *ConnectorClient {
+//
+// Custody rules (G2-04): the management token is REQUIRED
+// (fail-closed — an unauthenticated client never leaves this
+// constructor); https is required except loopback http for
+// contract tests, so the Bearer token never crosses plaintext
+// to a routable host; redirects are refused (a redirect could
+// carry the Authorization header off-origin).
+func NewConnectorClient(token, baseURL string) (*ConnectorClient, error) {
+	if strings.TrimSpace(token) == "" {
+		return nil, fmt.Errorf("fly: connectors: management token required (fail-closed)")
+	}
 	if baseURL == "" {
 		baseURL = SpritesAPIBase
 	}
+	baseURL = strings.TrimSuffix(baseURL, "/")
+	u, err := url.Parse(baseURL)
+	if err != nil || u.Host == "" {
+		return nil, fmt.Errorf("fly: connectors: invalid base URL %q", baseURL)
+	}
+	switch u.Scheme {
+	case "https":
+	case "http":
+		if !isLoopbackHost(u.Hostname()) {
+			return nil, fmt.Errorf("fly: connectors: http base URL only for loopback (token custody): %q", baseURL)
+		}
+	default:
+		return nil, fmt.Errorf("fly: connectors: base URL scheme must be https (got %q)", u.Scheme)
+	}
 	return &ConnectorClient{baseURL: baseURL, token: token,
-		http: &http.Client{Timeout: 30 * time.Second}}
+		http: &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return fmt.Errorf("fly: connectors: redirects rejected (token custody)")
+		}}}, nil
+}
+
+func isLoopbackHost(host string) bool {
+	h := strings.ToLower(strings.Trim(host, "[]"))
+	return h == "127.0.0.1" || h == "localhost" || h == "::1"
 }
 
 // APIError reports a non-2xx Connectors API response without echoing bodies.
@@ -50,6 +82,9 @@ func (e *APIError) Error() string {
 }
 
 func (c *ConnectorClient) do(ctx context.Context, op, method, path string, query url.Values, body any, out any) error {
+	if c == nil || strings.TrimSpace(c.token) == "" {
+		return fmt.Errorf("fly: connectors %s: management token required (fail-closed)", op)
+	}
 	var reader io.Reader
 	if body != nil {
 		encoded, err := json.Marshal(body)
@@ -80,7 +115,7 @@ func (c *ConnectorClient) do(ctx context.Context, op, method, path string, query
 		return fmt.Errorf("fly: connectors %s: read: %w", op, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return &APIError{Status: resp.StatusCode, Op: op, Message: shortError(payload)}
+		return &APIError{Status: resp.StatusCode, Op: op, Message: c.redact(shortError(payload))}
 	}
 	if out != nil {
 		if err := json.Unmarshal(payload, out); err != nil {
@@ -88,6 +123,16 @@ func (c *ConnectorClient) do(ctx context.Context, op, method, path string, query
 		}
 	}
 	return nil
+}
+
+// redact scrubs the management token from any server-echoed
+// text (G2-04 custody): error payloads must never carry the
+// credential back into logs, evidence, or caller error chains.
+func (c *ConnectorClient) redact(text string) string {
+	if c == nil || c.token == "" {
+		return text
+	}
+	return strings.ReplaceAll(text, c.token, "<redacted>")
 }
 
 func shortError(payload []byte) string {
