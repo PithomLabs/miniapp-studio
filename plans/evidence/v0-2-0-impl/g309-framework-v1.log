@@ -1,0 +1,56 @@
+# G3-09 framework contract manifest + framework:check — evidence v1
+
+Base: 602b377 (G3-06). Plan: prompt20_plan_g3.md (DAG step 9).
+
+## Delivered
+
+- policy/frameworkmanifest.go: FrameworkManifest types,
+  BuildFrameworkManifest (modules scan, content digests of
+  exregistry/catalog/conformance/exports/traceability/taskfile,
+  per-skill content digests, K1-K8 inventory, assumptions,
+  deferred list), MarshalFrameworkManifest (deterministic),
+  ValidateFrameworkManifest (candidate-kind only — freeze claims
+  rejected; self-digest; digest-vs-tree; skill digest currency;
+  required_checks completeness + composition in
+  Taskfile.framework.yml).
+- cmd/frameworkgen: gathers git HEAD, admit.AdmitVersion,
+  connector.CapabilityContractVersion, and the EX-08 matrix via
+  admit.RoleTargetAllowed; -write generates
+  framework-contract/v0.2.0.json (candidate, source_commit at
+  generation = 602b377 line); -check validates committed file +
+  structural equality with regeneration (source_commit exempted
+  as provenance).
+- Taskfile.framework.yml: `task framework:check` composes
+  framework:manifest, dev:check, policy:check, kernel:check,
+  kernel:test, sdk:offline, sdk:test, skills:check, runtime:test,
+  t1:test, dev:test, runtime:test:db. No duplicated test logic.
+- G3-04 carried mutation landed: removing a required check from
+  manifest or Taskfile.framework.yml fails validation
+  (TestFrameworkManifestMutationsFailClosed).
+- Pin curation (composed-gate discovery): runtime hermetic skip
+  pin 261->262 in Taskfile.runtime.yml. Root cause verified:
+  TestConsumeReevaluateDenies (added in G2-05 commit 250bade
+  equivalent, after pin last curated in the MapRegistry commit)
+  is PG18-gated and honestly skips without DSN; it runs and
+  passes in runtime:test:db. Pass count unchanged (63).
+
+## Tests (observed PASS)
+
+- policy frameworkmanifest tests: shipped-valid + mutations
+  (freeze claim, required-check removal, stale registry digest,
+  self-digest tamper, kernel shrink) all rejected.
+- frameworkgen -check: OK.
+- task framework:check FULL RUN: exit 0 —
+  framework:manifest OK; dev:check clean (in gate); policy gates
+  passed; kernel MODULE-BOUNDARY-OK; kernel 203/54/7;
+  sdk 29/0/0; skills no drift; runtime 63/262/6;
+  t1 217/22/0; dev:test (P7) 249/0/3 (58s, transcript
+  localgate-20261211T133122Z-p2238521); runtime:test:db all
+  packages ok incl. execb 181s under -race.
+
+## Status
+
+G3-09 COMPLETE. Manifest is a release-contract CANDIDATE; final
+freeze remains G6 owner-approved. Final acceptance re-run at the
+G3 boundary (after G3-10) will regenerate source_commit to that
+HEAD deliberately.
