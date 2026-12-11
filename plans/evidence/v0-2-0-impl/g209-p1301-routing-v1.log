@@ -1,0 +1,47 @@
+# G2-09 slice 1: P13-01 authorized-path credentialed reconcile — evidence v1
+
+Base: 3be4bfc (vision/v02-impl, after G2-08 slice 1)
+Finding: adv_review_prompt13 P13-01 (MAJOR, integrated-G2 gate)
+
+## Change (runtime/fx/fx.go reconcileOnce)
+
+Credentialed bindings now route adapter reconcile through
+the authorized per-send sequence (was fail-closed refusal):
+budget gate -> nextAttemptSeq -> mintAndConsume (descriptor
+gate + business authorization + grant Evaluate + Mint +
+Consume + injection carrier) -> Cap.Reconcile with carrier
+ctx. Any refusal fails closed BEFORE adapter invocation
+(HeldError evidence, no unauthenticated traffic). Spend is
+not recorded for reconcile reads (RecordSpend lives only on
+the applied-send path). Non-credentialed and unmintered
+legacy paths unchanged.
+
+Semantics note: redelivery of an Unknown-hold re-attempts
+the AUTHORIZED reconcile (fresh Mint+Consume per attempt,
+same intent while journal depth unchanged); the original
+SEND is never re-issued without Consume (charge hits stay
+0 in crash-window leg). This replaces the interim
+fail-closed guard semantics from 9d7fd19.
+
+## Tests (PG18 disposable, observed PASS)
+
+- TestCredentialedReconcileAuthorizedPath: send 500 ->
+  Unknown -> reconcile mints (2 total), status query carries
+  Bearer sentinel, resolves Applied; legacy leg unchanged.
+- TestCredentialedCrashWindows updated: consume-fail ->
+  hold, redelivery adds exactly 1 reconcile mint, charge
+  hits stay 0.
+- Full fx credential suite PASS (happy/denials/concurrent/
+  crash/descriptor/business legs).
+
+## Gates
+
+- Targeted PG18 legs above PASS (this execution).
+- Full runtime:test:db + hermetic pins at slice closeout
+  (next commit) — labeled there, not claimed here.
+
+## Status
+
+P13-01 RESOLVED in code (authorized routing live);
+verification at integrated-G2 checkpoint per owner decision.
+Next: G2-08 closeout assessment + G2-09 remaining scope.

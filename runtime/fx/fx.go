@@ -332,21 +332,38 @@ func (d *Driver) mapDoEffectError(derr error) error {
 // would hit InProgress; redelivery past lease expiry adopts and
 // proceeds. Anything else holds.
 func (d *Driver) reconcileOnce[Req, Resp any](ctx context.Context, conn *Conn, call Call[Req, Resp], op minirun.Key, spec minirun.EffectSpec, unknownEvidence string) error {
-	// P13-01 fail-closed credentialed-reconcile guard: adapter
-	// Reconcile runs OUTSIDE oneProviderTry, so the per-send
-	// Mint/Consume/injection sequence never applied to it. For
-	// a credentialed binding we refuse BEFORE invoking the
-	// adapter (no unauthenticated reconcile traffic, no silent
-	// bypass of grant/Mint/Consume/budget) and hold for
-	// redelivery/operator. Routing credentialed reconcile
-	// through the authorized path is gated to the integrated-G2
-	// checkpoint (G2-09 adapter definitions); until then this
-	// guard is the enforcement. Non-credentialed and
-	// unmintered (legacy) paths are unchanged.
+	// P13-01 authorized-path credentialed reconcile (G2-09):
+	// adapter Reconcile runs OUTSIDE oneProviderTry, so it
+	// previously bypassed grant/Mint/Consume/budget entirely.
+	// Now a credentialed binding routes reconcile through the
+	// same per-send sequence (budget gate -> descriptor/
+	// business gates inside mintAndConsume -> fresh Mint +
+	// Consume under a reconcile-scoped intent -> injection
+	// carrier). Any refusal fails closed BEFORE the adapter
+	// is invoked — no unauthenticated reconcile traffic.
+	// Non-credentialed and unmintered (legacy) paths are
+	// unchanged. Spend is NOT recorded for reconcile reads
+	// (RecordSpend lives only on the applied-send path).
 	if d.Minter != nil && call.Cap != nil {
 		if b, bound := d.credentialBinding(call.Cap.Ref().ID); bound && b.Kind == BindingCredentialed {
-			return &HeldError{Reason: "reconcile failed",
-				Evidence: "unknown: " + unknownEvidence + "; credentialed reconcile refused fail-closed (P13-01; authorized-path routing gated to integrated-G2)"}
+			capID := call.Cap.Ref().ID
+			if d.Budgets != nil {
+				if berr := d.Budgets.CheckBudget(ctx, call.Tenant, capID); berr != nil {
+					return &HeldError{Reason: "reconcile failed",
+						Evidence: "unknown: " + unknownEvidence + "; credentialed reconcile budget refused: " + berr.Error()}
+				}
+			}
+			seq, serr := d.nextAttemptSeq(ctx, op)
+			if serr != nil {
+				return &HeldError{Reason: "reconcile failed",
+					Evidence: "unknown: " + unknownEvidence + "; credentialed reconcile seq unreadable: " + serr.Error()}
+			}
+			cctx, _, evidence, ok := d.mintAndConsume(ctx, call, seq, capID, b)
+			if !ok {
+				return &HeldError{Reason: "reconcile failed",
+					Evidence: "unknown: " + unknownEvidence + "; credentialed reconcile refused: " + evidence}
+			}
+			ctx = cctx
 		}
 	}
 	eid := sdk.EffectID(call.Key)

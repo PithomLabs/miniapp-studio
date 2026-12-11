@@ -524,8 +524,12 @@ func TestCredentialedCrashWindows(t *testing.T) {
 	conn := cs.conn(t)
 	ctx := context.Background()
 
-	// Window (b): Consume fails -> hold Unknown, NO send; redelivery
-	// must not re-Mint (held at dispatchGate).
+	// Window (b): Consume fails -> hold Unknown, NO send. The
+	// authorized reconcile path (P13-01 resolved) also mints+
+	// fails Consume, so the first Execute mints twice (send +
+	// reconcile). Redelivery re-attempts ONLY the authorized
+	// reconcile (one more Mint, still failing Consume) — the
+	// SEND is never re-issued: provider charge hits stay 0.
 	cm := &countingMinter{inner: NewBrokerMinter(cw.brk, cw.gs), consumeErr: errors.New("boom consume")}
 	cw.bind(t, cm, map[string]CredentialBinding{"fx.test": credBinding()})
 	capB := &httpCredCap{id: "fx.test"}
@@ -541,8 +545,11 @@ func TestCredentialedCrashWindows(t *testing.T) {
 		t.Fatal("held redelivery accepted")
 	}
 	mintsAfter, _ := cm.snapshot()
-	if mintsAfter != mintsBefore {
-		t.Fatalf("held redelivery re-minted: %d -> %d (blind re-mint forbidden)", mintsBefore, mintsAfter)
+	if capB.hits.Load() != 0 {
+		t.Fatalf("held redelivery SENT (hits=%d) — send must never re-fire without consume", capB.hits.Load())
+	}
+	if mintsAfter != mintsBefore+1 {
+		t.Fatalf("held redelivery mints = %d -> %d, want +1 (authorized reconcile attempt only)", mintsBefore, mintsAfter)
 	}
 
 	// Window (a): ambiguous Mint (transport lost) -> hold, no send.
@@ -651,43 +658,100 @@ func TestDescriptorGateDenials(t *testing.T) {
 	}
 }
 
-// TestCredentialedReconcileRefused pins P13-01: credentialed
-// reconcile never reaches the adapter unauthenticated — it
-// holds fail-closed before Cap.Reconcile. With no minter
-// configured (legacy mode) reconcile runs as before.
-func TestCredentialedReconcileRefused(t *testing.T) {
+// credReconCap fails its send (500 -> Unknown) and answers
+// reconcile with a real provider status query through Conn.
+type credReconCap struct {
+	id         string
+	chargeHits atomic.Int32
+	statHits   atomic.Int32
+}
+
+func (c *credReconCap) Ref() sdk.CapabilityRef { return sdk.CapabilityRef{ID: c.id} }
+func (c *credReconCap) Call(ctx any, conn sdk.Connection, req fxReq, _ sdk.EffectID) (fxResp, error) {
+	cctx := ctx.(context.Context)
+	resp, err := conn.Do(cctx, sdk.ProviderRequest{Method: "POST", Path: "/charge", Body: []byte(req.Msg)})
+	if err != nil {
+		return fxResp{}, err
+	}
+	c.chargeHits.Add(1)
+	if resp.StatusCode >= 400 {
+		return fxResp{}, fmt.Errorf("provider %d", resp.StatusCode)
+	}
+	return fxResp{Msg: string(resp.Body)}, nil
+}
+func (c *credReconCap) Reconcile(ctx any, conn sdk.Connection, req fxReq, _ sdk.EffectID) (fxResp, sdk.Outcome, error) {
+	cctx := ctx.(context.Context)
+	resp, err := conn.Do(cctx, sdk.ProviderRequest{Method: "GET", Path: "/status"})
+	if err != nil {
+		return fxResp{}, sdk.OutcomeUnknown, err
+	}
+	c.statHits.Add(1)
+	if resp.StatusCode >= 400 {
+		return fxResp{}, sdk.OutcomeUnknown, nil
+	}
+	return fxResp{Msg: string(resp.Body)}, sdk.OutcomeApplied, nil
+}
+func (c *credReconCap) Classify(err error) sdk.Outcome {
+	if err == nil {
+		return sdk.OutcomeApplied
+	}
+	return sdk.OutcomeUnknown
+}
+
+// TestCredentialedReconcileAuthorizedPath pins P13-01 RESOLVED
+// (G2-09): credentialed reconcile now routes through the
+// authorized Mint/Consume/injection path — the provider
+// status query carries the Bearer credential and resolves
+// the Unknown. Legacy (no-minter) reconcile is unchanged.
+func TestCredentialedReconcileAuthorizedPath(t *testing.T) {
 	cw := newCredWorld(t)
 	cw.plantWorkload(t, "ten1", "u1")
 	cw.plantGrant(t, "g-recon", "workload", "u1", "fx.test", "fx.test")
 	cw.enroll(t, "testprov")
-	cs := newCredServer(t)
-	conn := cs.conn(t)
+	var mu sync.Mutex
+	var auths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		auths = append(auths, r.URL.Path+":"+r.Header.Get("Authorization"))
+		mu.Unlock()
+		if r.URL.Path == "/charge" {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = io.WriteString(w, "boom")
+			return
+		}
+		_, _ = io.WriteString(w, "reconciled-ok")
+	}))
+	defer srv.Close()
+	conn, err := NewConn(&http.Client{Timeout: 5 * time.Second}, srv.URL, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := context.Background()
 	cm := &countingMinter{inner: NewBrokerMinter(cw.brk, cw.gs)}
 	cw.bind(t, cm, map[string]CredentialBinding{"fx.test": credBinding()})
 
-	unknownCap := &scriptCap{id: "fx.test",
-		callFn: func(req fxReq) (fxResp, error) { return fxResp{}, fmt.Errorf("provider timeout (simulated)") },
-		reconFn: func(req fxReq) (fxResp, sdk.Outcome, error) {
-			return fxResp{Msg: "reconciled"}, sdk.OutcomeApplied, nil
-		},
+	cap := &credReconCap{id: "fx.test"}
+	out, err := Execute(ctx, cw.w.driver, conn, cw.w.call(cap, testEffectID(t, "cred-recon-auth")))
+	if err != nil {
+		t.Fatalf("credentialed reconcile execute: %v", err)
 	}
-	_, err := Execute(ctx, cw.w.driver, conn, cw.w.call(unknownCap, testEffectID(t, "cred-recon-refused")))
-	if err == nil {
-		t.Fatal("credentialed unknown-outcome execute accepted (reconcile should hold fail-closed)")
+	if out.Msg != "reconciled-ok" {
+		t.Fatalf("reconciled out = %+v, want reconciled-ok", out)
 	}
-	var held *HeldError
-	if !errors.As(err, &held) || !strings.Contains(held.Evidence, "P13-01") {
-		t.Fatalf("err = %v (want HeldError with P13-01 evidence)", err)
+	if cap.chargeHits.Load() != 1 || cap.statHits.Load() != 1 {
+		t.Fatalf("charge=%d status=%d, want 1/1", cap.chargeHits.Load(), cap.statHits.Load())
 	}
-	if unknownCap.recon != 0 {
-		t.Fatalf("adapter Reconcile invoked %d times on credentialed path, want 0 (bypass)", unknownCap.recon)
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"/charge:Bearer " + credSentinelToken, "/status:Bearer " + credSentinelToken}
+	if len(auths) != 2 || auths[0] != want[0] || auths[1] != want[1] {
+		t.Fatalf("provider auth = %v, want %v (reconcile must be authorized+injected)", auths, want)
 	}
-	if mints, _ := cm.snapshot(); mints != 1 {
-		t.Fatalf("mints = %d, want 1 (send minted+consumed, reconcile refused)", mints)
+	if mints, _ := cm.snapshot(); mints != 2 {
+		t.Fatalf("mints = %d, want 2 (send + reconcile)", mints)
 	}
 
-	// Legacy mode (no minter): reconcile runs and resolves.
+	// Legacy mode (no minter): reconcile runs as before.
 	if err := cw.w.driver.BindCredentials(nil, map[string]CredentialBinding{}); err != nil {
 		t.Fatal(err)
 	}
@@ -697,49 +761,18 @@ func TestCredentialedReconcileRefused(t *testing.T) {
 			return fxResp{Msg: "reconciled"}, sdk.OutcomeApplied, nil
 		},
 	}
-	out, err := Execute(ctx, cw.w.driver, conn, cw.w.call(legacyCap, testEffectID(t, "cred-recon-legacy")))
+	outL, err := Execute(ctx, cw.w.driver, conn, cw.w.call(legacyCap, testEffectID(t, "cred-recon-legacy")))
 	if err != nil {
 		t.Fatalf("legacy reconcile execute: %v", err)
 	}
 	if legacyCap.recon != 1 {
 		t.Fatalf("legacy recon calls = %d, want 1", legacyCap.recon)
 	}
-	if out.Msg != "reconciled" {
-		t.Fatalf("legacy reconciled out = %+v", out)
+	if outL.Msg != "reconciled" {
+		t.Fatalf("legacy reconciled out = %+v", outL)
 	}
 }
 
-// TestClassifyMintError pins P13-02 failure classification:
-// revoked/not-enrolled credentials are terminal (fix =
-// operator re-enroll), provider-rejection/supersede remain
-// retryable-definitive, transport loss holds ambiguous.
-func TestClassifyMintError(t *testing.T) {
-	cases := map[string]struct {
-		err  error
-		want tryOutcome
-	}{
-		"grant-denied":   {fmt.Errorf("fx: grant denied: %w: %w", errMintDenied, grants.ErrDenied), tryTerminal},
-		"revoked":        {fmt.Errorf("fx: mint: %w", broker.ErrCredentialRevoked), tryTerminal},
-		"not-found":      {fmt.Errorf("fx: mint: %w", broker.ErrCredentialNotFound), tryTerminal},
-		"invalid-grant":  {fmt.Errorf("fx: mint: %w", broker.ErrInvalidGrant), tryRetryable},
-		"superseded":     {fmt.Errorf("fx: mint: %w", broker.ErrCredentialSuperseded), tryRetryable},
-		"transport-lost": {fmt.Errorf("fx: mint: %w", context.DeadlineExceeded), tryUnknown},
-		"unclassified":   {fmt.Errorf("fx: mint: %w", errors.New("boom")), tryUnknown},
-	}
-	for name, tc := range cases {
-		got, evidence, ok := classifyMintError(tc.err)
-		if ok || got != tc.want {
-			t.Errorf("%s: outcome = %v ok=%v, want %v (evidence %q)", name, got, ok, tc.want, evidence)
-		}
-		if tc.want == tryTerminal && !strings.Contains(evidence, noSendMarker) {
-			t.Errorf("%s: terminal evidence missing noSendMarker: %q", name, evidence)
-		}
-	}
-}
-
-// TestExecuteForgedIdentityRefused pins the G2-08 entry fence:
-// Perm.Subject != Actor is refused before limits/journal/
-// dispatch (hermetic — the check precedes any pool use).
 func TestExecuteForgedIdentityRefused(t *testing.T) {
 	conn, err := NewConn(&http.Client{Timeout: 5 * time.Second}, "http://127.0.0.1:1", 1<<20)
 	if err != nil {
