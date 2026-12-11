@@ -42,6 +42,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PithomLabs/miniapp-studio/kernel/authz"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx"
 )
 
@@ -78,11 +79,14 @@ func (g *GrantStore) Grant(ctx context.Context, tenant, subject, object, operati
 	if err := validTenant(tenant); err != nil {
 		return err
 	}
-	_, err := g.pool.Exec(ctx, `INSERT INTO miniapp_effect_grants
+	err := pgutil.InTenantTx(ctx, g.pool, tenant, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO miniapp_effect_grants
 (tenant, subject, object, operation, version, revoked_at) VALUES ($1, $2, $3, $4, 1, NULL)
 ON CONFLICT (tenant, subject, object, operation) DO UPDATE SET
   revoked_at = NULL, version = miniapp_effect_grants.version + 1`,
-		tenant, subject, object, operation)
+			tenant, subject, object, operation)
+		return err
+	})
 	return err
 }
 
@@ -95,10 +99,13 @@ func (g *GrantStore) Revoke(ctx context.Context, tenant, subject, object, operat
 	if err := validTenant(tenant); err != nil {
 		return err
 	}
-	_, err := g.pool.Exec(ctx, `UPDATE miniapp_effect_grants
+	err := pgutil.InTenantTx(ctx, g.pool, tenant, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE miniapp_effect_grants
 SET revoked_at = now(), version = version + 1
 WHERE tenant = $1 AND subject = $2 AND object = $3 AND operation = $4`,
-		tenant, subject, object, operation)
+			tenant, subject, object, operation)
+		return err
+	})
 	return err
 }
 
@@ -122,9 +129,11 @@ func (g *GrantStore) Allows(ctx context.Context, p authz.Permission) (bool, erro
 		return false, nil // default-deny: no trusted tenant
 	}
 	var revoked bool
-	err := g.pool.QueryRow(ctx, `SELECT revoked_at IS NOT NULL FROM miniapp_effect_grants
+	err := pgutil.InTenantTx(ctx, g.pool, tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT revoked_at IS NOT NULL FROM miniapp_effect_grants
 WHERE tenant = $1 AND subject = $2 AND object = $3 AND operation = $4`,
-		tenant, p.Subject, p.Object, p.Operation).Scan(&revoked)
+			tenant, p.Subject, p.Object, p.Operation).Scan(&revoked)
+	})
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return false, nil // default-deny: unknown grant

@@ -38,9 +38,11 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PithomLabs/miniapp-studio/kernel/journal"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 )
 
 // DispatchState is one dispatch-certainty state. The zero value is
@@ -214,8 +216,10 @@ func dispatchEvidence(format string, args ...any) string {
 func LoadDispatch(ctx context.Context, pool *pgxpool.Pool, tenant, namespace, key string) (DispatchRecord, error) {
 	rec := DispatchRecord{Tenant: tenant, Namespace: namespace, Key: key, State: DispatchNotDispatched}
 	var state, owner, evidence string
-	err := pool.QueryRow(ctx, `SELECT state, owner, evidence FROM miniapp_fx_dispatch
+	err := pgutil.InTenantTx(ctx, pool, tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT state, owner, evidence FROM miniapp_fx_dispatch
 WHERE tenant_id = $1 AND namespace = $2 AND key = $3`, tenant, namespace, key).Scan(&state, &owner, &evidence)
+	})
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return rec, nil
@@ -233,9 +237,12 @@ WHERE tenant_id = $1 AND namespace = $2 AND key = $3`, tenant, namespace, key).S
 // EnsureDispatchRow creates the NotDispatched row if absent
 // (idempotent; concurrent creators converge on the conflict).
 func EnsureDispatchRow(ctx context.Context, pool *pgxpool.Pool, tenant, namespace, key string) error {
-	if _, err := pool.Exec(ctx, `INSERT INTO miniapp_fx_dispatch
+	if err := pgutil.InTenantTx(ctx, pool, tenant, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO miniapp_fx_dispatch
 (tenant_id, namespace, key, state) VALUES ($1, $2, $3, 'not_dispatched')
-ON CONFLICT DO NOTHING`, tenant, namespace, key); err != nil {
+ON CONFLICT DO NOTHING`, tenant, namespace, key)
+		return err
+	}); err != nil {
 		return fmt.Errorf("fx: ensure dispatch row: %w", err)
 	}
 	return nil
@@ -284,30 +291,35 @@ func CasDispatch(ctx context.Context, pool *pgxpool.Pool, tenant, namespace, key
 	if !legalDispatchCAS(from, to) {
 		return false, fmt.Errorf("fx: illegal dispatch transition %q→%q (machine-forbidden; check the event first)", from, to)
 	}
-	if from == DispatchNotDispatched {
-		// Insert-or-claim: absent row (or still NotDispatched)
-		// moves to `to`; any other state leaves the row.
-		tag, err := pool.Exec(ctx, `INSERT INTO miniapp_fx_dispatch
+	var won bool
+	var err error
+	err = pgutil.InTenantTx(ctx, pool, tenant, func(tx pgx.Tx) error {
+		var tag pgconn.CommandTag
+		if from == DispatchNotDispatched {
+			// Insert-or-claim: absent row (or still NotDispatched)
+			// moves to `to`; any other state leaves the row.
+			tag, err = tx.Exec(ctx, `INSERT INTO miniapp_fx_dispatch
 (tenant_id, namespace, key, state, owner, evidence, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, now())
 ON CONFLICT (tenant_id, namespace, key) DO UPDATE SET
 state = EXCLUDED.state, owner = EXCLUDED.owner,
 evidence = EXCLUDED.evidence, updated_at = now()
 WHERE miniapp_fx_dispatch.state = 'not_dispatched'`,
-			tenant, namespace, key, string(to), owner, evidence)
-		if err != nil {
-			return false, fmt.Errorf("fx: dispatch CAS: %w", err)
+				tenant, namespace, key, string(to), owner, evidence)
+			won = tag.RowsAffected() == 1
+			return err
 		}
-		return tag.RowsAffected() == 1, nil
-	}
-	tag, err := pool.Exec(ctx, `UPDATE miniapp_fx_dispatch
+		tag, err = tx.Exec(ctx, `UPDATE miniapp_fx_dispatch
 SET state = $4, owner = $5, evidence = $6, updated_at = now()
 WHERE tenant_id = $1 AND namespace = $2 AND key = $3 AND state = $7`,
-		tenant, namespace, key, string(to), owner, evidence, string(from))
+			tenant, namespace, key, string(to), owner, evidence, string(from))
+		won = err == nil && tag.RowsAffected() == 1
+		return err
+	})
 	if err != nil {
 		return false, fmt.Errorf("fx: dispatch CAS: %w", err)
 	}
-	return tag.RowsAffected() == 1, nil
+	return won, nil
 }
 
 // dispatchGate enforces the dispatch path on Execute entry: only a

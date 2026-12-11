@@ -30,6 +30,12 @@
     "sha256": "ce2a4529a370d71a238d029f0c5535823d923d59914572374032b318e9891303"
   },
   {
+    "module": "fx",
+    "version": 6,
+    "name": "rls",
+    "sha256": "1f4bed0d5977771d9b160a3de6cf621d0e604dd0c406c137e8dc8215a0dffd84"
+  },
+  {
     "module": "execa",
     "version": 1,
     "name": "command_results",

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PithomLabs/miniapp-studio/connector"
@@ -22,6 +23,7 @@ import (
 	"github.com/PithomLabs/miniapp-studio/kernel/journal"
 	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
 	"github.com/PithomLabs/miniapp-studio/kernel/retry"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
 	"github.com/PithomLabs/miniapp-studio/sdk/policy"
@@ -572,12 +574,28 @@ func (d *Driver) retentionHold(ctx context.Context, op minirun.Key, decl sdk.Cap
 	}
 	var first *time.Time
 	var priors int
+	var expired bool
 	// M-04: the no-send marker is the shared const (parameterized
 	// — never re-typed; TestNoSendMarkerPinned guards drift).
-	err := d.Pool.QueryRow(ctx, `SELECT MIN(created_at), count(*) FILTER (
+	// G2-06: kernel_attempts is RLS-protected (kernel step 1) —
+	// read inside the tenant-armed tx.
+	err := pgutil.InTenantTx(ctx, d.Pool, op.Tenant, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT MIN(created_at), count(*) FILTER (
 WHERE state <> 'ATTEMPTING' AND close_evidence NOT LIKE $4)
 FROM kernel_attempts WHERE tenant = $1 AND namespace = $2 AND op = $3`,
-		op.Tenant, op.Namespace, op.Key, "%"+noSendMarker+"%").Scan(&first, &priors)
+			op.Tenant, op.Namespace, op.Key, "%"+noSendMarker+"%").Scan(&first, &priors); err != nil {
+			return err
+		}
+		if first == nil {
+			return nil
+		}
+		windowSecs := float64(ret.Window) / 1e9
+		if qerr := tx.QueryRow(ctx, `SELECT now() - $1::timestamptz > make_interval(secs => $2)`,
+			first.UTC(), windowSecs).Scan(&expired); qerr != nil {
+			expired = false
+		}
+		return nil
+	})
 	if err != nil {
 		// Unreadable window state fails CLOSED (hold for
 		// redelivery — never resend what can't be verified).
@@ -589,10 +607,7 @@ FROM kernel_attempts WHERE tenant = $1 AND namespace = $2 AND op = $3`,
 	if priors == 0 && !sentThisLoop && !rebid {
 		return false, "" // nothing possibly-sent yet — first send always allowed
 	}
-	var expired bool
-	windowSecs := float64(ret.Window) / 1e9
-	if err := d.Pool.QueryRow(ctx, `SELECT now() - $1::timestamptz > make_interval(secs => $2)`,
-		first.UTC(), windowSecs).Scan(&expired); err != nil || !expired {
+	if !expired {
 		return false, ""
 	}
 	return true, fmt.Sprintf("provider dedup window (%dns) elapsed since first send; reconcile-or-hold (never blind resend)",

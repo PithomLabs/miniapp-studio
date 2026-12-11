@@ -43,9 +43,9 @@ var rlsExpectedTables = map[string]rlsWant{
 	"kernel_cursors":       {true, true},
 	"kernel_tick_controls": {true, true},
 	// runtime/fx (step 2).
-	"miniapp_effect_grants":        {false, false},
-	"miniapp_effect_attempt_authz": {false, false},
-	"miniapp_fx_dispatch":          {false, false},
+	"miniapp_effect_grants":        {true, true},
+	"miniapp_effect_attempt_authz": {true, true},
+	"miniapp_fx_dispatch":          {true, true},
 	// runtime/execa (step 3).
 	"miniapp_command_results":   {false, false},
 	"miniapp_job_intake":        {false, false},
