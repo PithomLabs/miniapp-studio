@@ -5,6 +5,12 @@ package execb
 // runner boundedly, THEN closes pools. Fake Runner stands in
 // for t1river.Runner (its own live drain proof lives in
 // t1/river); pool is real (disposable PG18 lane via mtest).
+//
+// Synchronization (Prompt18 F-01): ONE recorder guards the
+// event slice for every goroutine, and a channel barrier
+// (release/started) makes the runner-start ordering
+// deterministic instead of scheduler-dependent. No sleeps,
+// no polling.
 
 import (
 	"context"
@@ -20,25 +26,48 @@ import (
 	"github.com/PithomLabs/miniapp-studio/t1/lifecycle"
 )
 
-type fakeRunner struct {
+// eventRecorder is the single synchronization point for the
+// event slice: test hooks and the fake runner share it.
+type eventRecorder struct {
 	mu     sync.Mutex
-	events *[]string
+	events []string
 }
 
-func (f *fakeRunner) record(s string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	*f.events = append(*f.events, s)
+func (r *eventRecorder) record(s string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = append(r.events, s)
+}
+
+func (r *eventRecorder) snapshot() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.events...)
+}
+
+// fakeRunner blocks in Start until release is closed by the
+// start hook (after it records runner-start-launched), then
+// records runner-start and closes started before blocking on
+// ctx. The close(started) happens-after the record in the
+// same goroutine, so a test receiving from started observes
+// runner-start in the snapshot — deterministic ordering, no
+// scheduling assumption.
+type fakeRunner struct {
+	rec     *eventRecorder
+	release chan struct{}
+	started chan struct{}
 }
 
 func (f *fakeRunner) Start(ctx context.Context) error {
-	f.record("runner-start")
+	<-f.release
+	f.rec.record("runner-start")
+	close(f.started)
 	<-ctx.Done()
 	return nil
 }
 
 func (f *fakeRunner) Stop(ctx context.Context) error {
-	f.record("runner-stop")
+	f.rec.record("runner-stop")
 	return nil
 }
 
@@ -50,25 +79,24 @@ func TestLifecycleCompositionOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var mu sync.Mutex
-	var events []string
-	record := func(s string) {
-		mu.Lock()
-		defer mu.Unlock()
-		events = append(events, s)
+	rec := &eventRecorder{}
+	runner := &fakeRunner{
+		rec:     rec,
+		release: make(chan struct{}),
+		started: make(chan struct{}),
 	}
-	runner := &fakeRunner{events: &events}
 	intakeCtx, cancelIntake := context.WithCancel(ctx)
 
 	mgr := lifecycle.NewManager()
 	mgr.OnStart("runner", func(ctx context.Context) error {
-		record("start-hook")
+		rec.record("start-hook")
 		go func() { _ = runner.Start(intakeCtx) }()
-		record("runner-start-launched")
+		rec.record("runner-start-launched")
+		close(runner.release)
 		return nil
 	})
 	mgr.OnDrain("stop-intake", func(ctx context.Context) error {
-		record("stop-intake")
+		rec.record("stop-intake")
 		cancelIntake()
 		return nil
 	})
@@ -76,7 +104,7 @@ func TestLifecycleCompositionOrder(t *testing.T) {
 		return runner.Stop(ctx)
 	})
 	mgr.OnDrain("pool-close", func(ctx context.Context) error {
-		record("pool-close")
+		rec.record("pool-close")
 		pool.Close()
 		return nil
 	})
@@ -90,16 +118,17 @@ func TestLifecycleCompositionOrder(t *testing.T) {
 	if !mgr.Ready() || !mgr.Claim() {
 		t.Fatal("not ready/claiming after Start")
 	}
-	// Give the runner goroutine a moment to record its start.
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		mu.Lock()
-		n := len(events)
-		mu.Unlock()
-		if n >= 3 || time.Now().After(deadline) {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
+	// Deterministic barrier: runner-start is recorded before
+	// started closes (same goroutine), so the prefix order is
+	// already fixed here. The timeout is a fail-fast guard
+	// against a hung barrier, never a poll/retry.
+	select {
+	case <-runner.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("runner never started (barrier hung)")
+	}
+	if got := rec.snapshot(); len(got) != 3 || got[0] != "start-hook" || got[1] != "runner-start-launched" || got[2] != "runner-start" {
+		t.Fatalf("pre-drain events = %v, want [start-hook runner-start-launched runner-start]", got)
 	}
 	if err := mgr.Drain(10 * time.Second); err != nil {
 		t.Fatalf("drain: %v", err)
@@ -107,9 +136,7 @@ func TestLifecycleCompositionOrder(t *testing.T) {
 	if mgr.Ready() || mgr.Claim() {
 		t.Fatal("still ready/claiming after Drain")
 	}
-	mu.Lock()
-	got := append([]string(nil), events...)
-	mu.Unlock()
+	got := rec.snapshot()
 	want := []string{"start-hook", "runner-start-launched", "runner-start", "stop-intake", "runner-stop", "pool-close"}
 	if len(got) != len(want) {
 		t.Fatalf("events = %v, want %v", got, want)
