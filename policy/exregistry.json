@@ -444,23 +444,24 @@
         "X"
       ],
       "severity": "high",
-      "guarantee": "bounded",
-      "enforced": false,
-      "gap": "Config/schema compatibility checks and versioned migrations exist today; rolling update and paired rollback mechanics are G4-05. Compatibility-version proof exists; rollout mechanics are NOT claimed.",
-      "follow_up": "G4-05",
+      "guarantee": "detected",
+      "enforced": true,
       "enforcement": {
-        "layer": "admission",
-        "mechanism": "t1/config/spec.go",
-        "symbol": "Compatible"
+        "layer": "runtime",
+        "mechanism": "deploy/rollout.go",
+        "symbol": "Rollout"
       },
       "negative_tests": [
         "t1/config/spec_test.go#TestCompatible",
-        "t1/river/migrate_test.go#TestMigrationVersions_NonEmpty"
+        "t1/river/migrate_test.go#TestMigrationVersions_NonEmpty",
+        "deploy/rollout_test.go#TestRolloutCompatRefusals",
+        "deploy/rollout_test.go#TestRolloutReadinessRefusalBeforeTraffic",
+        "deploy/rollout_test.go#TestRolloutHappyPathAndRollback"
       ],
       "skill_refs": [
         "miniapp.test.diagnose"
       ],
-      "remediation": "Check schema/config compatibility before rollout and keep the prior compatible {artifact, config, migration-state} set armed for rollback; business effects are never auto-compensated.",
+      "remediation": "Roll out paired {artifact, config/policy, migration-state} sets only: readiness before traffic, stop-intake, one-step migration window, bounded drain-or-fence; rollback restores the prior pair atomically (business effects stand, never auto-compensated).",
       "exception_owner": "studio-owner",
       "rollout": "rebuild-required"
     },

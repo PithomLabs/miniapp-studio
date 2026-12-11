@@ -17,7 +17,7 @@
     "catalog_digest": "0736ae8730acc5ff289f6701769900cf60ff6ac06745764049675077e56992a3",
     "content_sha256": "9877cdba9456d8133d7c05b4e178a98a58479d240eec8b77abab440f32d61f75",
     "policy_ids": [],
-    "registry_digest": "6944fd70c345eac3051fe7430e1b2b89fe43dc0648b4f704565ead716212258d"
+    "registry_digest": "3ccbf727a2f2a8fdc8e07d9b58d3df315912d9b6075d5f9658dae01913fca631"
   },
   "inputs": [
     "task description"

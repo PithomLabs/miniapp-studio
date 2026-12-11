@@ -29,16 +29,20 @@ import (
 // DeployRecord is the release.json identity record written per
 // release: the binding surface first-boot verification checks.
 type DeployRecord struct {
-	RelID        string    `json:"rel_id"`
-	AppID        string    `json:"app_id"`
-	Owner        string    `json:"owner"`
-	Target       string    `json:"target"`
-	Role         string    `json:"role"`
-	Version      string    `json:"version"`
-	BundleDigest string    `json:"bundle_digest"`
-	SpecDigest   string    `json:"spec_digest"`
-	GrantIDs     []string  `json:"grant_ids"`
-	At           time.Time `json:"at"`
+	RelID        string   `json:"rel_id"`
+	AppID        string   `json:"app_id"`
+	Owner        string   `json:"owner"`
+	Target       string   `json:"target"`
+	Role         string   `json:"role"`
+	Version      string   `json:"version"`
+	BundleDigest string   `json:"bundle_digest"`
+	SpecDigest   string   `json:"spec_digest"`
+	GrantIDs     []string `json:"grant_ids"`
+	// MigState is the ordered migration-state position in the
+	// paired rollback set (G4-05 compat window: rollout may
+	// advance by at most one step; rollback restores the pair).
+	MigState int       `json:"migration_state"`
+	At       time.Time `json:"at"`
 }
 
 // BindError names the exact identity component that diverged.
@@ -64,6 +68,19 @@ func currentLinkPath(b Releaser, appID string) string {
 // ensures the service. Files are written sorted (deterministic
 // call order for rehearsal doubles).
 func Deploy(ctx context.Context, b Releaser, bundle *Bundle, rec DeployRecord, serve ServeSpec) error {
+	if err := writeReleaseTree(ctx, b, bundle, rec, serve); err != nil {
+		return err
+	}
+	if err := b.SymlinkSwap(ctx, currentLinkPath(b, rec.AppID), path.Join("releases", bundle.RelID)); err != nil {
+		return err
+	}
+	return b.EnsureService(ctx, ServiceName(rec.AppID), serve.Entry, serve.Port)
+}
+
+// writeReleaseTree validates bundle/record binding and writes the
+// immutable release tree WITHOUT swapping current or ensuring the
+// service (rollout phases in deploy/rollout.go sequence these).
+func writeReleaseTree(ctx context.Context, b Releaser, bundle *Bundle, rec DeployRecord, serve ServeSpec) error {
 	if bundle == nil {
 		return &BindError{Component: "bundle", Detail: "nil bundle"}
 	}
@@ -110,10 +127,7 @@ func Deploy(ctx context.Context, b Releaser, bundle *Bundle, rec DeployRecord, s
 	if err := b.WriteFile(ctx, path.Join(dir, serveFile), serveBytes); err != nil {
 		return err
 	}
-	if err := b.SymlinkSwap(ctx, currentLinkPath(b, rec.AppID), path.Join("releases", bundle.RelID)); err != nil {
-		return err
-	}
-	return b.EnsureService(ctx, ServiceName(rec.AppID), serve.Entry, serve.Port)
+	return nil
 }
 
 func normDigest(s string) string {
@@ -150,7 +164,12 @@ func VerifyRelease(ctx context.Context, b Releaser, appID string, want DeployRec
 	if !strings.HasSuffix(target, "/releases/"+want.RelID) && target != path.Join("releases", want.RelID) {
 		return &BindError{Component: "target", Detail: fmt.Sprintf("current link -> %q, want releases/%s", target, want.RelID)}
 	}
-	dir := releaseDir(b, want.RelID)
+	return verifyRecordAt(ctx, b, appID, want, releaseDir(b, want.RelID))
+}
+
+// verifyRecordAt audits one release directory (record + manifest +
+// per-file digests) without the current-link target check.
+func verifyRecordAt(ctx context.Context, b Releaser, appID string, want DeployRecord, dir string) error {
 	raw, err := b.ReadFile(ctx, path.Join(dir, releaseFile))
 	if err != nil {
 		return err
