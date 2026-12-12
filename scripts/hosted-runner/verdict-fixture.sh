@@ -45,5 +45,15 @@ if [ "$got_t2" -lt "$want_t2" ] || [ "$got_d1" -lt "$want_d1" ]; then
 else
   echo "VERDICT-FIXTURE FAIL: incomplete evidence NOT detected"; FAIL=1
 fi
+# leg_line mirror (keep in sync with dispatch.sh) — exact printed
+# lines for success / failure / NOT RUN (bug4 §2: the old
+# concatenated expansions printed exit=11 for exit 1).
+leg_line() { if [ -n "$2" ]; then echo "leg $1 (fly): exit=$2"; else echo "leg $1 (fly): NOT RUN"; fi; }
+chk "echo 0/0 T2" "leg kernel:test:db (fly): exit=0" "$(leg_line kernel:test:db 0)"
+chk "echo 0/0 D1" "leg live:decision1 (fly): exit=0" "$(leg_line live:decision1 0)"
+chk "echo 1/0 T2" "leg kernel:test:db (fly): exit=1" "$(leg_line kernel:test:db 1)"
+chk "echo 1/empty D1 NOT RUN" "leg live:decision1 (fly): NOT RUN" "$(leg_line live:decision1 '')"
+chk "echo 124 T2" "leg kernel:test:db (fly): exit=124" "$(leg_line kernel:test:db 124)"
+
 [ "$FAIL" -eq 0 ] && echo "VERDICT-FIXTURE PASS" || echo "VERDICT-FIXTURE FAIL"
 exit "$FAIL"

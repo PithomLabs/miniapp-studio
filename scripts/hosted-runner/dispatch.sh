@@ -21,15 +21,18 @@ APP="${HOSTED_RUNNER_APP:-studio-hosted-runner}"
 ORG="${HOSTED_RUNNER_ORG:-personal}"
 REGION="${HOSTED_RUNNER_REGION:-iad}"
 IMAGE="${HOSTED_RUNNER_IMAGE:-docker.io/library/golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0}"
-VM_SIZE="${HOSTED_RUNNER_VM:-performance-8x}" # owner-directed upgrade (bug4); env override retained
-VM_MEM="${HOSTED_RUNNER_MEM:-16384}"
-# Outer ceiling DERIVED (bug3 architect §1), not inherited:
-# bootstrap 180 + T2 leg 2200 (build 180 + measured same-region
-# T2 1553s x1.30 cross-session variance) + D1 leg 450 (build 180
-# + modeled D1 tests 150 x1.5) + fetch/destroy 60 = 2890s.
-# Per-shard hang bounds (600s/480s) remain inner limits; per-leg
-# timeouts in remote-run.sh bind cumulative slowness first.
-CEILING_SECS=2890
+VM_SIZE="${HOSTED_RUNNER_VM:-performance-4x}" # bug4: 8x reverted (26s compile @4x; override retained for controlled benchmarking)
+VM_MEM="${HOSTED_RUNNER_MEM:-8192}"
+# Outer ceiling DERIVED (bug4, from the COMPLETE v2 same-region
+# run @perf-4x): bootstrap 120 (launch->vercheck-done observed
+# ~36s + clone allowance) + T2 leg 600 (builds 120 + 1.5 x
+# measured shard-sum 301s; max shard 82s; shards 1/8 failed-fast
+# so 1.5x margin covers their passing durations) + D1 leg 300
+# (builds 120 + 1.5 x ~90s modeled tests; v2 leg total measured
+# 137s INCL. builds) + fetch/destroy 60 = 1080s. Per-shard hang
+# bounds (600s/480s) remain inner limits; per-leg timeouts in
+# remote-run.sh bind cumulative slowness first.
+CEILING_SECS=1080
 K18_FILE="${KERNEL_PG18_DSN_FILE:-$HOME/.config/miniapp-studio/kernel-pg18-neon.dsn}"
 LOCKDIR="${TMPDIR:-/tmp}/studio-hosted-runner.lock"
 
@@ -105,7 +108,7 @@ fi
   echo "mode: FLY (same-region ephemeral runner; qualifies VA-HOST on green)"
   echo "commit: $COMMIT (branch $BRANCH, verified on origin)"
   echo "runner: app=$APP org=$ORG region=$REGION image=$IMAGE vm=$VM_SIZE mem=${VM_MEM}MB machine=$NAME ceiling=${CEILING_SECS}s"
-  echo "budgets: ceiling=bootstrap180+T2leg2200(build180+1553x1.30)+D1leg450(build180+150x1.5)+fetch60 [bug3 §1 derived]; wait-start stamped in hr_run_job line"
+  echo "budgets: ceiling=bootstrap120+T2leg600(builds120+1.5x301)+D1leg300(builds120+1.5x90)+fetch60 [bug4 derived from v2 complete run]; wait-start stamped in hr_run_job line"
 } >"$LOG"
 
 # --- secret (just-in-time via stdin redirect, verified, removed in trap) ---
@@ -162,8 +165,13 @@ unset HR_RUN_ENV
 remote_section="$(awk '/^--- remote output/{f=1} f{print} /^--- end remote output/{f=0}' "$LOG")"
 t2="$(printf '%s\n' "$remote_section" | grep -oE "RUNNER_T2_EXIT=[0-9]+" | tail -1 | cut -d= -f2)"
 d1="$(printf '%s\n' "$remote_section" | grep -oE "RUNNER_D1_EXIT=[0-9]+" | tail -1 | cut -d= -f2)"
-echo "leg kernel:test:db (fly): ${t2:+exit=$t2}${t2:-NOT RUN}" | tee -a "$LOG"
-echo "leg live:decision1 (fly): ${d1:+exit=$d1}${d1:-NOT RUN}" | tee -a "$LOG"
+leg_line() { # $1 label, $2 exit code (empty = NOT RUN) — explicit
+  # conditional formatting (bug4: concatenated ${x:+..}${x:-..}
+  # expansions double-print the value, e.g. exit=11 for exit 1).
+  if [ -n "$2" ]; then echo "leg $1 (fly): exit=$2"; else echo "leg $1 (fly): NOT RUN"; fi
+}
+leg_line "kernel:test:db" "$t2" | tee -a "$LOG"
+leg_line "live:decision1" "$d1" | tee -a "$LOG"
 # Completeness assertion (bug3 §5): every shard's exit line must
 # be present in the authoritative remote section; absence means
 # evidence incomplete — an infrastructure failure, never a pass.

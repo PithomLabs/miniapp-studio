@@ -81,22 +81,23 @@ echo "runner: shard guard"
 [ -n "${KERNEL_TEST_DATABASE_URL:-}" ] || { echo "runner: KERNEL_TEST_DATABASE_URL unset" >&2; exit 2; }
 python3 "$ROOT/scripts/kernel/shards.py" guard || exit 2
 echo "runner: guard clean, starting T2 shards"
-echo "$(date -u +%FT%TZ) runner: phase T2-start leg_budget=2200s"
+echo "$(date -u +%FT%TZ) runner: phase T2-start leg_budget=600s"
 export KERNEL_TEST_DATABASE_URL
 if [ -n "${EXPECTED_STAMP_HOST:-}" ]; then export KERNEL_SCRATCH_STAMP="$EXPECTED_STAMP_HOST"; fi
-# Per-leg budget (bug3 §1 derivation): cumulative slowness binds
-# HERE first; per-shard 600s hang bounds remain inner limits.
-# On leg timeout the marker records 124 and decision1 still runs.
-timeout 2200s python3 "$ROOT/scripts/kernel/shards.py" run
+# Per-leg budget (bug4 derivation from complete v2 run):
+# cumulative slowness binds HERE first; per-shard 600s hang
+# bounds remain inner limits. On leg timeout the marker records
+# 124 and decision1 still runs (independent verdicts).
+timeout 600s python3 "$ROOT/scripts/kernel/shards.py" run
 t2=$?
 echo "RUNNER_T2_EXIT=$t2"
 echo "$(date -u +%FT%TZ) runner: T2 done (exit $t2)"
 # decision1 leg (same machine, same secret): TEST_DATABASE_URL alias
 # + allowlisted NEON_* passthrough env (non-secret identifiers).
 export TEST_DATABASE_URL="$KERNEL_TEST_DATABASE_URL"
-echo "$(date -u +%FT%TZ) runner: phase D1-start leg_budget=450s (t1 vet warmup deleted, bug3 §3)"
+echo "$(date -u +%FT%TZ) runner: phase D1-start leg_budget=300s (t1 vet warmup deleted, bug3 §3)"
 echo "runner: decision1 shards"
-(cd "$ROOT/t1" && timeout 450s python3 ../scripts/live/decision1.py)
+(cd "$ROOT/t1" && timeout 300s python3 ../scripts/live/decision1.py)
 d1=$?
 echo "RUNNER_D1_EXIT=$d1"
 echo "$(date -u +%FT%TZ) runner: decision1 done (exit $d1)"
