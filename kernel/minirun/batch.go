@@ -36,9 +36,13 @@ type BatchPolicy struct {
 	Lease time.Duration
 	// MaxDuration bounds the WHOLE run: it must be positive. Past
 	// it, no new item starts — the run stops, the cursor parks
-	// aborted (resumable under a fresh run deadline), and a
-	// BatchTimeoutError is returned. The earlier caller deadline
-	// wins when present.
+	// aborted (resumable under a fresh run deadline). Precedence:
+	// when the caller deadline is strictly earlier than
+	// start+MaxDuration — or tied with it — the caller deadline is
+	// binding and the run returns caller semantics
+	// (context.DeadlineExceeded); BatchTimeoutError fires only
+	// when the policy bound is strictly earliest. (Mid-handler the
+	// same table applies: parent wins ties over ItemTimeout.)
 	MaxDuration time.Duration
 	// ItemTimeout bounds ONE item attempt: it must be positive. An
 	// item still running past it fails with an ItemTimeoutError
@@ -59,9 +63,11 @@ type BatchPolicy struct {
 }
 
 // BatchTimeoutError reports a run that outran its overall
-// MaxDuration (or the earlier caller deadline). Committed item
-// outcomes persist; the cursor parks aborted (resumable — a new run
-// carries a fresh deadline); per-item errors stay inspectable.
+// MaxDuration when the policy bound is strictly earliest (a caller
+// deadline binding-or-tie returns caller semantics instead — see
+// MaxDuration). Committed item outcomes persist; the cursor parks
+// aborted (resumable — a new run carries a fresh deadline);
+// per-item errors stay inspectable.
 type BatchTimeoutError struct {
 	Batch       string
 	MaxDuration time.Duration
@@ -236,10 +242,16 @@ func RunBatch(ctx context.Context, s *Stores, tenant, namespace, batchKey string
 		return zero, false, err
 	}
 	// The run deadline is the earlier of the caller deadline and the
-	// policy bound (same earlier-wins rule as ticks).
+	// policy bound (same earlier-wins rule as ticks). Precedence
+	// (architect §2b): when the caller deadline is binding-or-tie
+	// against start+MaxDuration, run expiry is CALLER semantics
+	// (context.DeadlineExceeded), never BatchTimeoutError — see
+	// callerBindingDeadline and the loop-top arm.
 	runDeadline := start.Add(pol.MaxDuration)
-	if dl, ok := ctx.Deadline(); ok && dl.Before(runDeadline) {
-		runDeadline = dl
+	parentDeadline, hasParentDeadline := ctx.Deadline()
+	callerBinding := callerBindingDeadline(parentDeadline, hasParentDeadline, start, pol.MaxDuration)
+	if hasParentDeadline && parentDeadline.Before(runDeadline) {
+		runDeadline = parentDeadline
 	}
 	// Record ctx (tick parity — F1): resume reads, outcome records,
 	// cursor saves, and completion emits run detached from caller
@@ -384,15 +396,24 @@ func RunBatch(ctx context.Context, s *Stores, tenant, namespace, batchKey string
 		// conflicting save means another driver owns the position
 		// (its conflict, not our timeout, is the true state).
 		if time.Now().After(runDeadline) {
-			timeout := &BatchTimeoutError{Batch: batchKey, MaxDuration: pol.MaxDuration}
+			var timeoutErr error
+			if callerBinding {
+				cerr := ctx.Err()
+				if cerr == nil {
+					cerr = context.DeadlineExceeded
+				}
+				timeoutErr = fmt.Errorf("kernel: batch %q run deadline is the caller deadline: %w", batchKey, cerr)
+			} else {
+				timeoutErr = &BatchTimeoutError{Batch: batchKey, MaxDuration: pol.MaxDuration}
+			}
 			if aerr := emit(recordCtx, s, tenant, actor, "batch.timeout", "timeout",
-				map[string]string{"batch": batchKey, "error": timeout.Error()}); aerr != nil {
-				return rep, false, errors.Join(timeout, aerr)
+				map[string]string{"batch": batchKey, "error": timeoutErr.Error()}); aerr != nil {
+				return rep, false, errors.Join(timeoutErr, aerr)
 			}
 			if serr := save(CursorAborted); serr != nil {
 				return rep, false, withItem(serr, it.ID)
 			}
-			return rep, false, timeout
+			return rep, false, timeoutErr
 		}
 		// H8: escaped composition (never batchKey + "/" + it.ID —
 		// separator-bearing IDs would alias distinct items onto one
@@ -586,6 +607,15 @@ func acquireItem(ctx context.Context, s *Stores, lc AtomicLifecycle, ck CursorKe
 		return 0, zero, &DriverConflictError{}
 	}
 	return 0, zero, err
+}
+
+// callerBindingDeadline reports whether the caller deadline is
+// the binding run bound: present and not after start+MaxDuration
+// (binding-or-tie; ties go to the caller, matching runItem's
+// parent-wins-ties rule). Pure — unit-tested over the full
+// pairwise/tie table.
+func callerBindingDeadline(parentDeadline time.Time, hasParent bool, start time.Time, maxDuration time.Duration) bool {
+	return hasParent && !parentDeadline.After(start.Add(maxDuration))
 }
 
 // errItemDecided is the sentinel for decided items (advance without
