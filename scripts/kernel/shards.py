@@ -80,7 +80,12 @@ def main():
         print(f"shards: unknown mode {mode!r} (want guard|run)", file=sys.stderr)
         return 2
     failures = 0
+    only = 0
+    if len(sys.argv) > 3 and sys.argv[2] == "--shard":
+        only = int(sys.argv[3])
     for i, shard in enumerate(shards, 1):
+        if only and i != only:
+            continue
         pattern = "^(" + "|".join(shard) + ")$"
         print(f"shard {i}/{len(shards)}: {len(shard)} tests", flush=True)
         proc = subprocess.run(
