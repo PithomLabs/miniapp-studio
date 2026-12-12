@@ -1,0 +1,81 @@
+# G6 preparation index — evidence v1
+
+Merged main: 534732a (PR #16 merge, parents d567d38 + 9c78ff6)
+RC head (this preparation): f9db658 (manifest regen) on local
+vision/v02-impl fast-forwarded to merged main. Tree at RC ==
+tree at reviewed 9c78ff6 (diff empty), plus manifest
+source_commit/digest provenance bump only.
+
+## Verification (observed this session)
+
+- PR #16 MERGED 2026-12-12T08:31:45Z, merge commit 534732a.
+- git fetch; merge-base --is-ancestor 9c78ff6 origin/main OK.
+- git diff 9c78ff6..origin/main: empty (identical trees).
+- Local FF merge 9c78ff6..534732a preserving all worktree dirt.
+- Manifest regenerated at RC (source_commit=534732a line,
+  content digests unchanged), committed f9db658.
+
+## Local matrix at RC (observed PASS)
+
+task framework:check EXIT 0 at f9db658:
+- framework:manifest OK; dev:check clean; policy gates passed
+- kernel:check MODULE-BOUNDARY-OK; kernel:test 203/54/7
+- sdk:offline clean; sdk:test 29/0/0; skills:check no drift
+- dev:test:scripts PASS; dev:test:hermetic PASS
+- runtime:test 63/262/6; t1:test 217/22/0
+- dev:test (P7) 249/0/3, transcript
+  localgate-20261212T083944Z-p3022256
+- runtime:test:db PG18 -race green (composed run)
+- Managed-container inventory after gates: EMPTY.
+
+## Review chain (accepted, not reopened)
+
+Prompt12/13/14/15 (G2/RLS) · Prompt18 (integrated G2, PWM) →
+Prompt19 narrow.APPROVE → Prompt21 (post-G3 APPROVE) →
+Prompt22 (OBS narrow APPROVE) → G4 Prompt25 (owner-downgraded
+PWM) → Prompt26 remediation → Prompt27 (OBS-A/B closed) →
+Prompt28 comm. → Prompt29 APPROVE (G4 accepted) →
+Prompt30 (pre-G6/G5 PWM: R-1/R-2) → Prompt31 remediation →
+Prompt32 (R-1 closed) → Prompt33 YAML fix → Prompt34 APPROVE
+(R-2 closed, G5 accepted) → Prompt35/36 PR16 closures →
+Prompt36 APPROVE (final closures). Reports preserved in
+worktree (untracked owner artifacts) + committed evidences.
+
+## G6 checklist status
+
+Done (agent prep):
+- [x] G6-01 RC candidate cut locally (merged main + manifest
+  regen f9db658); full local matrix green at RC (above).
+- [x] Evidence pack assembled (this index + per-milestone logs).
+- [x] Pre-G6 checkpoint prompt prepared (prompt37.md).
+
+Owner-controlled (NOT done, not agent-actionable):
+- [ ] Charter amendment signature (draft blank-approval).
+- [ ] TB policy v2 approval decision (draft; v1 governs).
+- [ ] Hosted Neon PG18 acceptance (G6-02, owner-terminal).
+- [ ] Hosted Fly acceptance incl. egress/rollout/teardown
+  depths (G6-03, owner-terminal).
+- [ ] Freeze verification approval + release go/no-go (G6-04/05).
+
+Agent-side remaining after pre-G6 APPROVE: freeze-verification
+evidence prep (G6-04 identity/digest/battery record) and
+hosted-leg handoff notes; no hosted execution by agent.
+
+## Residuals register (honest)
+
+- EX-05 Machine egress: no provider binding; admission
+  fail-closed (bounded-gap, hosted proof G6).
+- Hosted Fly/Neon: NOT RUN anywhere in G4/G5/G6-prep.
+- LiveClient lifecycle verb shapes docs-derived (gated,
+  never called live).
+- O-01 broker commit-window, O-02 receipt taxonomy: carried.
+- G0-09 named charter draft absent (superseded by G5-07 draft).
+- Preserved dirt untouched (AGENTS_CONTAINER.md,
+  devtestreap*, test-db.sh modified; untracked owner
+  artifacts incl. review reports prompt25-36).
+
+## Status
+
+G6 PREPARATION COMPLETE as scoped. Stopped at pre-G6
+checkpoint (prompt37) for independent review. No push/PR/
+merge/tag/release/hosted ops performed.
