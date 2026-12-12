@@ -283,7 +283,7 @@ func CheckBatchBounds(t *testing.T, name string, newStores func() *minirun.Store
 			// MaxDuration form below (setup is ~instant there).
 			s := newStores()
 			pol := base
-			pol.Lease = time.Minute
+			pol.Lease = 10 * time.Second // architect §2a: abort leaves the claim live by design; resume must await expiry (bounds.go:419 precedent), not a 1m wall
 			pol.MaxDuration = time.Minute
 			pol.ItemTimeout = time.Minute
 			items := []minirun.Item{{ID: "i-0"}, {ID: "i-1"}}
@@ -325,6 +325,15 @@ func CheckBatchBounds(t *testing.T, name string, newStores func() *minirun.Store
 			if err != nil || cur.Offset != 0 || cur.Status != minirun.CursorAborted {
 				t.Fatalf("%s: cursor=%+v err=%v (want offset 0, aborted)", name, cur, err)
 			}
+			// Architect §2a: the aborted item stays claimed-but-undecided
+			// (live lease) BY DESIGN — assert that state, await expiry,
+			// only then resume (live-lease losers conflict, batch.go).
+			ikey := idempotency.Key{Tenant: "t", Namespace: ns, Key: idempotency.Join("ott-pg-1", "i-0")}
+			got, err := s.Idempotency.Lookup(ctx, ikey)
+			if err != nil || got.Completed || got.Failed {
+				t.Fatalf("%s: aborted item claim=%+v %v (want live undecided claim)", name, got, err)
+			}
+			waitLeaseExpired(t, s.Idempotency, ikey)
 			rep2, dup2, err := minirun.RunBatch(ctx, s, "t", ns, "ott-pg-1", items, pol, "op",
 				func(_ minirun.HandlerCtx, it minirun.Item) error {
 					runs[it.ID]++
@@ -473,24 +482,86 @@ func CheckBatchBounds(t *testing.T, name string, newStores func() *minirun.Store
 	})
 
 	t.Run("parent-deadline-wins-noncooperative", func(t *testing.T) {
+		// Architect §2b: the 2s-parent form raced PG setup (arm fired
+		// before the handler even started, misclassified). Barriered
+		// form (tick precedent bounds.go caller-deadline-wins):
+		// generous 15s parent, 30s item clock, handler signals
+		// STARTED then ignores ctx for 20s — mid-handler parent
+		// expiry must classify as caller semantics (Fix1 path).
 		s := newStores()
 		pol := base
-		pol.ItemTimeout = 10 * time.Second
+		pol.ItemTimeout = 30 * time.Second
+		pol.Lease = time.Minute
+		pol.MaxDuration = time.Minute
+		pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		items := []minirun.Item{{ID: "i-0"}}
+		started := make(chan struct{}, 1)
+		runs := 0
+		type batchRes struct{ err error }
+		done := make(chan batchRes, 1)
+		go func() {
+			_, _, err := minirun.RunBatch(pctx, s, "t", ns, "pdw-1", items, pol, "op",
+				func(_ minirun.HandlerCtx, _ minirun.Item) error {
+					runs++
+					select {
+					case started <- struct{}{}:
+					default:
+					}
+					time.Sleep(20 * time.Second) // ignores ctx; parent (15s) fires mid-handler
+					return nil
+				})
+			done <- batchRes{err}
+		}()
+		select {
+		case <-started:
+		case r := <-done:
+			t.Fatalf("%s: RunBatch returned (err=%v) before handler started (want mid-handler parent expiry)", name, r.err)
+		}
+		r := <-done
+		if runs != 1 {
+			t.Fatalf("%s: handler runs=%d, want 1", name, runs)
+		}
+		var terr *minirun.ItemTimeoutError
+		if errors.As(r.err, &terr) {
+			t.Fatalf("%s: err=%v misclassified as ItemTimeoutError (parent deadline was earlier)", name, r.err)
+		}
+		var berr *minirun.BatchTimeoutError
+		if errors.As(r.err, &berr) {
+			t.Fatalf("%s: err=%v misclassified as BatchTimeoutError (parent deadline was binding)", name, r.err)
+		}
+		if !errors.Is(r.err, context.DeadlineExceeded) {
+			t.Fatalf("%s: err=%v, want caller-deadline semantics (context.DeadlineExceeded)", name, r.err)
+		}
+	})
+
+	t.Run("parent-deadline-arm-during-setup", func(t *testing.T) {
+		// Architect §2b: setup latency (cursor Load + batch.started
+		// emit) consumes the 2s parent budget BEFORE the loop-top
+		// arm; the arm must classify the binding caller deadline as
+		// caller semantics (DeadlineExceeded), never BatchTimeoutError.
+		s := newStores()
+		s2 := *s
+		s2.Cursors = delayLoadCursorStore{CursorStore: s.Cursors, delay: 1500 * time.Millisecond}
+		s2.Audit = delayAppendSink{Sink: s.Audit, delay: 1500 * time.Millisecond}
+		pol := base
+		pol.ItemTimeout = time.Minute
 		pol.Lease = time.Minute
 		pctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
+		runs := 0
 		items := []minirun.Item{{ID: "i-0"}}
-		_, _, err := minirun.RunBatch(pctx, s, "t", ns, "pdw-1", items, pol, "op",
-			func(_ minirun.HandlerCtx, _ minirun.Item) error {
-				time.Sleep(4 * time.Second) // outlives parent (2s) and would outlive a 10s item clock's head start
-				return nil
-			})
-		var terr *minirun.ItemTimeoutError
+		_, _, err := minirun.RunBatch(pctx, &s2, "t", ns, "pda-1", items, pol, "op",
+			func(_ minirun.HandlerCtx, _ minirun.Item) error { runs++; return nil })
+		if runs != 0 {
+			t.Fatalf("%s: handler ran %d times, want 0 (arm fires before first item)", name, runs)
+		}
+		var terr *minirun.BatchTimeoutError
 		if errors.As(err, &terr) {
-			t.Fatalf("%s: err=%v misclassified as ItemTimeoutError (parent deadline was earlier)", name, err)
+			t.Fatalf("%s: err=%v misclassified as BatchTimeoutError (caller deadline was binding)", name, err)
 		}
 		if !errors.Is(err, context.DeadlineExceeded) {
-			t.Fatalf("%s: err=%v, want caller-deadline semantics (context.DealineExceeded", name, err)
+			t.Fatalf("%s: err=%v, want caller-deadline semantics (context.DeadlineExceeded)", name, err)
 		}
 	})
 
@@ -546,4 +617,41 @@ func (d delayRenewStore) Renew(ctx context.Context, k idempotency.Key, gen int64
 		return ctx.Err()
 	}
 	return d.Store.Renew(ctx, k, gen, ttl)
+}
+
+// delayLoadCursorStore delays Cursor Load (RunBatch setup path).
+type delayLoadCursorStore struct {
+	minirun.CursorStore
+	delay time.Duration
+}
+
+func (d delayLoadCursorStore) Load(ctx context.Context, k minirun.CursorKey) (minirun.Cursor, error) {
+	if err := sleepCtx(ctx, d.delay); err != nil {
+		return minirun.Cursor{}, err
+	}
+	return d.CursorStore.Load(ctx, k)
+}
+
+// delayAppendSink delays audit Append (RunBatch setup emit path).
+type delayAppendSink struct {
+	audit.Sink
+	delay time.Duration
+}
+
+func (d delayAppendSink) Append(ctx context.Context, e audit.Event) error {
+	if err := sleepCtx(ctx, d.delay); err != nil {
+		return err
+	}
+	return d.Sink.Append(ctx, e)
+}
+
+func sleepCtx(ctx context.Context, delay time.Duration) error {
+	t := time.NewTimer(delay)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return ctx.Err()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
