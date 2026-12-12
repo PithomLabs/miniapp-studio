@@ -374,4 +374,97 @@ func CheckBatchBounds(t *testing.T, name string, newStores func() *minirun.Store
 			t.Fatalf("%s: runs=%d, want 3", name, runs)
 		}
 	})
+	t.Run("item-deadline-owns-first-noncooperative", func(t *testing.T) {
+		s := newStores()
+		pol := base
+		pol.ItemTimeout = 100 * time.Millisecond
+		pol.Lease = 10 * time.Second
+		pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		items := []minirun.Item{{ID: "i-0"}}
+		_, _, err := minirun.RunBatch(pctx, s, "t", ns, "ido-1", items, pol, "op",
+			func(_ minirun.HandlerCtx, _ minirun.Item) error {
+				time.Sleep(300 * time.Millisecond) // ignores item ctx; returns after BOTH deadlines matter
+				return nil
+			})
+		var terr *minirun.ItemTimeoutError
+		if !errors.As(err, &terr) {
+			t.Fatalf("%s: err=%v (%T), want ItemTimeoutError (item deadline 100ms << parent 5s)", name, err, err)
+		}
+	})
+
+	t.Run("parent-deadline-wins-noncooperative", func(t *testing.T) {
+		s := newStores()
+		pol := base
+		pol.ItemTimeout = 10 * time.Second
+		pol.Lease = time.Minute
+		pctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		items := []minirun.Item{{ID: "i-0"}}
+		_, _, err := minirun.RunBatch(pctx, s, "t", ns, "pdw-1", items, pol, "op",
+			func(_ minirun.HandlerCtx, _ minirun.Item) error {
+				time.Sleep(4 * time.Second) // outlives parent (2s) and would outlive a 10s item clock's head start
+				return nil
+			})
+		var terr *minirun.ItemTimeoutError
+		if errors.As(err, &terr) {
+			t.Fatalf("%s: err=%v misclassified as ItemTimeoutError (parent deadline was earlier)", name, err)
+		}
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("%s: err=%v, want caller-deadline semantics (context.DealineExceeded", name, err)
+		}
+	})
+
+	t.Run("fast-handler-delayed-proof-succeeds", func(t *testing.T) {
+		s := newStores()
+		s2 := *s
+		s2.Idempotency = delayRenewStore{Store: s.Idempotency, delay: 300 * time.Millisecond}
+		pol := base
+		pol.ItemTimeout = 100 * time.Millisecond
+		pol.Lease = 10 * time.Second
+		items := []minirun.Item{{ID: "i-0"}, {ID: "i-1"}}
+		rep, _, err := minirun.RunBatch(ctx, &s2, "t", ns, "fdp-1", items, pol, "op",
+			func(_ minirun.HandlerCtx, _ minirun.Item) error { return nil })
+		if err != nil || rep.Completed != 2 {
+			t.Fatalf("%s: batch=%+v err=%v (want both complete: proof latency must not time out fast handlers)", name, rep, err)
+		}
+	})
+
+	t.Run("fence-loss-precedes-item-timeout", func(t *testing.T) {
+		s := newStores()
+		s2 := *s
+		s2.Idempotency = delayRenewStore{Store: s.Idempotency, delay: 300 * time.Millisecond}
+		pol := base
+		pol.Lease = 150 * time.Millisecond // renewer ctx (50ms) always expires against 300ms delayed Renew -> Lost
+		pol.ItemTimeout = 100 * time.Millisecond
+		items := []minirun.Item{{ID: "i-0"}}
+		_, _, err := minirun.RunBatch(ctx, &s2, "t", ns, "flp-1", items, pol, "op",
+			func(_ minirun.HandlerCtx, _ minirun.Item) error {
+				time.Sleep(300 * time.Millisecond) // also exceeds item timeout: Lost must win
+				return nil
+			})
+		var derr *minirun.DriverConflictError
+		if !errors.As(err, &derr) {
+			t.Fatalf("%s: err=%v (%T), want DriverConflictError (fence loss precedes item timeout)", name, err, err)
+		}
+	})
+}
+
+type delayRenewStore struct {
+	idempotency.Store
+	delay time.Duration
+}
+
+func (d delayRenewStore) Renew(ctx context.Context, k idempotency.Key, gen int64, ttl time.Duration) error {
+	t := time.NewTimer(d.delay)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return d.Store.Renew(ctx, k, gen, ttl)
 }

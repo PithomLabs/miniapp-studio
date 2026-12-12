@@ -611,6 +611,21 @@ func runItem(ctx context.Context, s *Stores, batchKey string, ikey idempotency.K
 	defer itemCancel()
 	tracker := &effectTracker{}
 	herr := handler(HandlerCtx{Context: itemCtx, stores: s, effects: tracker}, it)
+	// Fix1 (Prompt33): classify deadline ownership AT handler return,
+	// BEFORE renewer shutdown and the final ownership proof (which
+	// legitimately take longer than ItemTimeout on remote stores).
+	// ItemTimeoutError fires only when the ITEM deadline is earlier
+	// than the parent's (parent wins ties): a handler that ignores
+	// cancellation past BOTH deadlines is still item-timed-out when
+	// the item deadline came first. Parent-deadline expiry is caller
+	// semantics (herr carries the parent ctx error), never item timeout.
+	parentDeadline, hasParentDeadline := ctx.Deadline()
+	itemDeadline, _ := itemCtx.Deadline()
+	itemOwnsTimeout := !hasParentDeadline || itemDeadline.Before(parentDeadline)
+	handlerTimedOut := itemOwnsTimeout && errors.Is(itemCtx.Err(), context.DeadlineExceeded)
+	if !itemOwnsTimeout && hasParentDeadline && errors.Is(ctx.Err(), context.DeadlineExceeded) && herr == nil {
+		herr = ctx.Err()
+	}
 	r.Stop()
 	if r.Lost() {
 		return &DriverConflictError{}
@@ -628,10 +643,13 @@ func runItem(ctx context.Context, s *Stores, batchKey string, ikey idempotency.K
 		return &DriverConflictError{}
 	}
 	// Item deadline beats the handler's return (same rule as ticks:
-	// non-cooperative handlers cannot record late). Fence loss
-	// cancels with Canceled (handled above), never DeadlineExceeded,
-	// so this arm is purely the item clock.
-	if errors.Is(itemCtx.Err(), context.DeadlineExceeded) {
+	// non-cooperative handlers cannot record late). Classification
+	// uses the outcome captured at handler return (handlerTimedOut),
+	// NOT itemCtx state after the ownership proof above: proof
+	// latency must never retroactively time out a handler that
+	// finished within its item deadline. Fence loss was already
+	// handled above (Lost/proof), so this arm is purely the item clock.
+	if handlerTimedOut {
 		return &ItemTimeoutError{Batch: batchKey, Item: it.ID}
 	}
 	// Ordering (Row 18): a success return with an unconfirmed
