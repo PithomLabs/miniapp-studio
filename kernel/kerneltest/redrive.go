@@ -234,7 +234,11 @@ func CheckBatchRedrive(t *testing.T, name string, newStores func() *minirun.Stor
 			TickControls: s.TickControls, Lifecycle: wedged,
 		}
 		wpol := pol
-		wpol.MaxDuration = 2 * time.Second
+		// Fix2 (Prompt33): overall budget must EXCEED the 30s claim
+		// bound, otherwise the run deadline (not the wedge bound)
+		// fires first — indistinguishable locally, wrong on Neon
+		// where setup latency eats the 2s budget before claiming.
+		wpol.MaxDuration = 45 * time.Second
 		type result struct {
 			err     error
 			elapsed time.Duration
@@ -254,11 +258,48 @@ func CheckBatchRedrive(t *testing.T, name string, newStores func() *minirun.Stor
 			if !errors.Is(r.err, context.DeadlineExceeded) {
 				t.Fatalf("%s: wedged claim err = %v, want DeadlineExceeded", name, r.err)
 			}
-			if r.elapsed < 2*time.Second {
-				t.Fatalf("%s: instant fail %s (bound not engaged?)", name, r.elapsed)
+			if r.elapsed < 20*time.Second {
+				t.Fatalf("%s: instant fail %s (claim bound not engaged?)", name, r.elapsed)
 			}
 		case <-time.After(100 * time.Second):
 			t.Fatalf("%s: run hung past 100s on a wedged claim", name)
+		}
+	})
+
+	// Run-deadline precedence: with MaxDuration SHORTER than the
+	// claim bound, the run deadline cuts the wedge short (never
+	// the 30s claim bound) — distinct from wedged-claim-bounded.
+	t.Run("run-deadline-precedence", func(t *testing.T) {
+		s := newStores()
+		wedged := &wedgeClaimLifecycle{AtomicLifecycle: s.Lifecycle}
+		sw := &minirun.Stores{
+			Idempotency: s.Idempotency, Journal: s.Journal, Receipts: s.Receipts,
+			Audit: s.Audit, Cursors: s.Cursors, Authz: s.Authz, Atomic: s.Atomic,
+			TickControls: s.TickControls, Lifecycle: wedged,
+		}
+		wpol := pol
+		wpol.MaxDuration = 2 * time.Second
+		type result struct {
+			err     error
+			elapsed time.Duration
+		}
+		done := make(chan result, 1)
+		go func() {
+			start := time.Now()
+			_, _, err := minirun.RunBatch(ctx, sw, "t", ns, "wedge-prec", items(1), wpol, "op",
+				func(minirun.HandlerCtx, minirun.Item) error { return nil })
+			done <- result{err, time.Since(start)}
+		}()
+		select {
+		case r := <-done:
+			if r.err == nil {
+				t.Fatalf("%s: precedence run returned success", name)
+			}
+			if r.elapsed > 15*time.Second {
+				t.Fatalf("%s: run-deadline precedence took %s (claim bound engaged instead?)", name, r.elapsed)
+			}
+		case <-time.After(100 * time.Second):
+			t.Fatalf("%s: run-deadline precedence hung past 100s", name)
 		}
 	})
 

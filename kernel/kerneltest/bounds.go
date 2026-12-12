@@ -151,17 +151,35 @@ func CheckTickTimeout(t *testing.T, name string, newStores func() *minirun.Store
 	})
 
 	t.Run("caller-deadline-wins", func(t *testing.T) {
+		// Fix2 (Prompt33): the 150ms caller budget was consumed by
+		// DB-backed setup+claim on Neon before the handler ever
+		// started (error surfaced at claim stage, not handler
+		// stage). Deterministic form: generous parent deadline
+		// (15s) that fires MID-HANDLER after the handler-started
+		// signal — never during setup/claim on either store.
 		s := newStores()
-		cctx, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
+		started := make(chan struct{})
+		cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
-		_, _, err := minirun.Tick(cctx, s, "t", ns, "caller-1", "op",
-			minirun.TickPolicy{Await: time.Second, Lease: time.Minute, MaxDuration: time.Minute},
-			func(h minirun.HandlerCtx) ([]byte, error) {
-				<-h.Done()
-				return nil, h.Err()
-			})
-		// The shorter caller deadline fires first: still a timeout
-		// (the policy bound cannot extend the caller's window).
+		done := make(chan error, 1)
+		go func() {
+			_, _, err := minirun.Tick(cctx, s, "t", ns, "caller-1", "op",
+				minirun.TickPolicy{Await: time.Second, Lease: time.Minute, MaxDuration: time.Minute},
+				func(h minirun.HandlerCtx) ([]byte, error) {
+					close(started)
+					time.Sleep(20 * time.Second) // non-cooperative: parent deadline (15s) fires during this sleep
+					return []byte("late"), nil
+				})
+			done <- err
+		}()
+		select {
+		case <-started:
+		case err := <-done:
+			t.Fatalf("%s: tick ended before handler started (err=%v): claim-stage failure, not handler deadline", name, err)
+		}
+		err := <-done
+		// The shorter caller deadline fired mid-handler: still a
+		// timeout (the policy bound cannot extend the caller's window).
 		var terr *minirun.TickTimeoutError
 		if !errors.As(err, &terr) {
 			t.Fatalf("%s: err=%v (%T), want TickTimeoutError", name, err, err)
@@ -256,6 +274,67 @@ func CheckBatchBounds(t *testing.T, name string, newStores func() *minirun.Store
 	})
 
 	t.Run("overall-timeout", func(t *testing.T) {
+		if name == "pg" {
+			// Fix2 (Prompt33): MaxDuration is checked BETWEEN items,
+			// and a sub-second budget is consumed by PG setup before
+			// item0 starts on Neon. Deterministic PG form: caller
+			// deadline mid-handler (handler-started signaled first),
+			// aborted cursor, clean resume. Memory keeps the
+			// MaxDuration form below (setup is ~instant there).
+			s := newStores()
+			pol := base
+			pol.Lease = time.Minute
+			pol.MaxDuration = time.Minute
+			pol.ItemTimeout = time.Minute
+			items := []minirun.Item{{ID: "i-0"}, {ID: "i-1"}}
+			runs := map[string]int{}
+			started := make(chan struct{})
+			pctx, cancel := context.WithCancel(ctx)
+			type batchRes struct {
+				rep minirun.BatchReport
+				err error
+			}
+			done := make(chan batchRes, 1)
+			go func() {
+				rep, _, err := minirun.RunBatch(pctx, s, "t", ns, "ott-pg-1", items, pol, "op",
+					func(h minirun.HandlerCtx, it minirun.Item) error {
+						runs[it.ID]++
+						if it.ID == "i-0" && runs[it.ID] == 1 {
+							close(started)
+							<-h.Done()
+							return h.Err()
+						}
+						return nil
+					})
+				done <- batchRes{rep, err}
+			}()
+			<-started
+			cancel() // caller withdrawal mid-handler (not an item timeout)
+			r := <-done
+			var iterr *minirun.ItemTimeoutError
+			if errors.As(r.err, &iterr) {
+				t.Fatalf("%s: caller cancel misclassified as ItemTimeoutError: %v", name, r.err)
+			}
+			if !errors.Is(r.err, context.Canceled) {
+				t.Fatalf("%s: err=%v, want caller-cancel semantics", name, r.err)
+			}
+			if runs["i-0"] != 1 || runs["i-1"] != 0 {
+				t.Fatalf("%s: runs=%v (want exactly i-0 once, i-1 never)", name, runs)
+			}
+			cur, err := s.Cursors.Load(ctx, minirun.CursorKey{Tenant: "t", Namespace: ns, Batch: "ott-pg-1"})
+			if err != nil || cur.Offset != 0 || cur.Status != minirun.CursorAborted {
+				t.Fatalf("%s: cursor=%+v err=%v (want offset 0, aborted)", name, cur, err)
+			}
+			rep2, dup2, err := minirun.RunBatch(ctx, s, "t", ns, "ott-pg-1", items, pol, "op",
+				func(_ minirun.HandlerCtx, it minirun.Item) error {
+					runs[it.ID]++
+					return nil
+				})
+			if err != nil || dup2 || rep2.Completed != 2 {
+				t.Fatalf("%s: resumed=%+v dup=%v err=%v", name, rep2, dup2, err)
+			}
+			return
+		}
 		s := newStores()
 		pol := base
 		pol.Lease = time.Minute
@@ -337,7 +416,7 @@ func CheckBatchBounds(t *testing.T, name string, newStores func() *minirun.Store
 		s := newStores()
 		pol := base
 		pol.OnError = minirun.OnErrorAbort
-		pol.Lease = 150 * time.Millisecond // recovery adopts past the undecided claim
+		pol.Lease = 10 * time.Second // sized for hosted latency: lease must outlast handler (400ms) + ownership proof; renewal interval (Lease/3) must exceed Neon renewal RTT — fencing semantics unchanged
 		pol.ItemTimeout = 100 * time.Millisecond
 		items := []minirun.Item{{ID: "i-0"}, {ID: "i-1"}}
 		runs := 0
