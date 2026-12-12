@@ -21,8 +21,8 @@ APP="${HOSTED_RUNNER_APP:-studio-hosted-runner}"
 ORG="${HOSTED_RUNNER_ORG:-personal}"
 REGION="${HOSTED_RUNNER_REGION:-iad}"
 IMAGE="${HOSTED_RUNNER_IMAGE:-docker.io/library/golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0}"
-VM_SIZE="${HOSTED_RUNNER_VM:-performance-4x}"
-VM_MEM="${HOSTED_RUNNER_MEM:-8192}"
+VM_SIZE="${HOSTED_RUNNER_VM:-performance-8x}" # owner-directed upgrade (bug4); env override retained
+VM_MEM="${HOSTED_RUNNER_MEM:-16384}"
 # Outer ceiling DERIVED (bug3 architect §1), not inherited:
 # bootstrap 180 + T2 leg 2200 (build 180 + measured same-region
 # T2 1553s x1.30 cross-session variance) + D1 leg 450 (build 180
