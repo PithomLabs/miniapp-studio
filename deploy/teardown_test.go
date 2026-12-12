@@ -215,3 +215,69 @@ func TestTeardownListingFailuresPropagate(t *testing.T) {
 		}
 	}
 }
+
+// --- P1-c/Prompt33: removal failures must propagate — no
+// destruction-proven event and no receipt may be produced.
+
+type errRemoveDouble struct {
+	*SpriteDouble
+	failExact string // exact path whose Remove fails
+	err       error
+}
+
+func (d *errRemoveDouble) Remove(ctx context.Context, p string) error {
+	if p == d.failExact {
+		return d.err
+	}
+	return d.SpriteDouble.Remove(ctx, p)
+}
+
+func TestTeardownFileRemovalFailurePropagates(t *testing.T) {
+	ctx := context.Background()
+	inner := NewSpriteDouble()
+	bundle, rec, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
+	if err := Deploy(ctx, inner, bundle, rec, serve, &CallbackGate{}); err != nil {
+		t.Fatal(err)
+	}
+	_ = rec
+	ws := t.TempDir()
+	relDir := releaseDir(inner, bundle.RelID)
+	wrapped := &errRemoveDouble{SpriteDouble: inner, failExact: relDir + "/miniappspec.json", err: errors.New("remove denied (injected)")}
+	events, err := Teardown(ctx, wrapped, "app-1", TeardownOptions{Workspace: ws})
+	if err == nil {
+		t.Fatalf("file removal failure accepted (events=%v)", events)
+	}
+	joined := strings.Join(events, ",")
+	if strings.Contains(joined, "destruction-proven") || strings.Contains(joined, "receipt-retained") {
+		t.Fatalf("proof/receipt claimed despite removal failure: %v", events)
+	}
+	if receipts, _ := ListReceipts(ws); len(receipts) != 0 {
+		t.Fatalf("receipt written despite failed teardown: %v", receipts)
+	}
+}
+
+func TestTeardownEmptyDirRemovalFailurePropagates(t *testing.T) {
+	ctx := context.Background()
+	inner := NewSpriteDouble()
+	bundle, rec, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
+	if err := Deploy(ctx, inner, bundle, rec, serve, &CallbackGate{}); err != nil {
+		t.Fatal(err)
+	}
+	_ = rec
+	ws := t.TempDir()
+	relDir := releaseDir(inner, bundle.RelID)
+	// Fail ONLY the empty-directory removal (exact dir path);
+	// file removals succeed, so this isolates the dir-remove leg.
+	wrapped := &errRemoveDouble{SpriteDouble: inner, failExact: relDir, err: errors.New("rmdir denied (injected)")}
+	events, err := Teardown(ctx, wrapped, "app-1", TeardownOptions{Workspace: ws})
+	if err == nil {
+		t.Fatalf("empty-dir removal failure accepted (events=%v)", events)
+	}
+	joined := strings.Join(events, ",")
+	if strings.Contains(joined, "destruction-proven") || strings.Contains(joined, "receipt-retained") {
+		t.Fatalf("proof/receipt claimed despite dir removal failure: %v", events)
+	}
+	if receipts, _ := ListReceipts(ws); len(receipts) != 0 {
+		t.Fatalf("receipt written despite failed teardown: %v", receipts)
+	}
+}
