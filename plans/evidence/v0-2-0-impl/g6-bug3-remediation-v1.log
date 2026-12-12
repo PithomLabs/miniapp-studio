@@ -1,0 +1,89 @@
+# G6 bug3 remediation (architect §§1-6) — evidence v1 (hosted rerun pending)
+
+Diagnosis: g6-bug3-diagnosis-v1.log (19facc9). Owner decisions:
+perf-4x first run approved direction; 15min = target not gate;
+Option C (one machine, internal leg budgets) implemented.
+
+## §1 ceiling + independence (5213098, 4143acf)
+- dispatch.sh CEILING_SECS=2890 with in-code derivation:
+  bootstrap180 + T2leg2200 (build180 + measured 1553s x1.30) +
+  D1leg450 (build180 + modeled 150 x1.5) + fetch60. No naked raise.
+- remote-run.sh: `timeout 2200s` T2 / `timeout 450s` D1; leg
+  timeout prints marker (124) and CONTINUES to next leg; phase
+  stamps (date -u) at vercheck/T2/D1 boundaries.
+- dispatch.sh post-run: per-leg markers parsed unanchored from
+  authoritative remote section are verdict-authoritative; green
+  leg recorded even on wait-timeout/other-leg failure; overall =
+  AND when both markers + completeness present; mismatch loud.
+  Header records budgets; hr_run_job stamps wait-start.
+- g6 wrapper grep unanchored; per-leg lines surfaced.
+
+## §2 VM sizing (5213098)
+- Defaults: performance-4x / 8192MB (HOSTED_RUNNER_VM/MEM override
+  retained). Digest-pinned image
+  golang:1.27.3-bookworm@sha256:dc0963f3... (imagetools-verified).
+- Builds record peak RSS via /usr/bin/time -v when present
+  (local pgstore -race link peak 274336 kbytes).
+
+## §3 compile dedup (4143acf, bc5046b)
+- Deleted: kernel vet warmup (290s), t1 vet warmup (400s).
+- GOTOOLCHAIN=local on pinned 1.27.3 (no toolchain download).
+- shards.py: ONE `go test -c -race` binary; enumerate via
+  binary -test.list; shards exec binary directly
+  (-test.run/-test.v/-test.count=1/-test.timeout 600s);
+  per-shard go-test rebuilds + non-race guard build + stray
+  GOFLAGS=-mod=mod eliminated. Fixture: -test.list == go test
+  -list exactly (58 tests, SHARDS-LIST-FIXTURE PASS).
+- decision1.py: same model, no -race (parity), one build per
+  package. Volumes DEFERRED per ordering (dedup + pinned image
+  first; trigger: measured compile @4x >180s on rerun).
+- Vercheck kept as Go (upstream pinned image has no psql;
+  pg_isready rejected — no version/TLS proof).
+
+## §4 sleep floor — no test-code change (per diagnosis)
+- 10s leases stand (proof burden unmet; false-proof risk);
+  60s-fixture-lease audit deferred as separate future card.
+  15min target recorded INFEASIBLE (T2 floor 1553s measured);
+  modeled owner wall ~35-37min one invocation.
+
+## §5 log completeness (5213098, bc5046b)
+- fly logs has no --lines flag (verified --help) and --no-tail
+  returns ~100-line window: replaced with background STREAMED
+  capture (tail-mode fly logs -> $log.stream during wait),
+  authoritative remote section = full stream; --no-tail only
+  as empty-stream fallback.
+- Interim polling in hr_machine_wait (>=60s: interim section +
+  owner phase line; interim outside authoritative section).
+- Completeness assertion in dispatch: all T2 shard exit lines
+  (count from guard line) + all D1 shard exit lines + both
+  markers required in remote section, else EVIDENCE INCOMPLETE
+  infra failure. Verdict-fixture PASS (prefixed markers found,
+  interim dupes excluded from counts, incomplete detected).
+- Leak check runs on complete final log.
+
+## §6 parallelism — none (default stands, per diagnosis)
+Sequential shards retained; proof checklist recorded in
+g6-bug3-diagnosis-v1.log for any future card.
+
+## Fixture/local gates (observed)
+- bash -n: lib/dispatch/remote-run/hosted-neon/fixtures OK.
+- kernel:hosted:audit EXIT 0 (12 PASS, single-launch invariant).
+- kernel:hosted:wait-test PASS (all green, 4th-arg interim compat).
+- kernel:hosted:tally-test PASS (shards guard exact-set 58/9 via
+  binary, SHARDS-LIST-FIXTURE PASS, NEON-LIB-TEST PASS,
+  VERDICT-FIXTURE PASS).
+- task live:decision1 dry-run: guard OK 5 shards, honest SKIPs
+  without env (binaries build+enumerate locally).
+- task framework:check EXIT 0 (transcript
+  localgate-20261212T195212Z-p3421123): manifest OK, policy passed,
+  kernel 212/54/7, sdk 29/0/0, runtime 63/262/6, t1 217/22/0,
+  P7 257/0/3; managed inventory empty.
+
+## Hosted rerun
+Push executed at closeout (fingerprint). Owner: ONE invocation
+`task g6:hosted-neon` (app studio-hosted-runner exists; fly auth
+done during v1 run). Expected: boot+builds ~3-4min @perf-4x,
+T2 ~1553s measured floor, D1 ~150s modeled tests + builds;
+per-leg verdicts independent; complete transcripts (every
+shard line); interim phase lines visible. Ceiling 2890s derived.
+No merge/tag/release. Freeze record after v-next transcripts.
