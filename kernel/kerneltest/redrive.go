@@ -266,40 +266,35 @@ func CheckBatchRedrive(t *testing.T, name string, newStores func() *minirun.Stor
 		}
 	})
 
-	// Run-deadline precedence: with MaxDuration SHORTER than the
-	// claim bound, the run deadline cuts the wedge short (never
-	// the 30s claim bound) — distinct from wedged-claim-bounded.
+	// Run-deadline precedence: MaxDuration is checked BEFORE each
+	// item starts (contract). With a 10ms budget and a 50ms first
+	// handler, the deadline fires either during setup (fast store:
+	// before item0) or between items (slow setup: item0 committed,
+	// item1 never starts) — in both cases BatchTimeoutError, no
+	// item starts after expiry, cursor aborted. Distinct from the
+	// 30s claim bound above (a single wedged claim).
 	t.Run("run-deadline-precedence", func(t *testing.T) {
 		s := newStores()
-		wedged := &wedgeClaimLifecycle{AtomicLifecycle: s.Lifecycle}
-		sw := &minirun.Stores{
-			Idempotency: s.Idempotency, Journal: s.Journal, Receipts: s.Receipts,
-			Audit: s.Audit, Cursors: s.Cursors, Authz: s.Authz, Atomic: s.Atomic,
-			TickControls: s.TickControls, Lifecycle: wedged,
-		}
 		wpol := pol
-		wpol.MaxDuration = 2 * time.Second
-		type result struct {
-			err     error
-			elapsed time.Duration
+		wpol.MaxDuration = 10 * time.Millisecond
+		runs := map[string]int{}
+		rep, _, err := minirun.RunBatch(ctx, s, "t", ns, "prec-1", items(2), wpol, "op",
+			func(_ minirun.HandlerCtx, it minirun.Item) error {
+				runs[it.ID]++
+				if it.ID == "i-0" {
+					time.Sleep(50 * time.Millisecond)
+				}
+				return nil
+			})
+		var bterr *minirun.BatchTimeoutError
+		if !errors.As(err, &bterr) {
+			t.Fatalf("%s: err=%v (%T), want BatchTimeoutError (run deadline precedes later items)", name, err, err)
 		}
-		done := make(chan result, 1)
-		go func() {
-			start := time.Now()
-			_, _, err := minirun.RunBatch(ctx, sw, "t", ns, "wedge-prec", items(1), wpol, "op",
-				func(minirun.HandlerCtx, minirun.Item) error { return nil })
-			done <- result{err, time.Since(start)}
-		}()
-		select {
-		case r := <-done:
-			if r.err == nil {
-				t.Fatalf("%s: precedence run returned success", name)
-			}
-			if r.elapsed > 15*time.Second {
-				t.Fatalf("%s: run-deadline precedence took %s (claim bound engaged instead?)", name, r.elapsed)
-			}
-		case <-time.After(100 * time.Second):
-			t.Fatalf("%s: run-deadline precedence hung past 100s", name)
+		if runs["i-1"] != 0 {
+			t.Fatalf("%s: i-1 ran after run deadline expired: runs=%v", name, runs)
+		}
+		if rep.Completed != runs["i-0"] || rep.Completed > 1 {
+			t.Fatalf("%s: rep=%+v runs=%v (completed must equal exactly the items run before expiry)", name, rep, runs)
 		}
 	})
 
