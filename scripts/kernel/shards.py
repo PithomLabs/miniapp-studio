@@ -9,11 +9,20 @@ priced at a 100s prior before margin and isolated <=2 per shard
 until first measured run; bins target sum(measured) <=400s
 (sum(est) <=600s ceiling). Rebalance is a data review against
 shards-durations.json, then regenerate here. The guard requires the union of shard membership to
-equal the live `go test -list` set EXACTLY (missing, extra, or
+equal the live test set EXACTLY (missing, extra, or
 duplicated names all fail) — a count check alone could pass with
 one test duplicated and another omitted. When tests are added,
 removed, renamed, or rebalanced, this guard fails until the
 shard lists in shards.json are deliberately regenerated.
+
+Build model (bug3 §3 dedup): ONE `go test -c -race` binary is
+built per invocation; enumeration uses the binary's own
+`-test.list`, and shards execute the binary directly
+(`-test.run/-test.v/-test.count=1/-test.timeout 600s`). This
+deletes the old non-race `go test -list` build (thrown away)
+plus per-shard `go test` rebuild overhead, and the stray
+GOFLAGS=-mod=mod enumeration mode. Nonzero binary exit = shard
+failure (same semantics as `go test`).
 
 Usage (from kernel/):
   python3 ../scripts/kernel/shards.py guard   # set-equality only
@@ -24,8 +33,12 @@ Env: KERNEL_TEST_DATABASE_URL must be set for `run`.
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
+
+_BINARY = None
 
 
 def load_shards():
@@ -34,14 +47,43 @@ def load_shards():
         return json.load(fh)
 
 
-def listed_tests(kernel_dir):
+def build_binary(kernel_dir):
+    """Build the single -race pgstore test binary; record peak RSS
+    when /usr/bin/time -v is available (bug3 §2 measurement)."""
+    global _BINARY
+    if _BINARY:
+        return _BINARY
+    tmp = tempfile.mkdtemp(prefix="shards-bin-")
+    path = os.path.join(tmp, "pgstore.test")
+    cmd = ["go", "test", "-c", "-race", "-o", path, "./pgstore/"]
+    timed = shutil.which("time") == "/usr/bin/time" or os.path.exists("/usr/bin/time")
+    if timed:
+        cmd = ["/usr/bin/time", "-v"] + cmd
+    out = subprocess.run(cmd, cwd=kernel_dir, capture_output=True, text=True)
+    if timed:
+        for line in out.stderr.splitlines():
+            if "Maximum resident set size" in line:
+                kb = line.rsplit(":", 1)[-1].strip()
+                print(f"shard-build: peak RSS {kb} kbytes (pgstore -race link)")
+                break
+        else:
+            print("shard-build: peak RSS unavailable (/usr/bin/time -v present, no report)")
+    else:
+        print("shard-build: peak RSS unavailable (/usr/bin/time missing)")
+    if out.returncode != 0:
+        print(f"shard-build: go test -c failed\n{out.stdout}\n{out.stderr}", file=sys.stderr)
+        return None
+    _BINARY = path
+    return path
+
+
+def listed_tests(binary):
     out = subprocess.run(
-        ["go", "test", "-list", ".*", "./pgstore/"],
-        cwd=kernel_dir, capture_output=True, text=True,
-        env={**os.environ, "GOFLAGS": "-mod=mod"},
+        [binary, "-test.list", ".*"],
+        capture_output=True, text=True,
     )
     if out.returncode != 0:
-        print("shard-guard: go test -list failed", file=sys.stderr)
+        print("shard-guard: binary -test.list failed", file=sys.stderr)
         return None
     return sorted(l.strip() for l in out.stdout.splitlines() if l.strip().startswith("Test"))
 
@@ -53,9 +95,12 @@ def guard(kernel_dir, listed=None):
     if len(flat) != len(set(flat)):
         errs.append("duplicate test names across shards")
     if listed is None:
-        listed = listed_tests(kernel_dir)
+        binary = build_binary(kernel_dir)
+        if binary is None:
+            return ["test binary build failed"]
+        listed = listed_tests(binary)
         if listed is None:
-            return ["go test -list failed"]
+            return ["binary -test.list failed"]
     missing = sorted(set(listed) - set(flat))
     extra = sorted(set(flat) - set(listed))
     if missing:
@@ -83,6 +128,9 @@ def main():
     if mode != "run":
         print(f"shards: unknown mode {mode!r} (want guard|run)", file=sys.stderr)
         return 2
+    binary = build_binary(kernel_dir)
+    if binary is None:
+        return 1
     failures = 0
     only = 0
     if len(sys.argv) > 3 and sys.argv[2] == "--shard":
@@ -93,7 +141,8 @@ def main():
         pattern = "^(" + "|".join(shard) + ")$"
         print(f"shard {i}/{len(shards)}: {len(shard)} tests", flush=True)
         proc = subprocess.run(
-            ["go", "test", "./pgstore/", "-race", "-count=1", "-timeout", "600s", "-run", pattern, "-v"],
+            [binary, "-test.run", pattern, "-test.v",
+             "-test.count=1", "-test.timeout", "600s"],
             cwd=kernel_dir,
         )
         print(f"shard {i}/{len(shards)}: exit={proc.returncode}", flush=True)

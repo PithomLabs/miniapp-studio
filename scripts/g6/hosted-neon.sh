@@ -138,7 +138,7 @@ else
     flylog="$(ls -t "$EVDIR"/neon-03-kernelt2-fly-v*.log 2>/dev/null | head -1)"
     if [ -n "$flylog" ]; then
       echo "fly transcript: $flylog"
-      grep -E "^RUNNER_(T2|D1)_EXIT=" "$flylog" || echo "(no per-leg markers in fly transcript — infrastructure failure before remote legs)"
+      grep -E "RUNNER_(T2|D1)_EXIT=" "$flylog" || echo "(no per-leg markers in fly transcript — infrastructure failure before remote legs)"
     fi
   fi
 fi

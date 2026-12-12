@@ -67,7 +67,9 @@ tasks:
     desc: Shard-guard + neon-lib fixture regressions for the hosted runner (no Fly/Docker/Neon; replaces missing mompop tally stub)
     cmds:
       - python3 scripts/kernel/shards.py guard
+      - ./scripts/kernel/shards-list-fixture.sh
       - ./scripts/hosted-runner/neon-lib-test.sh
+      - ./scripts/hosted-runner/verdict-fixture.sh
 
   check:
     desc: Static gate (format + vet + module boundary)
