@@ -27,7 +27,7 @@ func deployFixture(t *testing.T, b Releaser) (*Bundle, DeployRecord) {
 		GrantIDs: []string{"grant-1"},
 	}
 	serve := ServeSpec{Service: ServiceName("app-1"), Entry: []string{"studio", "app", "run-release"}, Port: MiniappPort}
-	if err := Deploy(context.Background(), b, bundle, rec, serve); err != nil {
+	if err := Deploy(context.Background(), b, bundle, rec, serve, &CallbackGate{}); err != nil {
 		t.Fatal(err)
 	}
 	return bundle, rec
@@ -153,7 +153,7 @@ func TestDeployRejectsMismatchedRecordUpfront(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := DeployRecord{RelID: "bogus", AppID: "app-1", BundleDigest: bundle.Digest}
-	err = Deploy(context.Background(), d, bundle, rec, ServeSpec{Service: ServiceName("app-1")})
+	err = Deploy(context.Background(), d, bundle, rec, ServeSpec{Service: ServiceName("app-1")}, &CallbackGate{})
 	wantComponent(t, err, "target")
 }
 
@@ -231,7 +231,7 @@ func TestVerifyReleaseTargetVocabularyRefusals(t *testing.T) {
 			t.Fatal(err)
 		}
 		rec := DeployRecord{RelID: bundle.RelID, AppID: "app-1", Target: "", BundleDigest: bundle.Digest}
-		err = Deploy(ctx, d, bundle, rec, ServeSpec{Service: ServiceName("app-1")})
+		err = Deploy(ctx, d, bundle, rec, ServeSpec{Service: ServiceName("app-1")}, &CallbackGate{})
 		wantComponent(t, err, "target")
 	}
 }

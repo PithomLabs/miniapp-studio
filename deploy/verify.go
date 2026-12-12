@@ -64,14 +64,21 @@ func currentLinkPath(b Releaser, appID string) string {
 }
 
 // Deploy writes the bundle + manifest + release record + serve
-// spec under releases/<relid>/, atomically swaps current, and
-// ensures the service. Files are written sorted (deterministic
-// call order for rehearsal doubles).
-func Deploy(ctx context.Context, b Releaser, bundle *Bundle, rec DeployRecord, serve ServeSpec) error {
+// spec under releases/<relid>/, then ACTIVATES the release
+// through the same serialized gate+swap transition as Rollout
+// (Prompt33 constraint 2: first deploy also swaps the live
+// symlink, so it is gated too — a nil gate fails closed BEFORE
+// any write). Files are written sorted (deterministic call
+// order for rehearsal doubles).
+func Deploy(ctx context.Context, b Releaser, bundle *Bundle, rec DeployRecord, serve ServeSpec, gate *CallbackGate) error {
+	if gate == nil {
+		return &BindError{Component: "gate", Detail: "callback gate is required for deploy activation (first deploy swaps the live symlink; nil gate fails closed before any write)"}
+	}
+	expectedEpoch := gate.Epoch()
 	if err := writeReleaseTree(ctx, b, bundle, rec, serve); err != nil {
 		return err
 	}
-	if err := b.SymlinkSwap(ctx, currentLinkPath(b, rec.AppID), path.Join("releases", bundle.RelID)); err != nil {
+	if err := switchWithGate(ctx, b, rec.AppID, &rec, nil, gate, expectedEpoch); err != nil {
 		return err
 	}
 	return b.EnsureService(ctx, ServiceName(rec.AppID), serve.Entry, serve.Port)

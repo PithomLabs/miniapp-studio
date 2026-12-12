@@ -17,7 +17,7 @@ func deployedDouble(t *testing.T) (*SpriteDouble, *Bundle, DeployRecord) {
 	t.Helper()
 	d := NewSpriteDouble()
 	bundle, rec, serve := rolloutFixture(t, d, "v1", `{"app":{}}`, 1)
-	if err := Deploy(context.Background(), d, bundle, rec, serve); err != nil {
+	if err := Deploy(context.Background(), d, bundle, rec, serve, &CallbackGate{}); err != nil {
 		t.Fatal(err)
 	}
 	return d, bundle, rec
@@ -185,7 +185,7 @@ func TestTeardownListingFailuresPropagate(t *testing.T) {
 	{
 		inner := NewSpriteDouble()
 		bundle, rec, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
-		if err := Deploy(ctx, inner, bundle, rec, serve); err != nil {
+		if err := Deploy(ctx, inner, bundle, rec, serve, &CallbackGate{}); err != nil {
 			t.Fatal(err)
 		}
 		_ = bundle
@@ -202,7 +202,7 @@ func TestTeardownListingFailuresPropagate(t *testing.T) {
 	{
 		inner := NewSpriteDouble()
 		bundle, rec, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
-		if err := Deploy(ctx, inner, bundle, rec, serve); err != nil {
+		if err := Deploy(ctx, inner, bundle, rec, serve, &CallbackGate{}); err != nil {
 			t.Fatal(err)
 		}
 		wrapped := &errListDouble{SpriteDouble: inner, failContains: bundle.RelID, err: errors.New("transient provider error (injected)")}

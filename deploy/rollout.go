@@ -33,6 +33,7 @@ import (
 // (EX-07).
 type CallbackGate struct {
 	mu          sync.Mutex
+	transMu     sync.Mutex // serializes whole gate+swap transitions (P1-d)
 	current     string
 	epoch       uint64
 	nextSeq     uint64
@@ -103,6 +104,27 @@ func (g *CallbackGate) Outstanding() int {
 	return len(g.outstanding)
 }
 
+// Epoch returns the current gate epoch (monotonic; every Switch
+// advances it, rollback included — epochs are never restored).
+func (g *CallbackGate) Epoch() uint64 {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.epoch
+}
+
+// lockTransition serializes one whole gate+symlink transition:
+// the caller holds transMu across epoch validation, Switch, swap,
+// verification, and any restoration, so no concurrent transition
+// can interleave and leave gate and live symlink inconsistent
+// (Prompt33 constraint 1). Returns the epoch observed under lock.
+func (g *CallbackGate) lockTransition() (uint64, func()) {
+	g.transMu.Lock()
+	g.mu.Lock()
+	e := g.epoch
+	g.mu.Unlock()
+	return e, g.transMu.Unlock
+}
+
 // Accept reports whether a NEW callback for relID may proceed
 // (arrival check only — Commit is the fencing boundary).
 func (g *CallbackGate) Accept(relID string) bool {
@@ -146,7 +168,18 @@ var errDeploymentUnhealthy = errors.New("deployment UNHEALTHY (fenced): gate/lin
 // restoration cannot be proven it returns an
 // errDeploymentUnhealthy-wrapped error and leaves the gate
 // fenced rather than claiming a clean rollback.
-func switchWithGate(ctx context.Context, b Releaser, appID string, next, prev *DeployRecord, gate *CallbackGate) error {
+func switchWithGate(ctx context.Context, b Releaser, appID string, next, prev *DeployRecord, gate *CallbackGate, expectedEpoch uint64) error {
+	// Serialized transition (P1-d): epoch validation, gate switch,
+	// symlink swap, verification, and restoration all happen under
+	// transMu, so a concurrent rollout cannot interleave between
+	// check and switch or leave gate/link describing different
+	// releases. A stale expected epoch (another transition won
+	// since capture) is fenced BEFORE any switch or swap.
+	_, unlock := gate.lockTransition()
+	defer unlock()
+	if gate.Epoch() != expectedEpoch {
+		return fmt.Errorf("%w: gate epoch moved %d -> %d before switch (stale rollout fenced; refusing to overwrite the newer live release)", ErrGateFenced, expectedEpoch, gate.Epoch())
+	}
 	gate.Switch(next.RelID)
 	restore := func(cause error) error {
 		if prev == nil {
@@ -231,6 +264,7 @@ func Rollout(ctx context.Context, b Releaser, bundle *Bundle, next DeployRecord,
 	if opts.Gate == nil {
 		return events, &BindError{Component: "gate", Detail: "callback gate is required (fencing must be enforceable; nil gate fails closed before any write)"}
 	}
+	startEpoch := opts.Gate.Epoch()
 	prev, err := readCurrentRecord(ctx, b, next.AppID)
 	if err != nil {
 		return events, err
@@ -286,7 +320,7 @@ func Rollout(ctx context.Context, b Releaser, bundle *Bundle, next DeployRecord,
 	// Fence-first traffic switch: gate epoch advances (fencing all
 	// outstanding old-release tokens), then the paired release
 	// directory swaps atomically behind the link.
-	if err := switchWithGate(ctx, b, next.AppID, &next, prev, opts.Gate); err != nil {
+	if err := switchWithGate(ctx, b, next.AppID, &next, prev, opts.Gate, startEpoch); err != nil {
 		return events, err
 	}
 	if fenced {
@@ -349,6 +383,7 @@ func Rollback(ctx context.Context, b Releaser, prev DeployRecord, serve ServeSpe
 	if gate == nil {
 		return &BindError{Component: "gate", Detail: "callback gate is required for rollback (fencing must be enforceable)"}
 	}
+	startEpoch := gate.Epoch()
 	dir := releaseDir(b, prev.RelID)
 	if _, err := b.ReadFile(ctx, path.Join(dir, releaseFile)); err != nil {
 		return &BindError{Component: "target", Detail: fmt.Sprintf("rollback target %s unreadable: %v", prev.RelID, err)}
@@ -357,7 +392,7 @@ func Rollback(ctx context.Context, b Releaser, prev DeployRecord, serve ServeSpe
 	if err != nil {
 		return err
 	}
-	if err := switchWithGate(ctx, b, prev.AppID, &prev, cur, gate); err != nil {
+	if err := switchWithGate(ctx, b, prev.AppID, &prev, cur, gate, startEpoch); err != nil {
 		return err
 	}
 	if err := b.EnsureService(ctx, ServiceName(prev.AppID), serve.Entry, serve.Port); err != nil {

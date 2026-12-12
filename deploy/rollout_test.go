@@ -34,7 +34,7 @@ func TestRolloutHappyPathAndRollback(t *testing.T) {
 	ctx := context.Background()
 	d := NewSpriteDouble()
 	b1, r1, serve := rolloutFixture(t, d, "v1", `{"app":{}}`, 1)
-	if err := Deploy(ctx, d, b1, r1, serve); err != nil {
+	if err := Deploy(ctx, d, b1, r1, serve, &CallbackGate{}); err != nil {
 		t.Fatal(err)
 	}
 	gate := &CallbackGate{}
@@ -76,7 +76,7 @@ func TestRolloutCompatRefusals(t *testing.T) {
 	ctx := context.Background()
 	d := NewSpriteDouble()
 	b1, r1, serve := rolloutFixture(t, d, "v1", `{"app":{}}`, 1)
-	if err := Deploy(ctx, d, b1, r1, serve); err != nil {
+	if err := Deploy(ctx, d, b1, r1, serve, &CallbackGate{}); err != nil {
 		t.Fatal(err)
 	}
 	// Same version, changed bundle.
@@ -109,7 +109,7 @@ func TestRolloutReadinessRefusalBeforeTraffic(t *testing.T) {
 	ctx := context.Background()
 	d := NewSpriteDouble()
 	b1, r1, serve := rolloutFixture(t, d, "v1", `{"app":{}}`, 1)
-	if err := Deploy(ctx, d, b1, r1, serve); err != nil {
+	if err := Deploy(ctx, d, b1, r1, serve, &CallbackGate{}); err != nil {
 		t.Fatal(err)
 	}
 	d.Faults["service"] = true
@@ -129,7 +129,7 @@ func TestRolloutInflightFencedWithToken(t *testing.T) {
 	ctx := context.Background()
 	d := NewSpriteDouble()
 	b1, r1, serve := rolloutFixture(t, d, "v1", `{"app":{}}`, 1)
-	if err := Deploy(ctx, d, b1, r1, serve); err != nil {
+	if err := Deploy(ctx, d, b1, r1, serve, &CallbackGate{}); err != nil {
 		t.Fatal(err)
 	}
 	gate := &CallbackGate{}
@@ -165,7 +165,7 @@ func TestRolloutInflightUnprovableFailsClosed(t *testing.T) {
 	ctx := context.Background()
 	d := NewSpriteDouble()
 	b1, r1, serve := rolloutFixture(t, d, "v1", `{"app":{}}`, 1)
-	if err := Deploy(ctx, d, b1, r1, serve); err != nil {
+	if err := Deploy(ctx, d, b1, r1, serve, &CallbackGate{}); err != nil {
 		t.Fatal(err)
 	}
 	b2, r2, _ := rolloutFixture(t, d, "v2", `{"app":{"v":2}}`, 2)
@@ -210,7 +210,7 @@ func TestRolloutFailsClosedOnCurrentReadErrors(t *testing.T) {
 	{
 		inner := NewSpriteDouble()
 		b1, r1, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
-		if err := Deploy(ctx, inner, b1, r1, serve); err != nil {
+		if err := Deploy(ctx, inner, b1, r1, serve, &CallbackGate{}); err != nil {
 			t.Fatal(err)
 		}
 		wrapped := &errLinkBackend{SpriteDouble: inner, linkErr: errors.New("permission denied (injected)")}
@@ -227,7 +227,7 @@ func TestRolloutFailsClosedOnCurrentReadErrors(t *testing.T) {
 	{
 		inner := NewSpriteDouble()
 		b1, r1, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
-		if err := Deploy(ctx, inner, b1, r1, serve); err != nil {
+		if err := Deploy(ctx, inner, b1, r1, serve, &CallbackGate{}); err != nil {
 			t.Fatal(err)
 		}
 		delete(inner.Files, releaseDir(inner, r1.RelID)+"/"+releaseFile)
@@ -240,7 +240,7 @@ func TestRolloutFailsClosedOnCurrentReadErrors(t *testing.T) {
 	{
 		inner := NewSpriteDouble()
 		b1, r1, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
-		if err := Deploy(ctx, inner, b1, r1, serve); err != nil {
+		if err := Deploy(ctx, inner, b1, r1, serve, &CallbackGate{}); err != nil {
 			t.Fatal(err)
 		}
 		inner.Files[releaseDir(inner, r1.RelID)+"/"+releaseFile] = []byte("not json")
@@ -319,7 +319,7 @@ func TestRolloutNilGateFailsClosed(t *testing.T) {
 	ctx := context.Background()
 	d := NewSpriteDouble()
 	b1, r1, serve := rolloutFixture(t, d, "v1", `{"app":{}}`, 1)
-	if err := Deploy(ctx, d, b1, r1, serve); err != nil {
+	if err := Deploy(ctx, d, b1, r1, serve, &CallbackGate{}); err != nil {
 		t.Fatal(err)
 	}
 	b2, r2, _ := rolloutFixture(t, d, "v2", `{"app":{"v":2}}`, 2)
@@ -362,7 +362,7 @@ func TestRolloutSwapFailureRestoresGateAndLink(t *testing.T) {
 	ctx := context.Background()
 	inner := NewSpriteDouble()
 	b1, r1, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
-	if err := Deploy(ctx, inner, b1, r1, serve); err != nil {
+	if err := Deploy(ctx, inner, b1, r1, serve, &CallbackGate{}); err != nil {
 		t.Fatal(err)
 	}
 	d := &failSwapDouble{SpriteDouble: inner, failLeft: 1}
@@ -396,7 +396,7 @@ func TestRolloutUnhealthyWhenRestoreUnverifiable(t *testing.T) {
 	ctx := context.Background()
 	inner := NewSpriteDouble()
 	b1, r1, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
-	if err := Deploy(ctx, inner, b1, r1, serve); err != nil {
+	if err := Deploy(ctx, inner, b1, r1, serve, &CallbackGate{}); err != nil {
 		t.Fatal(err)
 	}
 	d := &corruptLinkDouble{SpriteDouble: inner}
@@ -406,5 +406,168 @@ func TestRolloutUnhealthyWhenRestoreUnverifiable(t *testing.T) {
 	_, err := Rollout(ctx, d, b2, r2, serve, RolloutOptions{DrainBound: time.Second, Gate: gate})
 	if !errors.Is(err, errDeploymentUnhealthy) {
 		t.Fatalf("err = %v, want errDeploymentUnhealthy (never a false clean rollback)", err)
+	}
+}
+
+// --- P1-d production-path fencing (Prompt33 final constraints) ---
+
+// parkWriteDouble blocks the first WriteFile under targetRel until
+// released, giving a deterministic interleave point BEFORE the
+// gated switch.
+type parkWriteDouble struct {
+	*SpriteDouble
+	targetRel string
+	parked    chan struct{}
+	release   chan struct{}
+	once      bool
+}
+
+func (d *parkWriteDouble) WriteFile(ctx context.Context, p string, data []byte) error {
+	if !d.once && strings.Contains(p, d.targetRel) {
+		d.once = true
+		close(d.parked)
+		<-d.release
+	}
+	return d.SpriteDouble.WriteFile(ctx, p, data)
+}
+
+// TestRolloutConcurrentStaleFencedAtSwitch: R1 parks mid-write
+// (epoch captured = e1-era), R2 completes (epoch advances), R1
+// resumes and must be FENCED at its switch attempt — never
+// overwriting R2's live release.
+func TestRolloutConcurrentStaleFencedAtSwitch(t *testing.T) {
+	ctx := context.Background()
+	inner := NewSpriteDouble()
+	gate := &CallbackGate{}
+	b1, r1, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
+	if err := Deploy(ctx, inner, b1, r1, serve, gate); err != nil {
+		t.Fatal(err)
+	}
+	b2, r2, _ := rolloutFixture(t, inner, "v2", `{"app":{"v":2}}`, 2)
+	b3, r3, _ := rolloutFixture(t, inner, "v3", `{"app":{"v":3}}`, 2)
+	parked := &parkWriteDouble{SpriteDouble: inner, targetRel: r2.RelID, parked: make(chan struct{}), release: make(chan struct{})}
+	r1Done := make(chan error, 1)
+	go func() {
+		_, err := Rollout(ctx, parked, b2, r2, serve, RolloutOptions{DrainBound: time.Second, Gate: gate})
+		r1Done <- err
+	}()
+	<-parked.parked // R1 captured epoch, parked before its switch
+	// R2 (v3) completes fully while R1 is parked.
+	if _, err := Rollout(ctx, inner, b3, r3, serve, RolloutOptions{DrainBound: time.Second, Gate: gate}); err != nil {
+		t.Fatalf("R2 rollout: %v", err)
+	}
+	close(parked.release)
+	err := <-r1Done
+	if !errors.Is(err, ErrGateFenced) {
+		t.Fatalf("stale R1 err = %v, want ErrGateFenced at switch", err)
+	}
+	if verr := VerifyRelease(ctx, inner, "app-1", r3); verr != nil {
+		t.Fatalf("live release disturbed by fenced R1: %v", verr)
+	}
+	if gate.Current() != r3.RelID {
+		t.Fatalf("gate current = %q, want R2 release %q", gate.Current(), r3.RelID)
+	}
+}
+
+// parkSwapDouble blocks the first SymlinkSwap (inside the gate
+// transition critical section) until released.
+type parkSwapDouble struct {
+	*SpriteDouble
+	entered chan struct{}
+	release chan struct{}
+	once    bool
+}
+
+func (d *parkSwapDouble) SymlinkSwap(ctx context.Context, link, target string) error {
+	if !d.once {
+		d.once = true
+		close(d.entered)
+		<-d.release
+	}
+	return d.SpriteDouble.SymlinkSwap(ctx, link, target)
+}
+
+// signalWriteDouble signals when a path containing marker is written.
+type signalWriteDouble struct {
+	*SpriteDouble
+	marker string
+	wrote  chan struct{}
+	once   bool
+}
+
+func (d *signalWriteDouble) WriteFile(ctx context.Context, p string, data []byte) error {
+	if !d.once && strings.Contains(p, d.marker) {
+		d.once = true
+		close(d.wrote)
+	}
+	return d.SpriteDouble.WriteFile(ctx, p, data)
+}
+
+// TestRolloutSerializedTransitionNoInterleave: R1 parks INSIDE its
+// swap (holding the transition lock, gate already switched).
+// R2 must serialize behind it — never interleave — and then
+// verify+switch cleanly on top. Final state: exactly one live
+// release (R2's), gate and link agreeing.
+func TestRolloutSerializedTransitionNoInterleave(t *testing.T) {
+	ctx := context.Background()
+	inner := NewSpriteDouble()
+	gate := &CallbackGate{}
+	b1, r1, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
+	if err := Deploy(ctx, inner, b1, r1, serve, gate); err != nil {
+		t.Fatal(err)
+	}
+	b2, r2, _ := rolloutFixture(t, inner, "v2", `{"app":{"v":2}}`, 2)
+	b3, r3, _ := rolloutFixture(t, inner, "v3", `{"app":{"v":3}}`, 2)
+	parkedSwap := &parkSwapDouble{SpriteDouble: inner, entered: make(chan struct{}), release: make(chan struct{})}
+	r1Done := make(chan error, 1)
+	go func() {
+		_, err := Rollout(ctx, parkedSwap, b2, r2, serve, RolloutOptions{DrainBound: time.Second, Gate: gate})
+		r1Done <- err
+	}()
+	<-parkedSwap.entered // R1 holds transition lock, parked in swap
+	// R2 starts now: writes its tree (signal) then blocks on the
+	// transition lock — it must NOT switch concurrently.
+	sig := &signalWriteDouble{SpriteDouble: inner, marker: r3.RelID, wrote: make(chan struct{})}
+	r2Done := make(chan error, 1)
+	go func() {
+		_, err := Rollout(ctx, sig, b3, r3, serve, RolloutOptions{DrainBound: time.Second, Gate: gate})
+		r2Done <- err
+	}()
+	<-sig.wrote // R2 progressed to writing its tree; switch still serialized behind R1
+	close(parkedSwap.release)
+	if err := <-r1Done; err != nil {
+		t.Fatalf("R1 rollout: %v", err)
+	}
+	if err := <-r2Done; err != nil {
+		t.Fatalf("R2 rollout: %v", err)
+	}
+	if gate.Current() != r3.RelID {
+		t.Fatalf("gate current = %q, want R2 release", gate.Current())
+	}
+	if verr := VerifyRelease(ctx, inner, "app-1", r3); verr != nil {
+		t.Fatalf("final live release not R2: %v", verr)
+	}
+}
+
+func TestDeployNilGateRefusedBeforeActivation(t *testing.T) {
+	ctx := context.Background()
+	d := NewSpriteDouble()
+	ws := writeWorkspace(t, map[string]string{"miniappspec.json": `{"app":{}}`})
+	bundle, err := Build(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := DeployRecord{RelID: bundle.RelID, AppID: "app-1", Target: "machine", BundleDigest: bundle.Digest, SpecDigest: bundle.Manifest.Spec}
+	err = Deploy(ctx, d, bundle, rec, ServeSpec{Service: ServiceName("app-1")}, nil)
+	var be *BindError
+	if !errors.As(err, &be) || be.Component != "gate" {
+		t.Fatalf("nil-gate deploy err = %v, want gate BindError", err)
+	}
+	if _, err := d.ReadLink(ctx, currentLinkPath(d, "app-1")); err == nil {
+		t.Fatal("nil-gate deploy activated a live symlink")
+	}
+	// Rollback likewise refuses nil gate.
+	if err := Rollback(ctx, d, rec, ServeSpec{}, nil); !errors.As(err, &be) || be.Component != "gate" {
+		t.Fatalf("nil-gate rollback err = %v, want gate BindError", err)
 	}
 }
