@@ -1,0 +1,65 @@
+# G6 hosted-leg fixes (Fix1-4) — evidence v1 (hosted rerun pending)
+
+Base: 9cbeca3. Diagnosis: architect assessment of v2 transcripts
+(neon-03-kernelt2-rerun-v2.log, neon-04-decision1-v2.log).
+
+## Fix 1 — production classification (f50ba62)
+kernel/minirun/batch.go runItem: deadline ownership captured at
+handler return BEFORE renewer stop/proof. itemOwnsTimeout =
+item deadline strictly before parent deadline (parent wins
+ties/equality); parent-deadline expiry preserves caller
+semantics (herr = parent ctx err, never ItemTimeoutError).
+Proof latency no longer retroactively times out fast handlers.
+Tests: item-first noncooperative (300ms handler, 100ms item,
+5s parent -> ItemTimeoutError), parent-first noncooperative
+(2s parent vs 10s item, 4s handler -> caller semantics),
+fast-handler+300ms-delayed-proof succeeds, fence-loss
+precedence (DriverConflictError over item timeout).
+
+## Fix 2 — timing fixtures (e2ab614 + 4c608f9)
+- wedged-claim-bounded: MaxDuration 45s > 30s claim bound so
+  the claim bound is what fires (elapsed >=20s asserted);
+  new run-deadline-precedence subtest proves between-items
+  MaxDuration expiry (10ms budget, 50ms first handler):
+  BatchTimeoutError, later items never start, completed ==
+  runs-before-expiry (store-independent).
+- caller-deadline-wins: handler-started signaled before the
+  deadline matters (15s parent budget vs 20s handler on PG
+  setup headroom); claim-stage expiry no longer masquerades.
+- overall-timeout split by store: memory keeps sub-second
+  MaxDuration form; PG uses caller-cancel mid-handler
+  (started-signaled, aborted cursor, clean resume) — distinct
+  contracts, no conflated semantics.
+- item-abort-noncooperative lease 150ms -> 10s sized to
+  handler+proof+renewal RTT; fencing unchanged.
+
+## Fix 3 — sequential T2 sharding (d517a1b + pin 5015ee0)
+Bins from v2 transcript durations (greedy <=480s; tenant test
+unsized -> own shard; 14 never-run tests distributed by
+count). kernel:test:db runs shards.py guard (EXACT set
+equality vs live -list: missing/extra/dup all fail) then
+sequential -race shards with 600s ceilings. Local PG18
+verification: stamp + 7/7 shards green. Kernel count pin
+206->208 curated for new subtests (all passing).
+
+## Fix 4 — decision1 harness (0aa22d2)
+Live DB ops bounded contexts (60s/op, 120s migrate) replacing
+raw Background; TimerSweepWakes stages timed separately
+(pool-acquire/ping probe via store pool, due-wakeups,
+resume-wake, readback). Assertions unchanged; 8m package
+budget unchanged during diagnosis.
+
+## Local gates (observed)
+- kernel:test PASS 208/54/7 (pin curated, all new subtests pass).
+- task framework:check EXIT 0 at final local tree (transcript
+  localgate-20261212T161011Z-p3225830): manifest OK, policy
+  passed, kernel/sdk/runtime/t1 pins clean, P7 257/0/3,
+  runtime PG18 -race green; inventory empty.
+
+## Hosted reruns
+PENDING owner single invocation (task g6:hosted-neon reuses
+picker-attested branch; stamp idempotent there). Expected:
+T2 sharded all-pass; decision1 durable suite completes
+migrate (sweep grant fix) with stage timings localizing any
+remaining stall. Transcripts append as v3 files; prior v1/v2
+failure transcripts preserved unmodified.
