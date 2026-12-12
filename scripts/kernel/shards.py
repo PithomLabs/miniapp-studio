@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Kernel T2 sequential shard runner + exact-set coverage guard.
 
-Shards derive from the G6 hosted v2 transcript (Neon per-test
-durations, greedy <=480s bins; TestBatchTenantPostgres was
-interrupted at the 2700s timeout and is treated as unsized —
-own shard). The guard requires the union of shard membership to
+Shards derive from measured hosted durations (v2+v3 transcripts,
+max across sessions; per-test values + sources in
+shards-durations.json). Model (architect §3): est = 1.5x measured
+(observed v2->v3 variance up to 1.30x), unknown-duration tests
+priced at a 100s prior before margin and isolated <=2 per shard
+until first measured run; bins target sum(measured) <=400s
+(sum(est) <=600s ceiling). Rebalance is a data review against
+shards-durations.json, then regenerate here. The guard requires the union of shard membership to
 equal the live `go test -list` set EXACTLY (missing, extra, or
 duplicated names all fail) — a count check alone could pass with
 one test duplicated and another omitted. When tests are added,

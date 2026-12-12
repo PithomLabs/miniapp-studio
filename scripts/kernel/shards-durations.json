@@ -1,0 +1,350 @@
+{
+ "TestAdoptSQLUsesDBTime": {
+  "est_s": 0.15000000000000002,
+  "measured_s": 0.1,
+  "source": "local-unit",
+  "unknown": false
+ },
+ "TestAtomicCrashPostgres": {
+  "est_s": 76.5,
+  "measured_s": 51.0,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestAtomicRacePostgres": {
+  "est_s": 92.37,
+  "measured_s": 61.58,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestAuthorizedLifecyclePostgres": {
+  "est_s": 420.405,
+  "measured_s": 280.27,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestBatchAuthzPostgres": {
+  "est_s": 95.67,
+  "measured_s": 63.78,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestBatchBoundsPostgres": {
+  "est_s": 232.5,
+  "measured_s": 155.0,
+  "source": "v3+v2+post-fix-est",
+  "unknown": false
+ },
+ "TestBatchKeyIsolationPostgres": {
+  "est_s": 222.42000000000002,
+  "measured_s": 148.28,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestBatchPostgres": {
+  "est_s": 217.695,
+  "measured_s": 145.13,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestBatchRedrivePostgres": {
+  "est_s": 339.96,
+  "measured_s": 226.64,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestBatchTenantPostgres": {
+  "est_s": 97.125,
+  "measured_s": 64.75,
+  "source": "v3",
+  "unknown": false
+ },
+ "TestBundleHookErrorRollsBack": {
+  "est_s": 42.195,
+  "measured_s": 28.13,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestCancelLifecyclePostgres": {
+  "est_s": 150.0,
+  "measured_s": 100.0,
+  "source": "unknown-prior",
+  "unknown": true
+ },
+ "TestCheckConstraintsEnforced": {
+  "est_s": 28.47,
+  "measured_s": 18.98,
+  "source": "v3",
+  "unknown": false
+ },
+ "TestClassifyTestHost": {
+  "est_s": 0.15000000000000002,
+  "measured_s": 0.1,
+  "source": "local-unit",
+  "unknown": false
+ },
+ "TestConflictRedriveConvergePostgres": {
+  "est_s": 86.865,
+  "measured_s": 57.91,
+  "source": "v3",
+  "unknown": false
+ },
+ "TestConflictingListsPostgres": {
+  "est_s": 46.44,
+  "measured_s": 30.96,
+  "source": "v3",
+  "unknown": false
+ },
+ "TestCursorPostgres": {
+  "est_s": 43.769999999999996,
+  "measured_s": 29.18,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestDecideRecheckPostgres": {
+  "est_s": 106.68,
+  "measured_s": 71.12,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestDoEffectFencesPostgres": {
+  "est_s": 170.055,
+  "measured_s": 113.37,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestDoEffectPostgres": {
+  "est_s": 165.135,
+  "measured_s": 110.09,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestDownThenMigrateConverges": {
+  "est_s": 48.735,
+  "measured_s": 32.49,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestDuplicateItemDeliveryPostgres": {
+  "est_s": 45.765,
+  "measured_s": 30.51,
+  "source": "v3",
+  "unknown": false
+ },
+ "TestEvidenceFailurePostgres": {
+  "est_s": 138.09,
+  "measured_s": 92.06,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestEvidenceFailureTickFailedPostgres": {
+  "est_s": 36.51,
+  "measured_s": 24.34,
+  "source": "v3",
+  "unknown": false
+ },
+ "TestItemRenewalStanddownPostgres": {
+  "est_s": 49.11,
+  "measured_s": 32.74,
+  "source": "v3",
+  "unknown": false
+ },
+ "TestItemSingleChargePostgres": {
+  "est_s": 105.0,
+  "measured_s": 70.0,
+  "source": "v3+post-fix-est",
+  "unknown": false
+ },
+ "TestK4AuditPostgres": {
+  "est_s": 30.045,
+  "measured_s": 20.03,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestK5JournalPostgres": {
+  "est_s": 111.795,
+  "measured_s": 74.53,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestK6FencesPostgres": {
+  "est_s": 77.625,
+  "measured_s": 51.75,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestK6IdempotencyPostgres": {
+  "est_s": 54.42,
+  "measured_s": 36.28,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestK8ReceiptsPostgres": {
+  "est_s": 32.13,
+  "measured_s": 21.42,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestKernelRLSAppRoleIsolation": {
+  "est_s": 150.0,
+  "measured_s": 100.0,
+  "source": "unknown-prior",
+  "unknown": true
+ },
+ "TestLifecycleCommitFailureRollbackPostgres": {
+  "est_s": 52.050000000000004,
+  "measured_s": 34.7,
+  "source": "v3",
+  "unknown": false
+ },
+ "TestLifecycleDeniedRollbackPostgres": {
+  "est_s": 35.64,
+  "measured_s": 23.76,
+  "source": "v3",
+  "unknown": false
+ },
+ "TestMigrateConcurrentFirstBoot": {
+  "est_s": 65.73,
+  "measured_s": 43.82,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestMigrateIdempotent": {
+  "est_s": 19.98,
+  "measured_s": 13.32,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestNoRowAdoptPostgres": {
+  "est_s": 45.480000000000004,
+  "measured_s": 30.32,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestOpenWithPoolRefusals": {
+  "est_s": 0.15000000000000002,
+  "measured_s": 0.1,
+  "source": "local-unit",
+  "unknown": false
+ },
+ "TestOrderingEnforcedPostgres": {
+  "est_s": 150.0,
+  "measured_s": 100.0,
+  "source": "unknown-prior",
+  "unknown": true
+ },
+ "TestPauseBetweenVerifyAndDecide": {
+  "est_s": 66.16499999999999,
+  "measured_s": 44.11,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestPendingAdoptAuthzRecheckPostgres": {
+  "est_s": 45.615,
+  "measured_s": 30.41,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestPendingAdoptPostgres": {
+  "est_s": 48.17999999999999,
+  "measured_s": 32.12,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestPendingConcurrentAdoptersPostgres": {
+  "est_s": 48.03,
+  "measured_s": 32.02,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestPendingLiveLeasePostgres": {
+  "est_s": 31.83,
+  "measured_s": 21.22,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestPendingNonzeroAttemptsFailClosedPostgres": {
+  "est_s": 38.94,
+  "measured_s": 25.96,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestPendingZombieFencedPostgres": {
+  "est_s": 46.845,
+  "measured_s": 31.23,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestPurePathsLeaveNoRows": {
+  "est_s": 58.349999999999994,
+  "measured_s": 38.9,
+  "source": "v3",
+  "unknown": false
+ },
+ "TestRetryExhaustionReportPostgres": {
+  "est_s": 43.230000000000004,
+  "measured_s": 28.82,
+  "source": "v3",
+  "unknown": false
+ },
+ "TestSplitDSNRefuses": {
+  "est_s": 0.15000000000000002,
+  "measured_s": 0.1,
+  "source": "local-unit",
+  "unknown": false
+ },
+ "TestStampScratchIdentity": {
+  "est_s": 4.035,
+  "measured_s": 2.69,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestSuccessReadbacksPostgres": {
+  "est_s": 95.775,
+  "measured_s": 63.85,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestTickAuthzPostgres": {
+  "est_s": 84.82499999999999,
+  "measured_s": 56.55,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestTickClosedPool": {
+  "est_s": 20.28,
+  "measured_s": 13.52,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestTickEffectCompositionPostgres": {
+  "est_s": 116.10000000000001,
+  "measured_s": 77.4,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestTickPostgres": {
+  "est_s": 148.23,
+  "measured_s": 98.82,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestTickRedrivePostgres": {
+  "est_s": 264.555,
+  "measured_s": 176.37,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestTickTenantPostgres": {
+  "est_s": 77.76,
+  "measured_s": 51.84,
+  "source": "v3+v2",
+  "unknown": false
+ },
+ "TestTickTimeoutPostgres": {
+  "est_s": 115.64999999999999,
+  "measured_s": 77.1,
+  "source": "v3+v2",
+  "unknown": false
+ }
+}
