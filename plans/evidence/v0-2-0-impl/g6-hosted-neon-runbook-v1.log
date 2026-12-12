@@ -1,0 +1,58 @@
+# G6 consolidated hosted-Neon task (build) — evidence v1
+
+Base: 9cbeca3 tree + Prompt33/34 closures (remediation head
+line). Deliverable per owner safeguards: ONE Taskfile-driven
+owner interaction for stamp+T2+decision1; no agent execution
+of the hosted workflow.
+
+## Built
+
+- scripts/g6/hosted-neon.sh (+x): umask 077; presence-only
+  bind-file preflight (names only); kernel DSN loaded in-shell
+  from bind file (never printed); branch host derived in-shell
+  and DISPLAYED; owner types it back — mismatch/EOF aborts
+  before any task call (exit 3, nothing recorded of the typed
+  value); on match exports KERNEL_SCRATCH_STAMP=<typed> and
+  runs existing tasks kernel:neon:stamp → kernel:db:check →
+  kernel:test:db; decision1 env assembled via allowlisted
+  loader into a 0600 temp env file (trap-cleaned on EXIT/INT/
+  TERM), sourced silently, removed after.
+- scripts/g6/neon-env-loader.py: emits ONLY allowlisted keys
+  (TEST_DATABASE_URL + 7 NEON_* per dbenv/neon.go consumption),
+  shlex-quoted, mode 0600, no values printed (path+count only);
+  missing/bad inputs fail by NAME only.
+- Transcripts: first-free versioned logs under
+  plans/evidence/v0-2-0-impl/hosted/ with RC header
+  (source 534732a, manifest digest); leak-scan (postgres cred
+  URIs, password=, key/token shapes) deletes + fails the leg
+  artifact on any hit; final lines print only leg exits +
+  transcript paths. No xtrace anywhere.
+- Taskfile.g6.yml: task g6:hosted-neon (single bare owner
+  invocation), included from root Taskfile.yml. Manifest
+  digests unaffected (Taskfile.framework.yml untouched).
+
+## Fixture tests (observed PASS, scripts/g6/hosted-neon_test.sh)
+
+Stub `task` binary + fake bind files (no live contact):
+- loader: exit 0, env file mode 0600, exact allowlisted key
+  set, stdout secret-free, DSN password present in-file only.
+- attestation mismatch: exit 3, zero task calls.
+- attestation EOF (/dev/null stdin): exit 3.
+- attestation match: exit 0; leg order stamp, db:check,
+  test:db, decision1; stamp env validated (typed host);
+  4 transcripts created; secret-free; temp env cleaned.
+- bash -n clean; python3 -m py_compile clean.
+
+## Not executed by agent
+
+The hosted workflow itself (stamp mutation, T2 suite,
+decision1 suites) was NOT run by the agent — fixture-stubbed
+only. Owner runs the single bare invocation; transcripts
+land in hosted/ for agent verification next turn.
+Fly legs remain NOT RUN (env/token absent; TTY gate by
+design) — unchanged from prior recording.
+
+## Status
+
+Handoff ready: `task g6:hosted-neon` is the sole owner
+action. Agent stops here per instructions.
