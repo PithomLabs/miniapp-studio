@@ -30,7 +30,10 @@ import (
 // P7-5 adds gap-fill live proofs (TLS-verified connection, branch
 // identity, suspend behavior) and runs this owner-side. Broad
 // packages never run here.
-var narrowNeonPkgs = []string{"./testdb/...", "./store/...", "./cmd/studio/..."}
+// NOTE (G6-02 execution finding): ./store/... was dropped — the
+// store package retired in v0.2.0 G0, and its stale pattern made
+// the hosted suite fail setup before any Neon test ran.
+var narrowNeonPkgs = []string{"./testdb/...", "./cmd/studio/..."}
 
 const narrowNeonRun = "TestRunDSN|TestLiveTLSVerifiedConnectionDB|TestLiveBranchBindingDB|TestLiveSuspendScopeDocuments|TestStudioLookupSetRepair|TestGatewayProvisionUnconfigured|TestGatewayCommandRoundTrip|TestProvisionFresh|TestProvisionRotationAndIdempotency|TestSOSNeonCompatDB|TestPromotionDryRunDB|TestPromotionRehearsalNeon"
 
