@@ -2,6 +2,6 @@ version: "3"
 
 tasks:
   hosted-neon:
-    desc: "G6 hosted Neon acceptance (owner terminal): attested stamp + kernel T2 + decision1 via existing tasks; self-capturing secret-scanned transcripts"
+    desc: "G6 hosted Neon acceptance (owner terminal): attested stamp locally + T2/decision1 on same-region Fly iad (G6_HOSTED_LOCAL=1 for direct-local fallback); self-capturing secret-scanned transcripts"
     cmds:
       - ./scripts/g6/hosted-neon.sh

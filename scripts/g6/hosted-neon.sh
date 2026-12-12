@@ -5,10 +5,12 @@
 # branch by NUMBER inside `studio dev hosted-neon` (picker over
 # the authenticated Neon CLI, reusing dev-bind mechanisms) and
 # confirms the displayed identity — no hostname/ID/DSN typing,
-# no shell sequences. This script then runs the existing tasks
-# (stamp -> db:check -> T2 -> decision1) with env assembled from
-# the picker's selection + streamed DSN via the allowlisted
-# loader, self-capturing secret-scanned transcripts. Values are
+# no shell sequences. This script runs stamp + db:check locally,
+# then dispatches T2 + decision1 to an ephemeral same-region Fly
+# machine (iad; picker-attested DSN via just-in-time secret) —
+# G6_HOSTED_LOCAL=1 selects the direct-local fallback instead.
+# Env comes from the picker's selection + streamed DSN via the
+# allowlisted loader; transcripts are secret-scanned. Values are
 # never printed; no xtrace anywhere near credentials.
 set -u
 umask 077
@@ -91,23 +93,54 @@ KERNEL_SCRATCH_STAMP="$(python3 -c 'import json,sys; print(json.load(open(sys.ar
 export KERNEL_SCRATCH_STAMP
 echo "attestation: owner-confirmed selection (typed confirmation inside picker; value not logged)"
 
-# --- Legs (existing tasks only) ---
+# --- Legs (existing tasks + same-region Fly dispatch) ---
 run_leg "kernel:neon:stamp" "neon-00-stamp" task kernel:neon:stamp
 run_leg "kernel:db:check" "neon-01-dbcheck" task kernel:db:check
-run_leg "kernel:test:db" "neon-03-kernelt2-rerun" task kernel:test:db
 
-# decision1: allowlisted env assembly from the picker's
-# selection record + streamed DSN temp file (0600, sourced
-# silently, deleted by trap on every exit path).
+# decision1 env assembly (allowlisted loader; needed in both modes).
+# Env file is 0600, sourced silently, deleted by trap on every exit.
 ENVFILE="$(mktemp "${TMPDIR:-/tmp}/g6-neon-env.XXXXXX")"
+LOADER_OK=0
 if python3 "$ROOT/scripts/g6/neon-env-loader.py" --metadata "$SELFILE" --dsn "$DSNFILE" --out "$ENVFILE"; then
   set -a
   . "$ENVFILE"
   set +a
-  run_leg "live:decision1" "neon-04-decision1" task live:decision1
+  LOADER_OK=1
+fi
+
+if [ "${G6_HOSTED_LOCAL:-0}" = "1" ]; then
+  # Explicit direct-local fallback (Fly outage): honestly labeled
+  # LOCAL-ONLY — results never qualify as same-region hosted proof.
+  echo "hosted-neon: G6_HOSTED_LOCAL=1 — direct-local legs (LOCAL-ONLY)"
+  run_leg "kernel:test:db" "neon-03-kernelt2-rerun" task kernel:test:db
+  if [ "$LOADER_OK" = "1" ]; then
+    run_leg "live:decision1" "neon-04-decision1" task live:decision1
+  else
+    echo "leg live:decision1: NOT RUN (env loader refused; see names in loader output)"
+    FAILURES=$((FAILURES + 1))
+  fi
 else
-  echo "leg live:decision1: NOT RUN (env loader refused; see names in loader output)"
-  FAILURES=$((FAILURES + 1))
+  # Same-region Fly legs (default): picker-attested DSN file +
+  # stamp host + allowlisted NEON_* identifiers dispatch to an
+  # ephemeral iad machine; DSN travels only via just-in-time Fly
+  # secret (stdin, removed+verified after). T2 + decision1 run
+  # sequentially there; combined exit propagates. Fly failure
+  # FAILS LOUD — never silently substitutes a local pass.
+  if [ "$LOADER_OK" != "1" ]; then
+    echo "leg g6:fly-hosted: NOT RUN (env loader refused; NEON_* passthrough unavailable)"
+    FAILURES=$((FAILURES + 1))
+  else
+    echo "hosted-neon: dispatching same-region Fly legs (iad; picker-attested branch)"
+    run_leg "g6:fly-hosted" "neon-03-fly-dispatch" env \
+      "KERNEL_PG18_DSN_FILE=$DSNFILE" \
+      "EXPECTED_STAMP_HOST=$KERNEL_SCRATCH_STAMP" \
+      "$ROOT/scripts/hosted-runner/dispatch.sh"
+    flylog="$(ls -t "$EVDIR"/neon-03-kernelt2-fly-v*.log 2>/dev/null | head -1)"
+    if [ -n "$flylog" ]; then
+      echo "fly transcript: $flylog"
+      grep -E "^RUNNER_(T2|D1)_EXIT=" "$flylog" || echo "(no per-leg markers in fly transcript — infrastructure failure before remote legs)"
+    fi
+  fi
 fi
 
 if [ "$FAILURES" -ne 0 ]; then
