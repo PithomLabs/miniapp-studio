@@ -33,7 +33,7 @@ tasks:
   neon:bind:
     desc: One-time S5 handoff — prompt (hidden) for the kernel PG18 Neon DSN into a 0600 file (TARGET=k18; FORCE=1 overwrites)
     cmds:
-      - ./scripts/mompop/neon-bind.sh '{{.TARGET}}'
+      - ./scripts/hosted-runner/neon-bind.sh '{{.TARGET}}'
 
   neon:stamp:
     desc: One-time owner step — stamp the k18 branch as kernel-test scratch (marker handshake for the destructive-test endpoint guard; KERNEL_SCRATCH_STAMP must equal the branch host) — OWNER TERMINAL ONLY
@@ -64,9 +64,10 @@ tasks:
       - ./scripts/hosted-runner/wait-test.sh
 
   hosted:tally-test:
-    desc: Stub-go regression for the shard tally (regresses v12 tail-window unverifiability; no Docker/Neon/Fly)
+    desc: Shard-guard + neon-lib fixture regressions for the hosted runner (no Fly/Docker/Neon; replaces missing mompop tally stub)
     cmds:
-      - ./scripts/mompop/shard-tally-test.sh
+      - python3 scripts/kernel/shards.py guard
+      - ./scripts/hosted-runner/neon-lib-test.sh
 
   check:
     desc: Static gate (format + vet + module boundary)
