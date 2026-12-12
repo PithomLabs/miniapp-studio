@@ -22,7 +22,11 @@ built per invocation; enumeration uses the binary's own
 deletes the old non-race `go test -list` build (thrown away)
 plus per-shard `go test` rebuild overhead, and the stray
 GOFLAGS=-mod=mod enumeration mode. Nonzero binary exit = shard
-failure (same semantics as `go test`).
+failure (same semantics as `go test`). Working directory
+(bug4 §1): shards exec with cwd=kernel/pgstore — the package
+directory, exactly as `go test` runs the binary there; tests
+reading package-relative files (pgstore.go, migrations/*.sql)
+depend on it.
 
 Usage (from kernel/):
   python3 ../scripts/kernel/shards.py guard   # set-equality only
@@ -33,7 +37,6 @@ Env: KERNEL_TEST_DATABASE_URL must be set for `run`.
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -47,31 +50,66 @@ def load_shards():
         return json.load(fh)
 
 
+def _cgroup_peak_path():
+    """Own cgroup v2 memory.peak path, or None (bug4 §3)."""
+    try:
+        for line in open("/proc/self/cgroup"):
+            parts = line.strip().split(":")
+            if len(parts) == 3 and parts[1] == "":
+                cand = "/sys/fs/cgroup" + parts[2] + "/memory.peak"
+                if os.path.exists(cand):
+                    return cand
+    except OSError:
+        pass
+    cand = "/sys/fs/cgroup/memory.peak"
+    return cand if os.path.exists(cand) else None
+
+
+def _measure_peak(fn):
+    """Reset cgroup memory.peak, run fn(), read peak on same fd.
+    Returns peak bytes (cgroup + descendants) or None when the
+    interface is unavailable/unwritable — never invents a value."""
+    path = _cgroup_peak_path()
+    if not path:
+        return None
+    try:
+        fd = os.open(path, os.O_RDWR)
+    except OSError:
+        return None
+    try:
+        os.write(fd, b"0")
+        fn()
+        os.lseek(fd, 0, os.SEEK_SET)
+        return int(os.read(fd, 64).decode().strip())
+    except (OSError, ValueError):
+        return None
+    finally:
+        os.close(fd)
+
+
 def build_binary(kernel_dir):
-    """Build the single -race pgstore test binary; record peak RSS
-    when /usr/bin/time -v is available (bug3 §2 measurement)."""
+    """Build the single -race pgstore test binary; measure cgroup
+    peak memory around the build (bug4 §3 — NOT process RSS)."""
     global _BINARY
     if _BINARY:
         return _BINARY
     tmp = tempfile.mkdtemp(prefix="shards-bin-")
     path = os.path.join(tmp, "pgstore.test")
-    cmd = ["go", "test", "-c", "-race", "-o", path, "./pgstore/"]
-    timed = shutil.which("time") == "/usr/bin/time" or os.path.exists("/usr/bin/time")
-    if timed:
-        cmd = ["/usr/bin/time", "-v"] + cmd
-    out = subprocess.run(cmd, cwd=kernel_dir, capture_output=True, text=True)
-    if timed:
-        for line in out.stderr.splitlines():
-            if "Maximum resident set size" in line:
-                kb = line.rsplit(":", 1)[-1].strip()
-                print(f"shard-build: peak RSS {kb} kbytes (pgstore -race link)")
-                break
-        else:
-            print("shard-build: peak RSS unavailable (/usr/bin/time -v present, no report)")
+    result = {}
+
+    def _build():
+        result["out"] = subprocess.run(
+            ["go", "test", "-c", "-race", "-o", path, "./pgstore/"],
+            cwd=kernel_dir, capture_output=True, text=True)
+
+    peak = _measure_peak(_build)
+    out = result.get("out")
+    if peak is None:
+        print("shard-build: cgroup_peak_memory_bytes=unavailable (pgstore -race build)")
     else:
-        print("shard-build: peak RSS unavailable (/usr/bin/time missing)")
-    if out.returncode != 0:
-        print(f"shard-build: go test -c failed\n{out.stdout}\n{out.stderr}", file=sys.stderr)
+        print(f"shard-build: cgroup_peak_memory_bytes={peak} (pgstore -race build)")
+    if out is None or out.returncode != 0:
+        print(f"shard-build: go test -c failed\n{out.stdout if out else ''}\n{out.stderr if out else 'no output'}", file=sys.stderr)
         return None
     _BINARY = path
     return path
@@ -140,10 +178,13 @@ def main():
             continue
         pattern = "^(" + "|".join(shard) + ")$"
         print(f"shard {i}/{len(shards)}: {len(shard)} tests", flush=True)
+        # BUG4 §1: exec from the PACKAGE directory (go test's
+        # contract) — pgstore tests read pgstore.go + migrations/
+        # relative to it. Fix the runner, never the tests.
         proc = subprocess.run(
             [binary, "-test.run", pattern, "-test.v",
              "-test.count=1", "-test.timeout", "600s"],
-            cwd=kernel_dir,
+            cwd=os.path.join(kernel_dir, "pgstore"),
         )
         print(f"shard {i}/{len(shards)}: exit={proc.returncode}", flush=True)
         if proc.returncode != 0:

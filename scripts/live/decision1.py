@@ -13,7 +13,9 @@ leg discarded per-test/stage timing on panic. This runner:
   fails before anything runs);
 - builds each package test binary ONCE (no -race: parity with
   the historical leg) and executes shards from the binaries
-  directly — one compile per package, no per-shard rebuilds;
+  directly — one compile per package, no per-shard rebuilds,
+  each exec'd from its PACKAGE directory (t1/durable resp.
+  t1/river — go test's cwd contract, bug4 §1);
 - runs 5 shards SEQUENTIALLY (durable x3, river x2), each with
   `-v` (stage timings + per-test durations survive a panic in
   the transcript) and the retained `-timeout 8m` per shard
@@ -64,30 +66,65 @@ PATTERNS = {
 _BINARIES = {}
 
 
+def _cgroup_peak_path():
+    """Own cgroup v2 memory.peak path, or None (bug4 §3)."""
+    try:
+        for line in open("/proc/self/cgroup"):
+            parts = line.strip().split(":")
+            if len(parts) == 3 and parts[1] == "":
+                cand = "/sys/fs/cgroup" + parts[2] + "/memory.peak"
+                if os.path.exists(cand):
+                    return cand
+    except OSError:
+        pass
+    cand = "/sys/fs/cgroup/memory.peak"
+    return cand if os.path.exists(cand) else None
+
+
+def _measure_peak(fn):
+    """Reset cgroup memory.peak, run fn(), read peak on same fd.
+    Returns peak bytes (cgroup + descendants) or None when the
+    interface is unavailable/unwritable — never invents a value."""
+    path = _cgroup_peak_path()
+    if not path:
+        return None
+    try:
+        fd = os.open(path, os.O_RDWR)
+    except OSError:
+        return None
+    try:
+        os.write(fd, b"0")
+        fn()
+        os.lseek(fd, 0, os.SEEK_SET)
+        return int(os.read(fd, 64).decode().strip())
+    except (OSError, ValueError):
+        return None
+    finally:
+        os.close(fd)
+
+
 def build_binary(pkg):
-    """Build ./<pkg>/ test binary once; record peak RSS when
-    /usr/bin/time -v is available (bug3 §2 measurement)."""
+    """Build ./<pkg>/ test binary once; measure cgroup peak
+    memory around the build (bug4 §3 — NOT process RSS)."""
     if pkg in _BINARIES:
         return _BINARIES[pkg]
     tmp = tempfile.mkdtemp(prefix="decision1-bin-")
     path = os.path.join(tmp, pkg + ".test")
-    cmd = ["go", "test", "-c", "-o", path, "./" + pkg + "/"]
-    timed = os.path.exists("/usr/bin/time")
-    if timed:
-        cmd = ["/usr/bin/time", "-v"] + cmd
-    out = subprocess.run(cmd, capture_output=True, text=True)
-    if timed:
-        for line in out.stderr.splitlines():
-            if "Maximum resident set size" in line:
-                kb = line.rsplit(":", 1)[-1].strip()
-                print(f"decision1-build: peak RSS {kb} kbytes ({pkg} build)")
-                break
-        else:
-            print("decision1-build: peak RSS unavailable (no /usr/bin/time -v report)")
+    result = {}
+
+    def _build():
+        result["out"] = subprocess.run(
+            ["go", "test", "-c", "-o", path, "./" + pkg + "/"],
+            capture_output=True, text=True)
+
+    peak = _measure_peak(_build)
+    out = result.get("out")
+    if peak is None:
+        print(f"decision1-build: cgroup_peak_memory_bytes=unavailable ({pkg} build)")
     else:
-        print("decision1-build: peak RSS unavailable (/usr/bin/time missing)")
-    if out.returncode != 0:
-        print(f"decision1-build: go test -c failed for {pkg}\n{out.stdout}\n{out.stderr}",
+        print(f"decision1-build: cgroup_peak_memory_bytes={peak} ({pkg} build)")
+    if out is None or out.returncode != 0:
+        print(f"decision1-build: go test -c failed for {pkg}\n{out.stdout if out else ''}\n{out.stderr if out else 'no output'}",
               file=sys.stderr)
         sys.exit(1)
     _BINARIES[pkg] = path
@@ -123,9 +160,15 @@ def main():
     for i, (pkg, names) in enumerate(GROUPS, 1):
         pattern = "^(" + "|".join(names) + ")$"
         print(f"decision1-shard {i}/{len(GROUPS)}: {pkg} {pattern}")
+        # BUG4 §1: exec from the PACKAGE directory (go test's
+        # contract). Binary paths are absolute (mkdtemp), so cwd
+        # change is safe. Fix the runner, never the tests.
+        pkg_dir = os.path.normpath(os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "..", "..", "t1", pkg))
         res = subprocess.run(
             [binaries[pkg], "-test.run", pattern, "-test.v",
              "-test.count=1", "-test.timeout", "8m"],
+            cwd=pkg_dir,
         )
         print(f"decision1-shard {i}/{len(GROUPS)}: {pkg} exit={res.returncode}")
         if res.returncode != 0:
