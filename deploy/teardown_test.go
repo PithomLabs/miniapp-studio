@@ -161,3 +161,57 @@ func TestTeardownDestructionProofRefusesResidue(t *testing.T) {
 		t.Fatalf("resume events = %v", events)
 	}
 }
+
+// --- P1-c: listing/removal failures must propagate — destruction
+// is never "proven" over uninspected state.
+
+type errListDouble struct {
+	*SpriteDouble
+	failContains string
+	err          error
+}
+
+func (d *errListDouble) ListDir(ctx context.Context, p string) ([]string, error) {
+	if d.failContains != "" && strings.Contains(p, d.failContains) {
+		return nil, d.err
+	}
+	return d.SpriteDouble.ListDir(ctx, p)
+}
+
+func TestTeardownListingFailuresPropagate(t *testing.T) {
+	ctx := context.Background()
+	// Root listing failure: teardown must fail at release-list,
+	// never report destruction proven.
+	{
+		inner := NewSpriteDouble()
+		bundle, rec, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
+		if err := Deploy(ctx, inner, bundle, rec, serve); err != nil {
+			t.Fatal(err)
+		}
+		_ = bundle
+		wrapped := &errListDouble{SpriteDouble: inner, failContains: "/releases", err: errors.New("permission denied (injected)")}
+		events, err := Teardown(ctx, wrapped, "app-1", TeardownOptions{Workspace: t.TempDir()})
+		if err == nil || !strings.Contains(err.Error(), "release-list") {
+			t.Fatalf("root listing failure err = %v, want release-list propagation", err)
+		}
+		if strings.Contains(strings.Join(events, ","), "destruction-proven") {
+			t.Fatalf("destruction claimed despite listing failure: %v", events)
+		}
+	}
+	// Nested listing failure inside a release tree.
+	{
+		inner := NewSpriteDouble()
+		bundle, rec, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
+		if err := Deploy(ctx, inner, bundle, rec, serve); err != nil {
+			t.Fatal(err)
+		}
+		wrapped := &errListDouble{SpriteDouble: inner, failContains: bundle.RelID, err: errors.New("transient provider error (injected)")}
+		events, err := Teardown(ctx, wrapped, "app-1", TeardownOptions{Workspace: t.TempDir()})
+		if err == nil {
+			t.Fatalf("nested listing failure accepted (events=%v)", events)
+		}
+		if strings.Contains(strings.Join(events, ","), "destruction-proven") {
+			t.Fatalf("destruction claimed despite nested listing failure: %v", events)
+		}
+	}
+}

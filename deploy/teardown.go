@@ -12,7 +12,9 @@ package deploy
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"path"
 	"sort"
 	"time"
@@ -80,9 +82,11 @@ func Teardown(ctx context.Context, b Releaser, appID string, opts TeardownOption
 	// 5. Delete every release tree under releases/.
 	releasesRoot := path.Join(b.Base(), "releases")
 	rels, err := b.ListDir(ctx, releasesRoot)
-	if err != nil {
-		// No releases dir yet (fresh teardown resume): nothing to delete.
-		rels = nil
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		// Only a positively-established missing releases dir may be
+		// treated as empty (P1-c): any other listing failure must
+		// propagate — never report destruction over uninspected state.
+		return events, fmt.Errorf("teardown step release-list: %w", err)
 	}
 	sort.Strings(rels)
 	for _, rel := range rels {
@@ -133,7 +137,10 @@ func collectFiles(ctx context.Context, b Releaser, root string) ([]string, error
 	walk = func(dir string) error {
 		entries, err := b.ListDir(ctx, dir)
 		if err != nil {
-			return nil // missing dir: nothing under it
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil // positively absent dir: nothing under it
+			}
+			return fmt.Errorf("deploy: list %s: %w", dir, err)
 		}
 		sort.Strings(entries)
 		for _, name := range entries {
@@ -165,8 +172,11 @@ func deleteTree(ctx context.Context, b Releaser, dir string) error {
 			return err
 		}
 	}
-	// Best-effort empty-dir removal (local backend removes empty
-	// dirs; file-only backends have no dir entries to remove).
-	_ = b.Remove(ctx, dir)
+	// Empty-dir removal: not-found is fine (file-only backends have
+	// no dir entries); any other failure propagates — teardown must
+	// not claim a clean tree over a removal it knows failed (P1-c).
+	if err := b.Remove(ctx, dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("deploy: remove dir %s: %w", dir, err)
+	}
 	return nil
 }
