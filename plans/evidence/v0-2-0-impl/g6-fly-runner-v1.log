@@ -1,0 +1,69 @@
+# G6 same-region Fly runner restoration — evidence v1
+
+Goal (owner-directed): hosted acceptance legs run on Fly machines
+close to Neon to eliminate the ~200ms Manila->us-east-1 RTT
+(~53s/test direct); target whole owner task ~10min, not ~1h.
+Neon attested branch region: us-east-1 (stamp transcript host);
+Fly region iad (same metro). Evaluation-only boundary from the
+bug2 round is superseded by explicit owner direction + answers:
+push authorized, extend task g6:hosted-neon, T2+decision1 both
+same-region, app does not exist yet (one-time owner step).
+
+## Repairs (0c42480, 5b41837)
+- scripts/hosted-runner/neon-lib.sh restored: neon_err,
+  neon_next_log (first-free versioned, never overwrite),
+  neon_leak_check (full-DSN + password-fragment, boolean only,
+  never prints the secret). Fixture neon-lib-test.sh PASS (6 cases).
+- scripts/hosted-runner/neon-bind.sh restored: hidden prompt
+  (tty-preferred) -> 0600 k18 bind file, FORCE-gated overwrite,
+  value never echoed. Taskfile.kernel.yml neon:bind repointed.
+- dispatch.sh: sources in-repo neon-lib; EVDIR
+  plans/evidence/v0-2-0-impl/hosted, stem neon-03-kernelt2-fly;
+  dirty tracked tree = warn-and-record (tested artifact is the
+  pushed fingerprint commit cloned on the machine; local dirt
+  excluded by construction and listed); EXPECTED_STAMP_HOST +
+  allowlisted NEON_* passthrough via HR_RUN_ENV (whitespace values
+  skipped loud; DSN never via -e/argv — JIT secret stdin only);
+  app-missing preflight prints the one-time create command;
+  LOCAL=1 direct fallback labeled LOCAL-ONLY.
+- remote-run.sh: stamp-host equality refuse; pooler/sslmode/PG18
+  refuses retained; python3 install guard; T2 via
+  scripts/kernel/shards.py run (exact-set guard, 9 shards);
+  decision1 via scripts/live/decision1.py in the SAME machine run
+  (TEST_DATABASE_URL aliased from secret in-machine, NEON_*
+  passthrough env); RUNNER_T2_EXIT/RUNNER_D1_EXIT markers;
+  combined exit (neither leg hides the other).
+- g6 hosted-neon.sh: picker unchanged; stamp/dbcheck local;
+  default legs dispatch Fly (combined verdict + per-leg markers
+  surfaced from dispatch transcript); G6_HOSTED_LOCAL=1 restores
+  direct legs labeled LOCAL-ONLY. Fly failure fails loud.
+
+## Fixture gates (no Fly access)
+- bash -n: dispatch/remote-run/neon-lib/neon-bind/neon-lib-test/
+  hosted-neon all OK.
+- task kernel:hosted:audit EXIT 0 (12 AUDIT PASS, single-launch
+  invariant holds under restored dispatch).
+- task kernel:hosted:wait-test PASS (all green).
+- task kernel:hosted:tally-test PASS (shards guard exact-set
+  58/9 + NEON-LIB-TEST PASS).
+- task framework:check EXIT 0 (transcript
+  localgate-20261212T182755Z-p3360943): manifest OK, policy passed,
+  kernel 212/54/7, sdk 29/0/0, runtime 63/262/6, t1 217/22/0,
+  P7 257/0/3; managed-container inventory empty.
+
+## Push + owner prerequisites
+- Push of vision/v02-impl executed at this closeout under explicit
+  owner authorization (fingerprint clone requirement); origin HEAD
+  verified after push in session record. No further local commits
+  before the Fly run (dispatch requires HEAD on origin).
+- Owner one-time (human-held, agent never handles tokens):
+  1) fly auth login; 2) fly apps create studio-hosted-runner
+  --org personal (app confirmed not existing); 3) optional but
+  recommended: task hosted:probe (iad<->Neon RTT evidence before
+  reliance); 4) task g6:hosted-neon (picker: same branch, confirm).
+- Expected same-region: T2 2-5min compute + decision1 <2min
+  (architect RTT-scaled estimates; sleep-bound floors remain) vs
+  ~52min modeled T2 direct. Clone/build/warmup overhead minutes.
+- Cost: ephemeral shared-cpu-1x per-second, ≪$1/run order.
+- No Fly provisioning/dispatch performed by agent in this round;
+  no merge/tag/release. Freeze record updates after v4 run.
