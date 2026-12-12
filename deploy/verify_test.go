@@ -177,3 +177,61 @@ func TestVerifyReleaseTargetTamperRefused(t *testing.T) {
 	d2.Files[releaseDir(d2, bundle.RelID)+"/"+releaseFile] = []byte(tampered)
 	wantComponent(t, VerifyRelease(ctx, d2, "app-1", rec2), "target")
 }
+
+// P1-a (Prompt33): empty/whitespace/unknown targets are refused
+// on EITHER side — including the both-empty degenerate case the
+// Prompt34 review found. No normalization into validity.
+func TestVerifyReleaseTargetVocabularyRefusals(t *testing.T) {
+	ctx := context.Background()
+	setupTampered := func(target string) (*SpriteDouble, *Bundle, DeployRecord) {
+		d := NewSpriteDouble()
+		bundle, rec := deployFixture(t, d)
+		p := releaseDir(d, bundle.RelID) + "/" + releaseFile
+		raw := strings.Replace(string(d.Files[p]), `"target":"machine"`, `"target":"`+target+`"`, 1)
+		d.Files[p] = []byte(raw)
+		return d, bundle, rec
+	}
+	// Both-empty: stored "" and want "" must refuse (was accepted).
+	{
+		d, _, rec := setupTampered("")
+		w := rec
+		w.Target = ""
+		wantComponent(t, VerifyRelease(ctx, d, "app-1", w), "target")
+	}
+	// Want-empty only.
+	{
+		d, _, rec := setupTampered("machine")
+		w := rec
+		w.Target = ""
+		wantComponent(t, VerifyRelease(ctx, d, "app-1", w), "target")
+	}
+	// Stored whitespace-only.
+	{
+		d, _, rec := setupTampered("  ")
+		wantComponent(t, VerifyRelease(ctx, d, "app-1", rec), "target")
+	}
+	// Unknown vocabulary on stored side.
+	{
+		d, _, rec := setupTampered("kubernetes")
+		wantComponent(t, VerifyRelease(ctx, d, "app-1", rec), "target")
+	}
+	// Unknown vocabulary on want side (stored valid).
+	{
+		d, _, rec := setupTampered("machine")
+		w := rec
+		w.Target = "Machine" // noncanonical casing is not normalized
+		wantComponent(t, VerifyRelease(ctx, d, "app-1", w), "target")
+	}
+	// Deploy itself refuses an invalid record target up front.
+	{
+		d := NewSpriteDouble()
+		ws := writeWorkspace(t, map[string]string{"miniappspec.json": `{"app":{}}`})
+		bundle, err := Build(ws)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := DeployRecord{RelID: bundle.RelID, AppID: "app-1", Target: "", BundleDigest: bundle.Digest}
+		err = Deploy(ctx, d, bundle, rec, ServeSpec{Service: ServiceName("app-1")})
+		wantComponent(t, err, "target")
+	}
+}

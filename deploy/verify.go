@@ -90,6 +90,9 @@ func writeReleaseTree(ctx context.Context, b Releaser, bundle *Bundle, rec Deplo
 	if rec.BundleDigest != bundle.Digest {
 		return &BindError{Component: "digest", Detail: fmt.Sprintf("record bundle digest %q != built digest %q", rec.BundleDigest, bundle.Digest)}
 	}
+	if !validDeployTarget(rec.Target) {
+		return &BindError{Component: "target", Detail: fmt.Sprintf("record target %q is empty/whitespace/unknown (supported: sprite|machine|local); refusing to deploy an unidentified target", rec.Target)}
+	}
 	dir := releaseDir(b, bundle.RelID)
 	if err := b.MkdirAll(ctx, dir); err != nil {
 		return err
@@ -128,6 +131,18 @@ func writeReleaseTree(ctx context.Context, b Releaser, bundle *Bundle, rec Deplo
 		return err
 	}
 	return nil
+}
+
+// validDeployTarget is the canonical deployment-target vocabulary
+// (admit TargetSprite/TargetMachine/TargetLocal spellings).
+// Whitespace, casing, and unknown values are NOT normalized into
+// validity — they are refused (Prompt33/P1-a).
+func validDeployTarget(s string) bool {
+	switch s {
+	case "sprite", "machine", "local":
+		return true
+	}
+	return false
 }
 
 func normDigest(s string) string {
@@ -180,6 +195,12 @@ func verifyRecordAt(ctx context.Context, b Releaser, appID string, want DeployRe
 	}
 	if got.AppID != appID || got.AppID != want.AppID {
 		return &BindError{Component: "app", Detail: fmt.Sprintf("release app_id %q, want %q", got.AppID, want.AppID)}
+	}
+	if !validDeployTarget(got.Target) {
+		return &BindError{Component: "target", Detail: fmt.Sprintf("stored release target %q is empty/whitespace/unknown (supported: sprite|machine|local); absent target is not a verified identity", got.Target)}
+	}
+	if !validDeployTarget(want.Target) {
+		return &BindError{Component: "target", Detail: fmt.Sprintf("expected target %q is empty/whitespace/unknown (supported: sprite|machine|local)", want.Target)}
 	}
 	if got.Target != want.Target {
 		return &BindError{Component: "target", Detail: fmt.Sprintf("release target %q, want %q (deployment target is part of release identity)", got.Target, want.Target)}
