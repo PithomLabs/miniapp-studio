@@ -1667,9 +1667,13 @@ type BatchPolicy struct {
 	Lease time.Duration
 	// MaxDuration bounds the WHOLE run: it must be positive. Past
 	// it, no new item starts — the run stops, the cursor parks
-	// aborted (resumable under a fresh run deadline), and a
-	// BatchTimeoutError is returned. The earlier caller deadline
-	// wins when present.
+	// aborted (resumable under a fresh run deadline). Precedence:
+	// when the caller deadline is strictly earlier than
+	// start+MaxDuration — or tied with it — the caller deadline is
+	// binding and the run returns caller semantics
+	// (context.DeadlineExceeded); BatchTimeoutError fires only
+	// when the policy bound is strictly earliest. (Mid-handler the
+	// same table applies: parent wins ties over ItemTimeout.)
 	MaxDuration time.Duration
 	// ItemTimeout bounds ONE item attempt: it must be positive. An
 	// item still running past it fails with an ItemTimeoutError
@@ -1743,10 +1747,11 @@ type BatchTimeoutError struct {
 	Batch       string
 	MaxDuration time.Duration
 }
-    BatchTimeoutError reports a run that outran its overall MaxDuration (or the
-    earlier caller deadline). Committed item outcomes persist; the cursor parks
-    aborted (resumable — a new run carries a fresh deadline); per-item errors
-    stay inspectable.
+    BatchTimeoutError reports a run that outran its overall MaxDuration when
+    the policy bound is strictly earliest (a caller deadline binding-or-tie
+    returns caller semantics instead — see MaxDuration). Committed item outcomes
+    persist; the cursor parks aborted (resumable — a new run carries a fresh
+    deadline); per-item errors stay inspectable.
 
 func (e *BatchTimeoutError) Error() string
 
