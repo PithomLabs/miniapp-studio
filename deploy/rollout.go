@@ -16,27 +16,95 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"strings"
 	"sync"
 	"time"
 )
 
-// CallbackGate fences deployment callbacks by release identity:
-// after a traffic switch (or rollback), callbacks naming the old
-// release are refused. This is the deployment-level fence; durable
-// dispatch fencing remains the Effect authority's (EX-07).
+// CallbackGate fences deployment callbacks by release identity
+// AND epoch (Prompt33/P1-d): after a traffic switch (or rollback),
+// callbacks naming the old release are refused, and — critically —
+// work ADMITTED before the switch cannot COMMIT after it. The
+// epoch is monotonically increasing and NEVER restored: rollback
+// issues a fresh epoch bound to the previous release, so a stale
+// token minted under an earlier epoch of the same release stays
+// fenced (no ABA resurrection). This is the deployment-level
+// fence; durable dispatch fencing remains the Effect authority's
+// (EX-07).
 type CallbackGate struct {
-	mu      sync.Mutex
-	current string
+	mu          sync.Mutex
+	current     string
+	epoch       uint64
+	nextSeq     uint64
+	outstanding map[GateToken]bool
 }
 
-// Switch moves the gate to relID (called after traffic switch).
+// GateToken is one admitted operation's fencing credential,
+// issued by Admit and consumed exactly once by Commit.
+type GateToken struct {
+	RelID string
+	Epoch uint64
+	Seq   uint64
+}
+
+// ErrGateFenced marks a commit refused because the gate moved.
+var ErrGateFenced = errors.New("deploy: callback fenced (stale epoch or release)")
+
+// Switch moves the gate to relID and advances the epoch. Every
+// outstanding token from earlier epochs is instantly fenced:
+// its Commit will fail. Epochs never decrease or repeat.
 func (g *CallbackGate) Switch(relID string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.current = relID
+	g.epoch++
 }
 
-// Accept reports whether a callback for relID may proceed.
+// Admit registers one operation for relID under the current
+// epoch. It fails if relID is not the gate's current release
+// (once the gate has been switched at least once).
+func (g *CallbackGate) Admit(relID string) (GateToken, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.current != "" && relID != g.current {
+		return GateToken{}, fmt.Errorf("%w: admit for %q while gate is %q", ErrGateFenced, relID, g.current)
+	}
+	g.nextSeq++
+	tok := GateToken{RelID: relID, Epoch: g.epoch, Seq: g.nextSeq}
+	if g.outstanding == nil {
+		g.outstanding = map[GateToken]bool{}
+	}
+	g.outstanding[tok] = true
+	return tok, nil
+}
+
+// Commit is the consequential boundary: it succeeds only if the
+// token is still outstanding, its epoch is the gate's current
+// epoch, and its release is still current. A token admitted
+// before a switch — even for the release later restored by
+// rollback — is fenced by epoch mismatch. Tokens are single-use.
+func (g *CallbackGate) Commit(tok GateToken) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !g.outstanding[tok] {
+		return fmt.Errorf("%w: token %s@%d already committed or never admitted", ErrGateFenced, tok.RelID, tok.Epoch)
+	}
+	delete(g.outstanding, tok)
+	if tok.Epoch != g.epoch || tok.RelID != g.current {
+		return fmt.Errorf("%w: token epoch %d release %q, gate epoch %d release %q", ErrGateFenced, tok.Epoch, tok.RelID, g.epoch, g.current)
+	}
+	return nil
+}
+
+// Outstanding reports admitted-but-uncommitted tokens.
+func (g *CallbackGate) Outstanding() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return len(g.outstanding)
+}
+
+// Accept reports whether a NEW callback for relID may proceed
+// (arrival check only — Commit is the fencing boundary).
 func (g *CallbackGate) Accept(relID string) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -53,12 +121,54 @@ func (g *CallbackGate) Current() string {
 // RolloutOptions bounds and observes the switch. Inflight may be
 // nil (treated as zero). OnStopIntake, when set, runs the
 // intake-stop hook (e.g. lifecycle claim close) before draining.
+// Gate is REQUIRED: without a callback fence the timeout path
+// cannot prove in-flight work is fenced, so rollout fails closed
+// before any write (P1-d). Work that must be fenceable admits
+// through Gate.Admit and commits through Gate.Commit.
 type RolloutOptions struct {
 	DrainBound   time.Duration
 	PollInterval time.Duration
 	Inflight     func() int
 	OnStopIntake func(ctx context.Context) error
 	Gate         *CallbackGate
+}
+
+// errDeploymentUnhealthy marks a gate/link state that could not be
+// positively restored after a failed transition: the deployment
+// is left explicitly fenced/unhealthy, never reported rolled-back.
+var errDeploymentUnhealthy = errors.New("deployment UNHEALTHY (fenced): gate/link state not positively restored")
+
+// switchWithGate performs the atomic-ish traffic transition
+// (P1-d): fence first (gate Switch bumps the epoch, instantly
+// fencing every outstanding token), then symlink swap, then link
+// verification. On any failure it attempts gate+link restoration
+// to prev (fresh epoch — never the old one) and verifies; if
+// restoration cannot be proven it returns an
+// errDeploymentUnhealthy-wrapped error and leaves the gate
+// fenced rather than claiming a clean rollback.
+func switchWithGate(ctx context.Context, b Releaser, appID string, next, prev *DeployRecord, gate *CallbackGate) error {
+	gate.Switch(next.RelID)
+	restore := func(cause error) error {
+		if prev == nil {
+			return fmt.Errorf("%w: %v (no previous release to restore; gate left fenced at %s)", errDeploymentUnhealthy, cause, gate.Current())
+		}
+		gate.Switch(prev.RelID) // fresh epoch; old tokens stay fenced (no ABA)
+		tgt, verr := b.ReadLink(ctx, currentLinkPath(b, appID))
+		want := path.Join("releases", prev.RelID)
+		if verr != nil || (tgt != want && !strings.HasSuffix(tgt, "/releases/"+prev.RelID)) {
+			return fmt.Errorf("%w: %v (restore unverified: link=%q err=%v, gate at %s)", errDeploymentUnhealthy, cause, tgt, verr, gate.Current())
+		}
+		return fmt.Errorf("gate/link restored to previous release %s after cause: %w", prev.RelID, cause)
+	}
+	if err := b.SymlinkSwap(ctx, currentLinkPath(b, appID), path.Join("releases", next.RelID)); err != nil {
+		return restore(fmt.Errorf("symlink swap: %w", err))
+	}
+	tgt, verr := b.ReadLink(ctx, currentLinkPath(b, appID))
+	want := path.Join("releases", next.RelID)
+	if verr != nil || (tgt != want && !strings.HasSuffix(tgt, "/releases/"+next.RelID)) {
+		return restore(fmt.Errorf("post-swap link verify: target=%q err=%v", tgt, verr))
+	}
+	return nil
 }
 
 // checkCompat enforces the paired-set compatibility window between
@@ -118,6 +228,9 @@ func decodeRecord(raw []byte, rec *DeployRecord) error {
 func Rollout(ctx context.Context, b Releaser, bundle *Bundle, next DeployRecord, serve ServeSpec, opts RolloutOptions) ([]string, error) {
 	var events []string
 	ev := func(s string) { events = append(events, s) }
+	if opts.Gate == nil {
+		return events, &BindError{Component: "gate", Detail: "callback gate is required (fencing must be enforceable; nil gate fails closed before any write)"}
+	}
 	prev, err := readCurrentRecord(ctx, b, next.AppID)
 	if err != nil {
 		return events, err
@@ -157,20 +270,29 @@ func Rollout(ctx context.Context, b Releaser, bundle *Bundle, next DeployRecord,
 		}
 	}
 	ev("stop-intake")
+	fenced := false
 	if err := drainBounded(ctx, opts); err != nil {
-		ev("inflight-fenced")
+		// Timeout path: fencing is REAL only for gate-admitted work
+		// (epoch switch below invalidates outstanding tokens). If
+		// in-flight work exists but nothing was admitted through
+		// the gate, fencing is unprovable -> fail closed, no switch.
+		if opts.Gate.Outstanding() == 0 {
+			return events, fmt.Errorf("rollout: in-flight work did not drain within bound and no gate tokens are outstanding to fence (fencing unprovable; failing closed, no switch): %w", err)
+		}
+		fenced = true
 	} else {
 		ev("inflight-drained")
 	}
-	// Atomic traffic switch (paired artifact+record move together
-	// because current points at the whole release directory).
-	if err := b.SymlinkSwap(ctx, currentLinkPath(b, next.AppID), path.Join("releases", next.RelID)); err != nil {
+	// Fence-first traffic switch: gate epoch advances (fencing all
+	// outstanding old-release tokens), then the paired release
+	// directory swaps atomically behind the link.
+	if err := switchWithGate(ctx, b, next.AppID, &next, prev, opts.Gate); err != nil {
 		return events, err
 	}
-	ev("traffic-switched")
-	if opts.Gate != nil {
-		opts.Gate.Switch(next.RelID)
+	if fenced {
+		ev("inflight-fenced")
 	}
+	ev("traffic-switched")
 	// Post-switch audit; failure rolls the pair back.
 	if err := VerifyRelease(ctx, b, next.AppID, next); err != nil {
 		if prev != nil {
@@ -214,19 +336,29 @@ func drainBounded(ctx context.Context, opts RolloutOptions) error {
 }
 
 // Rollback atomically repoints current at prev's release pair and
-// re-verifies it live. Business effects already applied under the
-// rolled-back release STAND (no auto-compensation, V3 §16): this
-// only restores the paired artifact/config/policy/migration set.
+// re-verifies it live. The gate is REQUIRED and the transition
+// runs through switchWithGate: fence-first epoch advance (fresh
+// epoch for prev — never a restored old epoch, so tokens minted
+// under prev's earlier epoch stay fenced: no ABA resurrection),
+// swap, verify. If restoration cannot be proven the error wraps
+// errDeploymentUnhealthy and the deployment stays fenced.
+// Business effects already applied under the rolled-back release
+// STAND (no auto-compensation, V3 §16): this only restores the
+// paired artifact/config/policy/migration set.
 func Rollback(ctx context.Context, b Releaser, prev DeployRecord, serve ServeSpec, gate *CallbackGate) error {
+	if gate == nil {
+		return &BindError{Component: "gate", Detail: "callback gate is required for rollback (fencing must be enforceable)"}
+	}
 	dir := releaseDir(b, prev.RelID)
 	if _, err := b.ReadFile(ctx, path.Join(dir, releaseFile)); err != nil {
 		return &BindError{Component: "target", Detail: fmt.Sprintf("rollback target %s unreadable: %v", prev.RelID, err)}
 	}
-	if err := b.SymlinkSwap(ctx, currentLinkPath(b, prev.AppID), path.Join("releases", prev.RelID)); err != nil {
+	cur, err := readCurrentRecord(ctx, b, prev.AppID)
+	if err != nil {
 		return err
 	}
-	if gate != nil {
-		gate.Switch(prev.RelID)
+	if err := switchWithGate(ctx, b, prev.AppID, &prev, cur, gate); err != nil {
+		return err
 	}
 	if err := b.EnsureService(ctx, ServiceName(prev.AppID), serve.Entry, serve.Port); err != nil {
 		return err

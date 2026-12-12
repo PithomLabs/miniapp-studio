@@ -81,7 +81,7 @@ func TestRolloutCompatRefusals(t *testing.T) {
 	}
 	// Same version, changed bundle.
 	b2, r2, _ := rolloutFixture(t, d, "v1", `{"app":{"v":2}}`, 1)
-	if _, err := Rollout(ctx, d, b2, r2, serve, RolloutOptions{DrainBound: time.Second}); err == nil {
+	if _, err := Rollout(ctx, d, b2, r2, serve, RolloutOptions{DrainBound: time.Second, Gate: &CallbackGate{}}); err == nil {
 		t.Fatal("same-version digest change accepted")
 	} else {
 		var be *BindError
@@ -91,7 +91,7 @@ func TestRolloutCompatRefusals(t *testing.T) {
 	}
 	// Migration-state jump of 2 (window is one step).
 	b3, r3, _ := rolloutFixture(t, d, "v2", `{"app":{"v":3}}`, 3)
-	if _, err := Rollout(ctx, d, b3, r3, serve, RolloutOptions{DrainBound: time.Second}); err == nil {
+	if _, err := Rollout(ctx, d, b3, r3, serve, RolloutOptions{DrainBound: time.Second, Gate: &CallbackGate{}}); err == nil {
 		t.Fatal("migration jump of 2 accepted")
 	} else {
 		var be *BindError
@@ -114,7 +114,7 @@ func TestRolloutReadinessRefusalBeforeTraffic(t *testing.T) {
 	}
 	d.Faults["service"] = true
 	b2, r2, _ := rolloutFixture(t, d, "v2", `{"app":{"v":2}}`, 2)
-	_, err := Rollout(ctx, d, b2, r2, serve, RolloutOptions{DrainBound: time.Second})
+	_, err := Rollout(ctx, d, b2, r2, serve, RolloutOptions{DrainBound: time.Second, Gate: &CallbackGate{}})
 	var be *BindError
 	if !errors.As(err, &be) || be.Component != "readiness" {
 		t.Fatalf("err = %v, want readiness BindError", err)
@@ -125,7 +125,43 @@ func TestRolloutReadinessRefusalBeforeTraffic(t *testing.T) {
 	}
 }
 
-func TestRolloutInflightFence(t *testing.T) {
+func TestRolloutInflightFencedWithToken(t *testing.T) {
+	ctx := context.Background()
+	d := NewSpriteDouble()
+	b1, r1, serve := rolloutFixture(t, d, "v1", `{"app":{}}`, 1)
+	if err := Deploy(ctx, d, b1, r1, serve); err != nil {
+		t.Fatal(err)
+	}
+	gate := &CallbackGate{}
+	gate.Switch(r1.RelID)
+	// Old-release work admitted through the gate, paused before commit.
+	tok, err := gate.Admit(r1.RelID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b2, r2, _ := rolloutFixture(t, d, "v2", `{"app":{"v":2}}`, 2)
+	events, err := Rollout(ctx, d, b2, r2, serve, RolloutOptions{
+		DrainBound:   20 * time.Millisecond,
+		PollInterval: time.Millisecond,
+		Inflight:     func() int { return 1 }, // never drains; token makes fencing provable
+		Gate:         gate,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(events, ","), "inflight-fenced") {
+		t.Fatalf("events = %v, want inflight-fenced", events)
+	}
+	// The paused old-release operation now tries to commit: fenced.
+	if err := gate.Commit(tok); !errors.Is(err, ErrGateFenced) {
+		t.Fatalf("stale token commit err = %v, want ErrGateFenced", err)
+	}
+	if err := VerifyRelease(ctx, d, "app-1", r2); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRolloutInflightUnprovableFailsClosed(t *testing.T) {
 	ctx := context.Background()
 	d := NewSpriteDouble()
 	b1, r1, serve := rolloutFixture(t, d, "v1", `{"app":{}}`, 1)
@@ -133,20 +169,22 @@ func TestRolloutInflightFence(t *testing.T) {
 		t.Fatal(err)
 	}
 	b2, r2, _ := rolloutFixture(t, d, "v2", `{"app":{"v":2}}`, 2)
+	// Naked inflight count with NO gate tokens: fencing cannot be
+	// proven, so rollout must fail closed without switching.
 	events, err := Rollout(ctx, d, b2, r2, serve, RolloutOptions{
 		DrainBound:   20 * time.Millisecond,
 		PollInterval: time.Millisecond,
-		Inflight:     func() int { return 3 }, // never drains
+		Inflight:     func() int { return 3 },
+		Gate:         &CallbackGate{},
 	})
-	if err != nil {
-		t.Fatal(err)
+	if err == nil {
+		t.Fatalf("unprovable fence accepted (events=%v)", events)
 	}
-	joined := strings.Join(events, ",")
-	if !strings.Contains(joined, "inflight-fenced") {
-		t.Fatalf("events = %q, want inflight-fenced after bound", joined)
+	if strings.Contains(strings.Join(events, ","), "inflight-fenced") {
+		t.Fatalf("fence claimed without proof: %v", events)
 	}
-	if err := VerifyRelease(ctx, d, "app-1", r2); err != nil {
-		t.Fatal(err)
+	if verr := VerifyRelease(ctx, d, "app-1", r1); verr != nil {
+		t.Fatalf("live release disturbed by refused rollout: %v", verr)
 	}
 }
 
@@ -223,5 +261,150 @@ func TestRolloutFailsClosedOnCurrentReadErrors(t *testing.T) {
 		if strings.Contains(strings.Join(events, ","), "compat-ok") {
 			t.Fatalf("first deploy ran compat gate without prev: %v", events)
 		}
+	}
+}
+
+// --- P1-d gate epoch fencing (deterministic race) ---
+
+func TestCallbackGateEpochFencingAndABA(t *testing.T) {
+	g := &CallbackGate{}
+	g.Switch("rel-v1")
+	tok, err := g.Admit("rel-v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Pause the admitted operation, switch the gate, resume:
+	// its commit must be fenced by epoch mismatch.
+	admitted := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		close(admitted)
+		<-release
+		done <- g.Commit(tok)
+	}()
+	<-admitted
+	g.Switch("rel-v2")
+	close(release)
+	if err := <-done; !errors.Is(err, ErrGateFenced) {
+		t.Fatalf("stale-epoch commit err = %v, want ErrGateFenced", err)
+	}
+	// ABA guard: rolling back to v1 issues a FRESH epoch; the old
+	// token (same relID, older epoch) stays fenced forever.
+	g.Switch("rel-v1")
+	if err := g.Commit(tok); !errors.Is(err, ErrGateFenced) {
+		t.Fatalf("ABA resurrection: old token committed after rollback err=%v", err)
+	}
+	// Fresh token under the rollback epoch commits; double-commit refused.
+	tok2, err := g.Admit("rel-v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Commit(tok2); err != nil {
+		t.Fatalf("fresh token commit: %v", err)
+	}
+	if err := g.Commit(tok2); !errors.Is(err, ErrGateFenced) {
+		t.Fatalf("double commit err = %v, want ErrGateFenced", err)
+	}
+	// Admit for a non-current release is refused.
+	if _, err := g.Admit("rel-v2"); !errors.Is(err, ErrGateFenced) {
+		t.Fatalf("admit wrong release err = %v, want ErrGateFenced", err)
+	}
+	if g.Outstanding() != 0 {
+		t.Fatalf("outstanding = %d, want 0", g.Outstanding())
+	}
+}
+
+func TestRolloutNilGateFailsClosed(t *testing.T) {
+	ctx := context.Background()
+	d := NewSpriteDouble()
+	b1, r1, serve := rolloutFixture(t, d, "v1", `{"app":{}}`, 1)
+	if err := Deploy(ctx, d, b1, r1, serve); err != nil {
+		t.Fatal(err)
+	}
+	b2, r2, _ := rolloutFixture(t, d, "v2", `{"app":{"v":2}}`, 2)
+	_, err := Rollout(ctx, d, b2, r2, serve, RolloutOptions{DrainBound: time.Second})
+	var be *BindError
+	if !errors.As(err, &be) || be.Component != "gate" {
+		t.Fatalf("nil-gate rollout err = %v, want gate BindError", err)
+	}
+	if verr := VerifyRelease(ctx, d, "app-1", r1); verr != nil {
+		t.Fatalf("live release disturbed by nil-gate refusal: %v", verr)
+	}
+}
+
+// failSwapDouble fails the first SymlinkSwap (transient), delegating after.
+type failSwapDouble struct {
+	*SpriteDouble
+	failLeft int
+}
+
+func (d *failSwapDouble) SymlinkSwap(ctx context.Context, link, target string) error {
+	if d.failLeft > 0 {
+		d.failLeft--
+		return errors.New("swap unavailable (injected)")
+	}
+	return d.SpriteDouble.SymlinkSwap(ctx, link, target)
+}
+
+// corruptLinkDouble rewrites the link target after every swap.
+type corruptLinkDouble struct{ *SpriteDouble }
+
+func (d *corruptLinkDouble) SymlinkSwap(ctx context.Context, link, target string) error {
+	if err := d.SpriteDouble.SymlinkSwap(ctx, link, target); err != nil {
+		return err
+	}
+	d.Links[link] = "releases/bogus"
+	return nil
+}
+
+func TestRolloutSwapFailureRestoresGateAndLink(t *testing.T) {
+	ctx := context.Background()
+	inner := NewSpriteDouble()
+	b1, r1, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
+	if err := Deploy(ctx, inner, b1, r1, serve); err != nil {
+		t.Fatal(err)
+	}
+	d := &failSwapDouble{SpriteDouble: inner, failLeft: 1}
+	gate := &CallbackGate{}
+	gate.Switch(r1.RelID)
+	tok, err := gate.Admit(r1.RelID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b2, r2, _ := rolloutFixture(t, d, "v2", `{"app":{"v":2}}`, 2)
+	_, err = Rollout(ctx, d, b2, r2, serve, RolloutOptions{DrainBound: time.Second, Gate: gate})
+	if err == nil {
+		t.Fatal("swap failure accepted")
+	}
+	if errors.Is(err, errDeploymentUnhealthy) {
+		t.Fatalf("restorable swap failure mislabeled unhealthy: %v", err)
+	}
+	if gate.Current() != r1.RelID {
+		t.Fatalf("gate not restored: %q", gate.Current())
+	}
+	if verr := VerifyRelease(ctx, inner, "app-1", r1); verr != nil {
+		t.Fatalf("previous release not live after restore: %v", verr)
+	}
+	// Epoch moved twice (switch + restore): pre-rollout token fenced.
+	if err := gate.Commit(tok); !errors.Is(err, ErrGateFenced) {
+		t.Fatalf("pre-rollout token commit err = %v, want fenced", err)
+	}
+}
+
+func TestRolloutUnhealthyWhenRestoreUnverifiable(t *testing.T) {
+	ctx := context.Background()
+	inner := NewSpriteDouble()
+	b1, r1, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
+	if err := Deploy(ctx, inner, b1, r1, serve); err != nil {
+		t.Fatal(err)
+	}
+	d := &corruptLinkDouble{SpriteDouble: inner}
+	gate := &CallbackGate{}
+	gate.Switch(r1.RelID)
+	b2, r2, _ := rolloutFixture(t, d, "v2", `{"app":{"v":2}}`, 2)
+	_, err := Rollout(ctx, d, b2, r2, serve, RolloutOptions{DrainBound: time.Second, Gate: gate})
+	if !errors.Is(err, errDeploymentUnhealthy) {
+		t.Fatalf("err = %v, want errDeploymentUnhealthy (never a false clean rollback)", err)
 	}
 }
