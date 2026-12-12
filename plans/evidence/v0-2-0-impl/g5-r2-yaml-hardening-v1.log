@@ -1,0 +1,74 @@
+# Prompt33 duplicate check: final hardening — evidence v1
+
+Base: f8e9814 (Prompt32 commission stop). Trigger:
+adv_review_prompt32 (via owner Prompt33 instruction) — R-2
+remained OPEN on spelling variants: the line parser counted
+only plain `check:` keys, so `"check":` / `'check':` /
+`check: # comment` duplicates could evade the Prompt31
+duplicate rejection while YAML/`task` semantics treat them
+as the same key (last-wins execution).
+
+## Root-cause fix (policy/frameworkmanifest.go)
+
+Hand parser replaced with a YAML node parse
+(go.yaml.in/yaml/v3 — already in the module graph as indirect;
+promoted to direct with inventory record, see below):
+- Duplicate detection is semantic: mapping keys are compared
+  by parsed scalar value, so every YAML spelling of `check`
+  (plain, double-quoted, single-quoted, trailing comment)
+  counts identically. Duplicate `tasks:` keys and duplicate
+  `cmds:` keys inside check are likewise rejected.
+- Strings, comments, nested mappings (nested `check:` under
+  another task) never count as task keys.
+- Unsupported/ambiguous shapes fail closed with named errors:
+  unparsable YAML, alias nodes (cmds/check values), non-mapping
+  tasks/check values, non-sequence cmds, non-scalar cmds items.
+  Nothing is approved whose effective Task execution cannot be
+  determined safely.
+- Composition semantics unchanged: entries normalized as
+  before (frameworkgen invocation -> framework:manifest,
+  `task X` -> X), strict set equality with the unchanged
+  14-check mandated list; shipped Taskfile.framework.yml and
+  manifest validate unchanged (frameworkgen -check OK).
+
+## Dependency recording
+
+- Root go.mod: go.yaml.in/yaml/v3 v3.0.6 indirect -> direct
+  (single-line move via go mod tidy; go.sum unchanged).
+- policy/testdata/inventory-v1.json: +yaml/v3 entry recorded
+  deliberately (drift mechanism's intended path); policy:check
+  gates passed after recording.
+- runtime/go.mod: +yaml/v3 indirect line hand-recorded (its
+  module graph reaches yaml via the root replace; full
+  `go mod tidy` in runtime is blocked by a PRE-EXISTING
+  t1/river.test -> retired store import edge, unrelated to
+  this change — runtime vet/test verified clean with the
+  recorded line; sums already present).
+
+## Tests (observed PASS)
+
+- Existing: shipped-manifest validation, manifest mutations,
+  executed composition mutations (removed/comment-masked/
+  duplicate/unknown), decoy+foreign E-1/E-2 tests.
+- New TestFrameworkCompositionQuotedAndCommentSpellings:
+  quoted-only validates; commented key validates;
+  quoted-first/plain-second, plain-first/single-quoted-second,
+  and duplicate-complete-across-spellings all REJECTED as
+  duplicates (all completeness combos).
+- New TestFrameworkCompositionStringsNestingAndUnsupported:
+  string decoy in desc ignored; nested foreign check ignored;
+  alias-shaped cmds rejected; flow-style complete cmds accepted
+  via YAML semantics.
+- go test ./policy/ PASS; task policy:check PASS;
+  task framework:check (once, final HEAD pre-commit tree):
+  EXIT 0 — manifest OK, kernel 203/54/7, sdk 29/0/0, runtime
+  63/262/6, t1 217/22/0, P7 249/0/3 (transcript
+  localgate-20261212T002057Z-p2777486), PG18 -race green,
+  container inventory empty.
+
+## Status
+
+R-2 closed at code+test level including spelling variants;
+pending narrow independent re-review (prompt34). OBS-A/OBS-B
+and all prior protections preserved (full suites green).
+No push/PR/merge/G6/hosted ops.

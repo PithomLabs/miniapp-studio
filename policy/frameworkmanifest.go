@@ -12,6 +12,7 @@ package policy
 // document minus its own digest field).
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -20,6 +21,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // FrameworkManifestChecks is the mandated composed-gate check set.
@@ -332,7 +335,10 @@ func ContentSHA256Hex(data []byte) string { return contentSHA256(data) }
 // unknown entries all fail closed.
 func ValidateFrameworkComposition(taskfile []byte) []string {
 	var errs []string
-	entries, duplicateCheck := parseTaskfileCmds(taskfile)
+	entries, duplicateCheck, parseErr := parseTaskfileCmds(taskfile)
+	if parseErr != nil {
+		return []string{fmt.Sprintf("taskfile composition unparsable (fail-closed): %v", parseErr)}
+	}
 	if duplicateCheck {
 		// R-2 (Prompt30): `task` executes the LAST definition of a
 		// duplicated key (verified against the installed Task), so
@@ -395,85 +401,124 @@ func normalizeCompositionEntry(e string) string {
 	return ""
 }
 
-// parseTaskfileCmds extracts the raw list items under the
-// `cmds:` key of the task named `check` ONLY (E-1/E-2 hardening,
-// Prompt22 observations; R-2 duplicate rejection, Prompt30):
-// indentation is structural, so
-//   - list items at or below the cmds key's indentation are NOT
-//     composition entries (a dedented decoy cannot compensate
-//     for a removed real line),
-//   - a `cmds:` block belonging to any other task is ignored
-//     (validation inspects the named check task, never the
-//     first cmds block in the file), and
-//   - a DUPLICATE `check:` task definition is reported via the
-//     second return value: the whole file is always scanned for
-//     further task keys, because `task` executes the last
-//     definition — validating only the first would vouch for a
-//     command list that never runs.
+// parseTaskfileCmds extracts the raw list items under `cmds:` of
+// the task named `check` ONLY, using a YAML node parse that
+// PRESERVES duplicate mapping keys (Prompt33 R-2 final
+// hardening; E-1/E-2 indentation/scope rules from Prompt30 are
+// subsumed by YAML structure):
+//   - quoted keys ("check":, 'check':) and trailing comments are
+//     ordinary YAML — the parser sees the same keys `task` sees;
+//   - strings, comments, nested mappings, and unrelated entries
+//     are never mistaken for task keys;
+//   - a DUPLICATE `check:` definition (any spelling, any
+//     completeness combination) is reported via duplicateCheck:
+//     `task` executes the last definition, so validating only
+//     the first would vouch for a command list that never runs;
+//   - alias nodes, non-mapping shapes, non-scalar cmds items,
+//     and duplicate `cmds:` keys inside check are UNSUPPORTED
+//     syntax and fail closed (parseErr) rather than being
+//     guessed at — never approve a structure whose effective
+//     Task execution cannot be determined safely.
 //
 // Returns nil entries when tasks.check.cmds does not exist.
-func parseTaskfileCmds(taskfile []byte) (entries []string, duplicateCheck bool) {
-	tasksIndent := -1 // indent of the top-level `tasks:` key
-	childIndent := -1 // indent of task keys under tasks:
-	checkCount := 0   // `check:` task-key occurrences seen
-	inCheck := false  // inside a `check:` task
-	inCmds := false   // inside check's cmds list
-	cmdsIndent := 0   // indent of the cmds: key
-	found := false    // first check's cmds: seen
-	for _, line := range strings.Split(string(taskfile), "\n") {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-		indent := len(line) - len(strings.TrimLeft(line, " "))
-		if tasksIndent < 0 {
-			if trimmed == "tasks:" {
-				tasksIndent = indent
+func parseTaskfileCmds(taskfile []byte) (entries []string, duplicateCheck bool, parseErr error) {
+	var root yaml.Node
+	dec := yaml.NewDecoder(bytes.NewReader(taskfile))
+	if err := dec.Decode(&root); err != nil {
+		return nil, false, fmt.Errorf("yaml parse: %w", err)
+	}
+	doc := unwrapDocument(&root)
+	tasks := mappingValue(doc, "tasks")
+	if tasks == nil {
+		return nil, false, nil
+	}
+	if tasks.Kind != yaml.MappingNode {
+		return nil, false, fmt.Errorf("tasks value is not a mapping (unsupported)")
+	}
+	// Duplicate top-level `tasks:` keys are equally ambiguous.
+	if countMappingKey(doc, "tasks") > 1 {
+		return nil, true, nil
+	}
+	checkCount := 0
+	var checkVal *yaml.Node
+	for i := 0; i+1 < len(tasks.Content); i += 2 {
+		k, v := tasks.Content[i], tasks.Content[i+1]
+		if k.Kind == yaml.ScalarNode && k.Value == "check" {
+			checkCount++
+			if checkVal == nil {
+				checkVal = v
 			}
-			continue
-		}
-		if childIndent < 0 && indent > tasksIndent {
-			childIndent = indent
-		}
-		if childIndent >= 0 && indent == childIndent {
-			// A task-key line: entering `check:` starts scope;
-			// any other task key ends it (and collection). The
-			// scan never breaks early: a later duplicate `check:`
-			// must be observed (R-2).
-			if trimmed == "check:" {
-				checkCount++
-				inCheck = true
-				inCmds = false
-				continue
-			}
-			inCheck = false
-			inCmds = false
-			continue
-		}
-		if !inCheck {
-			continue
-		}
-		if !inCmds {
-			if trimmed == "cmds:" && indent > childIndent {
-				inCmds = true
-				found = true
-				cmdsIndent = indent
-			}
-			continue
-		}
-		// Inside check's cmds: only deeper-indented list items count.
-		if indent > cmdsIndent && (strings.HasPrefix(trimmed, "- ") || trimmed == "-") {
-			entries = append(entries, strings.TrimSpace(strings.TrimPrefix(trimmed, "-")))
-			continue
-		}
-		if indent <= cmdsIndent {
-			inCmds = false // dedent ends the list; keep scanning for duplicates
 		}
 	}
-	if !found {
-		return nil, checkCount > 1
+	if checkCount > 1 {
+		return nil, true, nil
 	}
-	return entries, checkCount > 1
+	if checkVal == nil {
+		return nil, false, nil
+	}
+	if checkVal.Kind == yaml.AliasNode {
+		return nil, false, fmt.Errorf("check task value is a YAML alias (unsupported: execution semantics not directly determinable)")
+	}
+	if checkVal.Kind != yaml.MappingNode {
+		return nil, false, fmt.Errorf("check task value is not a mapping (unsupported)")
+	}
+	if countMappingKey(checkVal, "cmds") > 1 {
+		return nil, false, fmt.Errorf("duplicate cmds: keys inside check task (ambiguous composition)")
+	}
+	cmds := mappingValue(checkVal, "cmds")
+	if cmds == nil {
+		return nil, false, nil
+	}
+	if cmds.Kind == yaml.AliasNode {
+		return nil, false, fmt.Errorf("cmds value is a YAML alias (unsupported)")
+	}
+	if cmds.Kind != yaml.SequenceNode {
+		return nil, false, fmt.Errorf("cmds value is not a sequence (unsupported)")
+	}
+	for _, item := range cmds.Content {
+		if item.Kind != yaml.ScalarNode {
+			return nil, false, fmt.Errorf("cmds entry is not a plain scalar (unsupported composition syntax)")
+		}
+		entries = append(entries, item.Value)
+	}
+	return entries, false, nil
+}
+
+func unwrapDocument(n *yaml.Node) *yaml.Node {
+	for n != nil && n.Kind == yaml.DocumentNode && len(n.Content) > 0 {
+		n = n.Content[0]
+	}
+	return n
+}
+
+// mappingValue returns the value for the FIRST occurrence of key
+// in a mapping node (duplicates are counted separately by
+// countMappingKey where ambiguity matters).
+func mappingValue(m *yaml.Node, key string) *yaml.Node {
+	if m == nil || m.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		k := m.Content[i]
+		if k.Kind == yaml.ScalarNode && k.Value == key {
+			return m.Content[i+1]
+		}
+	}
+	return nil
+}
+
+func countMappingKey(m *yaml.Node, key string) int {
+	if m == nil || m.Kind != yaml.MappingNode {
+		return 0
+	}
+	n := 0
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		k := m.Content[i]
+		if k.Kind == yaml.ScalarNode && k.Value == key {
+			n++
+		}
+	}
+	return n
 }
 
 // LoadFrameworkManifest parses a manifest file.
