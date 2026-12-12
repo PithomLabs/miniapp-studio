@@ -1,0 +1,228 @@
+# G6 architect diagnosis v1 (independent, read-only; owner-approved bug2.md)
+
+Source: independent architect subagent review of HEAD d0586f0 + v2/v3 hosted
+transcripts (plans/evidence/v0-2-0-impl/hosted/neon-03-kernelt2-rerun-v3.log,
+neon-04-decision1-v3.log). Boundary preserved: same-region Fly runner =
+evaluation only; no provisioning/dispatch/credential transfer without
+explicit owner authorization. Charter: plans/prompt82/bug2.md (approved).
+
+## Corrections to charter framing (verified in-tree)
+- Fly dispatch lives at scripts/hosted-runner/dispatch.sh (not scripts/fly/).
+- Broken in THREE places: dispatch.sh:14 sources missing
+  scripts/mompop/neon-lib.sh; dispatch.sh:29 execs missing neon-kernel.sh;
+  remote-run.sh:74 sources missing scripts/mompop/kernel-shards.sh.
+  scripts/mompop/ does not exist in this repo.
+
+## 1. TestItemSingleChargePostgres — TEST-FIXTURE defect (latency-triggered)
+Mechanism: leases sized 150ms (compose.go:446 item, :457 effect-op; :539,544
+fence-before-start). Renewer interval ttl/3=50ms with Renew ctx bounded by
+same interval (kernel/minirun/lease.go:45,58). One PG Renew = tenant tx
+(begin+arm+UPDATE+commit, kernel/pgstore/pgstore.go:98-108,85-93; Renew
+:330-357) >=4 RTT ~800ms at measured ~200ms RTT. First renew always latches
+fence loss (lease.go:61-63) ~100ms after runItem start (batch.go:606-610),
+before pre-charge path completes (acquireItem batch.go:407; DoEffect Claim/
+Journal Open/BeginAttempt/fence.Check effect.go:118,137,158,163).
+- fire-then-fence: charge never reaches provider (attempt ctx cancelled) ->
+  "winner charges = 0" compose.go:489. Item claim committed pre-renewer so
+  Lookup succeeds; Lost()->DriverConflictError asserted correctly.
+- fence-before-start: op Claim on cancelled ctx never commits -> no op
+  claim row -> waitLeaseExpired Lookup dies "no such idempotency claim"
+  (fences.go:28-30 wrapping ErrNoClaim). Item claim found fine (compose.go:584)
+  — visibility intact; op claim never created.
+Discriminating: charges==0 AND op-claim-absent AND item-claim-present =
+unique signature of fence-lost-before-Begin; refutes pgstore visibility
+(same Lookup found ik) and provider (localhost httptest fences.go:656).
+Production CORRECT (fail-closed contract lease.go:17-23). Precedent:
+bounds.go:419 10s lease comment; those subtests PASS in v3.
+FIX (fixture only, kernel/kerneltest/compose.go): both leases -> 10s
+(following bounds.go:419,503). Ordering barrier-determined (SetOnCharge
+fences.go:636-643; a.Done() compose.go:553-559). Margin interval 3.33s vs
+renew tx ~0.8s ~4x. Accept: fence detection <=3.3s, waitLeaseExpired <=10s
+(cap 30s fences.go:26); hosted subtests ~15-20s post-fix (shard bins §3 use
+post-fix measurements). Optional doc: lease-sizing rule on BatchPolicy.Lease
+(batch.go:33-36) / EffectSpec.Lease (effect.go:26-29).
+REGRESSION: ctx-respecting all-ops delay wrapper around Idempotency
+(Claim/Renew/Lookup/...) + Journal (Open/BeginAttempt), generalize
+delayRenewStore (bounds.go:532-549), 200ms/op variant of
+CheckItemSingleCharge. RED now: ~4 delayed ops ~800ms >> 100ms latch ->
+both v3 signatures. Renew-only delay insufficient (local pre-charge ~30ms
+beats latch) — delay must cover Claim/Open/Begin.
+ACCEPTANCE: memory + local PG18 TestItemSingleCharge* green with/without
+wrapper; hosted both PASS.
+
+## 2a. overall-timeout — fixture defect; production CORRECT
+Mechanism: PG form (bounds.go:276-337) cancels caller mid-handler (:292,312);
+handler returns h.Err() (:304-305); abort path leaves item claimed-but-
+undecided, parks cursor (batch.go:441-453). Lease pol.Lease=1m (bounds.go:286),
+nothing releases on abort BY DESIGN: acquireItem adopts only past expiry;
+live leases -> DriverConflictError (batch.go:554-556,585-586); contract
+batch.go:148-154,120-123. Immediate resume (bounds.go:328) -> ErrLeaseHeld
+'held by another driver (redrive)' bounds.go:334. Fixture omitted expiry
+wait every sibling performs (bounds.go:443 PASSES v3; compose.go:492-493).
+Evidence: error IS lease-held path; pre-resume Lookup would show gen=1
+undecided lease_until ~+60s. TestDuplicateItemDeliveryPostgres PASS v3
+(30.51s) pins conflict-on-live-lease intended.
+FIX (fixture only): PG branch pol.Lease -> 10s (bounds.go:419 precedent) +
+waitLeaseExpired(t, s.Idempotency, ikey) before resume (:328) + pre-resume
+Lookup assertion (undecided, lease future). REJECT production release-on-
+abort: idempotency.Store has no Release op (idempotency.go:90-115).
+REGRESSION: no latency injection needed — local Docker PG18 reproduces
+identically (<1s); never caught locally (PG leg Neon-only per TB8,
+Taskfile.kernel.yml:1-3). RED now -> GREEN after.
+ACCEPTANCE: TestBatchBoundsPostgres green memory + local PG18; hosted PASS.
+
+## 2b. parent-deadline-wins-noncooperative — PRODUCTION classification defect (Fix1 incomplete) + fixture defect
+Mechanism: parent 2s (bounds.go:480), ItemTimeout 10s, MaxDuration 1m
+(:478,201-203). runDeadline=min(start+MaxDuration,parent)=parent
+(batch.go:240-243). Neon setup (entry authz, cursor Load, batch.started
+emit batch.go:227,259,320; per-item authz :377) consumes >2s before
+loop-top arm (:386). Authz in-memory static ignores ctx (pgstore_test.go:238
+wrapped AllowRunnerAuthz) so :377 passes expired; arm UNCONDITIONALLY builds
+BatchTimeoutError{MaxDuration} (batch.go:387) -> "exceeded its run deadline
+(MaxDuration 1m0s)" after ~4s (2s budget + ~2s detached record writes
+batch.go:252-257,388-394), handler never invoked.
+Discriminating: 4.02s elapsed rules out Fix1 mid-handler path (handler
+Sleep 4s bounds.go:485 + setup + proof Renew batch.go:640 + emits >=7s).
+BatchTimeoutError constructed ONLY at batch.go:387. Fix1 (f50ba62) fixed
+runItem classification (:622-628 parent wins ties) but not the arm; doc
+batch.go:61-63 still promises "(or the earlier caller deadline)" ->
+BatchTimeoutError. Same expiry, two classifications = incoherent table =
+production defect. (Tick divergence pre-existing separate: tick.go:145-149
+merged leaseCtx always TickTimeoutError; bounds.go:183-186 pins. Not unifying.)
+PRECEDENCE TABLE (batch):
+- parent <= item (parent wins ties :624) | mid-handler | DeadlineExceeded (shipped)
+- parent <= MaxDuration (binding-or-tie) | before/between items | DeadlineExceeded (NEW)
+- item < parent, handler past item | mid-handler | ItemTimeoutError (shipped PASS)
+- MaxDuration strictly earliest | between items | BatchTimeoutError (shipped); mid-item expiry records item, arm next iter (bounds.go:358-360)
+- caller cancel | anywhere | context.Canceled (shipped batch.go:370-372)
+FIX (kernel/minirun/batch.go arm + docs): at :386-395 compute binding:
+callerBinding := hasParentDeadline(at RunBatch entry) && !parentDeadline.
+After(start.Add(pol.MaxDuration)). If caller-binding: keep batch.timeout
+audit + aborted save, return error wrapping caller deadline (ctx.Err() if
+non-nil else DeadlineExceeded sentinel) so errors.Is DeadlineExceeded;
+BatchTimeoutError only when policy bound strictly earliest. Update docs
+batch.go:37-41,61-64. Extract binding computation pure helper (pairwise/tie
+unit-testable without sleeps).
+FIXTURE (same subtest): even post-fix, written 2s form passes via arm with
+handler never running — intended scenario unexercised on Neon. Restructure
+on tick pattern (bounds.go:153-187): parent 15s, ItemTimeout 30s, handler
+signals started then sleeps 20s; fail loud if RunBatch returns before
+started (:175-179 pattern). Hosted ~25s (tick precedent PASS 28.50s v3).
+REGRESSION: (i) delayed-setup RED: wrap cursor Load/audit sink delays so
+setup >2s parent; assert handlerCount==0 AND errors.Is DeadlineExceeded AND
+not BatchTimeoutError — RED today, GREEN after. (ii) barrier form exercises
+Fix1 path memory+PG. (iii) pure-helper table test all pairwise/tie.
+ACCEPTANCE: TestBatchBoundsPostgres green memory + local PG18; hosted
+overall-timeout + parent-deadline PASS, other 8 subtests unchanged.
+
+## 3. Shard-2 600s ceiling — HARNESS-BUDGET defect (duration model)
+Measured v3: shard sums 467.9 / 600.0(cap) / 578.3 / 469.9 / 449.1 / 237.4 /
+65.8s; 55 top-level completed sum 2814s mean 51.2s. Shard2: 7 completed
+(551s), TestOrderingEnforcedPostgres 49s in at cap (batch-swallow-aborts,
+in-flight audit tx pgstore.go:223 via batch.go:437 — not a hang);
+TestOrderingEnforcedPostgres/TestCancelLifecyclePostgres/
+TestKernelRLSAppRoleIsolation never completed any session. Structural:
+shards.py:4-12 v2 greedy <=480s + count-priced unknowns. Heavy-tailed
+(top-2 ~230s vs mean 51s). v2->v3 ratios (>5s both): median 0.91 max 1.30 —
+<=480 target allowed only 1.25x headroom under 600 cap < observed variance.
+Shard3 578.3 nearly breached.
+MODEL: est_i = 1.5 x max(duration across sessions); unknown prior 100s
+before margin. Bin: sum(measured) <=400s/shard (sum(est) <=600 ceiling
+shards.py:92; -timeout 600s RETAINED, no ceiling change). Greedy FFD on
+current data -> 8 shards (394/399/399/394/400/400/399/329s; modeled 3114s
+~52min direct). Unknowns: isolate <=2/shard (or own-shard Tenant precedent
+shards.py:5-7) until first measured run, recalibrate. Record per-test
+measured durations + source session in shard manifest; exact-set guard
+(shards.py:45-61,68-76) unchanged 58/58. Use POST-FIX measurements for
+§1/§2 tests before locking bins.
+ACCEPTANCE: guard OK; every shard exits 0 hosted >=20% margin to 600s;
+no test unattempted.
+
+## 4. live:decision1 8m panic — HARNESS-BUDGET + observability (not production)
+Mechanism: task runs durable then river each -timeout 8m NON-verbose
+(Taskfile.live.yml:17-18). Fix4 bounded per-op (60s liveTimed, 120s ctx;
+runtime_live_test.go:25-43) not the SUM: 465s consumed by first six tests
+(TestMigrate_FreshApplyAndRerun pgstore_live_test.go:33,
+TestStoreConformancePG :60, TestLiveRuntime_* runtime_live_test.go:130,156,
+198,235) before CancelAndFence (:299) killed at 15s in ordinary in-flight
+audit INSERT (pgstore.go:215 <- runtime.go:239 <- Create:270 <- test:318).
+120s ctx unfired; 480s package cap fired. River (5 tests t1/river/
+live_test.go:74,93,115,164,228) never ran (task aborts first failure).
+Audit (c): synchronous audit sequential AFTER workflow commit
+(runtime.go:263-270), errors discarded best-effort (:227-237,239): +1 tx
+~0.8s hosted on Create — latency cost not correctness; async redesign =
+doctrine decision OUT OF SCOPE.
+TimerSweepWakes (d): PASS by inference (source order :235 < :299, panic
+lists only CancelAndFence, no --- FAIL line despite non-verbose printing
+failures; v2 died INSIDE it at 51s). INFERRED not observed — settle with -v.
+TenantIsolation/UnknownReconciles (:369,388) NOT RUN.
+FIX (Taskfile.live.yml harness only): (a) -v both suites (Fix4 stage lines
+t.Logf :43,283 + PASS durations silently discarded without it — that data
+IS the duration model). (b) Shard durable x3 (migrate/conformance;
+Completes/RestartRecovery/SignalWake/TimerSweepWakes;
+CancelAndFence/TenantIsolation/UnknownReconciles), river x2, each
+-timeout 8m RETAINED, continue-on-failure tally (shards.py:82-98 pattern).
+First -v sharded run = measurement run; then §3 rule (<=400s measured-sum).
+ACCEPTANCE: -v transcript all 9 durable + 5 river PASS with durations;
+zero NOT RUN.
+
+## 5. Latency architecture (EVALUATION ONLY — no provisioning/dispatch)
+Baseline v3: T2 ~3114s modeled direct (~52min) ~200ms RTT mean 51.2s/test;
+decision1 durable >=465s for 6/9, river unmeasured; local ~1s/test.
+- (i) Same-region Fly iad runner: RTT ~1-5ms; T2 est 2-5min (sleep-bound
+  floor e.g. tick caller-deadline >=15s bounds.go:162-170); decision1
+  <1-2min. Topology UNCHANGED (same attested us-east-1 branch/stamp).
+  Masking risk LOW (fixes proven locally by injection). Cost ephemeral
+  shared-cpu-1x (dispatch.sh:22-23) ≪$1/run order. Prerequisites OWNER
+  approvals: machine creation/billing, fly auth + app studio-hosted-runner
+  (dispatch.sh:68-69), PUSH of candidate (runner clones origin,
+  fingerprint dispatch.sh:78-81,104-106). Code repair specified (3 mompop
+  sources -> shards.py run guard shards.py:68-76; DSN picker file
+  hosted-neon.sh:81-91 0600 trap-deleted via hr_secret_import stdin-only
+  lib.sh:10-31, secret remove+verify lib.sh:35-45, destroy+verify-gone
+  dispatch.sh:45-61/lib.sh:138-142, leak-check dispatch.sh:121; EVDIR
+  dispatch.sh:38 stale v0-impl; stamp-host equality check w/ remote-run.sh:
+  23-66 refuses; cleanup-on-failure fixture w/ Taskfile.kernel.yml:56-64;
+  outer 2700s dispatch.sh:24 vs shards — same-region expected minutes).
+- (ii) Neon ap-southeast-1 branch: Manila->SIN ~30-60ms; T2 est 9-15min.
+  Topology CHANGED (freeze claim ap-southeast-1 not us-east-1). Masking
+  HIGH: §2b setup drops under 2s parent -> Fix1 passes, arm defect ships
+  latent; §1 likely still redresses (150ms lease vs ~160ms renew). REJECT
+  unless owner dictates topology change.
+- (iii) Accept direct: T2 ~52min modeled; decision1 ~11-13min sharded +
+  river unknown. Topology unchanged, zero masking, owner time ~65-80min/
+  cycle every iteration.
+RECOMMENDATION: (i), with (iii) rebalance + -v + sharded decision1 landed
+regardless (required local gates + fallback). (i) only option preserving
+us-east-1 attested topology while collapsing cycle ~10-25x. Gate before
+same-region reliance: task hosted:probe (Taskfile.kernel.yml:51-54)
+owner-terminal iad RTT numbers — (i) durations are RTT-scaled estimates,
+not measurements. Legs for (i): T2 + decision1. Stamp stays local picker.
+Fly od5prove/sprite-smoke blocked creds/TTY out of scope.
+STATUS: evaluation only per owner boundary. Implementation of (i) needs
+explicit owner authorization (privileged machine creation/billing +
+credential handling + push) — NOT authorized by this diagnosis. §§1,2a,2b,3,4
+proceed locally; hosted rerun direct on rebalance unless owner gates (i).
+
+## Non-goals (all sections)
+No timeout inflation (600s T2 / 480s durable shards retained). No sleeps/
+retry-until-pass/weakened assertions. No production Release API (§2a).
+No tick/batch unification (§2b; recorded divergence, separate decision).
+No async-audit redesign (§4). No parallel shards. No provisioning/dispatch/
+push/region change authorized.
+
+## Owner decisions needed
+1. §5 direction: approve same-region runner restoration (machine creation +
+   billing + fly auth + push-to-origin), accept direct (iii), or dictate (ii).
+2. §2b semantics: approve completing Fix1 in loop-top arm (API-visible
+   error-contract change kernel/minirun + docs to precedence table).
+3. §3/§4 harness: 8-shard <=400s-est bins + duration manifest; -v +
+   sharded decision1 (durablex3, riverx2).
+4. Tick/batch divergence: record intentional-deferrable or commission
+   unification separately.
+
+## Evidence gaps settled by local work
+TimerSweepWakes v3 PASS inferred (settled by -v rerun); river hosted
+duration unmeasured (first sharded run); same-region wall times estimates
+(settled by hosted:probe); §1 renew-tx ~0.8s assumption replaced by
+controlled-delay REDs before any hosted rerun.
