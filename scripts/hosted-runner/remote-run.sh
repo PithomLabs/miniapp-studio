@@ -10,10 +10,10 @@ set -u
 trap 'echo RUNNER_EXITCODE=$?' EXIT
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT" || exit 1
-# The golang image pins GOTOOLCHAIN=local (go1.27.1) while go.mod
-# requires >=1.27.3 (v10 refused). Un-pin to Go's default auto-upgrade:
-# GOSUMDB-verified, same trust as the module downloads below.
-export GOTOOLCHAIN=auto
+# Pinned image is golang:1.27.3-bookworm BY DIGEST (dispatch.sh):
+# toolchain matches the go.mod floor exactly — no auto-download,
+# GOTOOLCHAIN=local fails loud on any future floor bump instead.
+export GOTOOLCHAIN=local
 command -v python3 >/dev/null || (apt-get update -qq && apt-get install -y -qq python3 >/dev/null 2>&1)
 command -v python3 >/dev/null || { echo "runner: REFUSED (no python3 in image)" >&2; exit 3; }
 echo "runner: commit $(git rev-parse HEAD) image-go $(go version | awk '{print $3}') floor $(grep '^go ' go.mod | awk '{print $2}')"
@@ -76,27 +76,29 @@ func main() {
 }
 GOEOF
 (cd "$ROOT/kernel" && go run /tmp/vercheck.go) || exit 3
-echo "runner: warming module cache"
-(cd "$ROOT/kernel" && go vet ./pgstore/ >/dev/null 2>&1) || { echo "runner: warmup failed" >&2; exit 3; }
+echo "$(date -u +%FT%TZ) runner: phase vercheck-done (vet warmup deleted, bug3 §3)"
 echo "runner: shard guard"
 [ -n "${KERNEL_TEST_DATABASE_URL:-}" ] || { echo "runner: KERNEL_TEST_DATABASE_URL unset" >&2; exit 2; }
 python3 "$ROOT/scripts/kernel/shards.py" guard || exit 2
 echo "runner: guard clean, starting T2 shards"
+echo "$(date -u +%FT%TZ) runner: phase T2-start leg_budget=2200s"
 export KERNEL_TEST_DATABASE_URL
 if [ -n "${EXPECTED_STAMP_HOST:-}" ]; then export KERNEL_SCRATCH_STAMP="$EXPECTED_STAMP_HOST"; fi
-python3 "$ROOT/scripts/kernel/shards.py" run
+# Per-leg budget (bug3 §1 derivation): cumulative slowness binds
+# HERE first; per-shard 600s hang bounds remain inner limits.
+# On leg timeout the marker records 124 and decision1 still runs.
+timeout 2200s python3 "$ROOT/scripts/kernel/shards.py" run
 t2=$?
 echo "RUNNER_T2_EXIT=$t2"
-echo "runner: T2 done (exit $t2)"
+echo "$(date -u +%FT%TZ) runner: T2 done (exit $t2)"
 # decision1 leg (same machine, same secret): TEST_DATABASE_URL alias
 # + allowlisted NEON_* passthrough env (non-secret identifiers).
 export TEST_DATABASE_URL="$KERNEL_TEST_DATABASE_URL"
-echo "runner: warming t1 module cache (best-effort)"
-(cd "$ROOT/t1" && go vet ./durable/ ./river/ >/dev/null 2>&1) || true
+echo "$(date -u +%FT%TZ) runner: phase D1-start leg_budget=450s (t1 vet warmup deleted, bug3 §3)"
 echo "runner: decision1 shards"
-(cd "$ROOT/t1" && python3 ../scripts/live/decision1.py)
+(cd "$ROOT/t1" && timeout 450s python3 ../scripts/live/decision1.py)
 d1=$?
 echo "RUNNER_D1_EXIT=$d1"
-echo "runner: decision1 done (exit $d1)"
+echo "$(date -u +%FT%TZ) runner: decision1 done (exit $d1)"
 if [ "$t2" -eq 0 ] && [ "$d1" -eq 0 ]; then exit 0; fi
 exit 1
