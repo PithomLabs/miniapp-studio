@@ -20,10 +20,16 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 APP="${HOSTED_RUNNER_APP:-studio-hosted-runner}"
 ORG="${HOSTED_RUNNER_ORG:-personal}"
 REGION="${HOSTED_RUNNER_REGION:-iad}"
-IMAGE="${HOSTED_RUNNER_IMAGE:-docker.io/library/golang:1.27-bookworm}"
-VM_SIZE="${HOSTED_RUNNER_VM:-shared-cpu-1x}"
-VM_MEM="${HOSTED_RUNNER_MEM:-1024}"
-CEILING_SECS=2700 # 45min overall; per-shard 10m budget unchanged
+IMAGE="${HOSTED_RUNNER_IMAGE:-docker.io/library/golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0}"
+VM_SIZE="${HOSTED_RUNNER_VM:-performance-4x}"
+VM_MEM="${HOSTED_RUNNER_MEM:-8192}"
+# Outer ceiling DERIVED (bug3 architect §1), not inherited:
+# bootstrap 180 + T2 leg 2200 (build 180 + measured same-region
+# T2 1553s x1.30 cross-session variance) + D1 leg 450 (build 180
+# + modeled D1 tests 150 x1.5) + fetch/destroy 60 = 2890s.
+# Per-shard hang bounds (600s/480s) remain inner limits; per-leg
+# timeouts in remote-run.sh bind cumulative slowness first.
+CEILING_SECS=2890
 K18_FILE="${KERNEL_PG18_DSN_FILE:-$HOME/.config/miniapp-studio/kernel-pg18-neon.dsn}"
 LOCKDIR="${TMPDIR:-/tmp}/studio-hosted-runner.lock"
 
@@ -99,6 +105,7 @@ fi
   echo "mode: FLY (same-region ephemeral runner; qualifies VA-HOST on green)"
   echo "commit: $COMMIT (branch $BRANCH, verified on origin)"
   echo "runner: app=$APP org=$ORG region=$REGION image=$IMAGE vm=$VM_SIZE mem=${VM_MEM}MB machine=$NAME ceiling=${CEILING_SECS}s"
+  echo "budgets: ceiling=bootstrap180+T2leg2200(build180+1553x1.30)+D1leg450(build180+150x1.5)+fetch60 [bug3 §1 derived]; wait-start stamped in hr_run_job line"
 } >"$LOG"
 
 # --- secret (just-in-time via stdin redirect, verified, removed in trap) ---
@@ -139,6 +146,7 @@ for kv in NEON_PROJECT_ID NEON_BRANCH_ID NEON_PARENT_BRANCH NEON_PROJECT_NAME NE
   esac
 done
 export HR_RUN_ENV
+marked=""
 if marked="$(hr_run_job "$APP" "$NAME" "$REGION" "$IMAGE" "$VM_SIZE" "$VM_MEM" "$CEILING_SECS" "$LOG" -- sh -c "$BOOTSTRAP")"; then
   code="$marked"
   echo "runner: remote exit code $code" >>"$LOG"
@@ -147,6 +155,40 @@ else
   code=1
 fi
 unset HR_RUN_ENV
+# Per-leg verdicts are AUTHORITATIVE for legs (bug3 §1): parse
+# markers from the authoritative remote section, unanchored
+# (fly-log lines carry timestamp/app prefixes). A green leg is
+# recorded even when the other leg or the outer wait fails.
+remote_section="$(awk '/^--- remote output/{f=1} f{print} /^--- end remote output/{f=0}' "$LOG")"
+t2="$(printf '%s\n' "$remote_section" | grep -oE "RUNNER_T2_EXIT=[0-9]+" | tail -1 | cut -d= -f2)"
+d1="$(printf '%s\n' "$remote_section" | grep -oE "RUNNER_D1_EXIT=[0-9]+" | tail -1 | cut -d= -f2)"
+echo "leg kernel:test:db (fly): ${t2:+exit=$t2}${t2:-NOT RUN}" | tee -a "$LOG"
+echo "leg live:decision1 (fly): ${d1:+exit=$d1}${d1:-NOT RUN}" | tee -a "$LOG"
+# Completeness assertion (bug3 §5): every shard's exit line must
+# be present in the authoritative remote section; absence means
+# evidence incomplete — an infrastructure failure, never a pass.
+incomplete=0
+want_t2="$(printf '%s\n' "$remote_section" | grep -oE "exact-set OK \([0-9]+ tests, [0-9]+ shards\)" | tail -1 | grep -oE "[0-9]+ shards" | grep -oE "[0-9]+")"
+got_t2="$(printf '%s\n' "$remote_section" | grep -cE "shard [0-9]+/[0-9]+: exit=" || true)"
+want_d1="$(printf '%s\n' "$remote_section" | grep -oE "exact-set OK \([0-9]+ shards\)" | tail -1 | grep -oE "[0-9]+")"
+got_d1="$(printf '%s\n' "$remote_section" | grep -cE "decision1-shard [0-9]+/[0-9]+: .* exit=" || true)"
+if [ -z "$want_t2" ] || [ -z "$want_d1" ] || [ "$got_t2" -lt "$want_t2" ] || [ "$got_d1" -lt "$want_d1" ]; then
+  echo "dispatch: EVIDENCE INCOMPLETE (T2 shards $got_t2/$want_t2, D1 shards $got_d1/$want_d1) — infrastructure failure" | tee -a "$LOG"
+  incomplete=1
+else
+  echo "completeness: T2 shards $got_t2/$want_t2, D1 shards $got_d1/$want_d1 present" >>"$LOG"
+fi
+if [ -n "$t2" ] && [ -n "$d1" ] && [ "$incomplete" -eq 0 ]; then
+  # Both legs accounted for with complete evidence: overall is
+  # the AND of leg verdicts (marked/RUNNER_EXITCODE is machine-
+  # level corroboration; a mismatch is loud, legs stand).
+  if [ "$t2" -eq 0 ] && [ "$d1" -eq 0 ]; then code=0; else code=1; fi
+  if [ -n "$marked" ] && [ "$marked" != "$code" ]; then
+    echo "dispatch: WARN machine exit $marked != leg-AND $code (leg markers authoritative)" | tee -a "$LOG"
+  fi
+else
+  code=1
+fi
 neon_leak_check "$LOG" "$DSN18" || exit 4
 echo "transcript: $LOG (exit $code)"
 exit "$code"
