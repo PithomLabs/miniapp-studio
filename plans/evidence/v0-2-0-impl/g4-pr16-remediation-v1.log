@@ -1,0 +1,90 @@
+# PR #16 pre-merge remediation (P1-a..d) — evidence v1
+
+Base: 1aed13e (published G4+G5 head on PR #16). Trigger: PR #16
+review (conditional approval, do-not-merge-yet) + owner
+acceptance constraints (monotonic epoch fencing, atomic
+gate/swap or unhealthy-fenced, typed not-found discipline,
+teardown propagation). Scope: four findings only; accepted
+G3/G4/G5 behavior otherwise preserved.
+
+## P1-a — Target identity (0fe90c0)
+Root cause: verifyRecordAt never compared DeployRecord.Target.
+Fix: explicit equality -> BindError{target}. Tests: want-side
+and on-disk-record tamper both refused with all other fields equal.
+
+## P1-b — Typed not-found (b134e61)
+Root cause: readCurrentRecord treated ANY ReadLink/ReadFile
+error as "first deploy", conflating absence with backend
+failure and bypassing compat/rollback.
+Fix: absence is only positively-established fs.ErrNotExist
+from ReadLink; once the link exists, ANY record-read failure
+(corrupt/dangling/malformed) propagates wrapped. Backends
+classify honestly: SpriteDouble wraps fs.ErrNotExist;
+SpriteBackend has one narrow classifier (coreutils
+"No such file or directory" stderr only; permission/transient/
+unrelated errors propagate untouched, unit-tested incl.
+non-mutation of non-matching errors). Runtime go.mod indirect
+recorded by hand (full tidy blocked by a pre-existing
+t1/river.test -> retired store edge; vet/test verified clean).
+Tests: generic ReadLink failure, dangling link, malformed
+record all fail rollout closed with current untouched;
+positively-absent first deploy still proceeds.
+
+## P1-c — Teardown propagation (9cb3659)
+Root cause: collectFiles treated any ListDir error as absent
+dir; teardown treated releases-listing errors as empty —
+destruction could be "proven" over uninspected state.
+Fix: only fs.ErrNotExist counts as absent (root + nested);
+all other listing errors propagate with step context; release
+listing failure refuses before any deletion claim; empty-dir
+removal failures propagate unless not-found.
+Tests: injected root listing failure (release-list step, no
+proof event), injected nested listing failure (no proof),
+happy/resume/residue paths unchanged.
+
+## P1-d — Epoch fencing + atomic switch (87e7d4e)
+Root cause: CallbackGate was arrival-only and OPTIONAL;
+"inflight-fenced" was recorded on drain timeout with no
+concrete fencing action, and gate switch trailed the symlink
+swap (window where old callbacks still admitted).
+Fix:
+- Gate epochs are monotonic; Switch always increments, never
+  restores. Admit issues single-use tokens (relID+epoch);
+  Commit re-validates epoch+identity at the consequential
+  boundary — pre-switch tokens can never commit post-switch,
+  including after rollback to the same release (ABA-safe:
+  rollback mints a FRESH epoch).
+- Gate mandatory in Rollout and Rollback (nil fails closed
+  before any write).
+- Drain timeout: fences only when gate tokens are outstanding
+  (then the epoch switch provably invalidates them); naked
+  inflight counts fail rollout closed, unswitched.
+- switchWithGate: fence-first (Switch), swap, link verify;
+  failure restores gate (fresh epoch) + verifies link, else
+  errDeploymentUnhealthy with gate left fenced — never a false
+  clean rollback. Rollback reuses the same helper.
+Tests (deterministic barriers, no sleeps): admit-pause-switch-
+commit refused; ABA rollback token still fenced; fresh token
+commits; double-commit refused; nil-gate rollout refused
+untouched; token-fence rollout succeeds labeled; naked-inflight
+timeout fails closed; swap-failure restores gate+link verified;
+corrupt-link yields errDeploymentUnhealthy.
+
+## Gates (observed this session)
+
+- Focused suites per phase: deploy PASS (all legs), fly PASS,
+  policy PASS (incl. classifier + inventory after promotion).
+- task framework:check (once, final tree): EXIT 0 — manifest
+  OK, policy gates passed, kernel 203/54/7, sdk 29/0/0,
+  runtime 63/262/6, t1 217/22/0, P7 249/0/3 (transcript
+  localgate-20261212T025505Z-p2862010), PG18 -race green;
+  container inventory EMPTY.
+- Manifest/taskfile unchanged by this remediation (digests
+  still valid).
+
+## Status
+
+P1-a..d remediated at code+test level; pending narrow
+independent re-review (prompt35). PR #16 merge remains owner's
+decision after that APPROVE. No push/PR-update/merge performed
+by this work (commits are local on vision/v02-impl).
