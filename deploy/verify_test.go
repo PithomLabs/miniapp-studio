@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"path"
+	"strings"
 	"testing"
 )
 
@@ -154,4 +155,25 @@ func TestDeployRejectsMismatchedRecordUpfront(t *testing.T) {
 	rec := DeployRecord{RelID: "bogus", AppID: "app-1", BundleDigest: bundle.Digest}
 	err = Deploy(context.Background(), d, bundle, rec, ServeSpec{Service: ServiceName("app-1")})
 	wantComponent(t, err, "target")
+}
+
+// P1-a (PR16): target tamper alone must refuse even when every
+// other identity field matches.
+func TestVerifyReleaseTargetTamperRefused(t *testing.T) {
+	ctx := context.Background()
+	d := NewSpriteDouble()
+	_, rec := deployFixture(t, d)
+	w := rec
+	w.Target = "sprite" // deployed record says "machine"
+	wantComponent(t, VerifyRelease(ctx, d, "app-1", w), "target")
+	// And the reverse direction: record on disk tampered.
+	d2 := NewSpriteDouble()
+	bundle, rec2 := deployFixture(t, d2)
+	raw := d2.Files[releaseDir(d2, bundle.RelID)+"/"+releaseFile]
+	tampered := strings.Replace(string(raw), `"target":"machine"`, `"target":"sprite"`, 1)
+	if tampered == string(raw) {
+		t.Fatal("target tamper did not apply")
+	}
+	d2.Files[releaseDir(d2, bundle.RelID)+"/"+releaseFile] = []byte(tampered)
+	wantComponent(t, VerifyRelease(ctx, d2, "app-1", rec2), "target")
 }

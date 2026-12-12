@@ -181,6 +181,9 @@ func verifyRecordAt(ctx context.Context, b Releaser, appID string, want DeployRe
 	if got.AppID != appID || got.AppID != want.AppID {
 		return &BindError{Component: "app", Detail: fmt.Sprintf("release app_id %q, want %q", got.AppID, want.AppID)}
 	}
+	if got.Target != want.Target {
+		return &BindError{Component: "target", Detail: fmt.Sprintf("release target %q, want %q (deployment target is part of release identity)", got.Target, want.Target)}
+	}
 	if got.Role != want.Role {
 		return &BindError{Component: "role", Detail: fmt.Sprintf("release role %q, want %q", got.Role, want.Role)}
 	}
