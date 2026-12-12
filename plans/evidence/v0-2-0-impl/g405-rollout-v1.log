@@ -1,0 +1,48 @@
+# G4-05 rolling update + rollback — evidence v1
+
+Base: 2907067 (G4-03). Traceability: g4-traceability-v1.log §G4-05.
+
+## Delivered (deploy/rollout.go)
+
+- Deploy split into writeReleaseTree (validate+write, no switch)
+  + Deploy (tree + swap + service) — G4-04 behavior preserved.
+- DeployRecord.MigState (paired migration-state position).
+- Rollout(ctx, backend, bundle, next, serve, opts) -> events:
+  compat gate -> write tree -> verifyRecordAt audit -> readiness
+  (EnsureService + running required BEFORE traffic) ->
+  stop-intake (optional hook) -> bounded drain-or-fence
+  (inflight polling to DrainBound, then fenced event, never
+  unbounded wait) -> atomic current swap (paired artifact+record
+  switch together) -> gate switch -> post-switch VerifyRelease;
+  post-switch failure triggers paired Rollback (error wraps both).
+- checkCompat: digest change without version bump refused;
+  migration-state regression refused; jump >1 refused (window).
+  Rollback bypasses compat by design (restores the paired set).
+- Rollback: repoints current at prev pair, gate switch, service
+  ensure, full VerifyRelease. Business effects stand — no
+  auto-compensation (documented in code).
+- CallbackGate: deployment-callback fencing by release identity
+  (in-process; durable dispatch fencing remains EX-07 authority).
+- EX-11 flipped to enforced=true (guarantee detected, binding
+  deploy/rollout.go#Rollout, 5 negative tests incl. 3 new rollout
+  tests); skills/matrices/manifest regenerated deliberately.
+
+## Tests (observed PASS)
+
+- TestRolloutHappyPathAndRollback: exact event order
+  compat-ok,release-written,verified,ready,stop-intake,
+  inflight-drained,traffic-switched,verified-live; gate fences
+  old release; Rollback restores v1 pair + gate flip.
+- TestRolloutCompatRefusals: same-version digest change and
+  2-step migration jump refused with named components; live
+  release undisturbed.
+- TestRolloutReadinessRefusalBeforeTraffic: service fault ->
+  readiness BindError before switch, v1 still live.
+- TestRolloutInflightFence: never-draining inflight fences after
+  bound and rollout completes switched.
+- Full deploy + policy suites PASS; vet/gofmt clean.
+
+## Status
+
+G4-05 COMPLETE. EX-11 enforced on fake/local proofs; hosted
+rollout proof remains G6 NOT RUN.

@@ -2,6 +2,8 @@ package deploy
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"strings"
 	"testing"
 
@@ -167,5 +169,31 @@ func TestSpriteBackendServices(t *testing.T) {
 	}
 	if _, ok := f.Services["spr/miniapp-x"]; ok {
 		t.Fatal("service not removed")
+	}
+}
+
+func TestRemoteNotFoundClassifier(t *testing.T) {
+	cases := []struct {
+		err  error
+		want bool
+	}{
+		{errors.New("remote [ls -1 /x] exited 1: ls: cannot access '/x': No such file or directory"), true},
+		{errors.New("remote [readlink /y] exited 1: readlink: /y: No such file or directory"), true},
+		{errors.New("remote [ls -1 /x] exited 1: ls: cannot open directory '/x': Permission denied"), false},
+		{errors.New("connection reset by peer (transient)"), false},
+		{errors.New("remote [cat /z] exited 1: permission denied"), false},
+		{nil, false},
+	}
+	for _, c := range cases {
+		if got := remoteNotFound(c.err); got != c.want {
+			t.Fatalf("remoteNotFound(%v) = %v, want %v", c.err, got, c.want)
+		}
+		wrapped := wrapRemoteNotFound("/some/path", c.err)
+		if c.want && !errors.Is(wrapped, fs.ErrNotExist) {
+			t.Fatalf("wrapped %v does not match fs.ErrNotExist", wrapped)
+		}
+		if !c.want && c.err != nil && wrapped != c.err {
+			t.Fatalf("non-matching error mutated: %v -> %v", c.err, wrapped)
+		}
 	}
 }

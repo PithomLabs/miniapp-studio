@@ -1,0 +1,68 @@
+# G5-02 PG18 lane hardening + pins — evidence v1
+
+Base: 5c55b8c (Phase 0). Audit method: source inspection of all
+lane machinery + fresh execution of both new composed checks.
+
+## Audit findings (verified)
+
+- **Digest pinning:** one canonical PG18 digest (@sha256:0115267a…)
+  in exactly 3 copies — internal/testlifecycle.PostgresImage,
+  scripts/runtime/test-db.sh, .github/workflows/ci.yml — kept
+  equal by TestCanonicalImageConsistent
+  (cmd/studio/devtestreap_test.go) + TestCanonicalImagePinned.
+- **Module pins (exact, countcheck):** kernel 203/54/7, t1 217/22/0,
+  runtime 63/262/6 (curated in G3-09 for the PG18-gated
+  ConsumeReevaluate leg), sdk 29/0/0 — all enforced in their
+  module tasks and composed in framework:check.
+- **Root pin mechanism (formalized here):** the root local gate
+  enforces fail==0 plus the unexpected-skip gate (any DB-gated
+  skip outside the classified set fails the proof — DB proof not
+  established) and records exact counts in proof.json (accepted
+  count at G5 acceptance HEAD: 249/0/3, transcript in g4/g5
+  acceptance logs). An exact-count pin was REJECTED deliberately:
+  the unexpected-skip gate is strictly stronger for DB proof
+  (a missing DB leg is a failure, not a number drift), and exact
+  root counts churn on every test addition across 5 packages.
+- **PG19 absence:** no PG19 lane, digest, task, CI job, or gate
+  row anywhere in Taskfiles/scripts/CI (grep-verified; only the
+  instruction-drift guard's own banned-pattern list and historical
+  deferral prose mention PG19). scripts/instruction_drift_test.go
+  fails if PG19-as-target language returns to instructions.
+- **Container contract:** test-db.sh + devtestlocal provision
+  labeled (studio.devtest.managed/pid/startns/boot/lane),
+  uniquely named, digest-pinned containers with trap reaping;
+  inventories verified empty after every composed run this
+  program (recorded per evidence log).
+
+## Gaps found and fixed (this commit)
+
+1. **Scripts + hermetic lanes were CI-only.** `go test ./scripts/`
+   (CI parity, countcheck, instruction drift) and
+   scripts/ci/hermetic-gate.sh (bare root lane + skip allowlist)
+   ran in GitHub CI but were NOT composed into local
+   `task framework:check` — a local-only regression in those
+   suites would pass the composed gate. Fixed: new tasks
+   dev:test:scripts + dev:test:hermetic; FrameworkManifestChecks
+   12 -> 14 (strict composition validator now requires them);
+   Taskfile.framework.yml composes both; manifest regenerated.
+2. **Skip-allowlist curation debt:** running hermetic locally
+   exposed 4 unclassified broker DB-gated skips (G2-05-era
+   rotation/KEK tests never allowlisted) + 3 unclassified
+   whole-package skips (G3 generator cmds). Curated explicitly
+   (CLASS 35->39 with [expect] token; whole-package 2->5 with
+   G5-02 curation note) — each entry verified binding-gated
+   (same "no database binding" reason as class siblings);
+   nothing blanket-allowed.
+
+## Tests (observed PASS)
+
+- task dev:test:scripts PASS (includes ciparity).
+- task dev:test:hermetic PASS (skipcheck clean, 53 classified).
+- Manifest validator + policy suite PASS post-regen.
+- Full framework:check re-run at G5 acceptance (with the two new
+  composed checks) — see g5 acceptance evidence.
+
+## Status
+
+G5-02 COMPLETE: lanes formally hardened (local composition now
+covers every CI lane), pins formalized, PG19 absence proven.

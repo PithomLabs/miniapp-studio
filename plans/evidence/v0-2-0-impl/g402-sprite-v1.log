@@ -1,0 +1,51 @@
+# G4-02 2a Sprite contract — evidence v1
+
+Base: dfd45b0 (G4-01). Traceability: g4-traceability-v1.log §G4-02.
+
+## Delivered
+
+fly/spritecontract.go:
+- SpriteSpec{App,Tenant,Region,Labels,CacheDir,IdleTimeout} with
+  fail-closed Validate: app+tenant required (trust boundary is
+  per-(app,tenant)), absolute cache dir, secret-shaped label keys
+  refused (credential boundary — labels never carry credentials;
+  the spec has no credential/DB fields by construction).
+- SpriteName: deterministic spr2a-<sha256(app\0tenant)[:16]> —
+  dedicated sprite per (app,tenant); distinct tenants never share
+  (sharing has no API; proof-by-construction + adversarial naming
+  test).
+- SpriteRuntime over existing fly.Lifecycle state machine:
+  cold provision / warm wake-or-reuse on first turn use;
+  per-turn Connect/Disconnect with unique idempotency keys
+  (monotonic seq — Lifecycle replay semantics refuse reused keys);
+  generation fencing (Replace bumps generation; in-flight turn
+  result rejected as stale after replacement).
+- Statelessness: optional FileLister pre/post diff per turn;
+  residue outside CacheDir (default /tmp/studio-cache) fails the
+  turn AND forces controlled replacement (destroy+provision) so
+  the next turn starts clean. Cache-dir writes allowed.
+  ExecFileLister provided over SpriteManager.Exec fixed argv.
+- Warm/cold: SweepIdle sleeps sprites idle past IdleTimeout via
+  Lifecycle.Sleep (adapter UnsupportedError propagates honestly);
+  next turn wakes (warm path proven).
+
+## Tests (observed PASS)
+
+- TestSpriteSpecValidationAndBoundary (distinct tenants distinct
+  sprites; secret label / relative cache refused).
+- TestRunTurnColdWarmStatelessAndCache (connected during turn,
+  awake after; cache residue allowed).
+- TestRunTurnResidueFailsAndReplaces (residue turn fails,
+  generation bumped, sprite reprovisioned awake).
+- TestRunTurnFencedByReplace (mid-turn Replace -> stale fence error).
+- TestSweepIdleSleepsAndWakeOnTurn.
+- TestExecFileListerParsesOutput (scripted ls output; key includes
+  argv separator — caught a test-key typo during development,
+  fixed, no production change).
+- go test ./fly/... PASS; vet/gofmt clean.
+
+## Status
+
+G4-02 COMPLETE (contract + fake proofs; hosted Sprite proof G6;
+real adapter power verbs remain Unsupported by provider design,
+surfaced honestly via SweepIdle errors).

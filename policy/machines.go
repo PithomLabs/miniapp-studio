@@ -36,9 +36,16 @@ type MachinesFenceConfig struct {
 // client holder; W15). Secrets: deploy/creds (the Tier-2
 // injector; W7). W10 dirs extend these lists with reason
 // when they land (never preemptively).
+//
+// G4 extensions (2026-12-11, Prompt24): "fly" (G4-01
+// MachineRuntime contract composition over MachinesAPI —
+// injected API, LiveProof-gated live client unchanged) and
+// "deploy" (G4-04/G4-05/G4-06 release orchestration + orphan
+// sweep — the W10 deploy paths this fence anticipated). No
+// credential custody change: tokens stay operator-injected.
 func DefaultMachinesFenceConfig() MachinesFenceConfig {
 	return MachinesFenceConfig{
-		AdapterImporters: []string{"fly/machines/secrets", "cmd/od5prove"},
+		AdapterImporters: []string{"fly/machines/secrets", "cmd/od5prove", "fly", "deploy"},
 		SecretsImporters: []string{"deploy/creds"},
 	}
 }

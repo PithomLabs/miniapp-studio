@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"regexp"
 	"strings"
 
@@ -70,6 +71,22 @@ func (b *SpriteBackend) exec(ctx context.Context, argv ...string) (string, error
 	return res.Stdout, nil
 }
 
+// remoteNotFound is the NARROW Sprite-backend not-found classifier
+// (Prompt33 constraint 3): only exec failures whose stderr carries
+// coreutils' "No such file or directory" for the invoked command
+// classify as absence. Permission, transient, and unrelated
+// failures never match and propagate untouched.
+func remoteNotFound(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "No such file or directory")
+}
+
+func wrapRemoteNotFound(path string, err error) error {
+	if remoteNotFound(err) {
+		return fmt.Errorf("%w: %s", fs.ErrNotExist, path)
+	}
+	return err
+}
+
 func (b *SpriteBackend) MkdirAll(ctx context.Context, path string) error {
 	if err := checkRemote(path); err != nil {
 		return err
@@ -91,7 +108,7 @@ func (b *SpriteBackend) ReadFile(ctx context.Context, path string) ([]byte, erro
 	}
 	out, err := b.exec(ctx, "cat", path)
 	if err != nil {
-		return nil, err
+		return nil, wrapRemoteNotFound(path, err)
 	}
 	return []byte(out), nil
 }
@@ -102,7 +119,7 @@ func (b *SpriteBackend) DigestFile(ctx context.Context, path string) (string, er
 	}
 	out, err := b.exec(ctx, "sha256sum", path)
 	if err != nil {
-		return "", err
+		return "", wrapRemoteNotFound(path, err)
 	}
 	fields := strings.Fields(out)
 	if len(fields) < 1 || len(fields[0]) != 64 {
@@ -133,7 +150,7 @@ func (b *SpriteBackend) ReadLink(ctx context.Context, link string) (string, erro
 	}
 	out, err := b.exec(ctx, "readlink", link)
 	if err != nil {
-		return "", err
+		return "", wrapRemoteNotFound(link, err)
 	}
 	return strings.TrimSpace(out), nil
 }
@@ -152,7 +169,7 @@ func (b *SpriteBackend) ListDir(ctx context.Context, path string) ([]string, err
 	}
 	out, err := b.exec(ctx, "ls", "-1", path)
 	if err != nil {
-		return nil, err
+		return nil, wrapRemoteNotFound(path, err)
 	}
 	var names []string
 	for _, line := range strings.Split(out, "\n") {

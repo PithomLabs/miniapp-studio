@@ -1,20 +1,21 @@
 # Miniapp Studio
 
-Miniapp Studio is a **multi-tenant operating platform for governed
-AI-assisted business work**. A business owner describes a business
-process in ordinary language; Studio helps turn that requirement
-into a working application, asks for clarification instead of
-silently guessing, presents verifiable implementation evidence,
-obtains human decisions where required, and eventually deploys an
-approved application — all through one durable Studio conversation,
-without managing terminals, coding-agent sessions, or cloud
-infrastructure.
+Miniapp Studio is a **Go application framework plus toolchain and
+conformance suite** — not a hosted control plane. A developer describes a Miniapp in MiniappSpec v4
+(user intent) and implements it in Go against the framework:
+typed SDK, K1–K8 kernel primitives, admission against the canonical
+EX policy registry, and the durable Effect runtime, deployed as
+Role 2a (Fly Sprite) and Role 2b (Fly Machine + app-owned Neon)
+applications. Studio supplies contracts, enforcement, and
+evidence shapes; each Miniapp owns its business domain.
 
-The intended customer value is not simply code generation. It is
-the ability to create, inspect, govern, operate, and evolve
-software that fits the customer's business process without having
-to become a software engineer or surrender control to an opaque
-agent.
+The intended value is verifiable applications: every Miniapp is
+admitted against canonical policy, executes through the durable
+runtime with reconciled outcomes, and produces evidence its owner
+can inspect — without surrendering control to an opaque agent or
+hosted product. v0.2.0 status: G0–G4 complete and independently
+reviewed; G5 (PG18/docs/freeze guidance) in progress; hosted
+acceptance and final freeze are G6 owner actions.
 
 ## Binding application invariant
 
@@ -113,17 +114,19 @@ v0.2.0 direction: framework + toolchain + conformance (see the
 - Live Neon, Fly, and credential operations run only in the
   owner's terminal with explicit authorization — never from an
   unattended agent session.
-- Database-backed development requires an owner-provisioned Neon
-  branch binding (Neon-first; no self-hosted Postgres in this
-  workflow).
+- Database-backed development is local-first: disposable Docker
+  PG18 via `task dev:test` (no Neon needed). Neon branch bindings
+  are only for hosted legs (`task dev:test:neon`, owner-terminal).
 
 ## Prerequisites
 
 - Go 1.27+ · [Task](https://taskfile.dev) (`task`) · Git · Docker
   (only for container-based Miniapp tracks)
-- A Neon account with an owner-provisioned branch binding for any
-  database-backed dev/test work
-- A Fly.io account for Sprite-related work
+- Docker (for the local PG18 test lanes; no Neon account needed
+  for local development/testing)
+- A Neon account with an owner-provisioned branch binding only
+  for hosted legs, and a Fly.io account for owner-authorized
+  hosted Sprite/Machine work
 
 ## Quickstart
 
@@ -139,8 +142,9 @@ task kernel:test       # kernel T1: format + vet + full -race suite (no DB)
 #   task --dir <miniapps-checkout> mompop:host:test  # Docker-backed host suite
 # (Studio CI pins the checkout via .miniapps-pin; see D-P1-08.)
 
-# Database-backed work (needs the owner-provisioned Neon binding):
-task dev:setup         # preflight: metadata, endpoint, TLS, live version
+# Database-backed work is local-first (Docker PG18, no Neon):
+task dev:test          # complete local PG18 gate (self-provisioning)
+task dev:setup         # hosted-leg preflight only: metadata, endpoint, TLS, live version
 task dev:doctor        # diagnose toolchain, endpoint, database, migrations
 ```
 Testing is local-first: `task dev:test` runs the complete gate on
@@ -166,7 +170,7 @@ Run `task policy:check` before adding or changing any dependency.
 | `admit/`, `connector/`, `deploy/` | Admission, connection/capability contracts, trusted releaser |
 | `secrets/`, `secretspan/` | Credential registry + span redaction |
 | `spec/`, `flowtranslate/`, `wireschema/` | Intent record, flow translation, wire shapes |
-| `fly/` | Fly/Sprites placement surface |
+| `fly/` | Fly Machine/Sprite lifecycle contracts + adapters, connector custody |
 | `scripts/` | Executable operations (each area pairs scripts with Taskfile targets) |
 | `docs/` | Architecture, ADRs, contracts, evidence records |
 | `plans/` | Work plans, trackers, and versioned evidence bundles |
@@ -185,6 +189,12 @@ were retired in v0.2.0 G0.
 - [docs/v0.1/gates.md](docs/v0.1/gates.md) — release gates + go/no-go pack
 - [docs/v0.1/release-notes.md](docs/v0.1/release-notes.md) — v0.1.0 notes + maintenance rules
 - [docs/architecture/technology-boundary-policy-v1.md](docs/architecture/technology-boundary-policy-v1.md) — approved substrate (Go, Neon/pgx, River/DBOS matrix)
+- [docs/architecture/api-v3-authoring.md](docs/architecture/api-v3-authoring.md) — API v3 authoring/admission contract + responsibility table
+- [docs/architecture/ex-traceability.md](docs/architecture/ex-traceability.md) — generated LC×EX and Twelve-Factor×EX matrices
+- [docs/architecture/growth-gate-template.md](docs/architecture/growth-gate-template.md) — Framework Growth Gate proposal template
+- [framework-contract/v0.2.0.json](framework-contract/v0.2.0.json) — generated release-contract candidate manifest (freeze is G6)
+- [docs/release-v0.2.0.md](docs/release-v0.2.0.md) — v0.2.0 release notes, ops pointers, v1→v0.2.0 migration guide
+- [docs/architecture/freeze-guidance.md](docs/architecture/freeze-guidance.md) — freeze policy, change classes, agent workflow
 - [docs/dev-contract.md](docs/dev-contract.md) — database-backed development contract
 - [docs/adr/](docs/adr/) — architecture decision records (incl. `kernel/0001-txpolicy-cancel-authz.md`)
 - [docs/roadmap-2026-11-25.md](docs/roadmap-2026-11-25.md) — historical phase roadmap snapshot

@@ -14,14 +14,14 @@
   "framework_min": "mcp-framework/1",
   "generated": {
     "catalog_digest": "0736ae8730acc5ff289f6701769900cf60ff6ac06745764049675077e56992a3",
-    "content_sha256": "613f00e187e59f3ef32de00836cd43cbfc98bad3c6857cddda52bce5bcc47586",
+    "content_sha256": "bd331de689492c7128e847ed3829aed1a2087352718500e4f321bf81be097d02",
     "policy_ids": [
       "EX-01",
       "EX-02",
       "EX-05",
       "EX-09"
     ],
-    "registry_digest": "b645d9716a747d1e1387f974aa3d936d9575f474d0784454fd0322cfa1c7ad42"
+    "registry_digest": "70925527926ebb1b601dabf63ce0f5db359b5f9e486575bf9a3d42e08bffc4b2"
   },
   "inputs": [
     "Miniapp source"

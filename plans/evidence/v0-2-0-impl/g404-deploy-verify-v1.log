@@ -1,0 +1,43 @@
+# G4-04 deploy binding audit + first-boot verify — evidence v1
+
+Base: 2907067 (G4-03). Traceability: g4-traceability-v1.log §G4-04.
+
+## Delivered (deploy/verify.go)
+
+- Deploy(ctx, backend, bundle, record, serve): writes immutable
+  releases/<relid>/ tree (sorted bundle files with parent mkdirs,
+  manifest.json from ManifestBytes, release.json DeployRecord,
+  serve.json), atomically swaps current-<app>, ensures service.
+  Upfront BindError on record/bundle relid or digest mismatch —
+  a mismatched identity never reaches the backend.
+- VerifyRelease: per-component binding audit against actual
+  backend state — target (current link), app, role, version,
+  grants (set equality), spec digest, bundle digest (manifest
+  bytes hash + per-file DigestFile vs manifest). Any divergence
+  returns *BindError naming the component.
+- FirstBootVerify: full audit + boot identity read through the
+  current link (release.json via current-<app>) + service must
+  report running; components boot-identity/service named on
+  refusal. The SpriteDouble "health" fault separates direct
+  audit (passes) from boot-identity read (refused) in tests.
+- DeployRecord is the release.json v-next identity shape
+  (rel/app/owner/target/role/version/bundle+spec digests/grants);
+  no prior writer/reader of release.json existed to break.
+
+## Tests (observed PASS)
+
+- TestDeployVerifyHappyPaths on SpriteDouble AND LocalBackend
+  (real FS): Deploy -> VerifyRelease -> FirstBootVerify clean.
+- TestVerifyReleasePerComponentRefusals: target/app/role/version/
+  grants/spec/digest tamper each refused with exact component.
+- TestFirstBootVerifyRefusals: service-down fault -> "service";
+  health fault -> "boot-identity" while direct audit passes.
+- TestDeployRejectsMismatchedRecordUpfront.
+- Full deploy suite PASS incl. pre-existing bundle/receipt/consume
+  batteries; vet/gofmt clean.
+
+## Status
+
+G4-04 COMPLETE (binding audit + first-boot verify on fakes/local;
+live backend execution remains behind ErrLiveDisabled + G6).
+Rollout/rollback orchestration builds on Deploy in G4-05.

@@ -194,20 +194,23 @@
       "severity": "critical",
       "guarantee": "bounded",
       "enforced": false,
-      "gap": "No enforceable egress point exists on any current target (Fly egress resolution is G4-07). The G3-03 target axis now rejects unknown targets at admission, but egress-specific proof does not exist and is NOT claimed.",
-      "follow_up": "G4-07",
+      "gap": "Sprites bound via owned NetworkPolicy validation + default-deny synthesis (fly/egress.go, applied at provision for egress-restricted specs; hosted enforcement proof NOT RUN, G6). Machines have NO enforceable egress point in the owned adapter (no egress field/method): admission rejects egress-restricted Machine/local workloads fail-closed (admit checkEgress). EX-05 flips only when a Machine binding exists.",
+      "follow_up": "G6",
       "enforcement": {
         "layer": "admission",
         "mechanism": "admit/substrate.go",
         "symbol": "checkSubstrate"
       },
       "negative_tests": [
-        "admit/substrate_test.go#TestSubstrate_UnknownStringFails"
+        "admit/substrate_test.go#TestSubstrate_UnknownStringFails",
+        "admit/roletarget_test.go#TestCheckEgressFailClosed",
+        "fly/egress_test.go#TestValidateNetworkPolicy",
+        "fly/egress_test.go#TestSpriteRuntimeEgressRestrictedAppliesPolicy"
       ],
       "skill_refs": [
         "miniapp.security.prepare"
       ],
-      "remediation": "Until a target-specific egress boundary exists, do not admit workloads that require egress restriction as enforced; route through declared Capabilities/connectors only.",
+      "remediation": "Bind restricted workloads to Sprite targets (owned NetworkPolicy enforcement) \u2014 Machine/local restricted workloads are rejected at admission until a Machine egress binding exists. Never treat flags/docs/fakes as enforcement proof.",
       "exception_owner": "studio-owner",
       "rollout": "block-new"
     },
@@ -399,23 +402,23 @@
         "XII"
       ],
       "severity": "high",
-      "guarantee": "bounded",
+      "guarantee": "detected",
       "enforced": true,
-      "gap": "Bounded drain and container-lifecycle cleanup are enforced locally; full teardown/decommission proof (re-list absent) is G4-06 work.",
-      "follow_up": "G4-06",
       "enforcement": {
         "layer": "runtime",
-        "mechanism": "t1/lifecycle/lifecycle.go",
-        "symbol": "OnDrain"
+        "mechanism": "deploy/teardown.go",
+        "symbol": "Teardown"
       },
       "negative_tests": [
         "t1/lifecycle/lifecycle_test.go#TestLifecycle_DrainBounded",
-        "t1/lifecycle/lifecycle_test.go#TestLifecycle_Drain"
+        "t1/lifecycle/lifecycle_test.go#TestLifecycle_Drain",
+        "deploy/teardown_test.go#TestTeardownDestructionProofRefusesResidue",
+        "deploy/teardown_test.go#TestTeardownPartialFailureResumes"
       ],
       "skill_refs": [
         "miniapp.test.diagnose"
       ],
-      "remediation": "Drain in order (stop intake, stop runners boundedly, close pools) and verify absence before reuse; failed cleanup blocks reuse.",
+      "remediation": "Decommission in exact order: stop service, tear down workload, sweep orphan machines, remove current, delete release trees, PROVE absence by re-listing, retain the teardown receipt (records only, never secrets). Partial failures resume idempotently.",
       "exception_owner": "studio-owner",
       "rollout": "block-new"
     },
@@ -441,23 +444,24 @@
         "X"
       ],
       "severity": "high",
-      "guarantee": "bounded",
-      "enforced": false,
-      "gap": "Config/schema compatibility checks and versioned migrations exist today; rolling update and paired rollback mechanics are G4-05. Compatibility-version proof exists; rollout mechanics are NOT claimed.",
-      "follow_up": "G4-05",
+      "guarantee": "detected",
+      "enforced": true,
       "enforcement": {
-        "layer": "admission",
-        "mechanism": "t1/config/spec.go",
-        "symbol": "Compatible"
+        "layer": "runtime",
+        "mechanism": "deploy/rollout.go",
+        "symbol": "Rollout"
       },
       "negative_tests": [
         "t1/config/spec_test.go#TestCompatible",
-        "t1/river/migrate_test.go#TestMigrationVersions_NonEmpty"
+        "t1/river/migrate_test.go#TestMigrationVersions_NonEmpty",
+        "deploy/rollout_test.go#TestRolloutCompatRefusals",
+        "deploy/rollout_test.go#TestRolloutReadinessRefusalBeforeTraffic",
+        "deploy/rollout_test.go#TestRolloutHappyPathAndRollback"
       ],
       "skill_refs": [
         "miniapp.test.diagnose"
       ],
-      "remediation": "Check schema/config compatibility before rollout and keep the prior compatible {artifact, config, migration-state} set armed for rollback; business effects are never auto-compensated.",
+      "remediation": "Roll out paired {artifact, config/policy, migration-state} sets only: readiness before traffic, stop-intake, one-step migration window, bounded drain-or-fence; rollback restores the prior pair atomically (business effects stand, never auto-compensated).",
       "exception_owner": "studio-owner",
       "rollout": "rebuild-required"
     },

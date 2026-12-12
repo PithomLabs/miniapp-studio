@@ -116,6 +116,12 @@ type MachinesAPI interface {
 	CreateMachine(ctx context.Context, app string, req CreateRequest) (Machine, error)
 	GetMachine(ctx context.Context, app, id string) (Machine, error)
 	DeleteMachine(ctx context.Context, app, id string) error
+	// G4-01 lifecycle verbs (2b Machine contract): start/stop/restart
+	// one machine, each bounded by timeout. Live shapes are
+	// docs-derived (LiveProof-gated client); fakes prove semantics.
+	StartMachine(ctx context.Context, app, id string, timeout time.Duration) (Machine, error)
+	StopMachine(ctx context.Context, app, id string, timeout time.Duration) (Machine, error)
+	RestartMachine(ctx context.Context, app, id string, timeout time.Duration) (Machine, error)
 	WaitMachine(ctx context.Context, app, id, state string, timeout time.Duration) (Machine, error)
 	// HealthCheck waits for started (the adapter's single
 	// definition of machine-healthy; HTTP smoke is W10's).

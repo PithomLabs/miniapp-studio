@@ -360,8 +360,16 @@ func toOwnedPolicy(pol *sprites.NetworkPolicy) NetworkPolicy {
 	return out
 }
 
-// UpdateNetworkPolicy replaces the sprite egress policy.
+// UpdateNetworkPolicy replaces the sprite egress policy. The
+// owned layer normalizes first (G4-07): empty rule sets become
+// the explicit default-deny policy, malformed policies and
+// allow-all wildcards are refused before any provider call.
 func (a *SpriteAdapter) UpdateNetworkPolicy(ctx context.Context, sprite string, policy NetworkPolicy) error {
+	normalized, err := NormalizeNetworkPolicy(policy)
+	if err != nil {
+		return err
+	}
+	policy = normalized
 	sdk := &sprites.NetworkPolicy{}
 	for _, r := range policy.Rules {
 		sdk.Rules = append(sdk.Rules, sprites.NetworkPolicyRule{Domain: r.Domain, Action: r.Action})

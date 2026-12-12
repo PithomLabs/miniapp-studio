@@ -1,0 +1,59 @@
+# G4-07 egress resolution — evidence v1
+
+Base: 51aec1c (G4-02). Traceability: g4-traceability-v1.log §G4-07.
+Owner addendum §2 applied (fail-closed; flags/docs/fakes ≠ proof).
+
+## Resolution (decision record)
+
+- **Sprites have a real enforcement point:** the Fly Sprites
+  NetworkPolicy API (owned passthrough pre-existed). G4-07 builds
+  the owned-layer contract around it: ValidateNetworkPolicy
+  (empty domains, unknown actions, misplaced wildcards, and
+  allow-all refused; deny-all legal only as sole rule),
+  NormalizeNetworkPolicy (empty -> explicit default-deny
+  synthesis), SpriteAdapter boundary enforcement, and
+  SpriteRuntime provision-time application for
+  EgressRestricted specs — failing closed when the provider has
+  no NetworkPolicyApplier. Hosted enforcement proof NOT RUN (G6).
+- **Machines have none:** MachinesAPI/CreateRequest carry no
+  egress field or method (verified). Admission therefore REJECTS
+  egress-restricted Machine and local workloads
+  (`egress/machine-unresolved`, admit checkEgress): restricted
+  workloads remain disabled rather than silently admitted.
+  Sprite-target restricted workloads are admitted (binding above).
+- **EX-05 stays enforced=false** (bounded-gap, follow_up G6):
+  gap narrowed to Machine binding + hosted proof. Flip requires a
+  real Machine enforceable point, not configuration theater.
+
+## Delivered
+
+- fly/egress.go: validation/default-deny/normalization,
+  NetworkPolicyApplier, adapter + fake implementations.
+- fly/sprites.go: UpdateNetworkPolicy normalizes before provider
+  call (empty -> deny-all synthesized; invalid refused pre-flight).
+- fly/spritecontract.go: SpriteSpec.EgressRestricted/EgressPolicy;
+  provision-time application (cold + replacement paths),
+  fail-closed without applier.
+- admit: WorkflowDecl.EgressRestricted + checkEgress wired in
+  CheckEx (machine/local denied, sprite admitted).
+- policy/exregistry.json EX-05 record updated (gap/follow_up/
+  remediation/negative tests); skills + matrices + manifest
+  regenerated deliberately in this commit.
+
+## Tests (observed PASS)
+
+- fly/egress_test.go: validation table (allow-all, empty domain,
+  bad action, misplaced wildcard, non-sole deny-all rejected;
+  normalize empty->deny-all), runtime restricted provision
+  applies default-deny to fake provider, invalid custom policy
+  refused at provision, no-applier provider fails closed.
+- admit TestCheckEgressFailClosed: machine/local denied, sprite
+  admitted, unrestricted unaffected.
+- go test ./fly/... ./admit/ ./policy/ PASS; skills:check clean;
+  frameworkgen -check OK; vet/gofmt clean.
+
+## Status
+
+G4-07 COMPLETE as resolution + admission fail-closed binding.
+EX-05 remains bounded-gap (honest) pending Machine binding + G6
+hosted proof.

@@ -23,14 +23,21 @@
 # removals; toolchain-image CLASS retired with its last entries; 7
 # pre-existing prompt80 DB-gated skips classified per g7_imp.md record).
 # Curated (A1): 428 skips (pgutil golden test DB gate).
+# Curated (G5-02): +4 broker DB-gated skips (G2-05-era rotation/KEK tests,
+# binding-gated like their class siblings) + 3 whole-package skips
+# (G3 generator cmds ship no test files; main-package behavior is
+# covered via policy package tests + composed gate runs).
 # Curated (A2): 45 skips + 2 whole-package skips (control-plane/agent-
 # product removals; 7 empty CLASSes retired with their last entries).
 #
-# CLASS (2): whole-package skip — package ships no test files. A new
+# CLASS (5): whole-package skip — package ships no test files. A new
 # entry here means new untested code (acknowledge explicitly); if the
 # package gains tests, its line goes stale and fails until removed.
 github.com/PithomLabs/miniapp-studio
+github.com/PithomLabs/miniapp-studio/cmd/frameworkgen
 github.com/PithomLabs/miniapp-studio/internal/schemaeval
+github.com/PithomLabs/miniapp-studio/policy/cmd/exregistry
+github.com/PithomLabs/miniapp-studio/policy/cmd/skillsgen
 
 # CLASS (1): SIGKILL-orphan regression — local-gate-only by design
 # (spawns and kills a real gate run; meaningless hermetically).
@@ -71,7 +78,7 @@ github.com/PithomLabs/miniapp-studio/testdb TestClosureProbe_CatchesEscapee
 github.com/PithomLabs/miniapp-studio/testdb TestProvisionFromTemplate_RefusesMissingTemplate
 
 
-# CLASS (35) [expect: no database binding (need local Docker gate or Neon binding)]
+# CLASS (39) [expect: no database binding (need local Docker gate or Neon binding)]
 github.com/PithomLabs/miniapp-studio/broker TestBrokerConcurrentMintRevokeStaysTyped
 github.com/PithomLabs/miniapp-studio/broker TestBrokerConsumeRefusals
 github.com/PithomLabs/miniapp-studio/broker TestBrokerEmitsReceipts
@@ -84,6 +91,10 @@ github.com/PithomLabs/miniapp-studio/broker TestBrokerRevokeBeforeConsumeRetires
 github.com/PithomLabs/miniapp-studio/broker TestBrokerRevokeDuringExchangeFailsMint
 github.com/PithomLabs/miniapp-studio/broker TestBrokerRowsHoldNoSecrets
 github.com/PithomLabs/miniapp-studio/broker TestBrokerStaleInvalidGrantKeepsReenrollment
+github.com/PithomLabs/miniapp-studio/broker TestBrokerKEKRotationDualRead
+github.com/PithomLabs/miniapp-studio/broker TestBrokerMintRefreshRotationPersists
+github.com/PithomLabs/miniapp-studio/broker TestBrokerReceiptAttributionAndFailures
+github.com/PithomLabs/miniapp-studio/broker TestBrokerRotationCASPins
 github.com/PithomLabs/miniapp-studio/broker TestBudgetAbsentIsUnbounded
 github.com/PithomLabs/miniapp-studio/broker TestBudgetCapPauses
 github.com/PithomLabs/miniapp-studio/broker TestBudgetNegativeRefusals

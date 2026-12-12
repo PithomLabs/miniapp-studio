@@ -1,3 +1,15 @@
+> **Alignment note (G5-06, 2026-12-11):** this document is the
+> Capability System design source. The normative v0.2.0 catalog is
+> `policy/catalog.json` (eight areas, surviving mechanisms only,
+> honest supported/deferred classification) bound by the EX
+> registry (`policy/exregistry.json`) and the framework manifest
+> (`framework-contract/v0.2.0.json`). Where older v2-era language
+> below conflicts with V3 §§25–27 or the generated catalog, the
+> canonical artifacts govern. Zero production Layer-2 provider
+> implementations exist at G4 closeout (catalog records the gap);
+> see `docs/architecture/api-v3-authoring.md` and
+> `docs/architecture/freeze-guidance.md`.
+
 Your observation is actually the larger product idea behind Capability: **AI coding agents should build business applications using existing framework capabilities, rather than repeatedly inventing infrastructure and lifecycle code for every Go application.**
 
 Think of Miniapp Studio as providing a reusable operating foundation for Go applications running on Fly.io and using Neon PostgreSQL.

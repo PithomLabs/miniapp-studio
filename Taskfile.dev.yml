@@ -181,6 +181,16 @@ tasks:
     cmds:
       - "{{.STUDIO}} dev test --db-only {{.CLI_ARGS}}"
 
+  test:scripts:
+    desc: "Repository script/meta-test suite (CI parity, countcheck, instruction drift) — hermetic, no database"
+    cmds:
+      - go test ./scripts/ -count=1
+
+  test:hermetic:
+    desc: "Bare root-module hermetic lane with skip-allowlist enforcement (scripts/ci/hermetic-gate.sh; CI parity)"
+    cmds:
+      - ./scripts/ci/hermetic-gate.sh
+
   test:focused:
     desc: "Fast feedback on selected packages (local Docker; PKGS='./grants/...' or -- --pkgs ...; empty selects the full gate). MINIAPPS_DIR auto-resolved (see test)."
     vars:

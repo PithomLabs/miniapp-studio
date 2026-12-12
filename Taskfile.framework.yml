@@ -19,6 +19,8 @@ tasks:
       - task sdk:offline
       - task sdk:test
       - task skills:check
+      - task dev:test:scripts
+      - task dev:test:hermetic
       - task runtime:test
       - task t1:test
       - task dev:test

@@ -258,6 +258,39 @@ func (c *LiveClient) DeleteMachine(ctx context.Context, app, id string) error {
 	return c.do(ctx, "delete-machine", http.MethodDelete, appPath(app, "/machines/"+id), nil, nil, nil)
 }
 
+// StartMachine starts one machine (docs-derived endpoint shape;
+// live proof remains NOT RUN in G4 — fakes prove semantics).
+func (c *LiveClient) StartMachine(ctx context.Context, app, id string, timeout time.Duration) (Machine, error) {
+	var zero Machine
+	var w wireMachine
+	if err := c.do(ctx, "start-machine", http.MethodPost, appPath(app, "/machines/"+id+"/start"), nil, map[string]any{}, &w); err != nil {
+		return zero, err
+	}
+	return w.machine(), nil
+}
+
+// StopMachine stops one machine within timeout (docs-derived;
+// the timeout is the sized kill bound from the G4-01 contract).
+func (c *LiveClient) StopMachine(ctx context.Context, app, id string, timeout time.Duration) (Machine, error) {
+	var zero Machine
+	var w wireMachine
+	body := map[string]any{"timeout": int(timeout.Seconds())}
+	if err := c.do(ctx, "stop-machine", http.MethodPost, appPath(app, "/machines/"+id+"/stop"), nil, body, &w); err != nil {
+		return zero, err
+	}
+	return w.machine(), nil
+}
+
+// RestartMachine restarts one machine (docs-derived shape).
+func (c *LiveClient) RestartMachine(ctx context.Context, app, id string, timeout time.Duration) (Machine, error) {
+	var zero Machine
+	var w wireMachine
+	if err := c.do(ctx, "restart-machine", http.MethodPost, appPath(app, "/machines/"+id+"/restart"), nil, map[string]any{}, &w); err != nil {
+		return zero, err
+	}
+	return w.machine(), nil
+}
+
 // WaitMachine blocks until the machine reaches the wanted
 // state (or the timeout lapses — surfaced ambiguous, since
 // the machine may reach it right after).

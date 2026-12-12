@@ -1,0 +1,49 @@
+# G4-06 drain/teardown/decommission — evidence v1
+
+Base: ea7048d (G4-05). Traceability: g4-traceability-v1.log §G4-06.
+
+## Delivered (deploy/teardown.go)
+
+Teardown(ctx, backend, appID, opts) executing the exact LC-8/LC-9
+order with ordered event trace:
+1. service-removed (RemoveService — intake/entry closed first)
+2. workload-torn-down (injected runtime hook, must be idempotent)
+3. machines-swept (optional fly.SweepOrphanMachines/zombie sweep)
+4. current-removed (link delete)
+5. release-deleted:<rel> per release tree (recursive file walk
+   via ListDir+DigestFile leaf detection, backend-agnostic)
+6. destruction-proven (RE-LIST proof: zero surviving files +
+   current link unresolvable; refusal names component
+   destruction-proof with survivors)
+7. receipt-retained (WriteReceipt operation=teardown, pre/post
+   states, digests only — no secret values exist in the shape)
+
+Partial failure returns completed trace + wrapped step error;
+every step is idempotent so re-running resumes to completion.
+Workspace (receipt retention) is required — teardown without
+audit record is refused up front.
+
+Ride-along fidelity fix: SpriteDouble.ListDir now returns
+immediate subdirectory names like real ls/ReadDir (previously
+files only), which the recursive walk depends on; a fixture bug
+in the first test draft (never actually deployed) was caught by
+the missing release-deleted event and fixed — no production
+change resulted from the fixture bug.
+
+## Tests (observed PASS)
+
+- TestTeardownHappyPathWithProofAndReceipt: full ordered trace,
+  VerifyRelease fails after teardown, machines swept empty,
+  teardown receipt retained with relID + destroyed post-state.
+- TestTeardownPartialFailureResumes: workload hook fails first
+  (partial trace, no proof claimed), resume completes + proves.
+- TestTeardownDestructionProofRefusesResidue: drop-first-Remove
+  wrapper leaves stray file -> destruction-proof refusal; resume
+  removes it and proves clean.
+- Full deploy + policy suites PASS; vet/gofmt clean.
+
+## Status
+
+G4-06 COMPLETE. EX-10 residual closed (guarantee detected,
+gap/follow_up removed, bindings to teardown tests); registry/
+skills/manifest regenerated. Hosted teardown proof remains G6.

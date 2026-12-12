@@ -1,0 +1,38 @@
+# G4-03 one-shot decision — evidence v1
+
+Base: 0a2a0ca (tracker fix atop 549268e G4-07). Owner Decision 2:
+evidence-first, default DEFER.
+
+## Evaluation (summary; full record in docs)
+
+docs/architecture/g4-03-oneshot-decision.md evaluates the five V3
+§10 kill-switch conditions against repository evidence:
+least-privilege management (NO — no scoped mgmt surface exists),
+real egress (NO — EX-05 Machine side unresolved), verified
+cleanup (NO at decision time — G4-06 follows, hosted absent),
+reliable identity (YES partial), no broad org tokens (true today,
+undemonstrated for a hypothetical executor), plus G6 hosted proof
+absent by G4 scope. No concrete v0.2.0 workload need identified;
+repo-wide grep confirms zero one-shot execution code exists to
+retire (only unrelated SDK signal once-mode).
+
+## Delivered
+
+- Decision record (above): DEFER/DISABLE in v0.2.0 with revisit
+  trigger (all five evidences + G6 hosted proof via Growth Gate).
+- Executable guard: WorkflowDecl.OneShot + checkOneShotDisabled
+  wired in CheckEx — any declaration fails admission closed with
+  rule oneshot/disabled and remediation. Isolated_task (G3-03,
+  Sprite-bound) unaffected.
+
+## Tests (observed PASS)
+
+- TestOneShotDisabled: declared → exactly one oneshot/disabled
+  finding; undeclared → clean.
+- Full admit suite PASS; vet/gofmt clean.
+
+## Status
+
+G4-03 COMPLETE via the documented-DEFER alternative. One-shot
+remains disabled by construction + admission guard until the
+revisit trigger is met in a future milestone.

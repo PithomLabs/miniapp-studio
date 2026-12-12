@@ -47,7 +47,7 @@ approvals — agents request, ceremonies grant.
 - **EX-02** (critical, typed): Every execution has explicit identity, application/tenant scope, and authorized capabilities; missing identity, scope, or grant is rejected and cross-application or cross-tenant access is denied.
   Remediation: Present the typed execution envelope (principal, tenant, grant) at the invocation boundary; forged or mismatched identity is refused before journal/dispatch.
 - **EX-05** (critical, bounded): No unauthorized network egress: egress is constrained by a named, target-specific enforcement point, or disabled; where no enforceable point exists, admission must fail closed.
-  Remediation: Until a target-specific egress boundary exists, do not admit workloads that require egress restriction as enforced; route through declared Capabilities/connectors only.
+  Remediation: Bind restricted workloads to Sprite targets (owned NetworkPolicy enforcement) — Machine/local restricted workloads are rejected at admission until a Machine egress binding exists. Never treat flags/docs/fakes as enforcement proof.
 - **EX-09** (critical, typed): Credential lifecycle is mediated: connector/broker/secret mediation is the only path by which workloads obtain provider credentials; runtimes hold scoped references only and never production connector credentials.
   Remediation: Mint per-send through the broker under an approved grant; consume exactly once; rotation is CAS-persisted and KEK-rotation capable. Never embed provider credentials in a Miniapp.
 <!-- generated:framework-bindings:end -->

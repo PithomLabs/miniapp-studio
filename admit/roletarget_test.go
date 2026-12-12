@@ -133,3 +133,52 @@ func TestRoleTargetPostAdmissionMutationDigest(t *testing.T) {
 		t.Fatal("fixture drift")
 	}
 }
+
+// TestCheckEgressFailClosed pins G4-07: egress-restricted Machine
+// (and local) workloads are rejected at admission because no
+// enforceable egress point exists there; Sprite binding is the
+// owned NetworkPolicy layer.
+func TestCheckEgressFailClosed(t *testing.T) {
+	mk := func(target string) Manifest {
+		return Manifest{ID: "x", Owner: "t", Workflows: []WorkflowDecl{
+			{ID: "w", Class: "B", Role: "2b", Target: target, EgressRestricted: true, Database: "neon"},
+		}}
+	}
+	for _, tc := range []struct {
+		target string
+		denied bool
+	}{
+		{"machine", true},
+		{"local", true},
+		{"sprite", false},
+	} {
+		fs := checkEgress(mk(tc.target))
+		denied := rulesOf(fs)["egress/machine-unresolved"]
+		if denied != tc.denied {
+			t.Errorf("target %s: denied=%v want %v (findings=%v)", tc.target, denied, tc.denied, fs)
+		}
+	}
+	// Unrestricted workloads unaffected on any target.
+	m := Manifest{ID: "x", Owner: "t", Workflows: []WorkflowDecl{
+		{ID: "w", Class: "B", Role: "2b", Target: "machine", Database: "neon"},
+	}}
+	if fs := checkEgress(m); len(fs) != 0 {
+		t.Fatalf("unrestricted machine workflow flagged: %v", fs)
+	}
+}
+
+// TestOneShotDisabled pins the G4-03 kill-switch DEFER: declaring
+// one-shot execution fails admission closed; absence is unaffected.
+func TestOneShotDisabled(t *testing.T) {
+	m := Manifest{ID: "x", Owner: "t", Workflows: []WorkflowDecl{
+		{ID: "w", Class: "B", Role: "2b", Target: "machine", OneShot: true, Database: "neon"},
+	}}
+	fs := checkOneShotDisabled(m)
+	if len(fs) != 1 || fs[0].Rule != "oneshot/disabled" {
+		t.Fatalf("one-shot findings = %v, want one oneshot/disabled", fs)
+	}
+	m.Workflows[0].OneShot = false
+	if fs := checkOneShotDisabled(m); len(fs) != 0 {
+		t.Fatalf("non-one-shot workflow flagged: %v", fs)
+	}
+}

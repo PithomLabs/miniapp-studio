@@ -2,7 +2,7 @@
   "schema": 1,
   "kind": "release-contract-candidate",
   "release": "v0.2.0-candidate",
-  "source_commit": "5acab079224599a1918c20426d648cc1bff3b304",
+  "source_commit": "483f3533b64964590b1590576b3edabe010050d6",
   "modules": [
     {
       "path": "github.com/PithomLabs/miniapp-studio",
@@ -101,10 +101,10 @@
   "digests": {
     "catalog": "sha256:0736ae8730acc5ff289f6701769900cf60ff6ac06745764049675077e56992a3",
     "conformance": "sha256:7b23d9f6be786b7e5a471ad90976a9418fe57e6a4a4e9bbce742e0f6a435de98",
-    "ex_registry": "sha256:b645d9716a747d1e1387f974aa3d936d9575f474d0784454fd0322cfa1c7ad42",
-    "framework_taskfile": "sha256:fe881fc348d750b69a0f9fcd5e0f0dcc716fce80a434ba89a7991fb9dd3b2c76",
+    "ex_registry": "sha256:70925527926ebb1b601dabf63ce0f5db359b5f9e486575bf9a3d42e08bffc4b2",
+    "framework_taskfile": "sha256:d808cf4f2b8e9818716a613ff048ae3c57b48ca0469b850f1cd3a9296ba64698",
     "policy_exports": "sha256:53b3ca0f1c90e471c268e3094818dd67cc29db783a166de3c9f6e88506507d8a",
-    "traceability": "sha256:f9d035820a1ac4b0c081853294fa4d9e261c8bb5219dff00a693dbd143ca0a85"
+    "traceability": "sha256:3531404deb2071f11050c19346be998064e2430228791904687f87f9b6a07482"
   },
   "skill_digests": {
     "intent.clarify": "30dda4472255a7810b59b441c7d236309f96c222ce7f1664fc6a879ad88c6403",
@@ -113,14 +113,14 @@
     "miniapp.implement.command": "fc43a47d7fcbdcb36761930ea5ae37c5ac4ba4c9822daf208efd2b04be75c866",
     "miniapp.implement.query": "121f08e658a43579efc4393a713250aed5ab9bef2275c2ad3fce2ed4a683f18c",
     "miniapp.scaffold": "af712d9fabe75a1fa3b5325df9ee6165b8837a7bfc53bca4aa5f8b90ae32145a",
-    "miniapp.security.prepare": "613f00e187e59f3ef32de00836cd43cbfc98bad3c6857cddda52bce5bcc47586",
+    "miniapp.security.prepare": "bd331de689492c7128e847ed3829aed1a2087352718500e4f321bf81be097d02",
     "miniapp.test.author": "34e5d750049b586cc425f93722350c76a9a8597750bad0b67d658d9d5f5c264b",
-    "miniapp.test.diagnose": "cebffb1e90b19797d9032cf0350f67b7c542b5f7a0fe222bdd2231f2e11accd7",
+    "miniapp.test.diagnose": "30df855b0648f713ecb76ff246f44087782de37f1f3570efa485ee22be88d833",
     "plan.draft": "87bd9cc8639b52f8fa0da196325540f1d51d932aef26eaf40e04aae0f5dea1fe",
     "plan.explain": "53eca68eb11537ac130027368836e0a97dbdc1f762de6c2bcf3d06cd66c81550",
     "repo.investigate": "9877cdba9456d8133d7c05b4e178a98a58479d240eec8b77abab440f32d61f75",
-    "skills-author": "a057ca00b33bb4a59ae6590c106f7bdd0fc0f80cf9f56eacb7f816f2e5316372",
-    "studio-agent-worker": "66d6f940ac2b215f8c9b30049c625610b84eab989b83174d1f263235c8e0985d"
+    "skills-author": "6ce854a0b8a914c0fc13245bf696b97b1923f402a199ad79aee0e99c4e62ddb9",
+    "studio-agent-worker": "6c7ab6880e37895f1f24bbe3a9161d0f7faff6afda3f2c099e42ec70128e46e4"
   },
   "required_checks": [
     "dev:check",
@@ -131,6 +131,8 @@
     "sdk:test",
     "skills:check",
     "framework:manifest",
+    "dev:test:scripts",
+    "dev:test:hermetic",
     "runtime:test",
     "t1:test",
     "dev:test",
@@ -158,5 +160,5 @@
     "build_record": "admit.BuildRecord (G3-05)",
     "tightening": "admit.ClassifyTightening (G3-05)"
   },
-  "digest": "sha256:e89cf696435ad8e9a7cff59ed52c42d28d87bbaa52dcff57c0ac92c7342c09d0"
+  "digest": "sha256:cf129402dc92e7fe3727c714c29fa0e83df5d1458a2863195e62775af2b2f408"
 }

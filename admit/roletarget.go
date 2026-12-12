@@ -147,6 +147,55 @@ func checkRoleSourceImports(m Manifest, srcDir string, files []string) []Finding
 	return out
 }
 
+// checkEgress enforces the G4-07 egress resolution at admission:
+// an egress-restricted workload may only bind to a target with a
+// real enforcement point. Sprites have one (owned NetworkPolicy
+// validation + default-deny, fly/egress.go — hosted proof NOT RUN,
+// G6). Machines and local have none today: restricted workloads
+// are REJECTED (fail-closed per V3 GAP-4 addendum), never silently
+// admitted. EX-05 remains bounded-gap until a Machine binding
+// exists.
+func checkEgress(m Manifest) []Finding {
+	var out []Finding
+	for i := range m.Workflows {
+		w := &m.Workflows[i]
+		if !w.EgressRestricted {
+			continue
+		}
+		switch w.Target {
+		case TargetSprite:
+			// Bound: owned-layer NetworkPolicy enforcement.
+		case TargetMachine, TargetLocal:
+			out = append(out, Finding{File: "miniapp.json", Rule: "egress/machine-unresolved",
+				Message: fmt.Sprintf("workflow %q requires egress restriction on target %q, which has no enforceable egress point (EX-05/G4-07)", w.ID, w.Target),
+				Fix:     "bind to sprite target (NetworkPolicy enforcement) or drop the restriction claim; Machine egress binding does not exist yet and restricted workloads stay disabled"})
+		case "":
+			// Missing target is reported by checkRoleTarget; do not double-report.
+		default:
+			// Unknown target reported by checkRoleTarget.
+		}
+	}
+	return out
+}
+
+// checkOneShotDisabled enforces the G4-03 kill-switch DEFER:
+// one-shot execution is disabled in v0.2.0 until the V3 §10
+// security evidence (least-privilege management, real egress,
+// verified cleanup, reliable identity, no broad org tokens) plus
+// G6 hosted proof exist. Any declaration fails admission closed.
+func checkOneShotDisabled(m Manifest) []Finding {
+	var out []Finding
+	for i := range m.Workflows {
+		w := &m.Workflows[i]
+		if w.OneShot {
+			out = append(out, Finding{File: "miniapp.json", Rule: "oneshot/disabled",
+				Message: fmt.Sprintf("workflow %q declares one-shot execution, which is DEFERRED/DISABLED in v0.2.0 (G4-03 kill-switch)", w.ID),
+				Fix:     "remove one_shot and bind to a persistent sprite/machine target; revisit only via Growth Gate with the five V3 §10 evidences + G6 hosted proof"})
+		}
+	}
+	return out
+}
+
 func checkRoleTarget(m Manifest) []Finding {
 	var out []Finding
 	for i := range m.Workflows {

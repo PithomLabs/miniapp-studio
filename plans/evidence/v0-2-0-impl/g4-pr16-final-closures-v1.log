@@ -1,0 +1,62 @@
+# Prompt33 final closures (P1-a/P1-c/P1-d) — evidence v1
+
+Base: 9cbeca3 (Prompt34 commission). Trigger: owner assessment
+of Prompt34 review (APPROVE not accepted): both-empty target
+accepted; production commit-boundary fencing unproven;
+removal-failure tests missing. Constraints: monotonic epochs
+(no ABA), serialized atomic transition, typed not-found,
+teardown propagation.
+
+## P1-a — target vocabulary (45e20f0)
+Root cause: equality-only check accepted both-empty pair.
+Fix: validDeployTarget {sprite,machine,local} exact-match on
+BOTH stored and expected sides before equality; empty/
+whitespace/miscased/unknown refused by component; Deploy
+refuses invalid record targets before writes. Tests:
+both-empty, want-empty, stored-whitespace, unknown both
+sides, miscased want — all refused.
+
+## P1-d — production fencing (8353561)
+Root cause: gate was arrival-only + optional; epoch check and
+switch were not atomic; production switch paths never
+validated tokens at commit.
+Fix: CallbackGate epochs monotonic, never restored (rollback
+mints fresh epoch — ABA-safe); single-use Admit/Commit tokens
+validated at the consequential boundary. Rollout/Rollback
+capture epoch at entry; switchWithGate re-validates INSIDE a
+serialized transition lock (transMu) covering check, switch,
+swap, verify, restore — stale rollout fenced before any
+switch/swap. Gate mandatory in Rollout, Rollback AND plain
+Deploy (first-deploy activation gated; nil refused before
+writes). Drain-timeout: outstanding tokens -> fence via epoch
+switch (inflight-fenced); naked inflight with no tokens ->
+fail closed unswitched. Swap/verify failure restores gate+
+link verified or returns errDeploymentUnhealthy fenced.
+Deterministic barrier tests (channels, no sleeps): concurrent
+stale rollout fenced at switch after winner completes;
+swap-parked serialized interleave resolves to exactly one
+live release with gate/link agreement; nil-gate Deploy and
+Rollback refused with nothing activated.
+
+## P1-c — removal-failure proofs (c1da372, over 9cb3659 code)
+Injected exact-path removal failures: file removal and
+empty-directory removal each abort teardown with step error
+and produce NEITHER destruction-proven NOR a receipt
+(ListReceipts asserted empty). Complements listing-failure
+legs from P1-c.
+
+## Gates (observed this session)
+- Focused suites per phase: deploy PASS (all legs incl. new
+  race/removal/vocabulary tests).
+- task framework:check (once, final tree): EXIT 0 — manifest
+  OK, policy gates passed, kernel 203/54/7, sdk 29/0/0,
+  runtime 63/262/6, t1 217/22/0, P7 249/0/3 (transcript
+  localgate-20261212T034943Z-p2929693), PG18 -race green;
+  container inventory EMPTY.
+
+## Status
+P1-a/P1-c/P1-d closures landed; pending narrow independent
+re-review (prompt36). Verdict remains PASS WITH
+REMEDIATIONS until that APPROVE. PR #16 remote head unchanged
+(1aed13e); remediation commits local only. No push/PR-update/
+merge/G6/hosted ops. Preserved dirt untouched.
