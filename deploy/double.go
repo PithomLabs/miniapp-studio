@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io/fs"
 	"path"
 	"sort"
 	"strings"
@@ -85,7 +86,7 @@ func (d *SpriteDouble) ReadFile(_ context.Context, path string) ([]byte, error) 
 	}
 	raw, ok := d.Files[d.resolve(path)]
 	if !ok {
-		return nil, fmt.Errorf("double: no such file %s", path)
+		return nil, fmt.Errorf("double: no such file %s: %w", path, fs.ErrNotExist)
 	}
 	// Test-double fidelity: production backends bound reads (local
 	// streams with a cap; sprite bounds at Exec capture).
@@ -101,7 +102,7 @@ func (d *SpriteDouble) DigestFile(_ context.Context, path string) (string, error
 	d.record("digest", path)
 	raw, ok := d.Files[d.resolve(path)]
 	if !ok {
-		return "", fmt.Errorf("double: no such file %s", path)
+		return "", fmt.Errorf("double: no such file %s: %w", path, fs.ErrNotExist)
 	}
 	if d.Faults["digest"] {
 		return strings.Repeat("0", 64), nil
@@ -124,7 +125,7 @@ func (d *SpriteDouble) ReadLink(_ context.Context, link string) (string, error) 
 	d.record("readlink", link)
 	t, ok := d.Links[link]
 	if !ok {
-		return "", fmt.Errorf("double: no such link %s", link)
+		return "", fmt.Errorf("double: no such link %s: %w", link, fs.ErrNotExist)
 	}
 	return t, nil
 }

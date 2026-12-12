@@ -149,3 +149,79 @@ func TestRolloutInflightFence(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// --- P1-b (PR16): current-state read failures must fail closed,
+// never masquerade as a first deployment.
+
+type errLinkBackend struct {
+	*SpriteDouble
+	linkErr error
+}
+
+func (b *errLinkBackend) ReadLink(ctx context.Context, link string) (string, error) {
+	if b.linkErr != nil {
+		return "", b.linkErr
+	}
+	return b.SpriteDouble.ReadLink(ctx, link)
+}
+
+func TestRolloutFailsClosedOnCurrentReadErrors(t *testing.T) {
+	ctx := context.Background()
+	// (a) Generic ReadLink failure after a valid v1 deployment:
+	// rollout must refuse before any write/switch.
+	{
+		inner := NewSpriteDouble()
+		b1, r1, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
+		if err := Deploy(ctx, inner, b1, r1, serve); err != nil {
+			t.Fatal(err)
+		}
+		wrapped := &errLinkBackend{SpriteDouble: inner, linkErr: errors.New("permission denied (injected)")}
+		b2, r2, _ := rolloutFixture(t, wrapped, "v2", `{"app":{"v":2}}`, 2)
+		_, err := Rollout(ctx, wrapped, b2, r2, serve, RolloutOptions{DrainBound: time.Second, Gate: &CallbackGate{}})
+		if err == nil || !strings.Contains(err.Error(), "read current link") {
+			t.Fatalf("generic ReadLink failure not surfaced: %v", err)
+		}
+		if tgt, _ := inner.ReadLink(ctx, currentLinkPath(inner, "app-1")); tgt != "releases/"+r1.RelID {
+			t.Fatalf("current link moved after refused rollout: %q", tgt)
+		}
+	}
+	// (b) Dangling link: link exists, record file gone = corrupt.
+	{
+		inner := NewSpriteDouble()
+		b1, r1, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
+		if err := Deploy(ctx, inner, b1, r1, serve); err != nil {
+			t.Fatal(err)
+		}
+		delete(inner.Files, releaseDir(inner, r1.RelID)+"/"+releaseFile)
+		b2, r2, _ := rolloutFixture(t, inner, "v2", `{"app":{"v":2}}`, 2)
+		if _, err := Rollout(ctx, inner, b2, r2, serve, RolloutOptions{DrainBound: time.Second, Gate: &CallbackGate{}}); err == nil {
+			t.Fatal("dangling-link rollout accepted (must fail closed)")
+		}
+	}
+	// (c) Malformed release record.
+	{
+		inner := NewSpriteDouble()
+		b1, r1, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
+		if err := Deploy(ctx, inner, b1, r1, serve); err != nil {
+			t.Fatal(err)
+		}
+		inner.Files[releaseDir(inner, r1.RelID)+"/"+releaseFile] = []byte("not json")
+		b2, r2, _ := rolloutFixture(t, inner, "v2", `{"app":{"v":2}}`, 2)
+		if _, err := Rollout(ctx, inner, b2, r2, serve, RolloutOptions{DrainBound: time.Second, Gate: &CallbackGate{}}); err == nil {
+			t.Fatal("malformed current record accepted")
+		}
+	}
+	// (d) Positively absent current release: first rollout proceeds
+	// (no compat gate, no prev) — the ONLY nil-prev path.
+	{
+		inner := NewSpriteDouble()
+		b2, r2, serve := rolloutFixture(t, inner, "v1", `{"app":{}}`, 1)
+		events, err := Rollout(ctx, inner, b2, r2, serve, RolloutOptions{DrainBound: time.Second, Gate: &CallbackGate{}})
+		if err != nil {
+			t.Fatalf("first-deploy rollout failed: %v (events=%v)", err, events)
+		}
+		if strings.Contains(strings.Join(events, ","), "compat-ok") {
+			t.Fatalf("first deploy ran compat gate without prev: %v", events)
+		}
+	}
+}

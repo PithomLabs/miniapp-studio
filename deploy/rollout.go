@@ -12,7 +12,9 @@ package deploy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"path"
 	"sync"
 	"time"
@@ -76,16 +78,23 @@ func checkCompat(prev, next DeployRecord) error {
 
 // readCurrentRecord reads the live release.json through the
 // current link (nil, nil when nothing deployed yet).
+// readCurrentRecord distinguishes POSITIVELY ESTABLISHED absence
+// (typed fs.ErrNotExist from the backend — first deploy) from
+// every other failure (P1-b): a missing link is absence only when
+// the backend says not-found; once the link exists, an unreadable
+// or malformed record is corrupt state and fails closed, never a
+// silent "first deploy" that would bypass compat/rollback checks.
 func readCurrentRecord(ctx context.Context, b Releaser, appID string) (*DeployRecord, error) {
 	link := currentLinkPath(b, appID)
-	target, err := b.ReadLink(ctx, link)
-	if err != nil {
-		return nil, nil // nothing deployed yet: first deploy has no prev
+	if _, err := b.ReadLink(ctx, link); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil // positively no current release: first deploy
+		}
+		return nil, fmt.Errorf("rollout: read current link: %w", err)
 	}
-	_ = target
 	raw, err := b.ReadFile(ctx, path.Join(link, releaseFile))
 	if err != nil {
-		return nil, nil
+		return nil, fmt.Errorf("rollout: read current release record (link exists; unreadable record is corrupt state, not first deploy): %w", err)
 	}
 	var rec DeployRecord
 	if err := decodeRecord(raw, &rec); err != nil {
