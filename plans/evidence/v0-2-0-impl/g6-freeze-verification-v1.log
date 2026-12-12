@@ -26,12 +26,12 @@ Frozen RC identity (per g6-rc-identity-v1.log):
 
 Runbook: plans/prompt82/g6-hosted-runbook.md. Expected
 transcripts in plans/evidence/v0-2-0-impl/hosted/:
-- neon-01-dbcheck.log      (kernel:db:check)        PENDING
-- neon-02-devtestneon.log  (dev:test:neon)          PENDING
-- neon-03-kernelt2.log     (kernel:test:db)         PENDING
-- neon-04-decision1.log    (live:decision1)         PENDING
-- fly-01-od5prove.log      (live:od5:prove + proof) PENDING
-- fly-02-spritesmoke.log   (dev:sprite-smoke)       PENDING
+- neon-01-dbcheck.log      (kernel:db:check)        PASS (exit 0; env loaded from k18 bind file by designed cat pattern, value never printed)
+- neon-02-devtestneon.log  (dev:test:neon)          PASS (exit 0; after stale ./store/... pattern fix 5de88f9 + fresh local proof; testdb hosted suite green on Neon)
+- neon-03-kernelt2.log     (kernel:test:db)         FAIL-BLOCKED (all 53 failures = missing k18 scratch marker; owner one-time `task kernel:neon:stamp` prerequisite, see g6-hosted-results)
+- neon-04-decision1.log    (live:decision1)         NOT RUN (TEST_DATABASE_URL + NEON_* absent in agent session; no file mechanism exists — owner env preset required)
+- fly-01-od5prove.log      (live:od5:prove + proof) NOT RUN (FLY_API_TOKEN/FLY_ORG absent in agent session; clean pre-flight refusal, no live call)
+- fly-02-spritesmoke.log   (dev:sprite-smoke)       NOT RUN (no token file configured; interactive-terminal gate also applies — owner terminal only)
 Anything not in transcripts above remains NOT RUN. Machine
 egress enforcement remains unresolved (EX-05 bounded-gap);
 Sprite NetworkPolicy hosted result reported separately if
@@ -45,7 +45,15 @@ produced; one-shot excluded (DEFER).
 4. Freeze approval (this record + RC identity).
 5. Release go/no-go + tag (owner alone).
 
+## Hosted leg outcomes (filled 2026-12-12, see g6-hosted-results-v1.log)
+
+2 PASS (neon db:check, dev:test:neon), 1 FAIL-BLOCKED
+(kernel T2: scratch stamp prerequisite), 3 NOT RUN
+(decision1 env absent; Fly legs credential/terminal-gated).
+Transcripts secret-scanned clean (0 matches) before commit.
+
 ## Status
 
-G6-04 PREP COMPLETE except hosted evidence + owner signatures.
-No freeze claimed. No tag/release/hosted ops performed.
+G6-04 PREP COMPLETE except hosted evidence completion +
+owner signatures. No freeze claimed. No tag/release/hosted
+ops beyond the authorized Neon legs above.

@@ -1,0 +1,58 @@
+# G6 hosted acceptance results (owner-terminal legs, agent-executed)
+# Date: 2026-12-12. Credentials: presence-only checks; values
+# loaded only via designed bind-file cat pattern into task env,
+# never printed. All transcripts secret-scanned (0 matches).
+
+## Neon G6-02
+- neon-01-dbcheck.log: PASS (exit 0). KERNEL_PG18_TEST_URL
+  sourced from ~/.config/miniapp-studio/kernel-pg18-neon.dsn
+  via command substitution (designed pattern, dispatch.sh
+  precedent); value never printed.
+- neon-02-devtestneon.log: PASS (exit 0) on second attempt.
+  First attempt exposed two designed guards + one real defect:
+  (1) stale Docker proof -> refreshed via task dev:test
+  (249/0/3, one unrelated concurrency-drill flake observed
+  once, green on rerun); (2) REAL DEFECT: narrowNeonPkgs
+  still listed retired ./store/... -> setup failed before any
+  Neon test. Fixed at the owning component (5de88f9: drop
+  stale pattern; remaining -run names for retired suites are
+  harmless no-ops in cmd/studio). Rerun: testdb hosted suite
+  green on real Neon (39.5s).
+- neon-03-kernelt2.log: FAIL-BLOCKED (exit 201). All 53
+  failures share one designed refusal: bound branch lacks
+  kernel_test_scratch_identity marker. Prerequisite (owner,
+  one-time): export KERNEL_PG18_TEST_URL from k18 bind file +
+  KERNEL_SCRATCH_STAMP=<branch host from bind file>, then
+  `task kernel:neon:stamp`. Agent did NOT stamp (owner-
+  terminal-only mutation by design). Rerun kernel:test:db
+  after stamping. No code defect implicated.
+- neon-04-decision1: NOT RUN. TEST_DATABASE_URL/NEON_* absent
+  in agent session; no bind-file mechanism exists for these
+  tasks (env-preset only by design). Owner runs with preset
+  secure env; agent then verifies transcript.
+
+## Fly G6-03
+- fly-01-od5prove.log: NOT RUN (clean refusal: FLY_API_TOKEN
+  + FLY_ORG required, owner terminal only). No live call made.
+- fly-02-spritesmoke.log: NOT RUN (clean refusal: --token-file
+  / STUDIO_SPRITES_TOKEN_FILE unset; interactive-terminal +
+  typed-acknowledgment gates also apply by design).
+- Lifecycle depths beyond tooling: NOT RUN (residual, per
+  runbook honesty rule; no new orchestration built).
+- Sprite NetworkPolicy: NOT RUN (no live sprite exists in
+  this session to set/get policy on). Machine egress: still
+  admission-rejected by design (EX-05 bounded-gap).
+- One-shot: excluded (DEFER stands).
+
+## Secrets scan
+All hosted/*.log scanned for postgres:// credential URIs,
+password assignments, token patterns (ghp_/sk-/chat/AWS):
+0 matches in every file. Preflight endpoint/user identifiers
+printed by the tools themselves are not credentials.
+
+## Status
+2 Neon legs PASS, 1 FAIL-BLOCKED (stamp prerequisite),
+1 Neon NOT RUN (env), 2 Fly NOT RUN (env/terminal gates).
+Freeze record hosted sections updated accordingly. Awaiting
+owner stamp + env-preset legs + signatures. No freeze/tag/
+release claimed.

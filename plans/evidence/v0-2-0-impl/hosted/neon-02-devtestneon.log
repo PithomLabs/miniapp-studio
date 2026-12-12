@@ -1,0 +1,48 @@
+task: [dev:test:neon] go run ./cmd/studio dev test-neon --metadata-file $HOME/.config/miniapp-studio/dev-neon.json --dsn-file $HOME/.config/miniapp-studio/dev.dsn  
+preflight: db=neondb user=neondb_owner createdb=true endpoint=ep-green-wildflower-bb6akxjv.c-15.us-east-1.aws.neon.tech state=warm stale_run_dbs=1
+dev test-neon: Docker proof "/home/chaschel/Documents/go/worktrees/studio-v02-impl/plans/evidence/test-overhaul/localgate-20261212T112841Z-p3108157/proof.json" verified (head 7e8b97fbc3e2, fingerprint 7c01f098a452)
+dev test-neon: narrow suite -run TestRunDSN|TestLiveTLSVerifiedConnectionDB|TestLiveBranchBindingDB|TestLiveSuspendScopeDocuments|TestStudioLookupSetRepair|TestGatewayProvisionUnconfigured|TestGatewayCommandRoundTrip|TestProvisionFresh|TestProvisionRotationAndIdempotency|TestSOSNeonCompatDB|TestPromotionDryRunDB|TestPromotionRehearsalNeon (transcript: /home/chaschel/Documents/go/worktrees/studio-v02-impl/plans/evidence/test-overhaul/neon-20261212T112853Z.log)
+=== RUN   TestLiveTLSVerifiedConnectionDB
+2026/12/12 19:29:00 INFO migrate version=-1 phase=open elapsed_ms=2988 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:00 INFO migrate version=-1 phase=lock elapsed_ms=511 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:01 INFO migrate version=-1 phase=ensure_table elapsed_ms=815 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:02 INFO migrate version=-1 phase=unlock elapsed_ms=617 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:02 INFO migrate version=-1 phase=lock elapsed_ms=239 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:02 INFO migrate version=-1 phase=version elapsed_ms=580 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:04 INFO migrate version=1 phase=mark_dirty elapsed_ms=1219 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:04 INFO migrate version=1 phase=run elapsed_ms=267 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:05 INFO migrate version=1 phase=mark_clean elapsed_ms=1111 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:06 INFO migrate version=2 phase=mark_dirty elapsed_ms=1067 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:06 INFO migrate version=2 phase=run elapsed_ms=324 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:07 INFO migrate version=2 phase=mark_clean elapsed_ms=1057 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:09 INFO migrate version=3 phase=mark_dirty elapsed_ms=1093 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:09 INFO migrate version=3 phase=run elapsed_ms=311 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:10 INFO migrate version=3 phase=mark_clean elapsed_ms=1092 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:11 INFO migrate version=4 phase=mark_dirty elapsed_ms=989 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:11 INFO migrate version=4 phase=run elapsed_ms=252 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:12 INFO migrate version=4 phase=mark_clean elapsed_ms=1244 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:13 INFO migrate version=5 phase=mark_dirty elapsed_ms=1013 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:14 INFO migrate version=5 phase=run elapsed_ms=239 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:15 INFO migrate version=5 phase=mark_clean elapsed_ms=959 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:16 INFO migrate version=6 phase=mark_dirty elapsed_ms=988 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:16 INFO migrate version=6 phase=run elapsed_ms=240 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:17 INFO migrate version=6 phase=mark_clean elapsed_ms=1054 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:17 INFO migrate version=6 phase=unlock elapsed_ms=237 deadline_ms=60000 reusable=true class=ok
+2026/12/12 19:29:17 INFO migrate version=6 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok
+    live_proof_test.go:73: client TLS verified: version=304 cipher=1301 peer=CN=*.c-15.us-east-1.aws.neon.tech
+    live_proof_test.go:82: server-side view (diagnostic only behind proxies): ssl=false version="" cipher=""
+--- PASS: TestLiveTLSVerifiedConnectionDB (31.36s)
+=== RUN   TestLiveBranchBindingDB
+--- PASS: TestLiveBranchBindingDB (2.83s)
+=== RUN   TestLiveSuspendScopeDocuments
+--- PASS: TestLiveSuspendScopeDocuments (5.32s)
+=== RUN   TestRunDSNSingleton
+--- PASS: TestRunDSNSingleton (0.00s)
+=== RUN   TestRunDSNRejectsUnapprovedChild
+--- PASS: TestRunDSNRejectsUnapprovedChild (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/testdb	39.514s
+testing: warning: no tests to run
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/cmd/studio	0.016s [no tests to run]
+transcript: /home/chaschel/Documents/go/worktrees/studio-v02-impl/plans/evidence/test-overhaul/neon-20261212T112853Z.log (exit 0)

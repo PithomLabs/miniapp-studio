@@ -20,6 +20,14 @@ Preflight (presence only, prints names/status, never values):
 If a required variable/file is MISSING: stop that leg, report
 the missing NAMES to the agent. Do not paste values anywhere.
 
+0. (One-time prerequisite) If `kernel:test:db` refuses with
+   "lacks the k18 scratch marker", the bound branch was never
+   stamped: run `task kernel:neon:stamp` ONCE in your terminal
+   with KERNEL_PG18_TEST_URL exported from the k18 bind file
+   and KERNEL_SCRATCH_STAMP set to that branch's host (both
+   from your bind file; proves you inspected the target).
+   Stamp is owner-terminal-only by design; do not stamp any
+   shared/production database.
 1. task kernel:db:check
    Expects: exit 0 (binding verified PG18). Env: KERNEL_PG18_TEST_URL preset in your secure environment.
 2. task dev:test:neon

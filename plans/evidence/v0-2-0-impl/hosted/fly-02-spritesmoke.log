@@ -1,0 +1,4 @@
+task: [dev:sprite-smoke] go run ./cmd/studio dev sprite-smoke 
+studio: dev sprite-smoke: set --token-file or STUDIO_SPRITES_TOKEN_FILE (0600, from sprite login in an owner terminal)
+exit status 1
+task: Failed to run task "dev:sprite-smoke": exit status 1
