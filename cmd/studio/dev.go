@@ -37,7 +37,7 @@ import (
 
 func runDev(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: studio dev <bind|setup|doctor|reset|test|fingerprint|diag-roles|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|sprite-smoke> [flags]")
+		return fmt.Errorf("usage: studio dev <bind|setup|doctor|reset|test|fingerprint|diag-roles|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|sprite-smoke|hosted-neon> [flags]")
 	}
 	switch args[0] {
 	case "bind":
@@ -72,10 +72,12 @@ func runDev(args []string) error {
 		return runDevBrokerRevoke(args[1:], os.Stdout)
 	case "broker-leases":
 		return runDevBrokerLeases(args[1:], os.Stdout)
+	case "hosted-neon":
+		return runDevHostedNeon(args[1:], os.Stdin, os.Stdout)
 	case "sprite-smoke":
 		return runDevSpriteSmoke(args[1:], os.Stdout)
 	default:
-		return fmt.Errorf("unknown dev command %q (want bind|setup|doctor|reset|test|fingerprint|diag-roles|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|sprite-smoke)", args[0])
+		return fmt.Errorf("unknown dev command %q (want bind|setup|doctor|reset|test|fingerprint|diag-roles|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|sprite-smoke|hosted-neon)", args[0])
 	}
 }
 

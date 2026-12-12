@@ -60,26 +60,39 @@ check "$keys" "NEON_BRANCH_ID NEON_BRANCH_NAME NEON_BRANCH_PROTECTED NEON_ENDPOI
 grep -q FAKEPASS "$TMP/loader.out" && check "leaked" "clean" "loader stdout secret-free" || echo "ok: loader stdout secret-free"
 grep -q "FAKEPASS2" "$TMP/env.out" && echo "ok: env file carries DSN password (in-file only)" || { echo "FAIL: DSN password missing from env file"; fail=1; }
 
-# --- attestation mismatch: abort before any leg ---
-printf 'wrong-host\n' > "$TMP/in-mismatch"
-run_script "$TMP/in-mismatch"; code=$?
-check "$code" "3" "mismatch exit 3"
-check "$(test -f "$STUB_LOG" && wc -l < "$STUB_LOG" || echo 0)" "0" "mismatch: no task calls"
+# --- stubbed neon CLI (projects/branches/connection-string) ---
+cat > "$TMP/bin/neon" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  *"projects list"*) echo '[{"id":"proj-1","name":"miniapp-studio"}]' ;;
+  *"branches list"*) echo '[{"id":"br-prod","name":"production","protected":true},{"id":"br-scratch","name":"kernel-pg18-test","protected":false,"endpoint_host":"ep-fake-host.example"}]' ;;
+  *"connection-string"*) printf 'postgres://user:FAKEPASS@ep-fake-host.example:5432/neondb?sslmode=verify-full\n' ;;
+  *) echo "stub-neon: unexpected args: $*" >&2; exit 9 ;;
+esac
+EOF
+chmod +x "$TMP/bin/neon"
+export GOPROXY=off
 
-# --- attestation EOF: abort ---
+# --- confirm declined: abort before any leg ---
+printf '2\nn\n' > "$TMP/in-decline"
+run_script "$TMP/in-decline"; code=$?
+check "$code" "3" "decline exit 3"
+check "$(test -f "$STUB_LOG" && wc -l < "$STUB_LOG" || echo 0)" "0" "decline: no task calls"
+
+# --- EOF at branch prompt: abort ---
 run_script /dev/null; code=$?
 check "$code" "3" "EOF exit 3"
 
-# --- attestation match: full sequence against stub ---
-printf 'ep-fake-host.example\n' > "$TMP/in-match"
-run_script "$TMP/in-match"; code=$?
-check "$code" "0" "match exit 0"
+# --- ineligible pick refreshes, then eligible pick + confirm ---
+printf '1\n2\ny\n' > "$TMP/in-refresh"
+run_script "$TMP/in-refresh"; code=$?
+check "$code" "0" "refresh-then-match exit 0"
 calls="$(grep -o 'task [a-z0-9:]*' "$STUB_LOG" | tr '\n' ' ')"
 check "$calls" "task kernel:neon:stamp task kernel:db:check task kernel:test:db task live:decision1 " "leg order stamp,dbcheck,t2,decision1"
 logs="$(ls "$TMP/ev" | wc -l)"
 check "$logs" "4" "four transcripts created"
-if grep -rq "FAKEPASS" "$TMP/ev"; then echo "FAIL: secret leaked into transcripts"; fail=1; else echo "ok: transcripts secret-free"; fi
-left="$(ls "$TMP" | grep -c '^g6-neon-env' || true)"
-check "$left" "0" "temp env file cleaned up"
+if grep -rq "FAKEPASS" "$TMP/ev" "$TMP/out.log"; then echo "FAIL: secret leaked into transcripts/output"; fail=1; else echo "ok: transcripts+output secret-free"; fi
+left="$(ls "$TMP" | grep -c '^g6-' || true)"
+check "$left" "0" "temp files cleaned up"
 
 [ "$fail" = 0 ] && echo "hosted-neon fixture tests: ALL PASS" || { echo "hosted-neon fixture tests: FAILURES"; exit 1; }

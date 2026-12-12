@@ -1,31 +1,34 @@
 #!/usr/bin/env bash
 # G6 hosted Neon acceptance — ONE consolidated owner invocation:
 #   task g6:hosted-neon
-# Zero-CLI contract (AGENTS_ZERO_CLI.md): this script loads the
-# owner's EXISTING bind files in-shell (values never printed,
-# never logged, never committed), requires the owner's explicit
-# typed attestation of the scratch branch host before stamping,
-# runs the existing taskfile legs, self-captures versioned
-# secret-scanned transcripts, and prints only leg outcomes +
-# transcript paths. No xtrace anywhere near credentials.
+# Zero-CLI contract (AGENTS_ZERO_CLI.md): the owner selects a
+# branch by NUMBER inside `studio dev hosted-neon` (picker over
+# the authenticated Neon CLI, reusing dev-bind mechanisms) and
+# confirms the displayed identity — no hostname/ID/DSN typing,
+# no shell sequences. This script then runs the existing tasks
+# (stamp -> db:check -> T2 -> decision1) with env assembled from
+# the picker's selection + streamed DSN via the allowlisted
+# loader, self-capturing secret-scanned transcripts. Values are
+# never printed; no xtrace anywhere near credentials.
 set -u
 umask 077
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 BIND_DIR="${G6_BIND_DIR:-$HOME/.config/miniapp-studio}"
-K18_FILE="$BIND_DIR/kernel-pg18-neon.dsn"
-META_FILE="$BIND_DIR/dev-neon.json"
-DEV_DSN_FILE="$BIND_DIR/dev.dsn"
 EVDIR="${G6_EVIDENCE_DIR:-$ROOT/plans/evidence/v0-2-0-impl/hosted}"
 RC_SOURCE="534732af71ef91af6109c24050e406c36790b837"
 RC_MANIFEST_DIGEST="sha256:74bbade63feeb0d565f8e7aaa6e06d2d495a209da2f15e3208e0d0455895064f"
 
 ENVFILE=""
-cleanup_env() {
+DSNFILE=""
+SELFILE=""
+cleanup_temps() {
   [ -n "$ENVFILE" ] && rm -f "$ENVFILE"
+  [ -n "$DSNFILE" ] && rm -f "$DSNFILE"
+  [ -n "$SELFILE" ] && rm -f "$SELFILE"
 }
-trap cleanup_env EXIT
-trap 'cleanup_env; exit 130' INT TERM
+trap cleanup_temps EXIT
+trap 'cleanup_temps; exit 130' INT TERM
 
 mkdir -p "$EVDIR"
 
@@ -71,47 +74,39 @@ run_leg() { # $1 name, $2 stem, rest = command
   return "$code"
 }
 
-# --- Presence preflight (names only) ---
-missing=0
-for f in "$K18_FILE" "$META_FILE" "$DEV_DSN_FILE"; do
-  [ -f "$f" ] || { echo "preflight: missing bind file: $(basename "$f")"; missing=1; }
-done
-[ "$missing" -eq 0 ] || { echo "hosted-neon: preflight failed (bind files missing; see names above)"; exit 2; }
-
-# --- Load kernel DSN in-shell (never printed) + attestation ---
-KERNEL_PG18_TEST_URL="$(cat "$K18_FILE")"
-export KERNEL_PG18_TEST_URL
-BRANCH_HOST="$(printf '%s' "$KERNEL_PG18_TEST_URL" | sed -E 's|.*://[^@]*@||; s|/.*||; s|:.*||')"
-if [ -z "$BRANCH_HOST" ]; then
-  echo "hosted-neon: could not derive branch host from bind file (refusing)"
-  exit 2
-fi
-printf 'Scratch branch host: %s\n' "$BRANCH_HOST"
-printf 'Type the host exactly to attest this is the dedicated kernel-test scratch branch: '
-CONFIRM=""
-IFS= read -r CONFIRM || { echo "hosted-neon: attestation aborted (EOF/interrupt; nothing stamped)"; exit 3; }
-if [ "$CONFIRM" != "$BRANCH_HOST" ]; then
-  echo "hosted-neon: attestation mismatch (nothing was stamped or run)"
+# --- Picker: interactive selection over the authenticated Neon
+# CLI (identity + DSN fetched by the studio binary itself; the
+# DSN streams to a 0600 temp file and is never printed here).
+command -v neon >/dev/null 2>&1 || { echo "hosted-neon: neon CLI not on PATH (owner terminal setup; see runbook)"; exit 2; }
+DSNFILE="$(mktemp -u "${TMPDIR:-/tmp}/g6-dsn.XXXXXX")"
+SELFILE="$(mktemp -u "${TMPDIR:-/tmp}/g6-selection.XXXXXX")"
+echo "== Neon branch selection (choose by number; protected/production branches are ineligible) =="
+if ! (cd "$ROOT" && go run ./cmd/studio dev hosted-neon --selection-out "$SELFILE" --dsn-out "$DSNFILE"); then
+  echo "hosted-neon: picker aborted (no attestation/selection; nothing stamped or run)"
   exit 3
 fi
-echo "attestation recorded (typed value not logged)"
-export KERNEL_SCRATCH_STAMP="$CONFIRM"
+KERNEL_PG18_TEST_URL="$(cat "$DSNFILE")"
+export KERNEL_PG18_TEST_URL
+KERNEL_SCRATCH_STAMP="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["endpoint_hosts"][0])' "$SELFILE")"
+export KERNEL_SCRATCH_STAMP
+echo "attestation: owner-confirmed selection (typed confirmation inside picker; value not logged)"
 
 # --- Legs (existing tasks only) ---
 run_leg "kernel:neon:stamp" "neon-00-stamp" task kernel:neon:stamp
 run_leg "kernel:db:check" "neon-01-dbcheck" task kernel:db:check
 run_leg "kernel:test:db" "neon-03-kernelt2-rerun" task kernel:test:db
 
-# decision1: allowlisted env assembly from bind files, sourced
-# silently, temp file removed on every exit path (trap above).
+# decision1: allowlisted env assembly from the picker's
+# selection record + streamed DSN temp file (0600, sourced
+# silently, deleted by trap on every exit path).
 ENVFILE="$(mktemp "${TMPDIR:-/tmp}/g6-neon-env.XXXXXX")"
-if python3 "$ROOT/scripts/g6/neon-env-loader.py" --metadata "$META_FILE" --dsn "$DEV_DSN_FILE" --out "$ENVFILE"; then
+if python3 "$ROOT/scripts/g6/neon-env-loader.py" --metadata "$SELFILE" --dsn "$DSNFILE" --out "$ENVFILE"; then
   set -a
   . "$ENVFILE"
   set +a
   run_leg "live:decision1" "neon-04-decision1" task live:decision1
 else
-  echo "leg live:decision1: NOT RUN (env loader refused; see names above)"
+  echo "leg live:decision1: NOT RUN (env loader refused; see names in loader output)"
   FAILURES=$((FAILURES + 1))
 fi
 
