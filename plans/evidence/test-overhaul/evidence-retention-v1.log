@@ -1,0 +1,99 @@
+TARGET-SHA: ec9793f6cd80ba0b86c651037a2a9cac7eeede (worktree HEAD at archival; per-run source SHAs in manifest)
+DATE-UTC: 2026-12-12
+DECISION: test-overhaul raw transcript retention (owner-approved)
+STATUS: EXECUTED (copy #1 verified; copy #2 backup PENDING owner destination)
+
+DECISION
+--------
+Raw `go-test.jsonl` transcripts are archived OUTSIDE the Git tree.
+Compact `proof.json` records, P7 reports, test matrix, summaries and
+hosted Neon transcripts REMAIN in Git, append-only and untouched.
+This is an explicit, scoped exception to the append-only rule for raw
+transcript streams only (AGENTS_TODO.md §1/§2.1, bullet added same
+commit). Green-claim citation contract unchanged: claims cite
+transcript ID counts or link proof.json; the manifest preserves the
+transcript-ID -> proof.json -> archive association.
+
+RATIONALE
+---------
+162 tracked go-test.jsonl files = 91.6MiB of the 92.34MiB tracked
+test-overhaul tree; proof.json records total 0.52MiB. Raw streams are
+debugging/forensic artifacts, not framework source. Keeping every
+historical stream in every clone is unnecessary; keeping the auditable
+proof + verified archive preserves evidence with ~14x less Git tree.
+
+ARCHIVE (copy #1, verified)
+---------------------------
+Location: ~/Documents/go/miniapp-studio-evidence-archive/test-overhaul/
+  manifest.json        versioned index (entries below)
+  SHA256SUMS           sha256 of every artifact + manifest.json
+  transcripts/<rundir>.tar.gz   per-run bundle: go-test.jsonl + proof.json
+
+Built 2026-12-12 from this worktree:
+  rundirs present: 222 (221 at archival + 1 same-day validation run,
+  archived identically before its local jsonl was removed)
+  entries archived: 222 (162 tracked in Git + 60 local-only runs)
+  per entry: original path, tracked_in_git, archive path, source SHA
+  (proof.json git_head), run timestamp, proof.json sha256,
+  transcript sha256 (original), artifact sha256, artifact bytes,
+  outcome counts (pass/fail/skip/exit/at_utc from proof.json)
+  sizes: sources ~116MiB -> archive 8.0MiB total
+
+VERIFICATION (blocking, completed BEFORE any removal)
+-----------------------------------------------------
+- 222/222 entries: artifact sha256 == manifest == SHA256SUMS
+- 222/222: decompressed tar members hash-equal manifest
+  (transcript + proof), 2 members each (go-test.jsonl, proof.json)
+- 221/221 pre-deletion originals hash-equal archive
+  (222nd validation run verified at archival, before its removal)
+- 222/222: proof pairing present
+- verify exit: 0 errors
+
+GIT SIDE (this commit)
+----------------------
+- Deleted: 162 tracked plans/evidence/test-overhaul/localgate-*/go-test.jsonl
+- Kept: all 162 proof.json, p7*.log/md/csv, neon-*.log,
+  localgate-latest.txt, summaries/decisions (append-only intact)
+- Added: archive-manifest.json (byte copy of archive manifest at
+  archival time), this retention log, .gitignore rule
+  (plans/evidence/test-overhaul/localgate-*/go-test.jsonl),
+  AGENTS_TODO §2.1 bullet, CONTAINERS.md Tier 3 policy update
+- Local untracked go-test.jsonl files deleted after verification
+  (their proof.json dirs remain locally; archive holds copies)
+- NO history rewrite, NO force-push. Historical Git objects remain
+  in existing clones until Git GC; tree size drops, history does not.
+
+BACKUP (copy #2) — PENDING OWNER DESTINATION
+--------------------------------------------
+No owner-designated independent destination configured yet.
+Follow-up (owner): rsync the archive dir to a different physical
+disk / NAS / private cloud with versioning or retention, verify via
+SHA256SUMS, record location + timestamp here (appended section).
+UNTIL COPY #2 IS VERIFIED: do not delete or move copy #1.
+No public upload of raw transcripts (internal paths/metadata).
+
+RETRIEVAL
+---------
+1. Find rundir in archive-manifest.json (in Git) or manifest.json
+   (archive): confirms source SHA, proof sha256, counts.
+2. tar -xzf transcripts/<rundir>.tar.gz; sha256sum both members;
+   compare against manifest + SHA256SUMS.
+3. Cross-check proof.json in Git at the same rundir path.
+
+FUTURE RUNS (hybrid, until follow-up lands)
+-------------------------------------------
+- Lane unchanged (no source changes in this task): writeProof still
+  writes proof.json + go-test.jsonl in-repo; jsonl is now gitignored.
+- Per run: tar new rundir (jsonl + proof copy) into archive
+  transcripts/, APPEND manifest entry (same schema), regen
+  SHA256SUMS, verify, THEN delete worktree jsonl.
+- Follow-up [agent]: make writeProof archive-aware (env override
+  MINIAPP_EVIDENCE_ARCHIVE_DIR, atomic manifest append, checksum
+  verification, secret-scan parity, never auto-delete sole copy).
+  Tracked in plans/miniapp-studio-v0.2.0/todo.md.
+
+G6 RULE
+-------
+The exact RC go-test.jsonl is a mandatory separate release-evidence
+artifact in the external archive (+ copy #2), linked from RC
+proof/manifest — never a permanent multi-MB source-tree addition.

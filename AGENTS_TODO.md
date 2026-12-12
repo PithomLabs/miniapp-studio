@@ -64,6 +64,14 @@ then freeze. Superseded plan versions stay on disk untouched.
   Unlinked claims are UNPROVEN by default. No backfill of
   old claims; the Finding B reclassifications stand as
   their record.
+- Raw `go-test.jsonl` transcripts are archived OUTSIDE Git
+  (owner retention decision 2026-12-12,
+  `plans/evidence/test-overhaul/evidence-retention-v1.log`):
+  `proof.json` + the committed `archive-manifest.json` are the
+  in-Git auditable record; full streams live in the external
+  archive with SHA-256-verified manifest associations.
+  Scoped exception to append-only for raw streams only —
+  proof/summary evidence stays append-only in Git.
 
 ## 2.2 Lane-coverage map (normative; M4, 2026-12-08)
 
