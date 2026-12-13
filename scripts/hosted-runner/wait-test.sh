@@ -41,6 +41,23 @@ run_case() { # <name> <want_code> <seq...> — seq via stdin file
     echo "WAIT-TEST FAIL: $name (want=$want got=$got polls=$consumed)"; fail=1
   fi
 }
+# Stdout purity (F1): interim phase lines must NEVER reach stdout
+# (hr_run_job's stdout is the exit-code contract captured by
+# dispatch.sh command substitution); they belong on stderr.
+printf '%s\n' "2026-01-01T00:00:00Z app[x] iad [info]shard 3/9 running" >"$STUB/stream.log"
+printf '%s\n' started stopped >"$STUB/seq"; export FLY_SEQ="$STUB/seq"; echo 1 >"$FLY_PTR"
+purity_out="$(hr_machine_wait testapp testid 30 "$STUB/stream.log" 2>"$STUB/err.log"; echo "rc=$?")"
+case "$purity_out" in
+  *"phase:"*) echo "WAIT-TEST FAIL: phase line leaked to stdout ($purity_out)"; fail=1 ;;
+  *"rc=0"*) echo "WAIT-TEST PASS: stdout purity (no phase on stdout, rc=0)" ;;
+  *) echo "WAIT-TEST FAIL: stdout purity unexpected ($purity_out)"; fail=1 ;;
+esac
+if grep -q "phase:" "$STUB/err.log"; then
+  echo "WAIT-TEST PASS: phase line routed to stderr"
+else
+  echo "WAIT-TEST FAIL: phase line missing from stderr"; fail=1
+fi
+
 run_case "transient blips survive" 0 started FAIL FAIL started stopped
 run_case "failed state fast" 0 started failed
 run_case "persistent unreadable gives up" 1 FAIL FAIL FAIL FAIL FAIL FAIL FAIL

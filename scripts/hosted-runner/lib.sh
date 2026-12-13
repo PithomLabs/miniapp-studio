@@ -103,7 +103,11 @@ hr_machine_wait() {
         tail -20 "$streamlog" | sed -r 's/\x1b\[[0-9;]*m//g'
         echo "--- end interim ---"
       } >>"${streamlog}.interim" 2>/dev/null || true
-      echo "job $id: phase: $(tail -1 "$streamlog" | sed -r 's/\x1b\[[0-9;]*m//g' | cut -c1-160)"
+      # stderr ONLY (F1): stdout is hr_run_job's machine-readable
+      # contract (exit code capture in dispatch.sh); phase lines
+      # there corrupt the captured `marked` value. Stderr stays
+      # terminal-visible and lands in the g6 wrapper log via 2>&1.
+      echo "job $id: phase: $(tail -1 "$streamlog" | sed -r 's/\x1b\[[0-9;]*m//g' | cut -c1-160)" >&2
     fi
     sleep "$poll"
   done
