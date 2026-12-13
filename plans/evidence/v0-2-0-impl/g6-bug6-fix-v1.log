@@ -98,3 +98,46 @@ Narrow review commissioned: prompt43 (client-contract scope).
 Owner targeted reruns after review: task g6:restore-drill,
 task g6:fly-proofs (bind files from prior successful fly-bind
 remain valid; no re-bind needed unless expired).
+
+## Addendum — prompt43 findings F-7/F-4/F-1/F-3/F-5 (pre-rerun fix round)
+
+Prompt43 verdict APPROVED WITH BOUNDED FINDINGS; F-4+F-7 mandatory
+before proof rerun (owner decision). The review's "no finding
+compromises proof honesty" line is CORRECTED here: F-7 was a real
+fail-open edge (any ListMachines error counted as verified app
+absence) — closed by this round.
+
+- F-7 (prove.go cleanup): app absence verified IFF typed
+  *NotFoundError via errors.As; any other probe error ->
+  appOK=false, app retained, proof withheld, error class in
+  transcript. Regression: generic-error stub -> cleanup FAIL,
+  no live-proof.json, transcript retained (success-path cleanup
+  failure now writes transcript BEFORE returning withheld-proof
+  error — previously returned silently). PASS.
+- F-4 (fake contract test): started machine delete w/o force ->
+  412-text error + machine remains; force -> gone +
+  WaitMachine("destroyed") via tombstone; stopped deletes
+  w/o force (positive control). PASS.
+- F-1 (client.go allocate): pair/plain shape contradicting
+  requested ipType -> AmbiguousError shape mismatch (both
+  directions tested). PASS.
+- F-3 (decoder hygiene): decodeIPList skips empty-IP non-pair
+  elements (null/junk); test [null,{real},{},{{""}}] -> 1 entry.
+- F-5 (aligned, trivial): live 412 now maps to ConflictError in
+  do() (matches fake); wire test asserts type + force query
+  shape (?force=true only when requested). PASS.
+- F-2 (documented deferral, owner wording): KNOWN COMPATIBILITY
+  BEHAVIOR WITH A POTENTIAL UNNECESSARY-REALLOCATION
+  CONSEQUENCE — legacy wire "type" precedence can prevent a
+  shared assignment matching GET-first and trigger another
+  allocation (surfaces as allocate error, fail-closed).
+  Documented deferral, not harmless-by-design.
+- F-6 (rerun-resolved): WaitMachineResponse.version wire type
+  settled by targeted rerun transcript (fail-closed decode
+  either way; tolerant decode only if it fires).
+
+Gates: go test ./fly/... ./cmd/od5prove/ PASS; audit 12 PASS;
+tally PASS; framework:check EXIT 0 retained
+g6-bug6-f7-frameworkcheck-v1.log (P7 263/0/3 @093013Z, scan 0).
+Commits held local; prompt44 narrow re-verification commissioned
+(F-7/F-4/F-1/F-3/F-5 diff scope). No push/rerun yet.
