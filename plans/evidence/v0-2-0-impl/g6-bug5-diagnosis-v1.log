@@ -1,0 +1,154 @@
+# Bug5 diagnosis (independent, read-only) — evidence record
+
+Diagnostician: independent subagent, read-only mandate (no repo
+files modified; ephemeral repro containers created + removed;
+worktree state verified identical at end). Prompt:
+plans/prompt82/bug5.md as amended (commit d20746c). HEAD during
+diagnosis advanced e55a2f3 -> d20746c (prompt commit only);
+cited lines unchanged. This record stops before implementation:
+fix authorization is the owner's separate decision.
+
+## Premise corrections to bug5.md (verified by diagnostician)
+1. FIVE occurrences, not four — identical signature also at
+   localgate-20261212T112630Z-p3096708. Transcript-backed rate
+   Dec 12-13: 18 PASS / 5 FAIL for this test.
+2. localgate-20261213T055848Z-p3917373 is NOT partial: complete
+   proof, exit 0, 261/0/3, ended 2026-12-13T05:58:48Z. Missing
+   artifact is the outer framework:check retained log for that
+   attempt. The retained g6-zerocli-flagshift-frameworkcheck-v1.log
+   is verifiably the FIRST attempt (exit 201 @05:51:30Z).
+3. Harness attribution: failing test's containers are provisioned
+   by Go code (cmd/studio/devtestlocal.go), NOT
+   scripts/runtime/test-db.sh (only caller Taskfile.runtime.yml:20).
+   test-db.sh carries the same latent flaw but is not in path.
+
+## Item 1 — Root cause: TEST-HARNESS readiness in wrong domain
+Verdict: test-harness defect. Not dbenv, not environment, not
+container lifecycle failure.
+Call path: TestDevTestConcurrentRunsIsolated
+(devtestreap_test.go:904-950, needs STUDIO_TEST_LOCAL_BINDING)
+-> builds studio binary -> 2x `studio dev test --pkgs
+./testdb/...` -> runDevTestLocal (devtestlocal.go:155ff):
+dockerRunPG fixed host port (:281,:469) -> dockerWaitReady (:285)
+-> verifyLocalEndpoint (:291, def :521-547) -> dbenv check
+single-shot (dbenv.go:46-52).
+Mechanism (reproduced): dockerWaitReady (:479-498) polls
+`docker exec pg_isready -U postgres` with NO -h = Unix socket
+INSIDE container (:488-489). postgres:18-alpine entrypoint runs
+a TEMPORARY server listening ONLY on Unix socket during init,
+fast-shuts-down, then final server on TCP. Socket-ready flips
+true ~115ms BEFORE any TCP listener exists. Guard then dials
+host port: docker-proxy completes handshake (hence pgx
+"failed to receive message: connection reset by peer", NOT
+connection refused), forwards to backend with no TCP listener,
+aborts with unread data -> RST.
+Traces (ephemeral containers, RestartCount=0 throughout):
+socket accepting 1.746s -> no response 1.861s (temp server
+listening only on Unix socket, ready->shutdown in PG log) ->
+TCP accepting 1.971s; host probe in gap: connected then RESET.
+Harness emulation (first socket-ready -> immediate host startup):
+3/3 RESET on read — exact failure, container alive.
+GREEN-direction (first pg_isready -h 127.0.0.1 -> host startup):
+protocol answer, 2/2 no reset. Fault-injection RST listener via
+pgx reproduces transcript error byte-identically; nothing-
+listening yields distinct connection-refused class.
+Load/concurrency link: 1s poll cadence (localReadyPause :55,:495)
+=> hit probability ~window/cadence at aligned phase; concurrent
+initdb execs under compile load stretch temp phase + shift poll
+phase. All sibling single-run TestDevTest* passed in fail
+transcripts (miss the ~115ms window at unloaded phase).
+Hypothesis discrimination:
+- Readiness race (refined: socket-domain != TCP readiness):
+  SUPPORTED root cause (emulator 3/3, trace window, signature).
+- Container lifecycle failure: REFUTED (reproduces restart=0;
+  pre-ready death fails earlier at dockerWaitReady; cross-reap
+  impossible: unique per-pid names :74, own-container-only reap
+  behind created gate :231,240-241, dead-only sweep).
+- Port allocation race: refuted for this signature (freePort
+  TOCTOU collision fails at dockerRunPG port-allocated, never
+  reaches guard; emulator with docker-assigned port reproduced).
+  Latent TOCTOU remains (F4 optional).
+- Resource pressure: amplifier only (deterministic at zero load
+  when poll lands in-window).
+- Guard timing: re-attributed — harness sequencing violates its
+  own prerequisite; dbenv.CheckPGMajor single-shot CORRECT for
+  its contract (Neon/prod callers) — must NOT gain retries.
+Cannot establish from retained artifacts: per-failure inner
+container IDs/logs/events/restart counts, both runs' port
+mappings (proof endpoint_seen only), readiness/poll timestamps
+(nothing logged on ready-success), host pressure at instants.
+Attribution rests on reproduction + locus/signature prediction.
+
+Fix spec (owning component cmd/studio/devtestlocal.go):
+- F1 mandatory: dockerWaitReady probe adds `-h 127.0.0.1 -p 5432`
+  (TCP domain the guard uses). Bounded loop unchanged (60x1s).
+  Route via injectable dockerRunner (devtestreap.go:39-46) with
+  unit test pinning argv -h 127.0.0.1.
+- F2 conditional (only if acceptance loop shows residual proxy
+  skew): bounded readiness retry in harness wrapper
+  verifyLocalEndpoint for connection-establishment errors only.
+  NEVER inside dbenv.
+- F3 sibling: scripts/runtime/test-db.sh:45 same socket-only
+  probe -> add -h 127.0.0.1.
+- F4 optional hardening: freePort TOCTOU -> docker-assigned
+  127.0.0.1::5432 + docker port readback (pattern test-db.sh:41,51).
+- No dbenv changes, no assertion/timeout changes.
+
+Acceptance protocol (owner amendment B):
+RED emulator 3/3 already observed (retain script/output).
+GREEN: >=20 consecutive ACTUAL harness-enabled executions under
+controlled parallel compile load (named generator, load PIDs
+recorded); SKIP=fail resets count; per-iteration record (N, UTC,
+HEAD+dirty, exact command, exit, proof dir, test action in
+transcript, post-run managed-container count=0, no leftover
+rundirs); no in-iteration retries. Then full dev:test +
+framework:check same revision.
+
+## Item 2 — Evidence hygiene: process defect, no retention script owns framework log
+- localgate dirs written only post-test-phase by writeProof
+  (devtestlocal.go:357,1040-1078), unique per run, failures too;
+  kill during tests leaves NO dir (good). proof.json precedes
+  transcript (kill gap leaves proof-without-transcript,
+  identifiable). localgate-latest.txt non-atomic overwrite
+  points at latest COMPLETED proof incl FAILs — never green
+  evidence alone. 055848 explained: dev:test PASS completed;
+  abort was in a LATER framework:check leg never retained.
+- Convention spec (process/doc): unique per-attempt stream file
+  header IN_PROGRESS (no exit field); terminal append EXIT/ENDED/
+  LOCALGATE then atomic mv to first-free <stem>-vN.log; aborted
+  retained as -ABORTED.log; absence of completion marker =
+  incomplete by definition, never citable. Optional 3-line code
+  hardening: atomic tmp+rename for localgate-latest.txt.
+
+## Item 3 — Flag-shift audit (all Taskfile*.yml)
+EXPOSED (2, template-level; parser validation currently prevents
+wrong-target consequences):
+- Taskfile.dev.yml:63 secrets-sync --app {{.APP}} (no default/
+  gate): empty => needs-argument error or shift (--app consumed
+  next flag); mitigated by rxAppName refusal pre-Fly-call
+  (devsecrets.go:162,174-176). Fix: test -n precondition or
+  --app={{.APP}} equals-form (Go flag parser verified).
+- Taskfile.dev.yml:68 secrets-activate --app {{.APP}}: identical
+  (refusal devsecrets.go:297,303-308). Same fix spec.
+SAFE conditional/gated: fly-bind --org/--force (uncommitted fix
+verified correct — audit did not touch it), broker tasks
+(:89,103,115 test -n/-f preconditions), :212/:227 {{if}} pkgs/
+proof, file-gated tasks, runtime -dsn behind test -n, kernel
+env-gated, op.yml single-quoted values (empty preserved as
+token; requires: does NOT treat empty as missing).
+SAFE terminal-value-verified: sprig-default env-file flags,
+nonempty-default files, bool flags before {{.CLI_ARGS}},
+terminal CLI_ARGS passthroughs, quoted positional TARGET.
+INCIDENTAL (outside class, found by execution): Taskfile.op.yml
+BROKEN — dir: runtime + go run ./runtime/cmd/studio-op resolves
+runtime/runtime/cmd/studio-op (verified failure). Also unquoted
+--flag {{.VAR}} sites word-split spacey values (distinct from
+empty-shift; quoting fixes). Neither touched (read-only audit).
+
+## Residuals
+- Historical instants unobservable; attribution is reproduction-
+  proven, not timestamp-correlated. test-db.sh sibling latent
+  (never observed failing). studio-op empty-downstream
+  unverified (blocked by dir bug). Repro scripts at
+  /tmp/opencode/bug5trace.py, bug5emu.py, pgxprobe.go (outside
+  repo; containers removed, verified empty).
