@@ -70,6 +70,7 @@ tasks:
       - ./scripts/kernel/shards-list-fixture.sh
       - ./scripts/hosted-runner/neon-lib-test.sh
       - ./scripts/hosted-runner/verdict-fixture.sh
+      - python3 scripts/hosted-runner/cgroup-fixture.py
 
   check:
     desc: Static gate (format + vet + module boundary)

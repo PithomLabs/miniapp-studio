@@ -66,25 +66,40 @@ def _cgroup_peak_path():
 
 
 def _measure_peak(fn):
-    """Reset cgroup memory.peak, run fn(), read peak on same fd.
-    Returns peak bytes (cgroup + descendants) or None when the
-    interface is unavailable/unwritable — never invents a value."""
+    """Run fn() EXACTLY ONCE, measuring cgroup peak around it when
+    possible (bug4 §3, prompt40/41 refinement). Measurement is
+    purely best-effort and NEVER suppresses or alters the build:
+    open/reset failures disable measurement (stale peaks are
+    never reported); only measurement-READ errors become None;
+    fn() exceptions propagate UNWRAPPED (fn is outside every
+    measurement except); the descriptor is always closed via
+    finally without masking a build exception. Label is cgroup
+    peak bytes (cgroup + descendants), never process RSS."""
     path = _cgroup_peak_path()
-    if not path:
-        return None
+    fd = None
+    enabled = False
+    if path:
+        try:
+            fd = os.open(path, os.O_RDWR)
+            os.write(fd, b"0")
+            enabled = True
+        except OSError:
+            if fd is not None:
+                os.close(fd)
+                fd = None
+            enabled = False
     try:
-        fd = os.open(path, os.O_RDWR)
-    except OSError:
-        return None
-    try:
-        os.write(fd, b"0")
         fn()
-        os.lseek(fd, 0, os.SEEK_SET)
-        return int(os.read(fd, 64).decode().strip())
-    except (OSError, ValueError):
-        return None
+        if not enabled:
+            return None
+        try:
+            os.lseek(fd, 0, os.SEEK_SET)
+            return int(os.read(fd, 64).decode().strip())
+        except (OSError, ValueError):
+            return None
     finally:
-        os.close(fd)
+        if fd is not None:
+            os.close(fd)
 
 
 def build_binary(kernel_dir):
