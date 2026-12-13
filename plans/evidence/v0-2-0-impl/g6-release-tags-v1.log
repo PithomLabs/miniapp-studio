@@ -43,3 +43,30 @@ memory.peak unavailable in-machine (diagnostic limitation),
 ENV_FILE/ENV + CLI_ARGS interpolation residuals outside
 Prompt45 scope, uncommitted fly-bind flag-shift edits in
 impl worktree (NOT in tagged tree — follow-up candidate).
+
+## Clarification (2026-12-13, release-audit consolidation)
+
+The qualification above referring to "uncommitted fly-bind
+flag-shift edits in impl worktree (not in tagged tree)" is
+SUPERSEDED by the following chronology:
+- The canonical fly-bind argument-contract correction (env
+  delivery of FLY_ORG/FORCE, strict parseForceValue, org
+  whitelist validation, TTY-gated prompt, equals-form flyctl
+  argv) was merged into main via PR #18 BEFORE the v0.2.0
+  tagging, and IS included in the tagged tree at RELEASE_SHA
+  14e0206 (verified: Taskfile.dev.yml fly-bind env block +
+  cmd/studio/flybind.go parseForceValue/validateOrgSlug/
+  flyStdinIsTerminal present on origin/main).
+- The uncommitted edits in the impl worktree were a local
+  PRECURSOR of that correction (conditional --org omission +
+  equals-form mint args + leading-dash refusal, developed
+  during the flag-shift diagnosis). Those exact local edits
+  were never themselves merged; PR #18's implementation is
+  the canonical successor (env delivery superseded the
+  conditional-omission approach). This note distinguishes
+  the two; it does not claim the local edits were merged.
+- All other qualifications in this record stand unchanged:
+  EX-05 bounded egress gap; F-2 known compatibility behavior
+  with potential unnecessary-reallocation consequence; Fly
+  cgroup memory.peak observability limitation; ENV_FILE/ENV
+  interpolation and CLI_ARGS residuals outside Prompt45 scope.
