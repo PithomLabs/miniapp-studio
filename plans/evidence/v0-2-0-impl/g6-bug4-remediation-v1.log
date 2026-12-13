@@ -72,11 +72,35 @@ g6-bug3-diagnosis-v1.log lineage + bug4 approval message.
   fixture, neon-lib, verdict fixture incl. new echo cases).
 - live:decision1 dry-run exit 0 (guard OK, SKIPs w/o env,
   cgroup lines present).
-- framework:check EXIT 0 run AFTER 9122b68+221490c (transcript
-  localgate-20261212T235025Z-p3483895): kernel 212/54/7,
-  sdk 29/0/0, runtime 63/262/6, t1 217/22/0, P7 257/0/3;
-  managed-container inventory empty. (The 195212Z transcript
-  was the bug3-era run — not cited for bug4.)
+- framework:check EXIT 0 — CORRECTED CITATION (prompt40 E-1 +
+  rerun after Item-3 refinement): retained full-output log
+  g6-bug4-frameworkcheck-v1.log (header: command/exit/HEAD;
+  contains the per-module countcheck lines kernel 212/54/7,
+  sdk 29/0/0, runtime 63/262/6, t1 217/22/0 AND the P7
+  local-gate line). P7 JSONL transcript for that run:
+  localgate-20261213T001951Z-p3522857 (pass=257 fail=0 skip=3).
+  The previously cited localgate-20261212T235025Z-p3483895 was
+  WRONG for this claim (bug3-era P7-only run at f9d0908+dirty,
+  predating the fix commits, no per-module counts) — superseded
+  by this correction; do not cite it for bug4. Managed-container
+  inventory empty after the corrected run. Secret scan of the
+  retained log: 0 matches.
+
+## Item-3 refinement (prompt40 FAIL -> owner-refined fix)
+- _measure_peak restructured in BOTH runners: fn() runs exactly
+  once outside every measurement except; only measurement-READ
+  errors become unavailable; descriptor always closed via
+  finally without masking build exceptions (build failures
+  propagate unwrapped — owner refinement, prompt40 §2).
+- cgroup-fixture.py extended (18 cases/module-pair): missing/
+  nonexistent/unwritable(chmod400)/directory/reset-write-fail
+  -> fn once + None; build-raises propagates in unavailable AND
+  enabled modes; real-env measured locally (tally guard
+  cgroup_peak_memory_bytes=2638409728 pgstore race build).
+- Fixture/gates after refinement: tally PASS (guard measured,
+  CGROUP-FIXTURE PASS), audit/wait PASS, decision1 dry PASS
+  (durable 2632605696, river 2668380160 local cgroup peaks).
+- E-1 citation corrected above with retained framework log.
 
 ## Stop state
 Local commits 9122b68 + 221490c (+ this evidence) NOT pushed.
