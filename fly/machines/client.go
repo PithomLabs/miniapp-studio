@@ -173,6 +173,11 @@ func (c *LiveClient) do(ctx context.Context, op, method, path string, query url.
 		return &AuthError{Op: op}
 	case resp.StatusCode == http.StatusNotFound:
 		return &NotFoundError{Resource: op}
+	case resp.StatusCode == http.StatusPreconditionFailed:
+		// Sole 412 producer today is machine delete without force
+		// on a non-deletable state — a ConflictError aligns the
+		// live type with the fake's (Bug6 F-5).
+		return &ConflictError{Op: op, Detail: fmt.Sprintf("status %d", resp.StatusCode)}
 	case resp.StatusCode == http.StatusRequestTimeout ||
 		resp.StatusCode == http.StatusConflict ||
 		resp.StatusCode == http.StatusTooManyRequests ||
@@ -470,7 +475,9 @@ func decodeIPList(raw json.RawMessage) ([]IPAssignment, error) {
 		}
 		out := make([]IPAssignment, 0, len(ws))
 		for _, w := range ws {
-			out = append(out, classifyWireIPAssign(w))
+			if c := classifyWireIPAssign(w); c.IP != "" || c.Type == "egress_pair" {
+				out = append(out, c)
+			} // F-3: null/empty elements skipped (junk, never matched)
 		}
 		return out, nil
 	case '{':
@@ -485,7 +492,9 @@ func decodeIPList(raw json.RawMessage) ([]IPAssignment, error) {
 		}
 		out := make([]IPAssignment, 0, len(*env.IPs))
 		for _, w := range *env.IPs {
-			out = append(out, classifyWireIPAssign(w))
+			if c := classifyWireIPAssign(w); c.IP != "" || c.Type == "egress_pair" {
+				out = append(out, c)
+			} // F-3: null/empty elements skipped (junk, never matched)
 		}
 		return out, nil
 	default:
@@ -523,12 +532,21 @@ func (c *LiveClient) EnsurePublicNetworking(ctx context.Context, app, ipType str
 		nil, map[string]string{"type": ipType}, &got); err != nil {
 		return zero, err
 	}
+	// F-1: response SHAPE must match the request — a pair answer
+	// to a plain request (or vice versa) is a shape mismatch,
+	// never a silently mis-typed assignment.
 	if len(got.IPPair) > 0 && string(got.IPPair) != "null" {
+		if ipType != "egress_pair" {
+			return zero, &AmbiguousError{Op: "allocate-ip", Err: fmt.Errorf("shape mismatch: requested %s, got egress_pair", ipType)}
+		}
 		var pair wireIPPair
 		if err := json.Unmarshal(got.IPPair, &pair); err != nil {
 			return zero, &AmbiguousError{Op: "allocate-ip", Err: fmt.Errorf("ip_pair undecodable: %w", err)}
 		}
 		return classifyWireIPAssign(wireIPAssignment{IPPair: &pair}), nil
+	}
+	if ipType == "egress_pair" {
+		return zero, &AmbiguousError{Op: "allocate-ip", Err: fmt.Errorf("shape mismatch: requested egress_pair, got plain ip")}
 	}
 	if got.IP == nil || *got.IP == "" {
 		return zero, &AmbiguousError{Op: "allocate-ip", Err: fmt.Errorf("empty allocation")}

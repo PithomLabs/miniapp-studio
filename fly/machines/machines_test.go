@@ -446,3 +446,30 @@ func TestEnsurePublicNetworking(t *testing.T) {
 		t.Fatalf("second ensure = %+v %v (want idempotent %s)", again, err, got.IP)
 	}
 }
+
+// TestDeleteMachineForceContract pins the live 412 precondition
+// mirror (Bug6 F-4): a started machine refuses ordinary delete
+// (412-shaped) and survives; force delete destroys it and
+// wait-for-destroyed succeeds via the tombstone.
+func TestDeleteMachineForceContract(t *testing.T) {
+	fake := fakeWithApp(t)
+	fake.SeedMachine("app1", Machine{ID: "m-run", State: "started"})
+	if err := fake.DeleteMachine(context.Background(), "app1", "m-run"); err == nil || !strings.Contains(err.Error(), "412") {
+		t.Fatalf("non-force delete err = %v, want 412", err)
+	}
+	if _, err := fake.GetMachine(context.Background(), "app1", "m-run"); err != nil {
+		t.Fatalf("machine gone after refused delete: %v", err)
+	}
+	if err := fake.DeleteMachine(context.Background(), "app1", "m-run", true); err != nil {
+		t.Fatalf("force delete: %v", err)
+	}
+	wr, err := fake.WaitMachine(context.Background(), "app1", "m-run", "destroyed", time.Second)
+	if err != nil || wr.State != "destroyed" {
+		t.Fatalf("wait-for-destroyed = %+v err=%v", wr, err)
+	}
+	// Positive control: stopped machine deletes without force.
+	fake.SeedMachine("app1", Machine{ID: "m-stop", State: "stopped"})
+	if err := fake.DeleteMachine(context.Background(), "app1", "m-stop"); err != nil {
+		t.Fatalf("stopped delete: %v", err)
+	}
+}

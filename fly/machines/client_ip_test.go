@@ -3,6 +3,7 @@ package machines
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -120,5 +121,65 @@ func TestDecodeIPListShapes(t *testing.T) {
 	}
 	if !strings.Contains("shared_v4", "shared_v4") {
 		t.Fatal("unreachable")
+	}
+}
+
+// F-1: allocation shape must match the request — a pair answer to
+// a plain request (and vice versa) is a shape mismatch, never a
+// mis-typed assignment.
+func TestEnsurePublicNetworkingShapeMismatch(t *testing.T) {
+	pairSrv := ipTestServer(t, `{"ips":[]}`,
+		`{"ip":null,"ip_pair":{"v4":"203.0.113.20","v6":"2001:db8::20"}}`)
+	if _, err := ipClient(t, pairSrv).EnsurePublicNetworking(context.Background(), "app1", "shared_v4"); err == nil || !strings.Contains(err.Error(), "shape mismatch") {
+		t.Fatalf("pair-for-shared err = %v, want shape mismatch", err)
+	}
+	plainSrv := ipTestServer(t, `{"ips":[]}`, `{"ip":"203.0.113.30"}`)
+	if _, err := ipClient(t, plainSrv).EnsurePublicNetworking(context.Background(), "app1", "egress_pair"); err == nil || !strings.Contains(err.Error(), "shape mismatch") {
+		t.Fatalf("plain-for-pair err = %v, want shape mismatch", err)
+	}
+}
+
+// F-3: null/empty elements are skipped by the decoder (junk never
+// classifies to a phantom v6 assignment).
+func TestDecodeIPListSkipsNullElements(t *testing.T) {
+	out, err := decodeIPList(json.RawMessage(`{"ips":[null,{"ip":"203.0.113.5","shared":true},{},{"ip":""}]}`))
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(out) != 1 || out[0].IP != "203.0.113.5" {
+		t.Fatalf("out = %+v, want only the real assignment", out)
+	}
+}
+
+// F-5 alignment: live 412 (delete without force on a
+// non-deletable state) surfaces as ConflictError with the status
+// preserved in Detail — same type as the fake's precondition.
+func TestDeleteMachine412MapsToConflict(t *testing.T) {
+	var gotQuery string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/apps/app1/machines/m1", func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = r.URL.RawQuery
+		w.WriteHeader(http.StatusPreconditionFailed)
+		w.Write([]byte(`{"error":"precondition failed"}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c := ipClient(t, srv)
+	err := c.DeleteMachine(context.Background(), "app1", "m1")
+	if err == nil || !strings.Contains(err.Error(), "412") {
+		t.Fatalf("delete err = %v, want 412 conflict", err)
+	}
+	var ce *ConflictError
+	if !errors.As(err, &ce) {
+		t.Fatalf("err type = %T, want *ConflictError (%v)", err, err)
+	}
+	if gotQuery != "" {
+		t.Fatalf("force query sent without force: %q", gotQuery)
+	}
+	// With force: query carries force=true (server still 412s in
+	// this stub; the assertion is on the request shape).
+	_ = c.DeleteMachine(context.Background(), "app1", "m1", true)
+	if gotQuery != "force=true" {
+		t.Fatalf("force query = %q, want force=true", gotQuery)
 	}
 }

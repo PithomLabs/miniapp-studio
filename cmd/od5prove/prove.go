@@ -16,6 +16,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -164,6 +165,15 @@ func prove(ctx context.Context, api machines.MachinesAPI, cfg proveConfig, stdou
 			} else if _, lerr := api.ListMachines(ctx, app, machines.MetadataSelector{}); lerr == nil {
 				appOK = false
 				say("od5: cleanup app %s still reachable after delete (absence not verified)", app)
+			} else {
+				// F-7: ONLY a typed NotFound establishes absence.
+				// Any other error (network/timeout/decode) means
+				// absence is NOT verified — cleanup fails closed.
+				var nf *machines.NotFoundError
+				if !errors.As(lerr, &nf) {
+					appOK = false
+					say("od5: cleanup app %s absence NOT verified (list error is not NotFound: %v)", app, lerr)
+				}
 			}
 		} else {
 			appOK = false
@@ -337,6 +347,12 @@ func prove(ctx context.Context, api machines.MachinesAPI, cfg proveConfig, stdou
 
 	cleanup()
 	if !cleanupOK {
+		// Retain the failure transcript BEFORE withholding proof:
+		// a cleanup-failed attempt must stay diagnosable from
+		// artifacts alone (F-7 evidence honesty).
+		if _, werr := writeTranscript(cfg.OutDir, tr); werr != nil {
+			say("od5: transcript write failed: %v", werr)
+		}
 		return fmt.Errorf("od5: cleanup incomplete (orphans logged above); proof withheld")
 	}
 	tr.Notes = append(tr.Notes, "end-to-end public HTTP reachability proven later by the W10 live deploy (OD-5 scope is allocation path)")
