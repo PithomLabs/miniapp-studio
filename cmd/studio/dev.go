@@ -37,11 +37,13 @@ import (
 
 func runDev(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: studio dev <bind|setup|doctor|reset|test|fingerprint|diag-roles|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|sprite-smoke|hosted-neon> [flags]")
+		return fmt.Errorf("usage: studio dev <bind|setup|doctor|reset|test|fingerprint|diag-roles|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|sprite-smoke|hosted-neon|fly-bind> [flags]")
 	}
 	switch args[0] {
 	case "bind":
 		return runDevBind(args[1:])
+	case "fly-bind":
+		return runDevFlyBind(args[1:])
 	case "diag-roles":
 		return runDevDiagRoles(args[1:])
 	case "setup":
