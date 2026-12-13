@@ -1,0 +1,95 @@
+# G6 governance activation (charter + TB v2 + P1-4 lift) — evidence v1
+
+Owner decisions 2026-12-13 (Isagani Mendoza/Miniapp Studio):
+charter amendment APPROVED AS DRAFTED; TB v2 APPROVED WITH
+AMENDMENTS (minimal activation); framework freeze previously
+approved; release/tag HOLD pending remaining evidence binding.
+Phase A executed by agent; Phase B (owner-terminal Neon restore
+drill + Fly od5prove/sprite-smoke) pending owner runs.
+
+## A1 Charter (d4e5a9f)
+- plans/prompt82/charter-v0.2.0-amendment-pg18-v1.md: title/Version/
+  Status now APPROVED; Approval block: APPROVED checked,
+  "Isagani Mendoza/Miniapp Studio / 2026-12-13" recorded by agent
+  transcription of owner decision message (approval is owner's;
+  agent invented nothing). Original charter file untouched.
+- 14 PG19 clauses + 3 insertions (Capability, Freeze, Growth
+  Gate) unchanged from approved draft.
+
+## A2 TB v2 activation — minimal (d4e5a9f)
+- git mv *-v2-DRAFT.md -> technology-boundary-policy-v2.md.
+  Header: Version v2, Status APPROVED WITH AMENDMENTS governing
+  effective 2026-12-13.
+- Correction A recorded in Activation record: v1 preserved
+  verbatim historical (its status was PROPOSED/not-enforceable,
+  no v1 approval evidence in-repo — NOT claimed approved);
+  v2 explicitly adopted governing policy from effective date.
+  The contradictory "v1 remains governing approved" sentence
+  removed.
+- Approval block: APPROVED WITH AMENDMENTS checked, name/date
+  recorded, amendments A/B/C summarized.
+- Enforcement consequence (Correction C, minimal): 
+  policy/deps.go policyDoc const -> v2 filename (propagates to
+  all gate messages; no test hardcodes filename — verified by
+  policy suite green). Live references updated: AGENTS.md,
+  AGENTS_GUIDELINES.md, README.md, docs/release-v0.2.0.md.
+  Taskfiles/scripts invoke policy:check by target (no filename
+  literals). Historical artifacts unchanged.
+- GAP RECORDED: policy .md + deps.go are NOT in the manifest
+  digest map (frameworkmanifest.go digests exregistry, catalog,
+  conformance, exports, traceability, framework Taskfile only).
+  Minimal activation chosen by owner; digest-binding the policy
+  doc is a possible future framework change, not done here.
+
+## A3 Class A errata (d4e5a9f) — enforcement preserved
+- plans/zero/app_category_guidelines-v2.md: header Errata row +
+  qualifiers at §3.1 External effects, §4.1 step 4, §6.3 skeleton
+  comment, §7.1 invariant paragraph. Rule now stated everywhere:
+  Class A admits NO provider Uses/Effect/Load (admit/v3rules.go
+  R7 v3/classa-provider REJECTS); provider work = Class B/C via
+  effect ledger. Zero enforcement/code changes.
+
+## A4 P1-4 lift for dev sprite-smoke (d4e5a9f)
+- cmd/studio/devsmoke.go: unconditional ErrLiveDisabled refusal
+  REMOVED under recorded owner out-of-band authorization
+  (name/date in code comment). Token-file (0600) -> TTY ->
+  typed exact-phrase gates retained in order; then live
+  execution via fly.NewSpriteAdapter(token,"") + smokeRun
+  (provision -> echo assert -> destroy; deferred cleanup).
+  New --region flag default iad. smokeManager seam for tests.
+- deploy.ErrLiveDisabled gate on Deploy path UNTOUCHED
+  (deploy/consume.go unchanged); smoke bypasses Deploy by
+  design (direct SpriteManager), as originally structured.
+- Tests: TestSpriteSmokeGateOrder rewritten (terminal -> ack ->
+  proceeds on fake manager, receipt assertions, destroyed);
+  full smoke test set PASS locally (fake-backed, no live call).
+
+## A5 Manifest + gates (e07bfc9 + retained log)
+- go run ./cmd/frameworkgen -root . -write at d4e5a9f:
+  source_commit 534732a->d4e5a9f, self-digest
+  74bbade6->bbee60d8; content digests unchanged (policy doc
+  not in map, gap above). Manifest file SHA-256 recomputed at
+  freeze finalize.
+- task policy:check PASS (deps+boundary+endpoint gates passed).
+- task framework:check EXIT 0 at e07bfc9, retained full-output
+  log g6-governance-frameworkcheck-v1.log (header+body; scan
+  0 credential matches): manifest OK, policy passed, kernel
+  212/54/7, sdk 29/0/0, runtime 63/262/6, t1 217/22/0,
+  P7 local gate 257/0/3 @ localgate-20261213T014859Z-p3632469.
+- Capability disposition: Layer-2 provider ops remain DEFERRED/
+  DISABLED (zero production impls; catalog+manifest already
+  record) — explicit-preserve path per owner table; no code.
+
+## Phase B pending (owner terminal, agent verifies after)
+B1 Neon restore drill: create drill branch from PITR timestamp
+  on scratch project (neon branches create --name <drill>
+  --parent <timestamp>), picker-select it, stamp+db:check,
+  delete drill branch. Transcripts retained.
+B2 Fly: FLY_API_TOKEN/FLY_ORG in owner shell -> task
+  live:od5:prove (writes live-proof.json only on total success);
+  task dev:sprite-smoke --token-file <0600 file> (TTY ceremony).
+  Agent verifies proof artifacts + transcripts; EX-05 bounded
+  gap unchanged (restricted Machines fail closed).
+Phase C (separate gates): publish+merge (owner), freeze
+addendum binding merged tree + digests, tags on explicit go.
+Nothing in Phase B/C executed by agent.
