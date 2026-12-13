@@ -1,0 +1,75 @@
+# G6 Phase B zero-CLI automation — evidence v1 (owner runs pending)
+
+Design goal (owner): smooth dev experience — owner runs only
+`task <name>`; no shell env assembly, no flag typing, no secret
+handling outside hidden prompts inside tasks. Credentials live
+in 0600 bind files loaded in-shell by wrappers.
+
+## fly-bind (one-time, Go verb)
+- `studio dev fly-bind` (cmd/studio/flybind.go): hidden token
+  prompt (term.ReadPassword via seam), visible org-slug prompt,
+  refuses overwrite BEFORE prompting (rotate = delete + rerun),
+  writes ~/.config/miniapp-studio/fly-token (0600, O_EXCL,
+  value never printed) + fly-identity.json (org/bound_at/
+  token_file basename; no secret values), round-trip validated.
+- Taskfile: task dev:fly-bind with path vars (same pattern as
+  dev:bind). Tests: happy (modes 0600, identity clean, no token
+  leak into identity), overwrite-refusal pre-prompt, empty-token
+  refusal writes nothing. PASS.
+- dev:sprite-smoke: token path via shell prefix env assignment
+  (STUDIO_SPRITES_TOKEN_FILE="$HOME/.../fly-token" — the proven
+  METADATA_FILE expansion pattern; registry env priority-2
+  resolves path, command reads token 0600). No --token-file
+  typing by owner.
+
+## g6:restore-drill (scripts/g6/restore-drill.sh)
+- Picker #1 selects acceptance source branch (attestation) ->
+  neon branches create --no-secrets --expires-at(+2h backstop)
+  --parent <branch-id> (tip restore; DRILL_PARENT env selects
+  PITR timestamp form) -> list-verify present -> picker #2
+  selects drill branch by number (id cross-checked == created,
+  mismatch aborts) -> stamp + db:check via existing tasks with
+  picker-streamed DSN env -> trap ALWAYS deletes drill branch
+  (stdin 'y' fed if prompted) + list-verify absent.
+- Seams for fixture: NEON_CLI/TASK_CLI/PICKER_CMD env overrides
+  (production defaults real CLIs).
+- Fixture (stub neon/picker/task): PASS 8/8 — happy path,
+  --no-secrets + --expires-at asserted, delete-with-id on happy
+  AND stamp-failure paths, fake secret absent from transcripts,
+  stamp/dbcheck transcripts produced.
+
+## g6:fly-proofs (scripts/g6/fly-proofs.sh)
+- Preflight bind files (loud "run task dev:fly-bind once").
+- In-shell load: FLY_API_TOKEN (cat, never printed), FLY_ORG
+  (identity JSON), STUDIO_SPRITES_TOKEN_FILE=bind path.
+- Leg 1 od5prove via go run (run_leg-style capture + value-
+  compare leak scan vs token; proof artifacts in
+  plans/evidence/w15-od5/ by od5prove design).
+- Leg 2 sprite-smoke: stdout tee'd to transcript + terminal
+  (typed-phrase prompt visible), stdin stays owner TTY (P2-8
+  ceremony preserved by design — the one intended interaction).
+- Independent tally: od5 failure never hides sprite result.
+
+## g6:acceptance-closure
+- Sequential restore-drill then fly-proofs with independent
+  tally (both run even if first fails; combined exit reported).
+
+## Gates (observed)
+- go test cmd/studio fly-bind + smoke suites PASS.
+- bash -n all new scripts OK; py_compile OK (prior).
+- kernel:hosted:audit EXIT 0 (12 PASS); wait-test PASS (prior);
+  tally-test PASS (guard measured cgroup, list fixture,
+  neon-lib, verdict, cgroup fixtures).
+- DRILL-FIXTURE PASS 8/8 (stub CLIs, no Neon access).
+- framework:check EXIT 0 at pre-commit HEAD, retained
+  g6-zerocli-frameworkcheck-v1.log (scan 0): manifest OK,
+  kernel 212/54/7, sdk 29/0/0, runtime 63/262/6, t1 217/22/0,
+  P7 259/0/3 (transcript localgate-20261213T020946Z-p3671493;
+  +2 fly-bind tests vs 257 baseline). Inventory empty.
+
+## Owner interaction from here (the whole remaining list)
+1. task dev:fly-bind   (once: paste token hidden, type org slug)
+2. task g6:acceptance-closure   (pick branch x2, confirm, type
+   sprite phrase once)
+Nothing else. No push performed by agent in this round
+(fingerprint for closure evidence binds the eventual publish).
