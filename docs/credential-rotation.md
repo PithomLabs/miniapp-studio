@@ -18,7 +18,7 @@ gap (no procedure — named follow-up, not silent).
 
 | Credential | Rotation | Procedure |
 |---|---|---|
-| STUDIO_SPRITES_TOKEN_FILE | Manual CLI | Fly login token (`fly auth token` / `fly tokens create`) via `task dev:fly-bind` into the 0600 bind file |
+| STUDIO_SPRITES_TOKEN_FILE | Manual CLI | Sprites API token (`fly tokens create sprites`) via `task dev:fly-bind` into the 0600 bind file |
 | STUDIO_OPERATOR_TOKEN_FILE | Automated | `studio config token-rotate --out <file>` (refuses missing target, prints fingerprint + hash-swap instructions) |
 
 ## Broker + operator credentials (outside the registry)

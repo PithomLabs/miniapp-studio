@@ -345,7 +345,7 @@ func collectSpriteChecks(fp *Fingerprint, dotenv map[string]string) {
 	}
 	path, err := reg.Load("STUDIO_SPRITES_TOKEN_FILE", secrets.LoadOpts{DotEnv: dotenv})
 	if err != nil || path == "" {
-		check("sprite-token", "fail", "set STUDIO_SPRITES_TOKEN_FILE to a 0600 Fly login token file (task dev:fly-bind)")
+		check("sprite-token", "fail", "set STUDIO_SPRITES_TOKEN_FILE to a 0600 Sprites token file (task dev:fly-bind)")
 		return
 	}
 	if err := secrets.CheckFileMode(path); err != nil {

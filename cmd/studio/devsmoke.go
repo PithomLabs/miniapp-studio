@@ -22,7 +22,7 @@ import (
 // uniquely-named Sprite, exec echo, assert exact output, destroy it.
 // Cleanup targets only the created name, on success and failure paths
 // alike. Live execution is owner-terminal only with prior Fly login
-// (flyctl built-in `fly sprite` uses the Fly login token by default).
+// (token minted via `fly tokens create sprites`, bound by dev:fly-bind).
 func runDevSpriteSmoke(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("dev sprite-smoke", flag.ContinueOnError)
 	tokenFile := fs.String("token-file", "", "sprites token file, 0600 (or STUDIO_SPRITES_TOKEN_FILE)")
@@ -37,7 +37,7 @@ func runDevSpriteSmoke(args []string, out io.Writer) error {
 		return fmt.Errorf("dev sprite-smoke: %w", err)
 	}
 	if path == "" {
-		return fmt.Errorf("dev sprite-smoke: set --token-file or STUDIO_SPRITES_TOKEN_FILE (0600 Fly login token file, e.g. via task dev:fly-bind)")
+		return fmt.Errorf("dev sprite-smoke: set --token-file or STUDIO_SPRITES_TOKEN_FILE (0600 Sprites token file, via task dev:fly-bind)")
 	}
 	raw, _, err := secrets.ReadSecureFile(path, secrets.MaxValueBytes)
 	if err != nil {
