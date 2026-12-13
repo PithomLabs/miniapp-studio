@@ -16,6 +16,7 @@ vars:
   DSN_FILE: $HOME/.config/miniapp-studio/dev.dsn
   FLY_TOKEN_FILE: $HOME/.config/miniapp-studio/fly-token
   FLY_IDENTITY_FILE: $HOME/.config/miniapp-studio/fly-identity.json
+  FLY_SPRITES_TOKEN_FILE: $HOME/.config/miniapp-studio/sprites-token
   NEON_PROJECT: miniapp-studio-dev
   NEON_BRANCH: dev
   # Broker KEK (all overridable per run). TENANT/PROVIDER/REFRESH_FILE
@@ -40,9 +41,9 @@ tasks:
       - "{{.STUDIO}} dev bind --project {{.NEON_PROJECT}} --branch {{.NEON_BRANCH}} --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}}"
 
   fly-bind:
-    desc: One-time Fly credential bind (hidden token prompt -> 0600 fly-token + identity JSON; never overwritten, rotate by deleting the token file)
+    desc: "One-time Fly credential bind (hidden prompts - Fly API token + Sprites token -> two 0600 files + identity JSON; never overwritten, rotate by deleting token files)"
     cmds:
-      - "{{.STUDIO}} dev fly-bind --token-out {{.FLY_TOKEN_FILE}} --identity-out {{.FLY_IDENTITY_FILE}}"
+      - "{{.STUDIO}} dev fly-bind --token-out {{.FLY_TOKEN_FILE}} --sprites-token-out {{.FLY_SPRITES_TOKEN_FILE}} --identity-out {{.FLY_IDENTITY_FILE}}"
 
   secrets-validate:
     desc: Validate a dotenv file against the secrets registry (names only; ENV_FILE overridable; extras via --)
@@ -144,7 +145,7 @@ tasks:
   sprite-smoke:
     desc: Live Sprite hello-world smoke test (owner terminal only; provisions and destroys one uniquely-named Sprite; token from fly-bind file)
     cmds:
-      - 'STUDIO_SPRITES_TOKEN_FILE="$HOME/.config/miniapp-studio/fly-token" {{.STUDIO}} dev sprite-smoke {{.CLI_ARGS}}' 
+      - 'STUDIO_SPRITES_TOKEN_FILE="$HOME/.config/miniapp-studio/sprites-token" {{.STUDIO}} dev sprite-smoke {{.CLI_ARGS}}' 
 
   fingerprint:
     desc: Print the machine-readable environment record (JSON, no credentials)
