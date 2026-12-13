@@ -17,26 +17,11 @@ TASK_CLI="${TASK_CLI:-task}"
 PICKER_CMD="${PICKER_CMD:-go run ./cmd/studio dev hosted-neon}"
 
 mkdir -p "$EVDIR"
-
-DRILL_ID=""
-FAILURES=0
-delete_drill() {
-  [ -n "$DRILL_ID" ] || return 0
-  printf 'y\n' | "$NEON_CLI" branches delete "$DRILL_ID" --project-id "$PROJECT_ID" -o json >/dev/null 2>&1 || true
-  if "$NEON_CLI" branches list --project-id "$PROJECT_ID" -o json 2>/dev/null | grep -q "$DRILL_ID"; then
-    echo "restore-drill: WARNING drill branch $DRILL_ID still present (delete manually: neon branches delete $DRILL_ID --project-id $PROJECT_ID)"
-    return 1
-  fi
-  echo "restore-drill: drill branch $DRILL_ID deleted (verified absent)"
-  DRILL_ID=""
-}
-cleanup() {
-  delete_drill || true
-  [ -n "${DSNFILE:-}" ] && rm -f "$DSNFILE"
-  [ -n "${SELFILE:-}" ] && rm -f "$SELFILE"
-}
-trap cleanup EXIT
-trap 'cleanup; exit 130' INT TERM
+# Main drill transcript: EVERY phase (picker/create/list/delete
+# included) is captured here — picker stdout is tee'd so the
+# owner still interacts live while session evidence is retained
+# (capture-fix: pre-leg failures previously left no artifact).
+DRILL_LOG=""
 
 alloc_log() {
   local stem="$1" n=1 p
@@ -46,7 +31,6 @@ alloc_log() {
     n=$((n + 1))
   done
 }
-
 header() {
   {
     echo "leg: $2"
@@ -54,6 +38,26 @@ header() {
     echo "head: $(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
   } >> "$1"
 }
+
+DRILL_ID=""
+FAILURES=0
+delete_drill() {
+  [ -n "$DRILL_ID" ] || return 0
+  printf 'y\n' | "$NEON_CLI" branches delete "$DRILL_ID" --project-id "$PROJECT_ID" -o json >/dev/null 2>&1 || true
+  if "$NEON_CLI" branches list --project-id "$PROJECT_ID" -o json 2>/dev/null | grep -q "$DRILL_ID"; then
+    echo "restore-drill: WARNING drill branch $DRILL_ID still present (delete manually: neon branches delete $DRILL_ID --project-id $PROJECT_ID)" | tee -a "${DRILL_LOG:-/dev/null}"
+    return 1
+  fi
+  echo "restore-drill: drill branch $DRILL_ID deleted (verified absent)" | tee -a "${DRILL_LOG:-/dev/null}"
+  DRILL_ID=""
+}
+cleanup() {
+  delete_drill || true
+  [ -n "${DSNFILE:-}" ] && rm -f "$DSNFILE"
+  [ -n "${SELFILE:-}" ] && rm -f "$SELFILE"
+}
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT TERM
 
 leak_scan() { # $1 file, $2 secret value (may be empty)
   local f="$1" v="${2:-}"
@@ -88,10 +92,11 @@ pick() { # $1 label -> sets SELFILE/DSNFILE (fresh temps), exports IDs
   local label="$1"
   DSNFILE="$(mktemp -u "${TMPDIR:-/tmp}/g6-drill-dsn.XXXXXX")"
   SELFILE="$(mktemp -u "${TMPDIR:-/tmp}/g6-drill-sel.XXXXXX")"
-  echo "== $label (choose by number) =="
+  echo "== $label (choose by number) ==" | tee -a "$DRILL_LOG"
   # shellcheck disable=SC2086
-  if ! (cd "$ROOT" && $PICKER_CMD --selection-out "$SELFILE" --dsn-out "$DSNFILE"); then
-    echo "restore-drill: picker aborted ($label); nothing run"
+  (cd "$ROOT" && $PICKER_CMD --selection-out "$SELFILE" --dsn-out "$DSNFILE") 2>&1 | tee -a "$DRILL_LOG"
+  if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+    echo "restore-drill: picker aborted ($label); nothing run" | tee -a "$DRILL_LOG"
     return 1
   fi
   PROJECT_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["project_id"])' "$SELFILE")"
@@ -100,11 +105,16 @@ pick() { # $1 label -> sets SELFILE/DSNFILE (fresh temps), exports IDs
 }
 
 command -v "$NEON_CLI" >/dev/null 2>&1 || { echo "restore-drill: neon CLI not on PATH (owner terminal setup)"; exit 2; }
+DRILL_LOG="$(alloc_log "neon-05-restore-drill")"
+header "$DRILL_LOG" "g6:restore-drill"
+echo "phases: pick-source -> create -> list-verify -> pick-drill -> stamp -> dbcheck -> delete-verify (trap)" >>"$DRILL_LOG"
 
 # 1) Source branch (the attested acceptance branch).
 pick "Source branch (acceptance branch to restore FROM)" || exit 3
 SRC_BRANCH_ID="$BRANCH_ID"
 SRC_PROJECT_ID="$PROJECT_ID"
+SRC_DSN_VAL="$(cat "$DSNFILE")"
+echo "source selected: project=$SRC_PROJECT_ID branch=$SRC_BRANCH_ID" >>"$DRILL_LOG"
 
 # 2) Create drill branch. Default: branch-tip restore from the
 # source branch (deterministic restore-mechanism proof: data +
@@ -117,20 +127,21 @@ TS="$(date -u +%Y%m%dT%H%M%SZ)"
 DRILL_NAME="drill-restore-$TS"
 EXPIRES="$(date -u -d '+2 hours' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
 PARENT="${DRILL_PARENT:-$SRC_BRANCH_ID}"
-echo "restore-drill: creating $DRILL_NAME from parent $PARENT (no-secrets, expires $EXPIRES)"
+echo "restore-drill: creating $DRILL_NAME from parent $PARENT (no-secrets, expires $EXPIRES)" | tee -a "$DRILL_LOG"
 CREATE_OUT="$("$NEON_CLI" branches create "$DRILL_NAME" --project-id "$SRC_PROJECT_ID" --parent "$PARENT" --no-secrets --expires-at "$EXPIRES" -o json 2>/dev/null)" || {
-  echo "restore-drill: branch create FAILED"; exit 1; }
+  echo "restore-drill: branch create FAILED" | tee -a "$DRILL_LOG"; exit 1; }
 DRILL_ID="$(printf '%s' "$CREATE_OUT" | python3 -c 'import json,sys; d=json.load(sys.stdin); b=d.get("branch",d); print(b.get("id",""))')"
 [ -n "$DRILL_ID" ] || { echo "restore-drill: create output had no branch id"; exit 1; }
 PROJECT_ID="$SRC_PROJECT_ID"
-echo "restore-drill: created drill branch id=$DRILL_ID"
+echo "restore-drill: created drill branch id=$DRILL_ID" | tee -a "$DRILL_LOG"
 "$NEON_CLI" branches list --project-id "$PROJECT_ID" -o json 2>/dev/null | grep -q "$DRILL_ID" || {
-  echo "restore-drill: drill branch NOT in list after create (aborting; trap will delete)"; exit 1; }
+  echo "restore-drill: drill branch NOT in list after create (aborting; trap will delete)" | tee -a "$DRILL_LOG"; exit 1; }
+echo "restore-drill: drill branch present in list (verified)" >>"$DRILL_LOG"
 
 # 3) Verify the restored branch: picker-select it, stamp + db:check.
 pick "Drill branch (the restored copy just created)" || exit 1
 if [ "$BRANCH_ID" != "$DRILL_ID" ]; then
-  echo "restore-drill: picker selected $BRANCH_ID but drill is $DRILL_ID (aborting; trap deletes drill)"
+  echo "restore-drill: picker selected $BRANCH_ID but drill is $DRILL_ID (aborting; trap deletes drill)" | tee -a "$DRILL_LOG"
   exit 1
 fi
 KERNEL_PG18_TEST_URL="$(cat "$DSNFILE")"
@@ -140,7 +151,16 @@ export KERNEL_SCRATCH_STAMP
 run_leg "kernel:neon:stamp" "neon-05-restore-drill-stamp" "$TASK_CLI" kernel:neon:stamp
 run_leg "kernel:db:check" "neon-05-restore-drill-dbcheck" "$TASK_CLI" kernel:db:check
 
-# 4) Cleanup happens in trap (delete + verify absent) on every path.
+# 4) Final value-compare leak scan over the main drill log.
+if ! leak_scan "$DRILL_LOG" "${SRC_DSN_VAL:-}" "${KERNEL_PG18_TEST_URL:-}"; then
+  rm -f "$DRILL_LOG"
+  echo "restore-drill: LEAK-SCAN FAILED on main transcript (deleted)"
+  FAILURES=$((FAILURES + 1))
+else
+  echo "restore-drill: main transcript=$DRILL_LOG (leak scan clean)"
+fi
+
+# 5) Cleanup happens in trap (delete + verify absent) on every path.
 if [ "$FAILURES" -ne 0 ]; then
   echo "restore-drill: completed with $FAILURES failing leg(s)"
   exit 1

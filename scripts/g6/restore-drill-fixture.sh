@@ -86,12 +86,19 @@ chk "create used --expires-at" "grep -q -- '--expires-at' $STUB_STATE/calls.log"
 chk "delete called with drill id" "grep -q 'branches delete drill-999' $STUB_STATE/calls.log"
 chk "no fake secret in transcripts" "! grep -rq 'FAKEPW-DRILL' $STUB/ev"
 chk "stamp+dbcheck transcripts exist" "ls $STUB/ev/neon-05-restore-drill-stamp-v*.log $STUB/ev/neon-05-restore-drill-dbcheck-v*.log >/dev/null 2>&1"
+chk "main drill transcript captures create phase" "grep -q 'creating drill-restore-' $STUB/ev/neon-05-restore-drill-v*.log"
+chk "main drill transcript captures deletion verify" "grep -q 'deleted (verified absent)' $STUB/ev/neon-05-restore-drill-v*.log"
 
 # Failure path: stamp leg fails -> drill STILL deleted (trap).
 : >"$STUB_STATE/calls.log"; rm -f "$STUB_STATE/deleted"; echo 0 >"$STUB_STATE/pickcount"
 STUB_STAMP_EXIT=1 "$ROOT/scripts/g6/restore-drill.sh" >"$STUB/fail.out" 2>&1; code=$?
 chk "stamp-failure path exits nonzero" "[ $code -ne 0 ]"
 chk "drill deleted despite stamp failure" "grep -q 'branches delete drill-999' $STUB_STATE/calls.log"
+
+# fly-proofs preflight: missing binds -> loud exit 2 naming dev:fly-bind.
+out="$(G6_BIND_DIR="$STUB/empty-bind" G6_EVIDENCE_DIR="$STUB/ev" "$ROOT/scripts/g6/fly-proofs.sh" 2>&1)"; code=$?
+chk "fly-proofs preflight exits 2 without binds" "[ $code -eq 2 ]"
+chk "fly-proofs preflight names dev:fly-bind" "printf '%s' \"$out\" | grep -q 'dev:fly-bind'"
 
 [ "$FAIL" -eq 0 ] && echo "DRILL-FIXTURE PASS" || echo "DRILL-FIXTURE FAIL"
 exit "$FAIL"
