@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"golang.org/x/term"
 )
 
 // runDevFlyBind is the one-time Fly credential bind (owner terminal
@@ -36,9 +38,9 @@ func runDevFlyBind(args []string) error {
 	tokenOut := fs.String("token-out", "", "where to write the Fly API token file (0600, never overwritten without --force)")
 	spritesTokenOut := fs.String("sprites-token-out", "", "where to write the Sprites token file (0600, never overwritten without --force)")
 	identityOut := fs.String("identity-out", "", "where to write the Fly identity JSON (org slug, bound_at; no secret values)")
-	orgFlag := fs.String("org", "", "Fly org slug (prompted when empty)")
+	orgFlag := fs.String("org", "", "Fly org slug (else env FLY_BIND_ORG, else TTY prompt)")
 	expiry := fs.String("expiry", "720h", "minted token expiry (go duration, e.g. 720h)")
-	force := fs.Bool("force", false, "rotate: replace existing token files after successful mint")
+	forceFlag := fs.String("force", "", "rotation: 1/true rotates; 0/false/empty normal; anything else refused (else env FLY_BIND_FORCE)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -49,7 +51,13 @@ func runDevFlyBind(args []string) error {
 	}
 	// Refuse overwrite BEFORE minting anything (minting creates
 	// server-side tokens; never mint when the bind will refuse).
-	if !*force {
+	// Force is parsed FIRST (strict values only): an invalid
+	// control value fails before prompts, revokes, or mints.
+	force, err := parseForceValue(firstNonEmpty(*forceFlag, os.Getenv("FLY_BIND_FORCE")))
+	if err != nil {
+		return fmt.Errorf("dev fly-bind: %w", err)
+	}
+	if !force {
 		for _, p := range []string{*tokenOut, *spritesTokenOut} {
 			if _, err := os.Stat(p); err == nil {
 				return fmt.Errorf("dev fly-bind: refusing to overwrite %q (delete it explicitly to rotate, or pass --force / task FORCE=1, then re-run)", p)
@@ -58,19 +66,23 @@ func runDevFlyBind(args []string) error {
 			}
 		}
 	}
-	org := strings.TrimSpace(*orgFlag)
+	// Org resolution (canonical contract): flag > env > TTY
+	// prompt > fail. Empty env behaves as absent. Validation is
+	// a whitelist applied identically on every path, BEFORE any
+	// revoke/mint subprocess runs.
+	org := strings.TrimSpace(firstNonEmpty(*orgFlag, os.Getenv("FLY_BIND_ORG")))
 	if org == "" {
+		if !flyStdinIsTerminal() {
+			return fmt.Errorf("dev fly-bind: no org slug supplied (pass --org, set FLY_BIND_ORG, or run in a terminal) — refusing to mint")
+		}
 		var err error
 		org, err = flyPromptOrg(os.Stderr, os.Stdin)
 		if err != nil {
 			return fmt.Errorf("dev fly-bind: %w", err)
 		}
 	}
-	if strings.ContainsAny(org, " \t\r\n") || strings.HasPrefix(org, "-") {
-		// Leading-dash values are flag-shift artifacts (e.g. empty
-		// --org consuming the next flag as its value, bug4 follow-up):
-		// refuse before any mint attempt.
-		return fmt.Errorf("dev fly-bind: org slug %q looks like a flag (refused; pass --org <slug> or answer the prompt)", org)
+	if err := validateOrgSlug(org); err != nil {
+		return fmt.Errorf("dev fly-bind: %w", err)
 	}
 	if _, err := time.ParseDuration(*expiry); err != nil {
 		return fmt.Errorf("dev fly-bind: --expiry %q: %w", *expiry, err)
@@ -118,7 +130,7 @@ func runDevFlyBind(args []string) error {
 			return fmt.Errorf("dev fly-bind: mkdir %s: %w", filepath.Dir(p), err)
 		}
 	}
-	if *force {
+	if force {
 		for _, p := range []string{*tokenOut, *spritesTokenOut} {
 			if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
 				return fmt.Errorf("dev fly-bind: force-remove %s: %w", p, err)
@@ -245,7 +257,7 @@ func flyMintSprites(org, expiry string) (string, string, error) {
 // do not accumulate server-side credentials. Returns count
 // revoked; any list/parse/revoke failure just reduces the count.
 func flyRevokeStaleNamed(org string) int {
-	out, _, err := flyMintExec("tokens", "list", "--org", org, "-j")
+	out, _, err := flyMintExec("tokens", "list", "--org="+org, "-j")
 	if err != nil {
 		return 0
 	}
@@ -285,6 +297,52 @@ func validSpritesToken(v string) bool {
 // line from the real terminal stdin.
 var flyReadLine = func(rd io.Reader) (string, error) {
 	return bufio.NewReader(rd).ReadString('\n')
+}
+
+// flyStdinIsTerminal gates the org prompt: interactive input is
+// only ever read from a real terminal (seam for tests).
+var flyStdinIsTerminal = func() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
+
+// firstNonEmpty returns the first non-empty string (flag/env
+// precedence without ever yielding a flag-like empty shift).
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// parseForceValue is the strict rotation control: only
+// ""/0/false (normal) and 1/true (rotate) are accepted; every
+// other value is refused before any subprocess runs.
+func parseForceValue(s string) (bool, error) {
+	switch strings.TrimSpace(s) {
+	case "", "0", "false":
+		return false, nil
+	case "1", "true":
+		return true, nil
+	default:
+		return false, fmt.Errorf("invalid force value %q (want 1/true to rotate, 0/false/empty for normal)", s)
+	}
+}
+
+// validateOrgSlug is the whitelist gate for every org source
+// (flag, env, prompt): [A-Za-z0-9][A-Za-z0-9_-]* — this rejects
+// whitespace, leading dashes, shell metacharacters (; $() “
+// quotes globs), slashes, and newlines by construction.
+func validateOrgSlug(org string) error {
+	if org == "" {
+		return fmt.Errorf("empty org slug refused")
+	}
+	for i, r := range org {
+		ok := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || (i > 0 && (r == '-' || r == '_'))
+		if !ok {
+			return fmt.Errorf("invalid org slug %q (want [A-Za-z0-9][A-Za-z0-9_-]*)", org)
+		}
+	}
+	return nil
 }
 
 func flyPromptOrg(out io.Writer, in io.Reader) (string, error) {

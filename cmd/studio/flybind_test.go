@@ -173,7 +173,7 @@ func TestDevFlyBindRefusesBeforeMintAndForceRotates(t *testing.T) {
 	}
 	// Force rotates.
 	_, err = captureStdout(t, func() error {
-		return runDevFlyBind(append(bindArgs(dir), "--force"))
+		return runDevFlyBind(append(bindArgs(dir), "--force=1"))
 	})
 	if err != nil {
 		t.Fatalf("force bind: %v", err)
@@ -215,9 +215,9 @@ func TestDevFlyBindRefusesFlagLikeOrg(t *testing.T) {
 	args := []string{"--token-out", filepath.Join(dir, "fly-token"),
 		"--sprites-token-out", filepath.Join(dir, "sprites-token"),
 		"--identity-out", filepath.Join(dir, "fly-identity.json"),
-		"--org", "--force"}
+		"--org=--force"}
 	_, err := captureStdout(t, func() error { return runDevFlyBind(args) })
-	if err == nil || !strings.Contains(err.Error(), "looks like a flag") {
+	if err == nil || !strings.Contains(err.Error(), "invalid org slug") {
 		t.Fatalf("flag-like org err = %v", err)
 	}
 	if len(*calls) != 0 {
@@ -227,5 +227,132 @@ func TestDevFlyBindRefusesFlagLikeOrg(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, p)); !os.IsNotExist(err) {
 			t.Fatalf("%s written on refusal", p)
 		}
+	}
+}
+
+// --- Canonical input-contract matrix (prompt §5) ---
+
+func TestParseForceValue(t *testing.T) {
+	for in, want := range map[string]bool{"": false, "0": false, "false": false, "1": true, "true": true} {
+		got, err := parseForceValue(in)
+		if err != nil || got != want {
+			t.Fatalf("parseForceValue(%q) = %v,%v want %v", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"banana", "yes", "2", "-1", "TRUE", "on"} {
+		if _, err := parseForceValue(bad); err == nil {
+			t.Fatalf("parseForceValue(%q) accepted, want refusal", bad)
+		}
+	}
+}
+
+func TestValidateOrgSlug(t *testing.T) {
+	for _, ok := range []string{"personal", "isagani-mendoza", "org_1", "A1"} {
+		if err := validateOrgSlug(ok); err != nil {
+			t.Fatalf("validateOrgSlug(%q): %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"", "-x", "a b", "a;rm", "a$(id)", "a`id`", `a"b`, "a'b", "a*b", "a\nb", "a/b", "a=b", "--force=1"} {
+		if err := validateOrgSlug(bad); err == nil {
+			t.Fatalf("validateOrgSlug(%q) accepted, want refusal", bad)
+		}
+	}
+}
+
+// withFlySeams swaps mint/line/terminal seams and restores them.
+func withFlySeams(t *testing.T, tty bool, line string) *[][]string {
+	t.Helper()
+	oldMint, oldLine, oldTTY := flyMintExec, flyReadLine, flyStdinIsTerminal
+	t.Cleanup(func() { flyMintExec, flyReadLine, flyStdinIsTerminal = oldMint, oldLine, oldTTY })
+	calls := fakeMint("FlyV1 fm2_ORGSECRET\n", "", "fm2_SPRITESSECRET\n", "", false)
+	flyStdinIsTerminal = func() bool { return tty }
+	if line != "" {
+		flyReadLine = func(io.Reader) (string, error) { return line + "\n", nil }
+	}
+	return calls
+}
+
+func plainArgs(dir string) []string {
+	return []string{"--token-out", filepath.Join(dir, "fly-token"),
+		"--sprites-token-out", filepath.Join(dir, "sprites-token"),
+		"--identity-out", filepath.Join(dir, "fly-identity.json")}
+}
+
+func TestFlyBindEnvOrgAndPrecedence(t *testing.T) {
+	dir := t.TempDir()
+	calls := withFlySeams(t, false, "")
+	t.Setenv("FLY_BIND_ORG", "envorg")
+	if _, err := captureStdout(t, func() error { return runDevFlyBind(plainArgs(dir)) }); err != nil {
+		t.Fatalf("env org bind: %v", err)
+	}
+	joined := strings.Join((*calls)[2], " ")
+	if !strings.Contains(joined, "--org=envorg") {
+		t.Fatalf("mint args missing env org: %s", joined)
+	}
+	// Flag wins over env.
+	dir2 := t.TempDir()
+	calls2 := withFlySeams(t, false, "")
+	t.Setenv("FLY_BIND_ORG", "envorg")
+	args := append(plainArgs(dir2), "--org", "flagorg")
+	if _, err := captureStdout(t, func() error { return runDevFlyBind(args) }); err != nil {
+		t.Fatalf("flag org bind: %v", err)
+	}
+	joined2 := strings.Join((*calls2)[2], " ")
+	if !strings.Contains(joined2, "--org=flagorg") || strings.Contains(joined2, "envorg") {
+		t.Fatalf("flag must win over env: %s", joined2)
+	}
+}
+
+func TestFlyBindNoninteractiveEmptyOrgFailsBeforeMint(t *testing.T) {
+	calls := withFlySeams(t, false, "")
+	dir := t.TempDir()
+	_, err := captureStdout(t, func() error { return runDevFlyBind(plainArgs(dir)) })
+	if err == nil || !strings.Contains(err.Error(), "no org slug supplied") {
+		t.Fatalf("err = %v, want no-org refusal", err)
+	}
+	if len(*calls) != 0 {
+		t.Fatalf("exec called %d times on refusal", len(*calls))
+	}
+}
+
+func TestFlyBindInteractivePromptSuppliesOrg(t *testing.T) {
+	calls := withFlySeams(t, true, "prompted-org")
+	dir := t.TempDir()
+	if _, err := captureStdout(t, func() error { return runDevFlyBind(plainArgs(dir)) }); err != nil {
+		t.Fatalf("interactive bind: %v", err)
+	}
+	joined := strings.Join((*calls)[2], " ")
+	if !strings.Contains(joined, "--org=prompted-org") {
+		t.Fatalf("prompted org not used: %s", joined)
+	}
+}
+
+func TestFlyBindInvalidInputsFailBeforeMint(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		env  map[string]string
+		args []string
+	}{
+		{"env force banana", map[string]string{"FLY_BIND_ORG": "org1", "FLY_BIND_FORCE": "banana"}, nil},
+		{"metachar org via env", map[string]string{"FLY_BIND_ORG": "x;rm -rf"}, nil},
+		{"dollar-paren org via env", map[string]string{"FLY_BIND_ORG": "x$(id)"}, nil},
+		{"newline org via flag", nil, []string{"--org", "a\nb"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := withFlySeams(t, false, "")
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+			dir := t.TempDir()
+			args := plainArgs(dir)
+			args = append(args, tc.args...)
+			_, err := captureStdout(t, func() error { return runDevFlyBind(args) })
+			if err == nil {
+				t.Fatal("accepted invalid input")
+			}
+			if len(*calls) != 0 {
+				t.Fatalf("exec called %d times on refusal (%v)", len(*calls), *calls)
+			}
+		})
 	}
 }
