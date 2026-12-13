@@ -42,10 +42,10 @@ docker run -d --rm --name "$NAME" \
   echo "test-db: container start failed" >&2; exit 1
 }
 for _ in $(seq 1 60); do
-  if docker exec "$NAME" pg_isready -U postgres >/dev/null 2>&1; then break; fi
+  if docker exec "$NAME" pg_isready -U postgres -h 127.0.0.1 -p 5432 >/dev/null 2>&1; then break; fi
   sleep 1
 done
-docker exec "$NAME" pg_isready -U postgres >/dev/null 2>&1 || {
+docker exec "$NAME" pg_isready -U postgres -h 127.0.0.1 -p 5432 >/dev/null 2>&1 || {
   echo "test-db: container never became ready" >&2; exit 1
 }
 PORT="$(docker port "$NAME" 5432 | head -1 | sed 's/.*://')"
