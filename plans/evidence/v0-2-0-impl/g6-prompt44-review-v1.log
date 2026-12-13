@@ -1,0 +1,46 @@
+# Prompt44 narrow re-verification — APPROVED (evidence record)
+
+Independent reviewer (not implementer), read-only + local test
+execution. Report: plans/prompt82/adv_review_prompt44.md (owner
+filed, untracked, preserved untouched). Range: atop 66833f0 —
+f50f879 (F-7/F-1/F-3/F-5) + 480a98c (evidence). Verdict:
+APPROVED, no remaining pre-rerun blockers; owner authorized
+publication of the exact reviewed range + targeted reruns.
+
+## Item verdicts (all PASS)
+1. F-7 NotFound-only absence: probe cleanup accepts ONLY typed
+   *NotFoundError as verified absence; generic/timeout/decode
+   errors fail cleanup, retain app, withhold proof. Generic-error
+   regression executed by reviewer; success-path failure retains
+   transcript before returning.
+2. F-4 force-delete contract: fake 412 precondition (started
+   machine refused + remains), force deletes, WaitMachine
+   destroyed via tombstone succeeds; stopped deletes w/o force.
+3. F-1 allocation shape mismatch: pair-for-plain and
+   plain-for-pair both AmbiguousError (tests executed).
+4. F-3 null-skip: decoder skips null/empty elements (test).
+5. F-5 412 alignment: live client maps 412 -> ConflictError
+   (wire test incl ?force=true query shape only when force).
+6. Dispositions: F-2 recorded as known compatibility behavior
+   with potential unnecessary-reallocation consequence (not
+   harmless); F-6 rerun-resolved (fail-closed either way).
+   Evidence addendum matches code.
+7. Regression/diff hygiene: range limited to prove.go cleanup
+   verify, client.go allocate/decode + 412 mapping, tests;
+   zero unrelated runtime/database/performance changes; zero
+   weakened assertions.
+
+## Residual live-verification questions (not blockers)
+ip_pair inner response shape; WaitMachineResponse.version wire
+type; Fly live acceptance of wait-for-destroyed; Neon delete
+non-interactivity (drill already PASS on unchanged script).
+Implementation is fail-closed where responses differ; targeted
+rerun transcripts are the measure.
+
+## Publication record
+- Owner authorization: push exact reviewed range + targeted
+  reruns (restore-drill carry-forward PASS w/ delta statement;
+  fly-proofs on final SHA).
+- This evidence commit precedes push (fingerprint includes it;
+  code tree identical from f50f879 on for machines/probe).
+- No merge/tag/release performed by agent.
