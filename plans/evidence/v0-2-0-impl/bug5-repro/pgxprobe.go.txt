@@ -1,0 +1,52 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func main() {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		panic(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			// accept (handshake completes), read startup bytes, RST via linger-0 close
+			go func(c net.Conn) {
+				buf := make([]byte, 256)
+				c.SetReadDeadline(time.Now().Add(2 * time.Second))
+				_, _ = c.Read(buf)
+				if tc, ok := c.(*net.TCPConn); ok {
+					_ = tc.SetLinger(0)
+				}
+				c.Close()
+			}(c)
+		}
+	}()
+	port := ln.Addr().(*net.TCPAddr).Port
+	dsn := fmt.Sprintf("postgres://postgres:x@127.0.0.1:%d/postgres?sslmode=disable", port)
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		panic(err)
+	}
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		panic(err)
+	}
+	defer pool.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var num int
+	err = pool.QueryRow(ctx, `SELECT current_setting('server_version_num')::int`).Scan(&num)
+	fmt.Printf("pgx error: %v\n", err)
+}

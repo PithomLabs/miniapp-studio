@@ -1,0 +1,19 @@
+version: "3"
+
+tasks:
+  hosted-neon:
+    desc: "G6 hosted Neon acceptance (owner terminal): attested stamp locally + T2/decision1 on same-region Fly iad (G6_HOSTED_LOCAL=1 for direct-local fallback); self-capturing secret-scanned transcripts"
+    cmds:
+      - ./scripts/g6/hosted-neon.sh
+  restore-drill:
+    desc: "G6 Neon restore drill (owner terminal): picker-attested branch-tip restore, stamp+db:check on restored copy, drill branch always deleted; self-capturing secret-scanned transcripts"
+    cmds:
+      - ./scripts/g6/restore-drill.sh
+  fly-proofs:
+    desc: "G6 Fly proofs (owner terminal): od5prove + sprite-smoke from dev:fly-bind files; independent leg tally"
+    cmds:
+      - ./scripts/g6/fly-proofs.sh
+  acceptance-closure:
+    desc: "G6 acceptance closure (owner terminal): restore drill + Fly proofs sequentially with independent tally"
+    cmds:
+      - ./scripts/g6/acceptance-closure.sh

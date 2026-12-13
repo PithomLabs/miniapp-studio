@@ -1,0 +1,143 @@
+# Bug6 fix evidence v1 (drill CLI + Machines contracts + probe cleanup)
+
+Trigger: closure run-2/3 findings (fly-01-od5prove-v3.log,
+neon-05-restore-drill-v2.log, fly-02-spritesmoke-v2/v3 PASS).
+Architect diagnosis: owner-relayed Bug6 diagnosis (Neon v9.9.3
+source + Fly OpenAPI verified); execution per bug6_plan.md as
+approved, with owner clarifications (secret-absence verification,
+orphan disposal authorized for the two named IDs).
+
+## 1. Neon drill CLI contract (scripts/g6/restore-drill.sh)
+- Root cause: `neon branches create "$DRILL_NAME" ...` positional
+  name parsed as unknown subcommand (v9.9.3 create takes --name
+  flag; captured --help in drill-v2 transcript proves grammar).
+- Fix: --name "$DRILL_NAME" form; delete by ID with NO stdin
+  pipe and no invented --force (v9.9.3 delete is non-interactive;
+  list-verify absence retained in trap).
+- Fixture: stub asserts --name flag argv + delete-with-id on
+  happy and stamp-failure paths. PASS.
+- Audit: picker/bind connection-string positional forms are
+  live-proven (unchanged); projects/branches list forms match
+  installed --help. No other neon sites changed.
+
+## 2. IP assignments (fly/machines/client.go)
+- Documented shape verified (docs.fly.io OpenAPI): GET returns
+  {"ips":[{ip,shared,egress,network,region,service_name,
+  created_at}]}; POST AssignIPResponse {ip, ip_pair}.
+- wireIPAssignment with documented fields; envelope-or-legacy-
+  array decode; unknown top-level/missing-ips/non-array =>
+  error (fail-closed, AmbiguousError at call site).
+- Classification from documented fields only: shared+IPv4 ->
+  shared_v4; egress -> egress_v4/v6; pair -> egress_pair with
+  PairV4/PairV6 (IP empty, never collapsed); legacy wire "type"
+  honored verbatim for fakes. No invented type requirement.
+- Tests: canonical envelope finds shared without allocating,
+  legacy array + allocate, malformed shapes rejected (4 cases),
+  egress_pair explicit, decoder unit table. PASS.
+
+## 3. Machine deletion force option (client + fake)
+- DeleteMachine(ctx,app,id,force ...bool): ?force=true only
+  when requested (variadic keeps lifecycle callers unchanged).
+- Fake mirrors live precondition: non-force delete outside
+  {stopped,suspended,failed,pending,archived} -> ConflictError
+  "status 412: ... not deletable without force"; force deletes.
+- Orphan sweep (machinecontract.go) made lifecycle-aware:
+  StopMachine (30s bound) before DeleteMachine — no force use.
+  Existing sweep test passes unmodified.
+
+## 4. Lifecycle response models (full correction)
+- StartMachine -> StartMachineResponse {migrated,new_host,
+  previous_state}; Stop/Restart -> OkResponse {ok}; Restart
+  now sends ?timeout=<sec> query (was: accepted-but-unsent).
+  WaitMachine -> WaitMachineResponse {event_id,ok,state,version}.
+  HealthCheck = Wait + GetMachine (signature preserved).
+- Fake returns the same shapes with state transitions intact.
+- Verified via official OpenAPI excerpts (docs.fly.io/models +
+  openapi.json search results recorded in session): field names
+  migrated/new_host/previous_state, ok, event_id/state/version.
+
+## 5. Probe cleanup (cmd/od5prove/prove.go)
+- Force-delete ONLY probe-created machine IDs (createdMachines),
+  verify destruction via WaitMachine("destroyed") (list absence
+  corroboration only, never sole proof).
+- SecretsDelete error now recorded (was discarded `_ =`):
+  failure -> secretOK=false. Absence verified via SecretsList
+  (OD5_CANARY not present) — success response alone never cited.
+- App delete ONLY after machine+secret verified; app absence
+  verified via ListMachines error (app-not-found). Any failure:
+  cleanup FAIL, live-proof withheld, app retained for inspection
+  with per-stage detail in transcript (machines/secret/app
+  sub-verdicts recorded).
+- ensure-networking evidence sanitized: step record now carries
+  type/shared/egress/pair classification booleans; raw IP no
+  longer written to transcript (AllocatedIP="<allocated>").
+
+## 6. Orphan disposal (owner-authorized exact IDs)
+Re-verified read-only BEFORE any action: fly machine list -a
+studio-od5-4f473ac2 -> "app not found"; fly apps list grep = 0.
+Run-3's app deletion had in fact removed app+machine despite
+the recorded 412 machine-delete failure (cascade on app delete
+occurred live, but per architect ruling that acceptance is NOT
+counted as machine-destruction proof anywhere in this record).
+No destruction action was needed; nothing disputed remains.
+
+## Gates
+- go vet clean; go test ./fly/... ./cmd/od5prove/ PASS
+  (machines, secrets, fly, od5prove suites incl. new IP wire
+  tests + platform reconciler tests from prior round).
+- DRILL-FIXTURE PASS (incl. --name argv assertion).
+- hosted:audit EXIT 0 (12 PASS). tally-test PASS (prior round).
+- framework:check EXIT 0 retained
+  g6-bug6-frameworkcheck-v1.log (scan 0): manifest OK,
+  P7 263/0/3 @ localgate-20261213T083353Z-p15901,
+  kernel 212 sdk 29 runtime 63/262 t1 217, inventory empty.
+
+## Stop state
+Commits held local unpushed (drill / machines+probe / docs).
+Narrow review commissioned: prompt43 (client-contract scope).
+Owner targeted reruns after review: task g6:restore-drill,
+task g6:fly-proofs (bind files from prior successful fly-bind
+remain valid; no re-bind needed unless expired).
+
+## Addendum — prompt43 findings F-7/F-4/F-1/F-3/F-5 (pre-rerun fix round)
+
+Prompt43 verdict APPROVED WITH BOUNDED FINDINGS; F-4+F-7 mandatory
+before proof rerun (owner decision). The review's "no finding
+compromises proof honesty" line is CORRECTED here: F-7 was a real
+fail-open edge (any ListMachines error counted as verified app
+absence) — closed by this round.
+
+- F-7 (prove.go cleanup): app absence verified IFF typed
+  *NotFoundError via errors.As; any other probe error ->
+  appOK=false, app retained, proof withheld, error class in
+  transcript. Regression: generic-error stub -> cleanup FAIL,
+  no live-proof.json, transcript retained (success-path cleanup
+  failure now writes transcript BEFORE returning withheld-proof
+  error — previously returned silently). PASS.
+- F-4 (fake contract test): started machine delete w/o force ->
+  412-text error + machine remains; force -> gone +
+  WaitMachine("destroyed") via tombstone; stopped deletes
+  w/o force (positive control). PASS.
+- F-1 (client.go allocate): pair/plain shape contradicting
+  requested ipType -> AmbiguousError shape mismatch (both
+  directions tested). PASS.
+- F-3 (decoder hygiene): decodeIPList skips empty-IP non-pair
+  elements (null/junk); test [null,{real},{},{{""}}] -> 1 entry.
+- F-5 (aligned, trivial): live 412 now maps to ConflictError in
+  do() (matches fake); wire test asserts type + force query
+  shape (?force=true only when requested). PASS.
+- F-2 (documented deferral, owner wording): KNOWN COMPATIBILITY
+  BEHAVIOR WITH A POTENTIAL UNNECESSARY-REALLOCATION
+  CONSEQUENCE — legacy wire "type" precedence can prevent a
+  shared assignment matching GET-first and trigger another
+  allocation (surfaces as allocate error, fail-closed).
+  Documented deferral, not harmless-by-design.
+- F-6 (rerun-resolved): WaitMachineResponse.version wire type
+  settled by targeted rerun transcript (fail-closed decode
+  either way; tolerant decode only if it fires).
+
+Gates: go test ./fly/... ./cmd/od5prove/ PASS; audit 12 PASS;
+tally PASS; framework:check EXIT 0 retained
+g6-bug6-f7-frameworkcheck-v1.log (P7 263/0/3 @093013Z, scan 0).
+Commits held local; prompt44 narrow re-verification commissioned
+(F-7/F-4/F-1/F-3/F-5 diff scope). No push/rerun yet.

@@ -62,6 +62,11 @@ func TestNoProdDbenvImport(t *testing.T) {
 		"cmd/studio/devbroker.go",
 		"cmd/studio/devtestlocal.go",
 		"cmd/studio/devtestneon.go",
+		// G6 hosted-neon picker: dev verb reusing bind.go's
+		// PolicyFromFile/RefuseProductionBranch (branch identity
+		// only; DSN streams to a 0600 temp file, never imported
+		// into request paths).
+		"cmd/studio/hostedneon.go",
 		"pgutil/migrate.go",
 		"pgutil/pool.go",
 		"grants/migrate.go",

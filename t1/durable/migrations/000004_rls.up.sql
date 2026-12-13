@@ -7,14 +7,25 @@
 -- EXECUTE only — sweeps never gain table-wide bypass).
 -- Migrator prerequisite: the applying role must be able to
 -- SET ROLE to miniapp_sweep_owner (superuser or member) —
--- true for the disposable test superuser and the Neon
--- branch owner; verified again at hosted G6 legs.
+-- true for the disposable test superuser. NON-superuser
+-- migrators (e.g. a Neon branch owner) are NOT automatic
+-- members with SET: PG18 grants a CREATEROLE creator ADMIN
+-- only (SET FALSE, INHERIT FALSE), so the migration grants
+-- itself SET TRUE / INHERIT FALSE membership explicitly
+-- below (G6 hosted finding, PG18 probe-verified).
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'miniapp_sweep_owner') THEN
     CREATE ROLE miniapp_sweep_owner NOLOGIN NOSUPERUSER NOBYPASSRLS;
   END IF;
 END $$;
+
+-- PG18 creator auto-membership is ADMIN-only (SET FALSE): grant
+-- the applying role explicit SET TRUE / INHERIT FALSE membership
+-- so the SET LOCAL ROLE below works for non-superuser migrators
+-- (Neon branch owners) without inheriting sweep privileges
+-- outside this migration. Superuser migrators: no-op grant.
+GRANT miniapp_sweep_owner TO CURRENT_USER WITH SET TRUE, INHERIT FALSE;
 
 ALTER TABLE durable_workflows ENABLE ROW LEVEL SECURITY;
 ALTER TABLE durable_workflows FORCE ROW LEVEL SECURITY;

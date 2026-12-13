@@ -14,7 +14,6 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/PithomLabs/miniapp-studio/deploy"
 	"github.com/PithomLabs/miniapp-studio/fly"
 	"github.com/PithomLabs/miniapp-studio/secrets"
 )
@@ -22,13 +21,13 @@ import (
 // runDevSpriteSmoke is the minimal live Sprite proof: provision one
 // uniquely-named Sprite, exec echo, assert exact output, destroy it.
 // Cleanup targets only the created name, on success and failure paths
-// alike. Live execution is owner-terminal only with prior sprite login.
+// alike. Live execution is owner-terminal only with prior Fly login
+// (token minted via `fly tokens create sprites`, bound by dev:fly-bind).
 func runDevSpriteSmoke(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet("dev sprite-smoke", flag.ContinueOnError)
 	tokenFile := fs.String("token-file", "", "sprites token file, 0600 (or STUDIO_SPRITES_TOKEN_FILE)")
 	prefix := fs.String("prefix", "smoke-", "sprite name prefix")
-	// NOTE: --region returns with live execution post-P1-4; the gate
-	// below refuses before any region would matter.
+	region := fs.String("region", "iad", "sprite region (live smoke runs same-region-ish by default)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -38,7 +37,7 @@ func runDevSpriteSmoke(args []string, out io.Writer) error {
 		return fmt.Errorf("dev sprite-smoke: %w", err)
 	}
 	if path == "" {
-		return fmt.Errorf("dev sprite-smoke: set --token-file or STUDIO_SPRITES_TOKEN_FILE (0600, from sprite login in an owner terminal)")
+		return fmt.Errorf("dev sprite-smoke: set --token-file or STUDIO_SPRITES_TOKEN_FILE (0600 Sprites token file, via task dev:fly-bind)")
 	}
 	raw, _, err := secrets.ReadSecureFile(path, secrets.MaxValueBytes)
 	if err != nil {
@@ -58,10 +57,20 @@ func runDevSpriteSmoke(args []string, out io.Writer) error {
 	if err := confirmLiveProvision(out, smokeStdin(), name); err != nil {
 		return err
 	}
-	// P1-4 unresolved: the gate above is enforced, and provisioning
-	// itself stays refused. When independent owner authorization
-	// exists, execution resumes here with the validated token.
-	return fmt.Errorf("dev sprite-smoke: %w", deploy.ErrLiveDisabled)
+	// P1-4 LIFTED by explicit owner authorization (Isagani
+	// Mendoza/Miniapp Studio, 2026-12-13, G6 acceptance): live
+	// execution resumes here with the validated token. The
+	// token-file/TTY/typed-phrase gates above remain enforced in
+	// order; the deploy.ErrLiveDisabled gate on the Deploy path
+	// (deploy/consume.go) is untouched — this command provisions
+	// directly via the SpriteManager adapter as designed.
+	return smokeRun(context.Background(), smokeManager(token), name, *region, out)
+}
+
+// smokeManager builds the live adapter from the validated token; a
+// seam so tests substitute the fake without live calls.
+var smokeManager = func(token string) fly.SpriteManager {
+	return fly.NewSpriteAdapter(token, "")
 }
 
 // smokeTerminal and smokeStdin are seams for tests. Production always

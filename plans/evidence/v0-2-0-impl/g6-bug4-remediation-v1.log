@@ -1,0 +1,109 @@
+# G6 bug4 remediation (runner cwd/echo/memory/ceilings) — evidence v1 (review pending, NOT pushed)
+
+Trigger: v2 same-region run (transcripts neon-03-*-v2.log): T2
+shards 1+8 FAIL, decision1 ALL PASS, machine wall ~8min @perf-4x.
+Diagnosis charter: plans/prompt82/bug4.md. Owner decisions in
+g6-bug3-diagnosis-v1.log lineage + bug4 approval message.
+
+## §1 CWD regression — runner fix, zero test-code changes (9122b68)
+- RED reproduced locally pre-fix: binary exec from kernel/ ->
+  TestAdoptSQLUsesDBTime "open pgstore.go: no such file" (0.00s)
+  and TestDownThenMigrateConverges "read migrations/000008_rls.
+  down.sql: no such file" — exact v2 signatures.
+- Fix: shards.py execs absolute binary with cwd=kernel/pgstore;
+  decision1.py execs with cwd=t1/durable resp. t1/river
+  (absolute mkdtemp binary paths; go test package-dir contract
+  restored). No runtime.Caller rewrites; no test edits (diff
+  contains zero *_test.go changes).
+- Inventory (grep ReadFile/Open/"testdata/"/"migrations/" over
+  kernel/pgstore, t1/durable, t1/river *_test.go): cwd-relative
+  reads ONLY in kernel/pgstore (pgstore.go pgstore_test.go:134;
+  migrations/*.down.sql migrate_down_test.go:22-29). durable
+  uses embed migrationFS (cwd-independent); river none.
+- GREEN: exec from kernel/pgstore -> AdoptSQL PASS (0.00s),
+  DownThenMigrate PASS (0.15s, ephemeral local PG18 container,
+  removed after). decision1 dry-run from package dirs: guard OK,
+  honest SKIPs without env, exit 0.
+
+## §2 verdict echo (221490c)
+- Double-expansion mechanism confirmed: ${t2:+exit=$t2} +
+  ${t2:-NOT RUN} prints value twice (exit=11 for 1, exit=00 for 0).
+  Underlying AND aggregation was always correct on raw values.
+- Fix: leg_line() explicit conditional; fixture asserts exact
+  lines for 0/0, 1/0, 124, and NOT RUN. VERDICT-FIXTURE PASS.
+
+## §3 cgroup v2 peak measurement (9122b68)
+- /usr/bin/time RSS removed. Both runners: open own-cgroup
+  memory.peak (/proc/self/cgroup v2 path, fallback root), write
+  "0" reset, run build, read back SAME fd; print
+  cgroup_peak_memory_bytes=<n> (<phase>) — never labeled RSS.
+- Local proof: pgstore race build 2403778560 bytes; durable
+  2449747968; river 2484789248 (shared host cgroup — Fly machine
+  cgroup is machine-dedicated, rerun transcript is the measure).
+- Unavailable path exercised by design: missing/unwritable
+  interface -> "cgroup_peak_memory_bytes=unavailable (<phase>)".
+  Fly exposure verdict comes from the rerun transcript.
+
+## §4 sizing + ceilings (221490c)
+- VM default RESTORED performance-4x/8192MB (8x bump f9d0908
+  reverted; env override retained for controlled benchmarking).
+  Basis: 26s guard compile @4x in v2; 8x unproven.
+- Ceilings re-derived from COMPLETE v2 distributions (not
+  averages): T2 shard walls 34/81/82/6/7/70/7/7/7s (sum 301,
+  max 82; shards 1/8 failed-fast, 1.5x margin covers passing
+  durations); D1 leg 137s incl. builds (tests ~90s modeled).
+  T2 leg 600s (builds120 + 1.5x301); D1 leg 300s (builds120 +
+  1.5x90); outer 1080s (bootstrap120 + 600 + 300 + fetch60).
+  Derivation recorded in dispatch.sh/remote-run.sh comments.
+- NO attribution claim: 1553s->303s improvement combines dedup +
+  hardware; contributions not separated by available data.
+
+## §5/§6 hygiene (carried, verified in v2 transcript)
+- Completeness assertion worked v2 (9/9 + 5/5 present, complete
+  streamed transcript 1019 lines); independent verdicts worked
+  (D1 green preserved through T2 failure); secret removal +
+  machine destruction verified by dispatch trap paths in v1/v2.
+- Sequential shards unchanged; no volumes; no lease changes.
+
+## Gates (observed)
+- bash -n all touched shell OK; py_compile OK.
+- kernel:hosted:audit EXIT 0 (12 PASS); wait-test PASS.
+- kernel:hosted:tally-test PASS (binary guard 58/9, list
+  fixture, neon-lib, verdict fixture incl. new echo cases).
+- live:decision1 dry-run exit 0 (guard OK, SKIPs w/o env,
+  cgroup lines present).
+- framework:check EXIT 0 — CORRECTED CITATION (prompt40 E-1 +
+  rerun after Item-3 refinement): retained full-output log
+  g6-bug4-frameworkcheck-v1.log (header: command/exit/HEAD;
+  contains the per-module countcheck lines kernel 212/54/7,
+  sdk 29/0/0, runtime 63/262/6, t1 217/22/0 AND the P7
+  local-gate line). P7 JSONL transcript for that run:
+  localgate-20261213T001951Z-p3522857 (pass=257 fail=0 skip=3).
+  The previously cited localgate-20261212T235025Z-p3483895 was
+  WRONG for this claim (bug3-era P7-only run at f9d0908+dirty,
+  predating the fix commits, no per-module counts) — superseded
+  by this correction; do not cite it for bug4. Managed-container
+  inventory empty after the corrected run. Secret scan of the
+  retained log: 0 matches.
+
+## Item-3 refinement (prompt40 FAIL -> owner-refined fix)
+- _measure_peak restructured in BOTH runners: fn() runs exactly
+  once outside every measurement except; only measurement-READ
+  errors become unavailable; descriptor always closed via
+  finally without masking build exceptions (build failures
+  propagate unwrapped — owner refinement, prompt40 §2).
+- cgroup-fixture.py extended (18 cases/module-pair): missing/
+  nonexistent/unwritable(chmod400)/directory/reset-write-fail
+  -> fn once + None; build-raises propagates in unavailable AND
+  enabled modes; real-env measured locally (tally guard
+  cgroup_peak_memory_bytes=2638409728 pgstore race build).
+- Fixture/gates after refinement: tally PASS (guard measured,
+  CGROUP-FIXTURE PASS), audit/wait PASS, decision1 dry PASS
+  (durable 2632605696, river 2668380160 local cgroup peaks).
+- E-1 citation corrected above with retained framework log.
+
+## Stop state
+Local commits 9122b68 + 221490c (+ this evidence) NOT pushed.
+Narrow independent review commissioned (prompt40). Rerun needs
+review PASS + explicit owner push authorization (fingerprint).
+No merge/tag/release/freeze. v1/v2 transcripts preserved.

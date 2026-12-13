@@ -69,7 +69,7 @@ testing, one tracker).
 ## 2. Technology boundaries
 
 Approved substrate (authoritative:
-[technology-boundary-policy-v1.md](docs/architecture/technology-boundary-policy-v1.md)):
+[technology-boundary-policy-v2.md](docs/architecture/technology-boundary-policy-v2.md)):
 Go 1.27, Neon PostgreSQL via pgx (PG18 gate per amended ADR-004),
 River/DBOS only per the Class A–D matrix, MCP Go SDK,
 `sprites-go`. Provider SDKs live in Miniapp application packages

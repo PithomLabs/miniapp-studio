@@ -37,11 +37,13 @@ import (
 
 func runDev(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: studio dev <bind|setup|doctor|reset|test|fingerprint|diag-roles|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|sprite-smoke> [flags]")
+		return fmt.Errorf("usage: studio dev <bind|setup|doctor|reset|test|fingerprint|diag-roles|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|sprite-smoke|hosted-neon|fly-bind> [flags]")
 	}
 	switch args[0] {
 	case "bind":
 		return runDevBind(args[1:])
+	case "fly-bind":
+		return runDevFlyBind(args[1:])
 	case "diag-roles":
 		return runDevDiagRoles(args[1:])
 	case "setup":
@@ -72,10 +74,12 @@ func runDev(args []string) error {
 		return runDevBrokerRevoke(args[1:], os.Stdout)
 	case "broker-leases":
 		return runDevBrokerLeases(args[1:], os.Stdout)
+	case "hosted-neon":
+		return runDevHostedNeon(args[1:], os.Stdin, os.Stdout)
 	case "sprite-smoke":
 		return runDevSpriteSmoke(args[1:], os.Stdout)
 	default:
-		return fmt.Errorf("unknown dev command %q (want bind|setup|doctor|reset|test|fingerprint|diag-roles|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|sprite-smoke)", args[0])
+		return fmt.Errorf("unknown dev command %q (want bind|setup|doctor|reset|test|fingerprint|diag-roles|secrets-validate|secrets-plan|secrets-sync|secrets-activate|broker-init-kek|broker-enroll|broker-revoke|broker-leases|sprite-smoke|hosted-neon)", args[0])
 	}
 }
 
@@ -341,7 +345,7 @@ func collectSpriteChecks(fp *Fingerprint, dotenv map[string]string) {
 	}
 	path, err := reg.Load("STUDIO_SPRITES_TOKEN_FILE", secrets.LoadOpts{DotEnv: dotenv})
 	if err != nil || path == "" {
-		check("sprite-token", "fail", "set STUDIO_SPRITES_TOKEN_FILE to a 0600 token file (run sprite login in an owner terminal)")
+		check("sprite-token", "fail", "set STUDIO_SPRITES_TOKEN_FILE to a 0600 Sprites token file (task dev:fly-bind)")
 		return
 	}
 	if err := secrets.CheckFileMode(path); err != nil {

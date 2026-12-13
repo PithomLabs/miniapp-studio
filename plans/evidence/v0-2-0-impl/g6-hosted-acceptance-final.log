@@ -1,0 +1,72 @@
+# G6 hosted acceptance FINAL (fingerprint a72c252) — PASS evidence
+
+Run: owner single invocation `task g6:hosted-neon` (picker-attested
+branch), source a72c25233ed7a94b7a6f465853563fdd8aff2969 (pushed
+HEAD, machine-cloned fingerprint verified in transcript:
+"commit a72c25233ed7"). Machine 8d9793efe2e2d8, iad,
+performance-4x/8192MB, golang:1.27.3-bookworm@sha256:dc0963f3...
+Transcripts: neon-00-stamp-v7.log, neon-01-dbcheck-v7.log,
+neon-03-fly-dispatch-v4.log (wrapper),
+neon-03-kernelt2-fly-v4.log (dispatch, 1024 lines streamed).
+v3 run (5828f79) preserved as historical proof in
+g6-hosted-acceptance-v3.log; this run supersedes it as the
+freeze fingerprint (F1 fix included, 8e7279b).
+
+## Verified results (read-only transcript inspection this session)
+- Stamp exit=0; db:check exit=0. Fly leg exit=0; overall
+  "hosted-neon: all legs passed".
+- RUNNER_T2_EXIT=0; RUNNER_D1_EXIT=0; RUNNER_EXITCODE=0.
+- Completeness assertion: "T2 shards 9/9, D1 shards 5/5 present"
+  in authoritative remote section.
+- Per-test accounting: 72 unique --- PASS: Test* lines in remote
+  section (58 T2 top-level + 14 decision1), 0 FAIL lines.
+- CWD proof live: TestAdoptSQLUsesDBTime PASS (0.00s),
+  TestDownThenMigrateConverges PASS (0.72s) — package-dir exec.
+- Leg verdict lines correctly formatted: "leg kernel:test:db
+  (fly): exit=0", "leg live:decision1 (fly): exit=0" (bug4 echo
+  fix live; aggregation AND on raw marker values).
+- F1 live-proof: ZERO "WARN machine exit" occurrences in either
+  log (v3 had the garbled interleave); 8 interim phase lines in
+  wrapper via stderr routing; stdout contract clean.
+- Timings: wait-start 01:14:06Z -> vercheck-done 01:14:47Z ->
+  T2-start 01:14:45Z (guard race build ~28s @4x) -> T2 done
+  01:19:51Z (318s vs 600s leg budget) -> D1 done 01:22:08Z
+  (137s vs 300s). Machine wall ~8.5min; outer ceiling 1080s
+  not approached. Interim phase lines visible throughout.
+- Cleanup: JIT secret staged (stdin import), removal verified
+  via trap path (dispatch exit 0 only issued after machine-gone
+  verification in hr_run_job); leak check clean (dispatch gates
+  exit 4 on leak; exited 0). Secret scans of v4 transcripts:
+  0 credential matches (this session + dispatch neon_leak_check).
+
+## Fly cgroup finding (carried, diagnosed)
+All build phases printed cgroup_peak_memory_bytes=unavailable
+(pgstore race build, durable build, river build): Fly machines
+do not expose a writable memory.peak to the runner cgroup.
+Builds proceeded normally in both v3 and final runs — prompt40/41
+Item-3 fix live-proven twice. Local measurement works (tally
+guard measured 2638409728B pgstore race build in host cgroup).
+Status: observability limitation of the Fly environment; not an
+acceptance blocker (no leg gate depends on measurement). Future
+option if ever wanted: custom image/procps-based measurement —
+not required for freeze.
+
+## Local acceptance bound to same code tree
+- framework:check EXIT 0 at code HEAD 8e7279b (retained full
+  log: g6-final-frameworkcheck-v1.log; P7 JSONL transcript
+  localgate-20261213T005644Z-p3570529): kernel 212/54/7,
+  sdk 29/0/0, runtime 63/262/6, t1 217/22/0, P7 257/0/3,
+  manifest OK, inventory empty.
+- Delta 8e7279b -> a72c252 (fingerprint): docs-only commits
+  (evidence/tracker). Manifest sources identical; manifest
+  file SHA-256 99deb82bf0e237b6120b96074b3f16df2b949737e7834e61d855009c3754d0f0
+  and internal digest sha256:74bbade63feeb0d565f8e7aaa6e06d2d495a209da2f15e3208e0d0455895064f
+  UNCHANGED from RC record (534732a era) — verified by
+  sha256sum + framework:manifest OK at final code HEAD.
+
+## Open owner decisions (NOT executed here)
+Framework freeze approval; charter amendment signature
+(14-clause PG18 draft unsigned); TB policy v2 decision;
+release go/no-go + tag. Fly legs od5prove/sprite-smoke remain
+NOT RUN (credential/TTY-gated, EX-05 bounded gap unchanged).
+No merge/tag/release performed by this record.

@@ -1,0 +1,81 @@
+# G6 bug2 remediation (architect §§1-4) — evidence v1 (hosted rerun pending)
+
+Charter: plans/prompt82/bug2.md (owner-approved). Diagnosis:
+g6-architect-diagnosis-v1.log (1320ddb). Boundary honored: §5 Fly
+runner evaluation only — no provisioning/dispatch/credential transfer.
+
+## §2b production fix (0029132, golden 8c8906d, pin 871c17c)
+- kernel/minirun/batch.go: callerBindingDeadline helper
+  (binding-or-tie, ties to caller); loop-top arm returns caller
+  semantics (DeadlineExceeded wrap) when caller-binding,
+  BatchTimeoutError only when policy bound strictly earliest.
+  Docs updated to precedence table (MaxDuration + BatchTimeoutError).
+- RED first: parent-deadline-arm-during-setup (delayed Load 1.5s +
+  Append 1.5s vs 2s parent) reproduced v3 signature locally
+  ("exceeded its run deadline (MaxDuration 1m0s)" misclassified) in 4.5s.
+- Fixture restructured barriered: 15s parent / 30s item / started
+  signal / 20s noncooperative handler; fail-loud if RunBatch returns
+  before handler start. Pure-helper table test (6 cases incl tie).
+- GREEN: TestCallerBindingDeadline PASS; arm-during-setup PASS
+  (memory+local PG18); parent-deadline-wins PASS (memory 20.0s,
+  PG18 20.05s); overall-timeout memory form unchanged PASS.
+
+## §1 fixture leases + latency-injected regression (4c0dce8)
+- compose.go: ItemSingleCharge leases 150ms -> 10s (item + effect-op,
+  both subtests); renew interval 3.3s >> remote renewal tx ~0.8s.
+- New *-delayed variants inject 200ms/op ctx-respecting delay over
+  Idempotency (all ops) + Journal (all ops). RED pre-fix on memory:
+  fire-then-fence-delayed "winner charges = 0", fence-before-start-
+  delayed "lookup: kernel: no such idempotency claim" — exact v3
+  signatures in 1.71s. Delayed variants use distinct namespaces
+  (shared PG DB completed-replay collision found+fixed locally).
+- GREEN: memory x4 PASS (10.0-12.7s); local PG18 x4 PASS (10.0-11.6s).
+
+## §2a fixture (4c0dce8)
+- PG overall-timeout: Lease 1m -> 10s; pre-resume Lookup assertion
+  (live undecided claim) + waitLeaseExpired before resume.
+  Production release-on-abort REJECTED per diagnosis (no Release op
+  in idempotency.Store; live-lease conflict is the contract).
+- GREEN local PG18: overall-timeout PASS (10.04s, lease-wait bound).
+
+## §3 shard rebalance (619821c)
+- est = 1.5 x max(v2,v3 measured); post-fix equivalents
+  ItemSingleCharge 70s / BatchBounds 155s; unknowns
+  (Ordering/CancelLifecycle/KernelRLSIsolation) 100s prior,
+  isolated <=2/shard; instant unit tests measured locally (0.1s).
+- 9 shards, sum(measured) <=400s/bin (est <=600 = retained ceiling),
+  durations+source in scripts/kernel/shards-durations.json.
+- Guard: exact-set OK (58 tests, 9 shards).
+
+## §4 decision1 harness (0b7291d)
+- scripts/live/decision1.py: exact-set guard (9 durable + 5 river),
+  sequential -v shards (durable x3, river x2), -timeout 8m retained
+  per shard, continue-on-failure tally. Taskfile.live.yml wired.
+- Local dry-run (no env): guard OK, all 14 enumerated, honest SKIPs.
+
+## Local gates (observed)
+- kernel:test clean pass=212 skip=54 pkskip=7 (pin curated 208->212;
+  +helper, +arm-setup, +2 delayed variants).
+- Exports golden regen deliberate: doc-hunks only.
+- task framework:check EXIT 0 (transcript
+  localgate-20261212T180704Z-p3326387): manifest OK, policy passed,
+  kernel 212/54/7, sdk 29/0/0, runtime 63/262/6, t1 217/22/0,
+  P7 local gate 257/0/3. Managed-container inventory empty.
+- FLAKE NOTE (pre-existing, root untouched by bug2): P7
+  TestDevTestConcurrentRunsIsolated failed twice under load
+  (256/1/3, transcripts localgate-20261212T175722Z-p3280312 and
+  ...175836Z-p3289858; connection reset in endpoint-guard version
+  check on ephemeral container), green 257/0/3 after settle and in
+  final framework:check. Not weakened; recorded honestly.
+- PG18 local verification used an ephemeral Docker postgres:18
+  container (studio-pg18-fixcheck), removed after each run.
+
+## Hosted rerun
+PENDING owner single invocation: task g6:hosted-neon (same picker-
+attested branch; stamp idempotent). Expected: T2 9 shards all-pass
+(unknowns first-measured this run); decision1 5 shards -v all-pass
+with durations; TimerSweepWakes observed directly. Transcripts v4;
+v1-v3 preserved. §5(i) same-region runner NOT implemented —
+evaluation only; needs explicit owner authorization (machine
+creation/billing, fly auth, push) before any repair/dispatch.
+Freeze record updates after rerun. No push/PR/merge/tag/release.

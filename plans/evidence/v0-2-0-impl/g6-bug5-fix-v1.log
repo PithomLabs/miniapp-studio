@@ -1,0 +1,93 @@
+# Bug5 fix evidence v1 (F1+F3 implemented; F2 not triggered; F4 deferred)
+
+Diagnosis: g6-bug5-diagnosis-v1.log (independent read-only).
+Authorization: owner implementation approval under exact scope
+(F1+F3 approved, F2 conditional dead, F4 deferred).
+
+## A. Fifth failure reconciled (canonical count)
+5 FAIL / 18 PASS (Dec 12-13 transcript-backed):
+- localgate-20261212T112630Z-p3096708 (fifth — incorporated here)
+- localgate-20261212T175722Z-p3280312
+- localgate-20261212T175836Z-p3289858
+- localgate-20261213T052902Z-p3831568
+- localgate-20261213T055129Z-p3890910
+All identical signature (connection reset by peer at endpoint
+guard version check, TestDevTestConcurrentRunsIsolated).
+Interleaved PASSes incl. 055848Z (below), 053606Z, 001951Z,
+020946Z, 035958Z, 041304Z, 051254Z at 257-262/0/3.
+
+## B. Aborted-run classification corrected
+- localgate-20261213T055848Z-p3917373: dev:test leg COMPLETE
+  PASS (proof.json exit 0, 261/0/3, ended 05:58:48Z). The abort
+  hit a LATER framework:check leg whose outer log was never
+  retained. Classification: test leg PASS; overall framework
+  execution INCOMPLETE/ABORTED (no completion marker) — never a
+  full-gate PASS. Retained g6-zerocli-flagshift-frameworkcheck-
+  v1.log is verifiably the FIRST attempt (exit 201 @055129Z).
+- Convention adopted for retained gate logs going forward:
+  header written only with terminal exit (this bundle's logs
+  follow it); absent completion marker = incomplete.
+
+## C. Flag-shift audit dispositions (documented, NOT fixed here)
+Exposed (parser-validation mitigates today; fix specs recorded,
+separate future commits — not bundled into F1/F3):
+- Taskfile.dev.yml:63 secrets-sync --app {{.APP}} (no default/
+  gate; empty => needs-argument error or shift --app="--apply";
+  refused pre-Fly-call by rxAppName devsecrets.go:162,174-176).
+  Fix spec: test -n precondition or --app={{.APP}} equals-form.
+- Taskfile.dev.yml:68 secrets-activate --app {{.APP}}: identical
+  (refusal devsecrets.go:297,303-308). Same fix spec.
+Safe: fly-bind --org conditional (uncommitted correction,
+verified), broker test-n gates, {{if}} pkgs/proof, file-gated
+tasks, runtime -dsn behind test -n, kernel env-gated, op.yml
+single-quoted values, sprig-defaults, bool flags, terminal
+CLI_ARGS after verified values. Incidental: Taskfile.op.yml
+dir bug (runtime/runtime/cmd/studio-op) recorded, untouched.
+
+## RED retained (pre-fix)
+plans/evidence/v0-2-0-impl/bug5-repro/: bug5emu.py, bug5trace.py,
+pgxprobe.go.txt (renamed from .go — a .go file under plans/
+created a phantom package area failing admit TestM13Completeness;
+content verbatim, gofmt-formatted), red-run-v1.log (this rerun:
+2/3 RESET + 1 protocol-answer race win, restart=0, containers
+cleaned; diagnostician's original run was 3/3 RESET).
+
+## F1 (c7bb2d9) devtestlocal.go
+dockerWaitReady probe now `pg_isready -U postgres -d postgres
+-h 127.0.0.1 -p 5432` via pgReadyExec seam (dockerRunner
+pattern); loop bounds unchanged (60x1s); unit test
+TestDockerWaitReadyProbesTCP pins argv + fail-fail-succeed
+sequencing. dbenv untouched (single-shot guard contract intact).
+
+## F3 (3dbf3b3) test-db.sh — index-hunk staging only
+Both probe sites (loop + final check) gain -h 127.0.0.1 -p 5432.
+Staged diff verified F3-only; pre-existing preserved dirty hunk
+(cleanup -fv, line 27) intentionally remains unstaged in
+worktree. bash -n clean.
+
+## Acceptance: 20-consecutive protocol (owner amendment B)
+Invocation: task dev:test:focused -- --pkgs ./cmd/studio/
+-run TestDevTestConcurrentRunsIsolated (verified PASS-not-SKIP
+on trial: action=pass, 11s). Load: 2x looping `go build ./...`
+workers (PIDs in loop log). Results (/tmp/opencode/bug5-loop-
+results.log summary): 20 attempts, 20 GREEN first streak,
+06:30:45Z-06:36:14Z; every iteration action=pass, containers
+after=0, rundir delta=0 (353 pre-existing rundirs baseline,
+delta measured). Conditions reset-on-fail/skip never triggered;
+F2 NOT triggered (no residual skew). Per-iteration proof dirs
+localgate-20261213T0631*T0636* retained in worktree evidence.
+Then: full task dev:test EXIT 0 (262/0/3 @063740Z) and
+framework:check EXIT 0 at code HEAD 3dbf3b3 retained in
+g6-bug5-frameworkcheck-v1.log (attempt history recorded in
+its header: gofmt on retained probe, M13 phantom package —
+both fixed by rename/format, third attempt clean; scan 0;
+inventory empty).
+
+## Preservation proof
+- Zero test-file changes except devtestlocal_test.go (new
+  unit test) — no assertions weakened anywhere.
+- Fly-bind flag-shift edits remain UNCOMMITTED in worktree,
+  untouched by Bug5 commits (staged-file lists verified).
+- Preserved dirt (AGENTS_CONTAINER.md, devtestreap*.go,
+  test-db.sh line-27 hunk, localgate artifacts) untouched.
+- No push. Awaiting owner review/publication decision.

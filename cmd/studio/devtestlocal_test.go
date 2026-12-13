@@ -1,9 +1,13 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 )
+
+var errFakeReady = errors.New("fake not ready")
 
 func TestDetectDuplicateEndpoints(t *testing.T) {
 	if err := DetectDuplicateEndpoints("ep-a.aws.neon.tech", "ep-b.aws.neon.tech"); err != nil {
@@ -107,6 +111,41 @@ func TestFingerprintedPath(t *testing.T) {
 		"README.md", "docs/v0.1/gates.md", "devtest.log", ".gitignore", "api/notes.txt"} {
 		if fingerprintedPath(p) {
 			t.Errorf("%q included, want excluded (workflow churn must never void proofs)", p)
+		}
+	}
+}
+
+// TestDockerWaitReadyProbesTCP pins the Bug5 F1 contract: readiness
+// is probed over TCP (-h 127.0.0.1 -p 5432), the same domain the
+// endpoint guard dials — never the Unix socket alone (the temp
+// init server answers socket probes ~115ms before TCP listens,
+// and the guard then gets connection-reset via the proxy).
+func TestDockerWaitReadyProbesTCP(t *testing.T) {
+	old := pgReadyExec
+	defer func() { pgReadyExec = old }()
+	var calls [][]string
+	attempts := 0
+	pgReadyExec = func(ctx context.Context, args ...string) ([]byte, error) {
+		calls = append(calls, append([]string(nil), args...))
+		attempts++
+		if attempts < 3 {
+			return []byte("rejecting connections"), errFakeReady
+		}
+		return []byte("accepting connections"), nil
+	}
+	if err := dockerWaitReady(context.Background(), "c1"); err != nil {
+		t.Fatalf("dockerWaitReady: %v", err)
+	}
+	if len(calls) != 3 {
+		t.Fatalf("probe calls = %d, want 3 (fail, fail, succeed)", len(calls))
+	}
+	for i, c := range calls {
+		joined := strings.Join(c, " ")
+		if !strings.Contains(joined, "-h 127.0.0.1") || !strings.Contains(joined, "-p 5432") {
+			t.Fatalf("call %d missing TCP probe flags: %v", i, c)
+		}
+		if c[0] != "exec" || c[1] != "c1" || c[2] != "pg_isready" {
+			t.Fatalf("call %d argv shape: %v", i, c)
 		}
 	}
 }

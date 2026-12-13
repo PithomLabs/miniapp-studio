@@ -53,7 +53,7 @@ type Inventory struct {
 	Modules []Module `json:"modules"`
 }
 
-const policyDoc = "docs/architecture/technology-boundary-policy-v1.md"
+const policyDoc = "docs/architecture/technology-boundary-policy-v2.md"
 
 // DefaultDepConfig carries the v1 banned-segment set: alternative database
 // engines/stores, unapproved queues, workflow engines, and ORM frameworks.

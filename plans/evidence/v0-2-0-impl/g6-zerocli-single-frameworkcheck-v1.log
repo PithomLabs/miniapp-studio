@@ -1,0 +1,232 @@
+command: task framework:check (single-token correction)
+exit: 0
+head_at_start: 9f1637b1957fade938d66ea43e1d406e46a21f3e
+date: 2026-12-13T04:16:46Z
+---
+task: [framework:check] go run ./cmd/frameworkgen -root . -check
+framework:manifest OK (candidate manifest matches canonical sources)
+task: [framework:check] task dev:check
+task: [dev:check] test -z "$(gofmt -l .)"
+task: [dev:check] go vet ./...
+task: [dev:check] go build ./...
+task: [framework:check] task policy:check
+task: [policy:check] go test ./policy/... -count=1
+ok  	github.com/PithomLabs/miniapp-studio/policy	3.076s
+ok  	github.com/PithomLabs/miniapp-studio/policy/cmd/check	0.265s
+?   	github.com/PithomLabs/miniapp-studio/policy/cmd/exregistry	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/policy/cmd/skillsgen	[no test files]
+task: [policy:check] go run ./policy/cmd/check --root .
+policy: deps+boundary+endpoint gates passed
+task: [framework:check] task kernel:check
+task: [kernel:check] test -z "$(gofmt -l .)"
+task: [kernel:check] go vet ./...
+task: [kernel:check] test -z "$(go list -m all | grep miniapp-studio | grep -v '^github.com/PithomLabs/miniapp-studio/kernel$')" && echo MODULE-BOUNDARY-OK
+MODULE-BOUNDARY-OK
+task: [framework:check] task kernel:test
+task: [kernel:test] gofmt -l .
+task: [kernel:test] go vet ./...
+task: [kernel:test] go test -json ./... -race -count=1 | python3 ../scripts/ci/countcheck.py --label kernel --expect-pass 212 --expect-skip 54 --expect-pkskip 7
+countcheck[kernel]: pass=212 skip=54 pkskip=7 (expected pass=212 skip=54 pkskip=7)
+countcheck[kernel]: clean
+task: [framework:check] task sdk:offline
+task: [sdk:offline] GOMODCACHE="$(mktemp -d)" GOPROXY=off go build ./...
+task: [sdk:offline] GOMODCACHE="$(mktemp -d)" GOPROXY=off go vet ./...
+task: [sdk:offline] GOMODCACHE="$(mktemp -d)" GOPROXY=off go test ./... -count=1
+ok  	github.com/PithomLabs/miniapp-studio/sdk	0.343s
+ok  	github.com/PithomLabs/miniapp-studio/sdk/policy	0.003s
+task: [framework:check] task sdk:test
+task: [sdk:test] test -z "$(gofmt -l .)"
+task: [sdk:test] go vet ./...
+task: [sdk:test] go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label sdk --expect-pass 29 --expect-skip 0 --expect-pkskip 0
+countcheck[sdk]: pass=29 skip=0 pkskip=0 (expected pass=29 skip=0 pkskip=0)
+countcheck[sdk]: clean
+task: [framework:check] task skills:check
+task: [skills:check] go run ./policy/cmd/skillsgen -root .
+skills: no drift (generated bindings match canonical sources)
+task: [framework:check] task dev:test:scripts
+task: [dev:test:scripts] go test ./scripts/ -count=1
+ok  	github.com/PithomLabs/miniapp-studio/scripts	1.144s
+task: [framework:check] task dev:test:hermetic
+task: [dev:test:hermetic] ./scripts/ci/hermetic-gate.sh
+== ALLOWED SKIPS (53, reported separately from passes) ==
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerConcurrentMintRevokeStaysTyped :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerConsumeRefusals :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerEmitsReceipts :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerFailedMintEmitsNothing :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerKEKRotationDualRead :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerMintConsumeLifecycle :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerMintRefreshRotationPersists :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerMintValidation :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerReceiptAttributionAndFailures :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerReenrollRetiresOldLease :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerRevocationAndInvalidGrant :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerRevokeBeforeConsumeRetiresLease :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerRevokeDuringExchangeFailsMint :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerRotationCASPins :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerRowsHoldNoSecrets :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerStaleInvalidGrantKeepsReenrollment :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBudgetAbsentIsUnbounded :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBudgetCapPauses :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBudgetNegativeRefusals :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBudgetTenantsSeparate :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestCollisionRefusesLive :: needs local gate binding (collision drill needs real orchestration)
+  ok-skip github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestConcurrentRunsIsolated :: needs local gate binding (concurrency drill needs real orchestration)
+  ok-skip github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestGreenRunLeavesNothing :: needs local gate binding (green drill needs real orchestration)
+  ok-skip github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestKeepSurvivesSafeReconciliation :: needs local gate binding (keep drill needs real orchestration)
+  ok-skip github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestReapsSigkilledOrphan :: needs local gate binding (SIGKILL regression needs real orchestration)
+  ok-skip github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestRedGateReapsContainer :: needs local gate binding (red-gate drill needs real orchestration)
+  ok-skip github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestRepeatedKillsDoNotAccumulate :: needs local gate binding (repetition drill needs real orchestration)
+  ok-skip github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestSigintReapsAndReports :: needs local gate binding (signal drill needs real orchestration)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantActorAuditDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantAuditCleanDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantCeremonyDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantCeremonyPrivilegeDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantCeremonyRaceDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantCeremonyTenantDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantConcurrencyDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantCrossTenantDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantDeterministicDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantExpiryDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantIllegalTransitionsDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantLifecycleDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantLifecycleShapesDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantMultiGrantDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantRefusedDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/pgutil TestGoldenSchemaEquivalence :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/testdb TestClosureProbe_CatchesEscapee :: needs local gate binding (closure probe needs the gate cluster)
+  ok-skip github.com/PithomLabs/miniapp-studio/testdb TestGrantRefusesNonRunDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/testdb TestLiveBranchBindingDB :: T2: live hosted proof needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/testdb TestLiveSuspendScopeDocuments :: T2: live hosted proof needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/testdb TestLiveTLSVerifiedConnectionDB :: T2: live hosted proof needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/testdb TestPinnedTLSRefusesPlaintext :: needs local gate binding (TLS probe needs the gate cluster)
+  ok-skip github.com/PithomLabs/miniapp-studio/testdb TestProvisionFromTemplate_RefusesMissingTemplate :: needs local gate binding (template-existence refusal needs the gate cluster)
+  ok-skip github.com/PithomLabs/miniapp-studio/testdb TestRunDSNRejectsUnapprovedChild :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/testdb TestRunDSNSingleton :: no database binding (need local Docker gate or Neon binding)
+  ok-pkg-skip github.com/PithomLabs/miniapp-studio (no test files)
+  ok-pkg-skip github.com/PithomLabs/miniapp-studio/cmd/frameworkgen (no test files)
+  ok-pkg-skip github.com/PithomLabs/miniapp-studio/internal/schemaeval (no test files)
+  ok-pkg-skip github.com/PithomLabs/miniapp-studio/policy/cmd/exregistry (no test files)
+  ok-pkg-skip github.com/PithomLabs/miniapp-studio/policy/cmd/skillsgen (no test files)
+skipcheck: clean (53 classified skips, 0 failures)
+task: [framework:check] task runtime:test
+task: [runtime:test] test -z "$(gofmt -l .)"
+task: [runtime:test] go vet ./...
+task: [runtime:test] go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label runtime --expect-pass 63 --expect-skip 262 --expect-pkskip 6
+countcheck[runtime]: pass=63 skip=262 pkskip=6 (expected pass=63 skip=262 pkskip=6)
+countcheck[runtime]: clean
+task: [framework:check] task t1:test
+task: [t1:test] test -z "$(gofmt -l .)"
+task: [t1:test] go vet ./...
+task: [t1:test] go test -json ./... -race -count=1 | python3 ../scripts/ci/countcheck.py --label t1 --expect-pass 217 --expect-skip 22 --expect-pkskip 0
+countcheck[t1]: pass=217 skip=22 pkskip=0 (expected pass=217 skip=22 pkskip=0)
+countcheck[t1]: clean
+task: [framework:check] task dev:test
+task: [dev:test] go run ./cmd/studio dev test --db-only 
+2026/12/13 12:12:08 INFO migrate version=-1 phase=open elapsed_ms=15 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=ensure_table elapsed_ms=7 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=1 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=1 phase=run elapsed_ms=25 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=1 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=2 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=2 phase=run elapsed_ms=4 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=2 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=3 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=3 phase=run elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=3 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=4 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=4 phase=run elapsed_ms=5 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=4 phase=mark_clean elapsed_ms=1 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=5 phase=mark_dirty elapsed_ms=1 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=5 phase=run elapsed_ms=1 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=5 phase=mark_clean elapsed_ms=1 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=6 phase=mark_dirty elapsed_ms=1 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=6 phase=run elapsed_ms=4 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=6 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=6 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=6 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=open elapsed_ms=8 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=ensure_table elapsed_ms=7 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=1 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=1 phase=run elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=1 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=1 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=1 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=1 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=open elapsed_ms=8 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=ensure_table elapsed_ms=4 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=1 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=1 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=1 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=open elapsed_ms=7 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=ensure_table elapsed_ms=7 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=1 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=1 phase=run elapsed_ms=25 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=1 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=2 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=2 phase=run elapsed_ms=1 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=2 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=2 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=2 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=2 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=open elapsed_ms=9 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:08 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=-1 phase=ensure_table elapsed_ms=4 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=-1 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=-1 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=1 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=1 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=1 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok
+2026/12/13 12:12:09 INFO migrate version=-1 phase=open elapsed_ms=8 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=-1 phase=ensure_table elapsed_ms=7 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=-1 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=-1 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=1 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=1 phase=run elapsed_ms=11 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=1 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=2 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=2 phase=run elapsed_ms=4 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=2 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=2 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=2 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/13 12:12:09 INFO migrate version=2 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok
+dev test: template studio_test_run_3756931_1797135128_3186062e built+verified in 0.3s (grants v2, broker v2, framework v6, ext plpgsql)
+local gate: pass=259 fail=0 skip=3 pkgs=5 duration=59s
+transcript: /home/chaschel/Documents/go/worktrees/studio-v02-impl/plans/evidence/test-overhaul/localgate-20261213T041304Z-p3756931/go-test.jsonl
+proof: /home/chaschel/Documents/go/worktrees/studio-v02-impl/plans/evidence/test-overhaul/localgate-20261213T041304Z-p3756931/proof.json (exit 0)
+dev test: cleanup: container + rundir removed
+task: [framework:check] task runtime:test:db
+task: [runtime:test:db] ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL
+ok  	github.com/PithomLabs/miniapp-studio/runtime	2.973s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/acc	4.021s
+?   	github.com/PithomLabs/miniapp-studio/runtime/cmd/studio-migrate	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/runtime/cmd/studio-op	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execa	3.858s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execb	179.443s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/fx	16.198s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/ingress	1.527s
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/agglock	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/internal/ids	1.014s
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/mtest	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/pgxadapt	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/migrate	1.495s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/operator	3.103s

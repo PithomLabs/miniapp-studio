@@ -1,0 +1,4 @@
+task: [live:od5:prove] go run ./cmd/od5prove
+od5prove: FLY_API_TOKEN + FLY_ORG required (owner terminal only; see plans/evidence/w15-od5/od5-runbook.md)
+exit status 2
+task: Failed to run task "live:od5:prove": exit status 1

@@ -430,20 +430,30 @@ func CheckItemSingleCharge(t *testing.T, name string, newStores func() *minirun.
 	// fire-then-fence: the winner charges, THEN the fault arms (via
 	// the provider's charge barrier — fault strictly after charge,
 	// regardless of RTT). Pins effect-before-fence single charge.
-	t.Run("fire-then-fence", func(t *testing.T) {
+	fireThenFence := func(t *testing.T, delayed bool) {
 		ns := "chg-ordered-" + name
+		if delayed {
+			ns += "-dly" // PG shares one DB across subtests: distinct keys or completed-replay collides
+		}
 		s := newStores()
 		s.Authz = &togglePolicy{allow: true}
 		wrapped := &renewFailStore{Store: s.Idempotency}
 		// Fault disarmed: renewals succeed until the first charge
 		// lands (the barrier below arms it — deterministic order).
 		s.Idempotency = wrapped
+		if delayed {
+			// Architect §1: 200ms/op store latency (Manila->us-east-1
+			// sustained RTT) injected locally — RED at 150ms leases
+			// (renewer latches fence loss before the charge path).
+			s.Idempotency = delayIdempotencyStore{Store: wrapped, delay: 200 * time.Millisecond}
+			s.Journal = delayJournalStore{Store: s.Journal, delay: 200 * time.Millisecond}
+		}
 		prov := newMockProvider(true)
 		defer prov.Close()
 		prov.SetOnCharge(func() { wrapped.SetFail(true) })
 		opNS, opKey := ns+"-fx", "chg-1"
 		pol := baseBatchPol()
-		pol.Lease = 150 * time.Millisecond
+		pol.Lease = 10 * time.Second // architect §1: renew interval (Lease/3=3.3s) must exceed remote-store renewal RTT; 150ms latches fence loss before the charge path at ~200ms RTT
 		pol.OnError = minirun.OnErrorAbort
 		fire := func(a minirun.AttemptCtx) (string, string, error) {
 			if _, err := a.HTTP().Do(a, minirun.HTTPRequest{Method: minirun.MethodPost, URL: prov.srv.URL + "/charge"}); err != nil {
@@ -454,7 +464,7 @@ func CheckItemSingleCharge(t *testing.T, name string, newStores func() *minirun.
 		newSpec := func() minirun.EffectSpec {
 			return minirun.EffectSpec{
 				Op:   minirun.Key{Tenant: "t", Namespace: opNS, Key: opKey},
-				Perm: perm, Actor: "op", Lease: 150 * time.Millisecond,
+				Perm: perm, Actor: "op", Lease: 10 * time.Second,
 			}
 		}
 		// First run: fire, then wait for the fence-loss cancel (the
@@ -514,7 +524,9 @@ func CheckItemSingleCharge(t *testing.T, name string, newStores func() *minirun.
 		if err != nil || eff.State != journal.StateConfirmed {
 			t.Fatalf("%s: op = %+v %v", name, eff, err)
 		}
-	})
+	}
+	t.Run("fire-then-fence", func(t *testing.T) { fireThenFence(t, false) })
+	t.Run("fire-then-fence-delayed", func(t *testing.T) { fireThenFence(t, true) })
 
 	// fence-before-start: the attempt arms the renewal fault at
 	// ENTRY (post-Begin by construction — Begin precedes the call),
@@ -526,22 +538,32 @@ func CheckItemSingleCharge(t *testing.T, name string, newStores func() *minirun.
 	// reaps (BUG-C, filed separately) — wedging the resume through
 	// no fault of the pinned interleaving. The pinned order (fence
 	// strictly before provider start) is exact either way.
-	t.Run("fence-before-start", func(t *testing.T) {
+	fenceBeforeStart := func(t *testing.T, delayed bool) {
 		ns := "chg-prefenced-" + name
+		if delayed {
+			ns += "-dly"
+		}
 		s := newStores()
 		s.Authz = &togglePolicy{allow: true}
 		wrapped := &renewFailStore{Store: s.Idempotency}
 		s.Idempotency = wrapped
+		if delayed {
+			// Architect §1: 200ms/op store latency (Manila->us-east-1
+			// sustained RTT) injected locally — RED at 150ms leases
+			// (renewer latches fence loss before the charge path).
+			s.Idempotency = delayIdempotencyStore{Store: wrapped, delay: 200 * time.Millisecond}
+			s.Journal = delayJournalStore{Store: s.Journal, delay: 200 * time.Millisecond}
+		}
 		prov := newMockProvider(true)
 		defer prov.Close()
 		opNS, opKey := ns+"-fx", "chg-1"
 		pol := baseBatchPol()
-		pol.Lease = 150 * time.Millisecond
+		pol.Lease = 10 * time.Second // architect §1: renew interval (Lease/3=3.3s) must exceed remote-store renewal RTT; 150ms latches fence loss before the charge path at ~200ms RTT
 		pol.OnError = minirun.OnErrorAbort
 		newSpec := func() minirun.EffectSpec {
 			return minirun.EffectSpec{
 				Op:   minirun.Key{Tenant: "t", Namespace: opNS, Key: opKey},
-				Perm: perm, Actor: "op", Lease: 150 * time.Millisecond,
+				Perm: perm, Actor: "op", Lease: 10 * time.Second,
 			}
 		}
 		// Arm at attempt entry, attempt only after fence-loss is
@@ -611,7 +633,9 @@ func CheckItemSingleCharge(t *testing.T, name string, newStores func() *minirun.
 		if err != nil || eff.State != journal.StateConfirmed {
 			t.Fatalf("%s: op = %+v %v", name, eff, err)
 		}
-	})
+	}
+	t.Run("fence-before-start", func(t *testing.T) { fenceBeforeStart(t, false) })
+	t.Run("fence-before-start-delayed", func(t *testing.T) { fenceBeforeStart(t, true) })
 }
 
 // CheckDuplicateItemDelivery pins duplicate convergence at item
@@ -1014,4 +1038,98 @@ func CheckRetryExhaustionReport(t *testing.T, name string, newStores func() *min
 	if rep.Completed != 1 || rep.Failed != 1 || !strings.Contains(rep.Errors["i-0"], "attempts exhausted") {
 		t.Fatalf("%s: report=%+v (want explicit exhaustion failure)", name, rep)
 	}
+}
+
+// delayIdempotencyStore delays every idempotency op (architect §1
+// latency injection: a delayed Renew ctx expires exactly like a
+// remote store's would).
+type delayIdempotencyStore struct {
+	idempotency.Store
+	delay time.Duration
+}
+
+func (d delayIdempotencyStore) Claim(ctx context.Context, k idempotency.Key, ttl time.Duration) (bool, idempotency.Outcome, error) {
+	if err := sleepCtx(ctx, d.delay); err != nil {
+		return false, idempotency.Outcome{}, err
+	}
+	return d.Store.Claim(ctx, k, ttl)
+}
+func (d delayIdempotencyStore) Complete(ctx context.Context, k idempotency.Key, result []byte) error {
+	if err := sleepCtx(ctx, d.delay); err != nil {
+		return err
+	}
+	return d.Store.Complete(ctx, k, result)
+}
+func (d delayIdempotencyStore) Fail(ctx context.Context, k idempotency.Key, errText string) error {
+	if err := sleepCtx(ctx, d.delay); err != nil {
+		return err
+	}
+	return d.Store.Fail(ctx, k, errText)
+}
+func (d delayIdempotencyStore) Lookup(ctx context.Context, k idempotency.Key) (idempotency.Outcome, error) {
+	if err := sleepCtx(ctx, d.delay); err != nil {
+		return idempotency.Outcome{}, err
+	}
+	return d.Store.Lookup(ctx, k)
+}
+func (d delayIdempotencyStore) Adopt(ctx context.Context, k idempotency.Key, ttl time.Duration) (idempotency.Outcome, error) {
+	if err := sleepCtx(ctx, d.delay); err != nil {
+		return idempotency.Outcome{}, err
+	}
+	return d.Store.Adopt(ctx, k, ttl)
+}
+func (d delayIdempotencyStore) Renew(ctx context.Context, k idempotency.Key, generation int64, ttl time.Duration) error {
+	if err := sleepCtx(ctx, d.delay); err != nil {
+		return err
+	}
+	return d.Store.Renew(ctx, k, generation, ttl)
+}
+
+// delayJournalStore delays every journal op (architect §1).
+type delayJournalStore struct {
+	journal.Store
+	delay time.Duration
+}
+
+func (d delayJournalStore) Open(ctx context.Context, k journal.Key) (journal.Effect, error) {
+	if err := sleepCtx(ctx, d.delay); err != nil {
+		return journal.Effect{}, err
+	}
+	return d.Store.Open(ctx, k)
+}
+func (d delayJournalStore) BeginAttempt(ctx context.Context, k journal.Key) (journal.Attempt, error) {
+	if err := sleepCtx(ctx, d.delay); err != nil {
+		return journal.Attempt{}, err
+	}
+	return d.Store.BeginAttempt(ctx, k)
+}
+func (d delayJournalStore) Decide(ctx context.Context, k journal.Key, number int, outcome string, evidence string) error {
+	if err := sleepCtx(ctx, d.delay); err != nil {
+		return err
+	}
+	return d.Store.Decide(ctx, k, number, outcome, evidence)
+}
+func (d delayJournalStore) Retry(ctx context.Context, k journal.Key, noEffectEvidence string) (journal.Attempt, error) {
+	if err := sleepCtx(ctx, d.delay); err != nil {
+		return journal.Attempt{}, err
+	}
+	return d.Store.Retry(ctx, k, noEffectEvidence)
+}
+func (d delayJournalStore) Resolve(ctx context.Context, k journal.Key, outcome string, evidence string) error {
+	if err := sleepCtx(ctx, d.delay); err != nil {
+		return err
+	}
+	return d.Store.Resolve(ctx, k, outcome, evidence)
+}
+func (d delayJournalStore) Lookup(ctx context.Context, k journal.Key) (journal.Effect, error) {
+	if err := sleepCtx(ctx, d.delay); err != nil {
+		return journal.Effect{}, err
+	}
+	return d.Store.Lookup(ctx, k)
+}
+func (d delayJournalStore) Attempts(ctx context.Context, k journal.Key) ([]journal.Attempt, error) {
+	if err := sleepCtx(ctx, d.delay); err != nil {
+		return nil, err
+	}
+	return d.Store.Attempts(ctx, k)
 }

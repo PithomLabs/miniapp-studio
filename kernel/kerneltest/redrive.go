@@ -234,7 +234,11 @@ func CheckBatchRedrive(t *testing.T, name string, newStores func() *minirun.Stor
 			TickControls: s.TickControls, Lifecycle: wedged,
 		}
 		wpol := pol
-		wpol.MaxDuration = 2 * time.Second
+		// Fix2 (Prompt33): overall budget must EXCEED the 30s claim
+		// bound, otherwise the run deadline (not the wedge bound)
+		// fires first — indistinguishable locally, wrong on Neon
+		// where setup latency eats the 2s budget before claiming.
+		wpol.MaxDuration = 45 * time.Second
 		type result struct {
 			err     error
 			elapsed time.Duration
@@ -254,11 +258,43 @@ func CheckBatchRedrive(t *testing.T, name string, newStores func() *minirun.Stor
 			if !errors.Is(r.err, context.DeadlineExceeded) {
 				t.Fatalf("%s: wedged claim err = %v, want DeadlineExceeded", name, r.err)
 			}
-			if r.elapsed < 2*time.Second {
-				t.Fatalf("%s: instant fail %s (bound not engaged?)", name, r.elapsed)
+			if r.elapsed < 20*time.Second {
+				t.Fatalf("%s: instant fail %s (claim bound not engaged?)", name, r.elapsed)
 			}
 		case <-time.After(100 * time.Second):
 			t.Fatalf("%s: run hung past 100s on a wedged claim", name)
+		}
+	})
+
+	// Run-deadline precedence: MaxDuration is checked BEFORE each
+	// item starts (contract). With a 10ms budget and a 50ms first
+	// handler, the deadline fires either during setup (fast store:
+	// before item0) or between items (slow setup: item0 committed,
+	// item1 never starts) — in both cases BatchTimeoutError, no
+	// item starts after expiry, cursor aborted. Distinct from the
+	// 30s claim bound above (a single wedged claim).
+	t.Run("run-deadline-precedence", func(t *testing.T) {
+		s := newStores()
+		wpol := pol
+		wpol.MaxDuration = 10 * time.Millisecond
+		runs := map[string]int{}
+		rep, _, err := minirun.RunBatch(ctx, s, "t", ns, "prec-1", items(2), wpol, "op",
+			func(_ minirun.HandlerCtx, it minirun.Item) error {
+				runs[it.ID]++
+				if it.ID == "i-0" {
+					time.Sleep(50 * time.Millisecond)
+				}
+				return nil
+			})
+		var bterr *minirun.BatchTimeoutError
+		if !errors.As(err, &bterr) {
+			t.Fatalf("%s: err=%v (%T), want BatchTimeoutError (run deadline precedes later items)", name, err, err)
+		}
+		if runs["i-1"] != 0 {
+			t.Fatalf("%s: i-1 ran after run deadline expired: runs=%v", name, runs)
+		}
+		if rep.Completed != runs["i-0"] || rep.Completed > 1 {
+			t.Fatalf("%s: rep=%+v runs=%v (completed must equal exactly the items run before expiry)", name, rep, runs)
 		}
 	})
 

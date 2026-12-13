@@ -1,0 +1,56 @@
+# Prompt41 narrow re-review — APPROVED 4/4 (evidence record)
+
+Independent reviewer (not implementer), read-only + local fixture
+execution. Report: plans/prompt82/adv_review_prompt41.md (owner
+filed, untracked, preserved untouched). Range reviewed:
+1600ef7..dba69d4 (42a5ff3 helper fix, 928c9db E-1/docs, dba69d4
+commission) on carried 9122b68+221490c. Verdict: APPROVED —
+owner may authorize push + one-invocation rerun. No code modified
+by reviewer, nothing pushed by reviewer.
+
+## Item 1 — Helper guarantee: PASS
+- Audited both _measure_peak helpers path-by-path (missing/
+  unwritable/reset-fail/read-fail/enabled): fn() exactly once
+  outside every measurement except; build exceptions propagate
+  unwrapped; descriptor closed via finally; stale peaks never
+  reported after reset failure.
+- Fixture executed by reviewer: 18/18 PASS. Independent probe
+  beyond fixture: custom-exception type+message preserved in
+  both modes (unavailable and enabled), exactly-once counts,
+  zero fd leaks. Prompt40 defect (fn_ran: False) closed.
+
+## Item 2 — Diff hygiene: PASS
+- Range verified: only two _measure_peak helpers,
+  cgroup-fixture.py, one tally-wiring line, docs. Zero *_test.go.
+  No cwd/echo/ceiling changes snuck in. Prompt40 Items 1/2/4
+  stand as approved (cwd contract, verdict echo, ceilings/VM).
+
+## Item 3 — E-1 evidence correction: PASS
+- Retained framework log header/body agree: kernel 212/54/7,
+  sdk 29/0/0, runtime 63/262/6, t1 217/22/0, local gate 257/0/3
+  verbatim present; transcript localgate-20261213T001951Z-
+  p3522857 exists (257/0/3 exit 0 at 1600ef7+dirty); remediation
+  log explicitly supersedes wrong 235025Z citation.
+- Reviewer secret scan: no credential values (only benign
+  test-name substrings e.g. TestRunDSN*).
+
+## Item 4 — Regression safety: PASS
+- kernel:hosted:tally-test green (fixture included);
+  shards.py guard exact-set OK with measured peak;
+  decision1.py dry-run from t1/ exact-set OK with measured
+  durable/river peaks and honest SKIPs.
+
+## Recommendation (accepted by owner)
+Authorize publication of exact reviewed range + one-invocation
+hosted rerun. Further Bug4 code changes not required. Merge/
+release NOT authorized. Still unverifiable read-only: Fly
+memory.peak exposure/contention (rerun-transcript-diagnosed;
+unavailability now degrades safely to =unavailable with builds
+proceeding), carried RED/GREEN PG legs + Fly VM performance.
+
+## Publication record
+- Owner authorization: push + rerun (this session).
+- Push executed at this closeout (see session record; origin
+  HEAD verified == local HEAD after push). No merge/tag/release.
+- Rerun verification checklist + freeze-record update follow
+  the owner single invocation (task g6:hosted-neon).

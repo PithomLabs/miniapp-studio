@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -132,5 +133,76 @@ func TestProveRecordsFindingOnDivergence(t *testing.T) {
 	// Cleanup still ran (no orphans even on divergence).
 	if apps := fake.Apps(); len(apps) != 0 {
 		t.Fatalf("orphan apps: %v", apps)
+	}
+}
+
+// listFailFake wraps FakeMachines and turns the post-delete
+// ListMachines absence probe into a generic (non-NotFound)
+// error — the F-7 fail-open edge: cleanup must FAIL (proof
+// withheld), never treat arbitrary errors as verified absence.
+type listFailFake struct {
+	*machines.FakeMachines
+	deleted bool
+}
+
+func (f *listFailFake) DeleteApp(ctx context.Context, app string) error {
+	err := f.FakeMachines.DeleteApp(ctx, app)
+	if err == nil {
+		f.deleted = true
+	}
+	return err
+}
+
+func (f *listFailFake) ListMachines(ctx context.Context, app string, sel machines.MetadataSelector) ([]machines.Machine, error) {
+	if f.deleted {
+		return nil, errors.New("transient network failure")
+	}
+	return f.FakeMachines.ListMachines(ctx, app, sel)
+}
+
+func TestProveCleanupFailsOnNonNotFoundAbsenceError(t *testing.T) {
+	fake := &listFailFake{FakeMachines: machines.NewFakeMachines()}
+	out := t.TempDir()
+	cfg := proveConfig{
+		Org:       "org",
+		AppPrefix: "studio-od5-test",
+		Image:     "library/hello-world",
+		OutDir:    out,
+		ResolveDigest: stubResolver(
+			"sha256:"+strings.Repeat("1", 64),
+			"sha256:"+strings.Repeat("2", 64),
+		),
+	}
+	var stdout bytes.Buffer
+	err := prove(context.Background(), fake, cfg, &stdout)
+	if err == nil || !strings.Contains(err.Error(), "cleanup incomplete") {
+		t.Fatalf("prove err = %v, want cleanup-incomplete\n%s", err, stdout.String())
+	}
+	if _, err := os.Stat(filepath.Join(out, "live-proof.json")); !os.IsNotExist(err) {
+		t.Fatalf("live-proof.json written despite unverified absence (stat err=%v)", err)
+	}
+	entries, _ := filepath.Glob(filepath.Join(out, "od5-transcript-*.json"))
+	if len(entries) != 1 {
+		t.Fatalf("transcripts = %v, want 1 retained failure transcript", entries)
+	}
+	raw, _ := os.ReadFile(entries[0])
+	var tr transcript
+	if err := json.Unmarshal(raw, &tr); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, st := range tr.Steps {
+		if st.Step == "cleanup" {
+			found = true
+			if st.OK {
+				t.Fatal("cleanup step recorded OK despite generic list error (fail-open)")
+			}
+			if st.Detail["app_deleted_verified"] != "false" {
+				t.Fatalf("cleanup detail = %v, want app_deleted_verified=false", st.Detail)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no cleanup step recorded")
 	}
 }

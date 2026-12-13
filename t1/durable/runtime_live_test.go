@@ -22,6 +22,28 @@ import (
 	"github.com/PithomLabs/miniapp-studio/testdb"
 )
 
+// liveOpCtx bounds every live DB operation (Prompt33 Fix 4):
+// a blocked Neon read fails its own operation in 60s with stage
+// context instead of hanging the package into its 8m budget.
+// Values/assertions unchanged — diagnostics only.
+func liveOpCtx(t *testing.T, bound time.Duration) (context.Context, context.CancelFunc) {
+	t.Helper()
+	return context.WithTimeout(context.Background(), bound)
+}
+
+// liveTimed runs one DB operation under a bounded context and logs
+// its stage duration (pool/tx/query stages are timed by callers
+// where the store split matters; see TimerSweepWakes).
+func liveTimed(t *testing.T, stage string, fn func(ctx context.Context) error) error {
+	t.Helper()
+	ctx, cancel := liveOpCtx(t, 60*time.Second)
+	defer cancel()
+	start := time.Now()
+	err := fn(ctx)
+	t.Logf("stage %s: %s err=%v", stage, time.Since(start), err)
+	return err
+}
+
 // liveEnsureMigrated applies the durable + kernel sets once per process
 // (migrations are idempotent; repeating them per test costs ~15
 // queries × RTT each over Neon latency).
@@ -34,7 +56,8 @@ func liveEnsureMigrated(t *testing.T) string {
 	t.Helper()
 	dsn := testdb.RunDSN(t)
 	liveMigrated.Do(func() {
-		ctx := context.Background()
+		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+		defer cancel()
 		pool, err := pgxpool.New(ctx, dsn)
 		if err != nil {
 			liveMigrateErr = err
@@ -65,7 +88,8 @@ func liveEnsureMigrated(t *testing.T) string {
 // exactly-once oracle — one receipt per execution attempt).
 func liveBoot(t *testing.T, enqueue func(ctx context.Context, tenant, id string) error) (*Runtime, *PGStore, *kpgstore.Store) {
 	t.Helper()
-	ctx := context.Background()
+	ctx, cancel := liveOpCtx(t, 120*time.Second)
+	defer cancel()
 	dsn := liveEnsureMigrated(t)
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
@@ -104,7 +128,8 @@ func liveDef(t *testing.T, steps ...Step) Definition {
 }
 
 func TestLiveRuntime_Completes(t *testing.T) {
-	ctx := context.Background()
+	ctx, cancel := liveOpCtx(t, 120*time.Second)
+	defer cancel()
 	rt, _, ks := liveBoot(t, nil)
 	_ = rt.Register(liveDef(t, Step{Name: "s", Run: func(StepCtx) (StepOut, error) {
 		return StepOut{Result: []byte("done")}, nil
@@ -129,7 +154,8 @@ func TestLiveRuntime_Completes(t *testing.T) {
 }
 
 func TestLiveRuntime_RestartRecovery(t *testing.T) {
-	ctx := context.Background()
+	ctx, cancel := liveOpCtx(t, 120*time.Second)
+	defer cancel()
 	rt1, _, _ := liveBoot(t, nil)
 	var s1runs, s2runs int32
 	failOnce := true
@@ -170,7 +196,8 @@ func TestLiveRuntime_RestartRecovery(t *testing.T) {
 }
 
 func TestLiveRuntime_SignalWake(t *testing.T) {
-	ctx := context.Background()
+	ctx, cancel := liveOpCtx(t, 120*time.Second)
+	defer cancel()
 	var mu sync.Mutex
 	var enqueued []string
 	rt, _, _ := liveBoot(t, func(ctx context.Context, tenant, id string) error {
@@ -206,8 +233,9 @@ func TestLiveRuntime_SignalWake(t *testing.T) {
 }
 
 func TestLiveRuntime_TimerSweepWakes(t *testing.T) {
-	ctx := context.Background()
-	rt, _, _ := liveBoot(t, nil)
+	ctx, cancel := liveOpCtx(t, 120*time.Second)
+	defer cancel()
+	rt, pgs, _ := liveBoot(t, nil)
 	_ = rt.Register(liveDef(t, Step{Name: "wait", Run: func(StepCtx) (StepOut, error) {
 		return StepOut{Park: &Park{TimerAt: time.Now().Add(2 * time.Second)}}, nil
 	}}))
@@ -216,8 +244,12 @@ func TestLiveRuntime_TimerSweepWakes(t *testing.T) {
 		t.Fatalf("park turn: %v", err)
 	}
 	time.Sleep(7 * time.Second) // past the deadline AND the pg lease
-	due, err := rt.DueWakeups(ctx, time.Now(), 10)
-	if err != nil {
+	var due []Workflow
+	if err := liveTimed(t, "due-wakeups", func(c context.Context) error {
+		var derr error
+		due, derr = rt.DueWakeups(c, time.Now(), 10)
+		return derr
+	}); err != nil {
 		t.Fatal(err)
 	}
 	found := false
@@ -229,17 +261,44 @@ func TestLiveRuntime_TimerSweepWakes(t *testing.T) {
 	if !found {
 		t.Fatalf("sweep must surface the due timer: %+v", due)
 	}
-	if err := rt.Resume(ctx, "live", "live-timer"); err != nil {
+	if err := liveTimed(t, "resume-wake", func(c context.Context) error {
+		return rt.Resume(c, "live", "live-timer")
+	}); err != nil {
 		t.Fatalf("wake turn: %v", err)
 	}
-	w, _ := rt.store.GetWorkflow(ctx, "live", "live-timer")
+	// Stage separation for the readback that stalled in the G6
+	// hosted run: pool acquire and ping timed separately from
+	// the GetWorkflow query itself (test-only probe pool use via
+	// the store's own pool; assertions unchanged).
+	{
+		pctx, pcancel := liveOpCtx(t, 60*time.Second)
+		defer pcancel()
+		acqStart := time.Now()
+		conn, aerr := pgs.pool.Acquire(pctx)
+		if aerr != nil {
+			t.Fatalf("pool acquire probe: %v", aerr)
+		}
+		pingStart := time.Now()
+		perr := conn.Ping(pctx)
+		t.Logf("stage pool-acquire: %s ping: %s err=%v", pingStart.Sub(acqStart), time.Since(pingStart), perr)
+		conn.Release()
+	}
+	var w Workflow
+	if err := liveTimed(t, "get-workflow-readback", func(c context.Context) error {
+		var gerr error
+		w, gerr = rt.store.GetWorkflow(c, "live", "live-timer")
+		return gerr
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if w.Status != StatusCompleted {
 		t.Errorf("must complete after timer: %+v", w)
 	}
 }
 
 func TestLiveRuntime_CancelAndFence(t *testing.T) {
-	ctx := context.Background()
+	ctx, cancel := liveOpCtx(t, 120*time.Second)
+	defer cancel()
 	rt, _, ks := liveBoot(t, nil)
 	_ = rt.Register(liveDef(t, Step{Name: "s", Run: func(StepCtx) (StepOut, error) {
 		return StepOut{Result: []byte("r")}, nil
@@ -308,7 +367,8 @@ func mustDefine(t *testing.T, kind string) Definition {
 }
 
 func TestLiveRuntime_TenantIsolation(t *testing.T) {
-	ctx := context.Background()
+	ctx, cancel := liveOpCtx(t, 120*time.Second)
+	defer cancel()
 	rt, _, _ := liveBoot(t, nil)
 	_ = rt.Register(liveDef(t, Step{Name: "s", Run: func(StepCtx) (StepOut, error) {
 		return StepOut{Result: []byte("r")}, nil
@@ -328,7 +388,8 @@ func TestLiveRuntime_TenantIsolation(t *testing.T) {
 func TestLiveRuntime_UnknownReconciles(t *testing.T) {
 	// After-fire crash over pg: effect fired, claim never completed;
 	// post-lease the retry must query (not re-fire) and complete.
-	ctx := context.Background()
+	ctx, cancel := liveOpCtx(t, 120*time.Second)
+	defer cancel()
 	rt, _, ks := liveBoot(t, nil)
 	effects := ks.Idempotency()
 	type provider struct {

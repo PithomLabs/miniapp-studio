@@ -1,0 +1,78 @@
+# G6 closure-run findings + machines digest fix — evidence v1
+
+Owner closure run (task g6:acceptance-closure @e5dcc393, local
+tree) outcomes, verified from retained transcripts:
+- restore-drill: FAIL at branch create (stderr discarded by
+  pre-fix script — no artifact; picker/selection worked:
+  source miniapps brunch selected correctly, production
+  denylisted). Capture fix landed this round (below).
+- od5prove: FAIL at create-machine with REAL FINDING: live
+  Machines API returns platform (amd64) digest; reconciler
+  intent held index digest -> adopt conflict. Progress before
+  failure: image resolved, throwaway app created, canary set
+  (version+digest) — org-manage token app-creation WORKS.
+  Transcript od5-transcript-20261213T073551Z.json retained;
+  probe self-cleanup ran (typed finding exit 1).
+- sprite-smoke: PASS (fly-02-spritesmoke-v2.log): provisioned
+  smoke-20261213-073551-518018fb in iad, echo matched,
+  destroyed=true. First live Sprite proof in repo history.
+- Bind state after run: fly-token + sprites-token written by
+  mint-inside-bind (fallback chain NOT needed this run? —
+  see below: bind succeeded pre-closure; sprites mint form
+  was named+expiry OR org-only fallback per bind stdout in
+  owner terminal, not retained — next bind prints form line
+  into evidence via transcript capture in closure? NOTE:
+  fly-bind stdout is owner-terminal only; form recorded in
+  owner transcript, not repo. Sprites token expiry: named
+  form 720h; fallback form until-revoked.)
+
+## Drill capture fix (this round)
+- restore-drill.sh: create stdout+stderr now appended to main
+  neon-05-restore-drill transcript (was stderr /dev/null);
+  final both-DSN value scan unchanged. Fixture extended:
+  main-log create/deletion lines asserted. PASS 12/12.
+- Drill create root cause remains UNDETERMINED until rerun
+  captures it (candidates: --expires-at format, --parent
+  semantics for branch-id, name validity, plan limits).
+  Rerun is self-diagnosing either way.
+
+## Machines digest fix (owning component fly/machines)
+- Diagnosis: probe already anticipated platform read-back
+  (get-verify accepts index|platform) but reconciler
+  checkTriple demanded exact intent (index) equality on the
+  create echo — conflict on every healthy live create.
+- Fix: DigestSetResolver acceptance set. Reconciler computes
+  {intent} U resolver(intent) once per Create; checkTriple
+  accepts observed digest within the set; foreign digests
+  still conflict; nil resolver = strict legacy (all existing
+  fake tests unchanged).
+- Production resolver ResolveDigestSet (new resolve.go):
+  parse imageURI (host/repo incl docker.io library/ rules),
+  registry auth + manifest-by-digest fetch, return
+  {intent, linux/amd64 platform}; ANY failure -> {intent} only.
+- Wiring: fly/machinecontract.go runtime uses
+  ResolveDigestSet; od5prove uses probe-known mapping
+  (index -> {index, amd64} from its pre-resolve step).
+- Tests: platform-echo accept (create path), strict-without-
+  resolver conflict preserved, foreign digest still conflicts,
+  resolver httptest endpoints (auth+manifest, 404 -> error),
+  splitImageRef table (docker.io implicit/explicit, ghcr,
+  registry.fly.io). fly/machines + fly + cmd/od5prove PASS.
+
+## Gates
+- go vet clean; drill fixture PASS; hosted:audit EXIT 0 (12).
+- framework:check EXIT 0 retained
+  g6-zerocli-digestfix-frameworkcheck-v1.log (scan 0):
+  manifest OK (no regen needed — fly/packages not in digest
+  map), P7 263/0/3 @ localgate-20261213T075322Z-p15901,
+  kernel 212 sdk 29 runtime 63/262 t1 217 (all lanes green
+  incl. fly/machines via runtime lane).
+
+## Owner rerun (entire remaining interaction)
+1. task dev:fly-bind FORCE=1 FLY_ORG=isagani-mendoza
+   (revokes stale same-name orphans best-effort; mints pair)
+2. task g6:acceptance-closure
+Agent then verifies: drill transcript + deletion-or-diagnosed
+create failure, live-proof.json (od5 total success expected),
+sprite receipt again, leak scans. Commits held local unpushed
+pending prompt42 narrow review of the machines change.

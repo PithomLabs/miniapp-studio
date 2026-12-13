@@ -1,0 +1,199 @@
+# G6 bug3 architect diagnosis v1 (independent, read-only; owner-approved bug3.md + amendments)
+
+Source: independent architect subagent over candidate ae30c3c + fly v1
+transcripts + runner/kernel/t1 sources. Owner amendments applied:
+(1) <=15min = investigation target, NOT a gate (one-invocation
+zero-CLI remains hard); (2) performance-4x/8GB recommended first
+run (perf-2x $0.0917/hr vs perf-4x $0.1833/hr; ~5-7c/run delta) —
+architect validates; (3) safeguards binding: sequential shards,
+independent leg verdicts, complete transcripts, robust markers,
+pinned image + compile dedup BEFORE persistent volumes, no lease
+reductions without renewal/fencing proof.
+
+## Charter premises refuted/adjusted (verified)
+1. Ceiling clock starts at hr_machine_wait call (lib.sh:82), after
+   launch + image-digest poll (lib.sh:86,130 ~60s): actual kill
+   ~19:20:48, not 19:19:57. Stamp wait-start in future models.
+2. hr_run_job marker parse is already unanchored grep -oE
+   (lib.sh:148) — unreachable on timeout (lib.sh:143-146 returns
+   first). Only g6 wrapper grep anchored (hosted-neon.sh:141).
+3. t1 vet warmup 400s (19:11:10->19:17:50) is D1-phase's largest
+   cost; -list builds 143s.
+4. Complete-transcript itemization impossible this run (shards 1-8
+   absent, see §5); §4 itemization source-derived.
+5. pg_isready cannot substitute vercheck (no version/TLS proof);
+   psql SELECT can iff image ships psql.
+6. <=15min infeasible as gate: T2 measured 1553s same-region.
+
+## 1. Ceiling + independence — HARNESS-BUDGET
+Mechanism: single CEILING_SECS=2700 (dispatch.sh:26) vs worst-case
+structure 9x600 (shards.py:96) + 5x480 (decision1.py:89) = 7800s +
+unbounded builds (remote-run.sh vet/vercheck/-list unwrapped).
+Modeled healthy wall pre-fix ~2816s > 2700 at zero variance.
+Verdict collapse x3: remote-run AND-exit (remote-run.sh:101-102
+despite per-leg markers :89,99); hr_run_job returns 1 on wait-124
+BEFORE marker parse (lib.sh:143-146 vs :148) so fetched
+RUNNER_T2_EXIT=0 discarded; g6 wrapper one-failure tally +
+anchored grep false "infra failure" (hosted-neon.sh:75,141,146-148).
+FIX (Option C, one machine + internal leg budgets):
+- remote-run.sh: timeout <leg_budget> around shards.py run (:87)
+  and decision1.py (:97); leg timeout prints marker 124 and
+  CONTINUES; date -u phase stamps per boundary.
+- dispatch.sh after hr_run_job: parse RUNNER_T2_EXIT/RUNNER_D1_EXIT/
+  RUNNER_EXITCODE from $LOG unanchored grep -oE; per-leg verdict
+  lines; rule: leg markers authoritative per-leg, mismatch/absent
+  = loud infra failure; overall = AND but green leg never discarded.
+- hosted-neon.sh:141 unanchor grep; per-leg verdicts reported even
+  when overall != 0. Header records wait-start + budget breakdown.
+REJECTED: A separate machines (+~180s boot, 2x lifecycle surface,
+keep as fallback); B markers-only (hung D1 eats wall).
+BUDGETS (derived, margin stated): T2 leg = build180 + 1553x1.30
+= 2200s; D1 leg = build180 + 150x1.5 = 450s; outer = bootstrap180
++ 2200 + 450 + fetch60 = 2890s (in-code derivation comment).
+ACCEPTANCE: fixture prefixed-log + wcode124 -> "T2=PASS D1=NOT RUN"
+overall fail, T2 line in wrapper stdout; header stamps wait-start.
+
+## 2. VM sizing — ENVIRONMENT (spend = owner decision)
+Mechanism: dispatch defaults shared-cpu-1x/1024 (dispatch.sh:24-25,
+lib.sh:118). Measured @1x: kernel vet 290s, guard -list link 185s
+(warm-cache, link-dominated), t1 vet 400s, D1 -list builds 143s;
+known compile subtotal ~1018s + race link (unmeasurable, truncated).
+Scaling honesty: package compile parallelizes, single-binary LINK
+largely sequential — 4x cores != 4x on links; dedicated removes
+shared throttling variance. Post-dedup @perf-4x/8GB compile
+~120-180s; @perf-2x/4GB ~200-300s (borderline vs 180s expectation).
+Charter "3-4m @2x" plausible ONLY post-dedup; undeduped @2x ~5-7m.
+MEM floor: parallel -race links peak multi-GB (exact peak
+unmeasured — record /usr/bin/time -v peak RSS first 4x run);
+8GB headroom; 4GB OOM-kill risk indistinguishable from test fail;
+shared-8x/2GB rejected (RAM floor + throttling); perf-1x rejected.
+COST (owner rates): modeled Fly wall ~2000s -> 2x ~$0.051,
+4x ~$0.102; at 2890s ceiling 4x ~$0.147; delta ~5c. OWNER 4x LEAN
+VALIDATED first run; 2x reconsider only with measured compile
+<=180s + RSS headroom. FIX: dispatch defaults performance-4x/8192
+(env override retained). ACCEPTANCE: per-phase compile times +
+peak RSS recorded first run; downgrade needs that data.
+
+## 3. Cold builds + cache — HARNESS-BUDGET
+Enumerated: (1) toolchain auto-download go1.27.1->1.27.3
+(remote-run.sh:16) ELIMINATE: pin golang:1.27.3-bookworm BY DIGEST
+(dispatch.sh:23), GOTOOLCHAIN=local; verify digest via registry
+inspect pre-push. (2) vercheck go run (remote-run.sh:45-78):
+keep early-fail function (vs in-suite guard proof
+endpoint_guard_test.go:120-140 after 3m compile); psql SELECT iff
+pinned image ships psql (custom image), else keep Go vercheck;
+pg_isready REJECTED. (3) kernel vet warmup (:80, 290s, output
+discarded) DELETE (same-SHA vet gates locally; wanted vet =
+named leg with retained output). (4) guard -list (shards.py:39,
+invoked twice remote-run.sh:83 + shards.py:72) builds NON-race
+testbin 185s then discarded; shards build DISTINCT -race testbin
+(:96): ELIMINATE via one `go test -c -race` binary, enumerate via
+-test.list, exec shards from binary; deletes stray
+GOFLAGS=-mod=mod (:41); nonzero binary exit = shard failure;
+fixture: -test.list set == go test -list set. (5) per-shard
+go test #2-9 overhead eliminated by (4). (6) t1 vet warmup (:95,
+400s) DELETE. (7) D1 -list builds (decision1.py:60-62) same
+flag-set as runs (:88, no -race): structure go test -c once per
+package + exec; do NOT add -race (parity). (8) apt per boot:
+removed iff custom image else costed in bootstrap.
+CACHE ORDER (owner amendment 3): dedup -> digest-pinned image ->
+persistent volumes ONLY if post-(i)+(ii) compile @4x >180s.
+Volume story if ever: GOCACHE only; content/toolchain/flags-keyed
+(stale never selected for changed inputs); risks corruption
+(go clean -cache knob) + lifecycle cost, not silent wrong-code.
+ACCEPTANCE: zero vet-warmup lines; exactly 1 kernel race build +
+2 t1 builds; compile <=180s @4x else volumes card triggers.
+
+## 4. Sleep floor — PRODUCTION-SEMANTICS (+deferred fixture card)
+Lease waits ARE lease durations: waitLeaseExpired polls 20ms to
+DB-time lapse (fences.go:24-39, monotonic :21-23), ~20 sites;
+base fixture lease 60s (compose.go:49, widespread Minute policies)
+=> each abort-resume pays <=60s. Explains 3114s direct-modeled ->
+1553s same-region. Discriminating: D1 Completes 2.56s/Restart
+7.14s/SignalWake 6.44s (transcript:120-124) vs >=465s direct.
+§1/§2a 10s leases already-reduced form (compose.go:456,467,561,566;
+bounds.go:286,428,469,574; Lease/3=3.3s >> RTT proofs; handler
+400ms << lease bounds.go:428). Handler sleeps 20s/15s/30s-stall
+(bounds.go:511,496; compose.go:480,579) = semantics. Durable live
+sleeps 6/6/7/7s (runtime_live_test.go:183,225,246,449);
+ParkWaitDueTimer 5s (store_conformance_test.go:197). River 2x35s
+sleeps (live_test.go:339,376) = 30s ClaimTTL (:257) + 5s cutoff
+(:381) production-shaped. D1 modeled tests ~150s.
+LEASE QUESTION VERDICT: fixed 10s stands this rerun; NO
+RTT-derived knob. Proof burden unmet: (a) worst-case not mean RTT
+(GC/Neon stalls); (b) false-proof risk — fence loss must come
+from injected fault, not expiry (fire-then-fence); (c) shared
+kerneltest contract memory/direct/Fly, no env plumbing today.
+Future card: per-site 60s->10s audit (~15 sites, ~750s potential)
+with per-site proofs, red-green memory+direct before Fly.
+15MIN FEASIBILITY: infeasible this rerun (1553s T2 floor alone);
+infeasible even post-lease-card (~23min modeled) without
+parallelism/semantics change; DB-time leases can't be fake-clocked
+against real Neon. Target only, not gate (amendment 1).
+CAPTURE REQUIREMENT: rerun transcript must carry every per-test
+line so itemization recomputes from measured durations (§5).
+
+## 5. Log completeness — OBSERVABILITY
+Mechanism: hr_machine_logs (lib.sh:100-102) fly logs --no-tail NO
+limit flag => default tail window; fetched remote section = 101
+lines (transcript:26-126), shards 1-8 absent. Single post-wait
+fetch (lib.sh:136-138); wait polls status only (:79-96) — owner
+blind whole run. Leak scan covers only survivors.
+FIX: explicit large limit in hr_machine_logs (verify live
+`fly logs --help` flag on owner terminal, record evidence;
+fallback Machines API pagination); retain immediate post-stop
+fetch. Post-fetch COMPLETENESS ASSERTION in dispatch before
+verdict: all 9 `shard i/9: exit=` (shards.py:99), all 5
+decision1-shard exits (decision1.py:91), both RUNNER markers,
+per-test PASS/FAIL >= guard counts (58 T2, 14 D1); failure =
+"evidence incomplete" infra failure, never silent pass.
+Markers unanchored grep -oE everywhere post-fetch + prefix
+fixture. Streaming: INTERIM polling (>=60s fetch last ~20 lines
+appended + latest phase to owner stdout), final fetch
+authoritative for assertions; attach-streaming REJECTED
+(explicit lifecycle lib.sh:117-138 chosen for exit/cleanup
+control). date -u phase stamps in remote-run/shards prints.
+
+## 6. Parallelism — default NO stands
+Sequential verified (shards.py:90-102, decision1.py:84-93); same
+scratch branch both legs (hosted-neon.sh:92-93,136-137).
+Per-shard branches: isolation solves contention but needs
+creation+propagation+stamp per branch; programmatic stamping
+bypasses typed-host gate (endpoint_guard_test.go:162-167) = owner
+decision; lifecycle cost unmeasured; 9 parallel -race binaries
+on 4 cores oversubscribe + endanger timing subtests (150ms lease
+vs 300ms delayed renew bounds.go:588). Per-shard DBs on one
+branch: cheaper but still needs stamp ruling, connection-limit
+proof (9 pools), determinism-under-load proof. T2||D1 parallel
+rejected outright (same contention; independence via §1).
+Future proof checklist: stamp ruling; provision->connectable
+latency measured; connection audit; timing determinism (150/300ms
+cases first); verified cleanup; DSN derivation never logged.
+
+## Consolidated model (post-fix perf-4x, one machine)
+boot+clone+bootstrap 90s; kernel race build 90s; T2 tests 1553s
+MEASURED; t1 builds 90s; D1 tests 150s; fetch+destroy+scan 30s;
+Fly wall ~2003s (33min); ceiling 2890s derived (§1). Local
+picker+stamp+dbcheck est 60-180s (stamp timestamps next run).
+Owner task ~35-37min, ONE invocation. 15min: infeasible (§4).
+
+## Hard gates (as amended)
+1 one invocation zero manual sequences; 2 independent T2/D1
+verdicts (marker+timeout fixture); 3 complete transcripts (§5
+assertions); 4 ceiling >= modeled x margin per leg (§1 in code);
+5 cleanup verified secret/machine/lock (lib.sh:35-51,139-142;
+dispatch.sh:62-67); 6 compile <=~180s @4x modeled expectation
+(volumes trigger if missed) — NOT a 15min gate.
+
+## Non-goals
+No lease reductions; no parallelism; no volumes; no -race on
+decision1; no kerneltest changes; no attach redesign; no 2x
+downgrade this run — each a separately-gated future card.
+
+## Owner decisions needed
+1 VM spend: approve performance-4x/8192 default (dispatch.sh:24-25)
+   first rerun (~$0.10 modeled, ~$0.15 ceiling-bounded).
+2 Leg independence: Option C recommended vs Option A separate machines.
+3 Pinned image: approve digest-pinned golang:1.27.3-bookworm
+   (+ custom-image push iff psql chosen).
+4 Margins: accept 1.30x T2 / 1.5x D1 and ~2890s outer ceiling.

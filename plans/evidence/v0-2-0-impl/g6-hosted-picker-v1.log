@@ -1,0 +1,65 @@
+# G6 hosted-Neon branch picker — evidence v1
+
+Base: 9cbeca3 (Prompt34 stop). Authority: owner UX amendment
+after Prompt33 (branch picker built into task g6:hosted-neon;
+no hostname typing; reuse cmd/studio/bind.go mechanisms).
+
+## Delivered
+
+- cmd/studio/hostedneon.go (new `studio dev hosted-neon` verb):
+  reuses bind.go machinery verbatim — neon CLI projects/branches
+  list -o json via listItems parsing, protected-marker-required
+  fail-closed semantics, dbenv.RefuseProductionBranch denylist,
+  connection-string streamed to 0600 temp file (never captured),
+  normalizeDSNFile hostname/sslmode extraction, scrubbed errors.
+  Project auto-selects when configured-binding or sole project
+  (no screen when one); branch picker ALWAYS displayed:
+  numbered list with name/id/protection/PG-version-if-present;
+  protected, denylisted, and markerless branches shown
+  INELIGIBLE with reason. Selecting ineligible refreshes the
+  list and re-prompts (never silently substitutes). After
+  selection: DSN fetched to temp file, host verified against
+  branch endpoint hint when present, summary displayed
+  (project/branch/host), owner confirms y/yes — only then is
+  the selection JSON written (0600): project/branch ids+names,
+  protected=false, endpoint host, parent when unambiguous.
+  EOF/mismatch/decline abort with zero legs run and temp DSN
+  deleted. Runner seams (neonProjectsList/Branches/ConnectionString)
+  follow the smokeTerminal test-seam pattern.
+- scripts/g6/hosted-neon.sh reworked: bind-file typing prompt
+  and python-loader-metadata path replaced by picker flow:
+  picker -> selection JSON + streamed DSN temp -> allowlisted
+  loader (unchanged neon-env-loader.py, now fed selection +
+  picker DSN) -> sourced 0600 env (trap-cleaned) -> stamp/T2/
+  decision1 legs unchanged. KERNEL_SCRATCH_STAMP = confirmed
+  host from picker selection (owner-confirmed, displayed).
+- policy/provision_guards_test.go: cmd/studio/hostedneon.go
+  allowlisted for dbenv import with justification (caught by
+  composed gate first run; same class as bind.go).
+
+## Tests (observed PASS)
+
+- Go units (cmd/studio/hostedneon_test.go): happy path with
+  ineligible-first refresh; EOF/decline/confirm-EOF aborts
+  (no selection, DSN cleaned); host-mismatch abort; no-eligible
+  refusal; multi-project numbered selection. Denylist fixture
+  corrected during development (main unprotected is eligible
+  per dbenv rules — test now uses protected main).
+- Shell fixture (scripts/g6/hosted-neon_test.sh, stub neon CLI
+  + stub task): loader allowlist/mode/secret-freeness retained;
+  decline abort zero task calls; EOF abort; refresh-then-match
+  full leg order; transcripts secret-free; temp cleanup.
+- go test ./cmd/studio/ PASS (257 in P7 count after picker tests).
+- task framework:check (once, final tree): EXIT 0 — manifest
+  OK, policy gates passed (allowlist fix included), kernel
+  203/54/7, sdk 29/0/0, runtime 63/262/6, t1 217/22/0,
+  P7 257/0/3 (transcript
+  localgate-20261212T121654Z-p3146778); inventory EMPTY.
+- Hosted workflow NOT executed by agent (fixture-only, per
+  instruction).
+
+## Status
+
+Picker built+tested; pending narrow independent re-review
+(prompt38). Single owner invocation remains:
+task g6:hosted-neon (choose branch by number, confirm y).

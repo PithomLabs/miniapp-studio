@@ -20,19 +20,20 @@ tasks:
     cmds:
       - gofmt -l .
       - go vet ./...
-      - go test -json ./... -race -count=1 | python3 ../scripts/ci/countcheck.py --label kernel --expect-pass 203 --expect-skip 54 --expect-pkskip 7
+      - go test -json ./... -race -count=1 | python3 ../scripts/ci/countcheck.py --label kernel --expect-pass 212 --expect-skip 54 --expect-pkskip 7
 
   test:db:
     desc: T2 adapter conformance on Neon PG18 branch (race-enabled per WU-BC M5)
     dir: kernel
     deps: [db:check]
     cmds:
-      - KERNEL_TEST_DATABASE_URL="$KERNEL_PG18_TEST_URL" go test ./pgstore/ -race -count=1 -v
+      - python3 ../scripts/kernel/shards.py guard
+      - KERNEL_TEST_DATABASE_URL="$KERNEL_PG18_TEST_URL" python3 ../scripts/kernel/shards.py run
 
   neon:bind:
     desc: One-time S5 handoff — prompt (hidden) for the kernel PG18 Neon DSN into a 0600 file (TARGET=k18; FORCE=1 overwrites)
     cmds:
-      - ./scripts/mompop/neon-bind.sh '{{.TARGET}}'
+      - ./scripts/hosted-runner/neon-bind.sh '{{.TARGET}}'
 
   neon:stamp:
     desc: One-time owner step — stamp the k18 branch as kernel-test scratch (marker handshake for the destructive-test endpoint guard; KERNEL_SCRATCH_STAMP must equal the branch host) — OWNER TERMINAL ONLY
@@ -63,9 +64,13 @@ tasks:
       - ./scripts/hosted-runner/wait-test.sh
 
   hosted:tally-test:
-    desc: Stub-go regression for the shard tally (regresses v12 tail-window unverifiability; no Docker/Neon/Fly)
+    desc: Shard-guard + neon-lib fixture regressions for the hosted runner (no Fly/Docker/Neon; replaces missing mompop tally stub)
     cmds:
-      - ./scripts/mompop/shard-tally-test.sh
+      - python3 scripts/kernel/shards.py guard
+      - ./scripts/kernel/shards-list-fixture.sh
+      - ./scripts/hosted-runner/neon-lib-test.sh
+      - ./scripts/hosted-runner/verdict-fixture.sh
+      - python3 scripts/hosted-runner/cgroup-fixture.py
 
   check:
     desc: Static gate (format + vet + module boundary)

@@ -64,6 +64,12 @@ dev-parity.local.json
 # root only — versioned evidence under plans/evidence stays tracked.
 /*.log
 
+# Raw local-gate transcripts: archived outside Git (retention decision
+# 2026-12-12, plans/evidence/test-overhaul/evidence-retention-v1.log).
+# proof.json + archive-manifest.json stay tracked; the lane still
+# writes go-test.jsonl locally per run — archive it, then it is ignored.
+plans/evidence/test-overhaul/localgate-*/go-test.jsonl
+
 # Agent runtime state (worktrees, sessions, local agent droppings).
 # Skills live in tracked .agents/ and are unaffected.
 /.muse/

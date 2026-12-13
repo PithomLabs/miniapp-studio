@@ -16,6 +16,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -119,19 +120,71 @@ func prove(ctx context.Context, api machines.MachinesAPI, cfg proveConfig, stdou
 
 	var createdMachines []string
 	cleanupOK := true
+	// Cleanup sequence (Bug6): force-delete ONLY probe-owned
+	// machines -> verify destruction via wait-for-destroyed ->
+	// delete canary + verify ABSENCE via SecretsList -> delete
+	// app ONLY after both verifications -> verify app absence.
+	// Any failure retains the app for inspection and withholds
+	// proof (fail() path already wrote transcript; success path
+	// checks cleanupOK before emitting live-proof.json).
 	cleanup := func() {
+		machineOK := true
 		for _, id := range createdMachines {
-			if derr := api.DeleteMachine(ctx, app, id); derr != nil {
-				cleanupOK = false
-				say("od5: cleanup machine %s FAILED: %v (manual: fly machine destroy %s -a %s)", id, derr, id, app)
+			if derr := api.DeleteMachine(ctx, app, id, true); derr != nil {
+				machineOK = false
+				say("od5: cleanup machine %s FAILED: %v (manual: fly machine destroy %s -a %s --force)", id, derr, id, app)
+				continue
+			}
+			wr, werr := api.WaitMachine(ctx, app, id, "destroyed", 60*time.Second)
+			if werr != nil || wr.State != "destroyed" {
+				machineOK = false
+				say("od5: cleanup machine %s destruction NOT verified (wait err=%v state=%q)", id, werr, wr.State)
 			}
 		}
-		_ = api.SecretsDelete(ctx, app, "OD5_CANARY")
-		if derr := api.DeleteApp(ctx, app); derr != nil {
-			cleanupOK = false
-			say("od5: cleanup app %s FAILED: %v (manual: fly apps destroy %s)", app, derr, app)
+		secretOK := true
+		if derr := api.SecretsDelete(ctx, app, "OD5_CANARY"); derr != nil {
+			secretOK = false
+			say("od5: cleanup secret OD5_CANARY FAILED: %v", derr)
+		} else if refs, lerr := api.SecretsList(ctx, app); lerr != nil {
+			secretOK = false
+			say("od5: cleanup secret list-after-delete FAILED: %v", lerr)
+		} else {
+			for _, r := range refs {
+				if r.Name == "OD5_CANARY" {
+					secretOK = false
+					say("od5: cleanup secret OD5_CANARY still present after delete")
+					break
+				}
+			}
 		}
-		tr.record("cleanup", cleanupOK, nil)
+		appOK := true
+		if machineOK && secretOK {
+			if derr := api.DeleteApp(ctx, app); derr != nil {
+				appOK = false
+				say("od5: cleanup app %s FAILED: %v (manual: fly apps destroy %s)", app, derr, app)
+			} else if _, lerr := api.ListMachines(ctx, app, machines.MetadataSelector{}); lerr == nil {
+				appOK = false
+				say("od5: cleanup app %s still reachable after delete (absence not verified)", app)
+			} else {
+				// F-7: ONLY a typed NotFound establishes absence.
+				// Any other error (network/timeout/decode) means
+				// absence is NOT verified — cleanup fails closed.
+				var nf *machines.NotFoundError
+				if !errors.As(lerr, &nf) {
+					appOK = false
+					say("od5: cleanup app %s absence NOT verified (list error is not NotFound: %v)", app, lerr)
+				}
+			}
+		} else {
+			appOK = false
+			say("od5: cleanup retaining app %s for inspection (machine/secret verification incomplete)", app)
+		}
+		cleanupOK = machineOK && secretOK && appOK
+		tr.record("cleanup", cleanupOK, map[string]string{
+			"machines_destroyed_verified": fmt.Sprint(machineOK),
+			"secret_absent_verified":      fmt.Sprint(secretOK),
+			"app_deleted_verified":        fmt.Sprint(appOK),
+		})
 	}
 
 	fail := func(f *finding) error {
@@ -201,7 +254,13 @@ func prove(ctx context.Context, api machines.MachinesAPI, cfg proveConfig, stdou
 		MinSecretsVersion: setRes.Version,
 		SkipLaunch:        true,
 	}
-	m, adopted, err := machines.NewReconciler(api).Create(ctx, app, req)
+	m, adopted, err := machines.NewReconcilerWithResolver(api,
+		func(_ context.Context, _ string, intent string) []string {
+			if intent == indexDigest {
+				return []string{indexDigest, amd64Digest}
+			}
+			return []string{intent}
+		}).Create(ctx, app, req)
 	if err != nil {
 		return fail(&finding{Observation: "metadata-on-create", Step: "create-machine",
 			Expected: "fresh create accepted", Observed: err.Error()})
@@ -275,12 +334,25 @@ func prove(ctx context.Context, api machines.MachinesAPI, cfg proveConfig, stdou
 		return fail(&finding{Observation: "ip-allocate", Step: "ensure-networking",
 			Expected: "non-empty IP", Observed: "empty"})
 	}
-	tr.AllocatedIP = ip.IP
-	tr.record("ensure-networking", true, map[string]string{"ip": ip.IP, "type": ip.Type})
-	say("od5: allocated %s (%s)", ip.IP, ip.Type)
+	// Sanitized shape evidence only: classification fields, no
+	// raw address in the retained transcript (Bug6 §2B).
+	if ip.IP != "" {
+		tr.AllocatedIP = "<allocated>"
+	}
+	tr.record("ensure-networking", true, map[string]string{
+		"type": ip.Type, "shared": fmt.Sprint(ip.Shared), "egress": fmt.Sprint(ip.Egress),
+		"pair": fmt.Sprint(ip.Type == "egress_pair"),
+	})
+	say("od5: allocated %s (shared=%v egress=%v)", ip.Type, ip.Shared, ip.Egress)
 
 	cleanup()
 	if !cleanupOK {
+		// Retain the failure transcript BEFORE withholding proof:
+		// a cleanup-failed attempt must stay diagnosable from
+		// artifacts alone (F-7 evidence honesty).
+		if _, werr := writeTranscript(cfg.OutDir, tr); werr != nil {
+			say("od5: transcript write failed: %v", werr)
+		}
 		return fmt.Errorf("od5: cleanup incomplete (orphans logged above); proof withheld")
 	}
 	tr.Notes = append(tr.Notes, "end-to-end public HTTP reachability proven later by the W10 live deploy (OD-5 scope is allocation path)")

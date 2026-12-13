@@ -102,10 +102,41 @@ type SetSecretsResult struct {
 	Secrets []SecretRef
 }
 
-// IPAssignment records one allocated app IP.
+// IPAssignment records one allocated app IP. Type is derived
+// from the documented assignment fields (shared/egress/address
+// family) — the live API has no "type" field on assignments;
+// legacy/fake shapes may carry one and are honored verbatim.
 type IPAssignment struct {
-	IP   string
-	Type string
+	IP     string
+	Type   string
+	Shared bool
+	Egress bool
+	// PairV4/PairV6 carry egress_pair allocations (ip is null
+	// on the wire for pairs; never silently collapsed to one IP).
+	PairV4 string
+	PairV6 string
+}
+
+// StartMachineResponse is the documented start result (NOT a
+// Machine object — callers needing state re-read via GetMachine).
+type StartMachineResponse struct {
+	Migrated      bool   `json:"migrated"`
+	NewHost       string `json:"new_host"`
+	PreviousState string `json:"previous_state"`
+}
+
+// OkResponse is the documented stop/restart success body.
+type OkResponse struct {
+	OK bool `json:"ok"`
+}
+
+// WaitMachineResponse is the documented wait result (NOT a
+// Machine object).
+type WaitMachineResponse struct {
+	EventID string `json:"event_id"`
+	OK      bool   `json:"ok"`
+	State   string `json:"state"`
+	Version string `json:"version"`
 }
 
 // MachinesAPI is the adapter surface. Implementations:
@@ -115,14 +146,18 @@ type MachinesAPI interface {
 	DeleteApp(ctx context.Context, name string) error
 	CreateMachine(ctx context.Context, app string, req CreateRequest) (Machine, error)
 	GetMachine(ctx context.Context, app, id string) (Machine, error)
-	DeleteMachine(ctx context.Context, app, id string) error
+	// DeleteMachine destroys one machine. force=true maps to the
+	// API's ?force=true (kill-then-delete for states outside the
+	// ordinary-deletion set, which otherwise return 412); the
+	// default (no force) is the lifecycle-aware contract.
+	DeleteMachine(ctx context.Context, app, id string, force ...bool) error
 	// G4-01 lifecycle verbs (2b Machine contract): start/stop/restart
-	// one machine, each bounded by timeout. Live shapes are
-	// docs-derived (LiveProof-gated client); fakes prove semantics.
-	StartMachine(ctx context.Context, app, id string, timeout time.Duration) (Machine, error)
-	StopMachine(ctx context.Context, app, id string, timeout time.Duration) (Machine, error)
-	RestartMachine(ctx context.Context, app, id string, timeout time.Duration) (Machine, error)
-	WaitMachine(ctx context.Context, app, id, state string, timeout time.Duration) (Machine, error)
+	// one machine, each bounded by timeout. Response shapes are the
+	// documented non-Machine results (OD-5 live-verified).
+	StartMachine(ctx context.Context, app, id string, timeout time.Duration) (StartMachineResponse, error)
+	StopMachine(ctx context.Context, app, id string, timeout time.Duration) (OkResponse, error)
+	RestartMachine(ctx context.Context, app, id string, timeout time.Duration) (OkResponse, error)
+	WaitMachine(ctx context.Context, app, id, state string, timeout time.Duration) (WaitMachineResponse, error)
 	// HealthCheck waits for started (the adapter's single
 	// definition of machine-healthy; HTTP smoke is W10's).
 	HealthCheck(ctx context.Context, app, id string, timeout time.Duration) (Machine, error)

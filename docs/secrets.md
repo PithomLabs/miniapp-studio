@@ -123,7 +123,7 @@ never block `db` flows. Fly: `fly secrets set` the four secret
 names, set `[env]` for the rest, mount file-backed config, then
 verify with `doctor` semantics in the deploy smoke. Live Sprite
 proof: `task dev:sprite-smoke -- --token-file <0600 path>`
-(owner terminal, prior `sprite login`); it provisions one
+(owner terminal, Sprites token minted via `fly tokens create sprites` and bound by `task dev:fly-bind`); it provisions one
 uniquely-named Sprite, asserts echo output, destroys it even on
 failure, and prints a secret-free receipt.
 **BLOCKED (P1-4, prompt43):** live provisioning refuses until

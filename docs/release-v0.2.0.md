@@ -1,9 +1,15 @@
 # Miniapp Studio v0.2.0 — release documentation (G5-05)
 
-Status: **release candidate documentation** (G5). The v0.2.0
-freeze itself is owner-approved at G6; nothing here claims the
-freeze has occurred. Hosted acceptance (Neon/Fly) is NOT RUN
-until owner-authorized G6 legs execute.
+Status: **release candidate documentation** (G5, governance
+updated 2026-12-13). Framework freeze APPROVED by owner
+(Isagani Mendoza/Miniapp Studio); charter PG18 amendment and
+TB policy v2 approved/recorded (see their approval blocks).
+Hosted Neon acceptance PASS (same-region Fly runner, final
+fingerprint rerun binding the freeze — see
+plans/evidence/v0-2-0-impl/g6-hosted-acceptance-final.log);
+Fly od5prove/sprite-smoke owner-terminal legs close in the
+G6 acceptance sequence. Release tag remains HOLD pending
+those bindings (owner decision).
 
 ## Release notes (what v0.2.0 ships)
 
@@ -104,8 +110,10 @@ Breaking changes a Miniapp/framework consumer must apply:
   v0.2.0 G4; hosted rollout/teardown verification is G6.
 - Layer-2 provider Capability operations: deferred (no
   production implementations); catalog records the gap.
-- TB policy v1 remains governing; v2 is a DRAFT pending owner
-  approval (`docs/architecture/technology-boundary-policy-v2-DRAFT.md`).
+- TB policy v2 is the governing approved policy (effective
+  2026-12-13, owner-approved with amendments; v1 preserved
+  unchanged as historical text — see
+  `docs/architecture/technology-boundary-policy-v2.md`).
 - Charter PG18-only amendment: drafted in G5-07 for owner
   approval; until approved the historical charter text and the
   amendment coexist — the amendment governs engineering acts,

@@ -1,0 +1,1 @@
+task: [kernel:db:check] test -n "$KERNEL_PG18_TEST_URL" || { echo "KERNEL_PG18_TEST_URL unset: provision a Neon PG18 branch per docs/architecture/neon-branch-prerequisites-v2.md"; exit 1; }

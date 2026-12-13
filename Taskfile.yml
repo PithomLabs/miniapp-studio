@@ -17,5 +17,6 @@ includes:
   runtime: ./Taskfile.runtime.yml
   skills: ./Taskfile.skills.yml
   framework: ./Taskfile.framework.yml
+  g6: ./Taskfile.g6.yml
 # Removed in v0.2.0 G0 (control-plane/agent-product scope): ops, w0, w1,
 # w2, cred, miniapp1, mcp, vision. History preserves their definitions.

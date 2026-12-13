@@ -14,6 +14,11 @@ vars:
   # Overridable per run, e.g. task dev:setup DSN_FILE=/elsewhere/dev.dsn
   METADATA_FILE: $HOME/.config/miniapp-studio/dev-neon.json
   DSN_FILE: $HOME/.config/miniapp-studio/dev.dsn
+  FLY_TOKEN_FILE: $HOME/.config/miniapp-studio/fly-token
+  FLY_IDENTITY_FILE: $HOME/.config/miniapp-studio/fly-identity.json
+  FLY_SPRITES_TOKEN_FILE: $HOME/.config/miniapp-studio/sprites-token
+  FLY_ORG: ''
+  FORCE: ''
   NEON_PROJECT: miniapp-studio-dev
   NEON_BRANCH: dev
   # Broker KEK (all overridable per run). TENANT/PROVIDER/REFRESH_FILE
@@ -36,6 +41,11 @@ tasks:
     desc: Bind the Neon branch by name (writes binding + DSN files; zero transcription; DSN never overwritten)
     cmds:
       - "{{.STUDIO}} dev bind --project {{.NEON_PROJECT}} --branch {{.NEON_BRANCH}} --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}}"
+
+  fly-bind:
+    desc: "One-time Fly credential bind (mints Fly org + Sprites tokens via flyctl under your login -> two 0600 files + identity JSON; FORCE=1 rotates)"
+    cmds:
+      - '{{.STUDIO}} dev fly-bind --token-out {{.FLY_TOKEN_FILE}} --sprites-token-out {{.FLY_SPRITES_TOKEN_FILE}} --identity-out {{.FLY_IDENTITY_FILE}} --org {{.FLY_ORG}} {{if .FORCE}}--force{{end}} --expiry 720h' 
 
   secrets-validate:
     desc: Validate a dotenv file against the secrets registry (names only; ENV_FILE overridable; extras via --)
@@ -135,9 +145,9 @@ tasks:
       - "{{.STUDIO}} dev doctor --metadata-file {{.METADATA_FILE}} --dsn-file {{.DSN_FILE}}"
 
   sprite-smoke:
-    desc: Live Sprite hello-world smoke test (owner terminal only; provisions and destroys one uniquely-named Sprite)
+    desc: Live Sprite hello-world smoke test (owner terminal only; provisions and destroys one uniquely-named Sprite; token from fly-bind file)
     cmds:
-      - "{{.STUDIO}} dev sprite-smoke {{.CLI_ARGS}}"
+      - 'STUDIO_SPRITES_TOKEN_FILE="$HOME/.config/miniapp-studio/sprites-token" {{.STUDIO}} dev sprite-smoke {{.CLI_ARGS}}' 
 
   fingerprint:
     desc: Print the machine-readable environment record (JSON, no credentials)

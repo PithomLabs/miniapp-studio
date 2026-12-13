@@ -98,9 +98,10 @@ func TestConfirmLiveProvision(t *testing.T) {
 	}
 }
 
-// TestSpriteSmokeGateOrder proves the P2-8/P1-4 chain: terminal gate
-// first, then acknowledgment, then the P1-4 hard refusal — with no
-// live call at any step.
+// TestSpriteSmokeGateOrder proves the gate chain: terminal gate
+// first, then acknowledgment, then (P1-4 LIFTED by owner
+// authorization 2026-12-13) execution against the injected fake
+// manager — never a live call in tests.
 func TestSpriteSmokeGateOrder(t *testing.T) {
 	tok := filepath.Join(t.TempDir(), "t")
 	if err := os.WriteFile(tok, []byte("sekrit"), 0o600); err != nil {
@@ -124,18 +125,30 @@ func TestSpriteSmokeGateOrder(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "acknowledgment mismatch") {
 		t.Fatalf("wrong-phrase err = %v", err)
 	}
-	// 3. Terminal + exact phrase: P1-4 refuses (no live call made).
+	// 3. Terminal + exact phrase: gates pass, execution proceeds
+	// against the fake manager (P1-4 lifted by owner authorization).
 	oldN := smokeNamer
 	smokeNamer = func(prefix string) string { return prefix + "fixed-01" }
 	defer func() { smokeNamer = oldN }()
+	fake := fly.NewFakeSpriteManager()
+	const nm = "smoke-fixed-01"
+	fake.ExecOutputs[nm+"\x00echo\x00hello-world-fixed-01"] = fly.ExecResult{Stdout: "hello-world-fixed-01\n"}
+	oldM := smokeManager
+	smokeManager = func(string) fly.SpriteManager { return fake }
+	defer func() { smokeManager = oldM }()
 	smokeStdin = func() io.Reader { return strings.NewReader("provision live sprite smoke-fixed-01\n") }
 	var b3 bytes.Buffer
-	err = runDevSpriteSmoke([]string{"--token-file", tok, "--prefix", "smoke-"}, &b3)
-	if err == nil || !strings.Contains(err.Error(), "P1-4") {
-		t.Fatalf("post-ack err = %v", err)
+	if err := runDevSpriteSmoke([]string{"--token-file", tok, "--prefix", "smoke-"}, &b3); err != nil {
+		t.Fatalf("post-ack err = %v\n%s", err, b3.String())
 	}
 	if !strings.Contains(b3.String(), "About to provision live Sprite smoke-fixed-01") {
 		t.Fatalf("prompt missing:\n%s", b3.String())
+	}
+	if !strings.Contains(b3.String(), "echo_ok=true") {
+		t.Fatalf("receipt missing echo_ok:\n%s", b3.String())
+	}
+	if _, ok := fake.Sprites[nm]; ok {
+		t.Fatal("sprite not destroyed")
 	}
 }
 

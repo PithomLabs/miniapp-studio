@@ -1,0 +1,128 @@
+# G6-04 freeze-verification record (FINALIZED 2026-12-13 — see FINALIZED binding section; prep snapshot retained as history)
+
+Frozen RC identity (per g6-rc-identity-v1.log):
+- Release source: 534732af71ef91af6109c24050e406c36790b837 (PR #16 merge)
+- Local checkout at assembly: see git HEAD recorded in commit
+- Manifest file SHA-256: 99deb82bf0e237b6120b96074b3f16df2b949737e7834e61d855009c3754d0f0
+- Manifest internal digest: sha256:74bbade63feeb0d565f8e7aaa6e06d2d495a209da2f15e3208e0d0455895064f
+
+## Locally verified (agent, this session + carried transcripts)
+
+- frameworkgen -check: OK (candidate manifest matches canonical sources) — re-run at assembly.
+- task framework:check EXIT 0 at RC tree (transcript
+  localgate-20261212T083944Z-p3022256): manifest OK, policy
+  gates passed, kernel 203/54/7, sdk 29/0/0, runtime 63/262/6,
+  t1 217/22/0, P7 249/0/3, runtime PG18 -race green,
+  container inventory empty. Tree identical to reviewed
+  9c78ff6 tree (merge changed no files).
+- Kernel K1-K8 inventory in manifest: exactly 8 entries
+  (identity, tenancy, authz, audit, journal, idempotency,
+  retry, receipts) — matches AGENTS.md kernel invariant.
+- Module/API identities in manifest: 5 modules (root, kernel,
+  runtime, sdk, t1), admit 1.0.0, capability_contract 1,
+  contract v3, spec v4 (generator-gathered, digest-bound).
+
+## Hosted sections — PENDING OWNER TRANSCRIPTS (not claimed)
+
+Runbook: plans/prompt82/g6-hosted-runbook.md. Expected
+transcripts in plans/evidence/v0-2-0-impl/hosted/:
+- neon-01-dbcheck.log      (kernel:db:check)        PASS (exit 0; env loaded from k18 bind file by designed cat pattern, value never printed)
+- neon-02-devtestneon.log  (dev:test:neon)          PASS (exit 0; after stale ./store/... pattern fix 5de88f9 + fresh local proof; testdb hosted suite green on Neon)
+- neon-03-kernelt2.log     (kernel:test:db)         FAIL-BLOCKED (all 53 failures = missing k18 scratch marker; owner one-time `task kernel:neon:stamp` prerequisite, see g6-hosted-results)
+- neon-04-decision1.log    (live:decision1)         NOT RUN (TEST_DATABASE_URL + NEON_* absent in agent session; no file mechanism exists — owner env preset required)
+- fly-01-od5prove.log      (live:od5:prove + proof) NOT RUN (FLY_API_TOKEN/FLY_ORG absent in agent session; clean pre-flight refusal, no live call)
+- fly-02-spritesmoke.log   (dev:sprite-smoke)       NOT RUN (no token file configured; interactive-terminal gate also applies — owner terminal only)
+Anything not in transcripts above remains NOT RUN. Machine
+egress enforcement remains unresolved (EX-05 bounded-gap);
+Sprite NetworkPolicy hosted result reported separately if
+produced; one-shot excluded (DEFER).
+
+## Owner decisions pending (freeze cannot complete without)
+
+1. Charter amendment signature (draft approval block blank).
+2. TB policy v2 decision (draft; v1 governs meanwhile).
+3. Hosted leg execution + transcripts (above).
+4. Freeze approval (this record + RC identity).
+5. Release go/no-go + tag (owner alone).
+
+## Hosted leg outcomes (filled 2026-12-12, see g6-hosted-results-v1.log)
+
+2 PASS (neon db:check, dev:test:neon), 1 FAIL-BLOCKED
+(kernel T2: scratch stamp prerequisite), 3 NOT RUN
+(decision1 env absent; Fly legs credential/terminal-gated).
+Transcripts secret-scanned clean (0 matches) before commit.
+
+## FINALIZED binding (2026-12-13, owner option b — supersedes hosted-pending above)
+
+Hosted sections above are the 2026-12-12 PREP snapshot (historical).
+Final hosted proof (single owner invocation, picker-attested
+us-east-1 Neon branch, Fly iad performance-4x/8192MB ephemeral
+machine, digest-pinned golang:1.27.3-bookworm):
+
+- Source fingerprint: a72c25233ed7a94b7a6f465853563fdd8aff2969
+  (pushed HEAD; machine log "commit a72c25233ed7" verified).
+  Code HEAD for local framework acceptance: 8e7279b; delta to
+  fingerprint is docs-only (evidence/tracker commits).
+- Manifest: file SHA-256 99deb82bf0e237b6120b96074b3f16df2b949737e7834e61d855009c3754d0f0,
+  internal digest sha256:74bbade63feeb0d565f8e7aaa6e06d2d495a209da2f15e3208e0d0455895064f
+  — IDENTICAL to the 534732a RC record above (manifest sources
+  unchanged by bug2/bug3/bug4 fixes; framework:manifest OK).
+- Hosted PASS: stamp v7 exit 0; dbcheck v7 exit 0; Fly T2 9/9
+  shards + D1 5/5 shards, 72/72 per-test PASS, 0 FAIL;
+  completeness assertion present; independent leg verdicts;
+  cwd-proof PASS lines present; secret removal + machine
+  destruction verified; leak scan clean. Transcripts:
+  neon-03-fly-dispatch-v4.log, neon-03-kernelt2-fly-v4.log.
+  Full record: g6-hosted-acceptance-final.log. Prior run v3
+  (5828f79, also ALL PASS) preserved in g6-hosted-acceptance-v3.log.
+- Fly cgroup memory.peak: UNAVAILABLE on Fly (honest degraded
+  measurement, builds unaffected) — observability limitation,
+  not an acceptance blocker. Local measurement proven.
+- Local PASS at final code: framework:check EXIT 0 retained in
+  g6-final-frameworkcheck-v1.log (kernel 212/54/7, sdk 29/0/0,
+  runtime 63/262/6, t1 217/22/0, P7 257/0/3 @
+  localgate-20261213T005644Z-p3570529), inventory empty.
+- STILL NOT RUN (unchanged, credential/TTY-gated): fly-01
+  od5prove, fly-02 sprite-smoke. EX-05 bounded gap unchanged;
+  one-shot DEFER unchanged.
+
+## Status
+
+FINAL EVIDENCE COMPLETE: local + hosted proof bound to
+a72c252 above. NO freeze claimed by this record — freeze
+approval, charter signature, TB-v2 decision, and release
+go/no-go/tag remain owner-reserved decisions. This finalized
+record + evidence commits are held LOCAL (unpushed) pending
+owner publication authorization for the freeze packet.
+
+## FINAL ADDENDUM (2026-12-13, owner option-b sequence complete)
+
+Binding execution: publish of the exact reviewed range incl.
+Bug6 corrections, then owner targeted rerun on the pushed
+fingerprint. Final hosted proof (g6-hosted-acceptance-final-v2.log):
+- Source fingerprint: 8873968a943ea78f8258781ac35679b544bd614d
+  (origin-verified == local HEAD at push; code HEAD for local
+  gates 3b513ad, delta to fingerprint = docs-only commits).
+- Manifest identity at final HEAD: file SHA-256
+  d0733e900b84e89d35b212803da0e219adb372d95a6ea02b475b9e1793de779c;
+  internal digest sha256:ffc2e485c3d0ccb86339348a35f8831045d627acd51a58b4bcf486a80c60446c
+  (source_commit field b5b6127 from regen; check-mode exempt).
+- od5 LIVE PROOF issued on final fingerprint: live-proof.json
+  contract fly-machines-r2a-2026-12-07, 7/7 observations,
+  evidence digest sha256:2af18157f7233df401a0f0807b6dae6519ce9151e5a5e5f6b6526c7bffbc29ec;
+  cleanup chain verified (force-delete -> wait-destroyed ->
+  secret absence via list -> app absence via typed NotFound);
+  post-run app/machine absence re-verified read-only.
+- Sprite smoke PASS x3 receipts retained (v2/v3/v4).
+- Restore drill PASS carried forward (script byte-identical
+  since PASS, diff-verified this session).
+- T2/decision1 72/72 PASS bound to a72c252 with unchanged-code
+  delta statement (see final-v2 evidence).
+- F-6 resolved live (WaitMachineResponse.version string decodes).
+- Fly cgroup memory.peak unavailable in-machine (diagnostic
+  limitation only; local measurement proven).
+
+Status supersession: hosted evidence is COMPLETE for the gated
+legs above. Freeze approval, merge to main, and release tagging
+remain owner decisions — this addendum claims no freeze, merge,
+or tag. Pushed HEAD includes this record (docs delta declared).

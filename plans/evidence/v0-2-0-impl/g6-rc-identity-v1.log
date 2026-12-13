@@ -1,0 +1,36 @@
+# G6 frozen RC identity record — evidence v1
+
+Recorded 2026-12-12 (agent prep, before any hosted acceptance).
+All hosted/freeze verification must refer to THIS identity; any
+source or manifest change requires an explicit new RC identity.
+
+## Identities
+
+- Release source commit (manifest provenance):
+  534732af71ef91af6109c24050e406c36790b837
+  (merge of PR #16; parents d567d38 + 9c78ff6; tree identical
+  to reviewed head 9c78ff6)
+- Local RC checkout HEAD at recording: 3c7732c2304e40d8414a15e375fdcece8c54bfb0
+  (evidence-docs commit atop RC; distinct from release source
+  by design — docs commits do not change the RC tree/digests)
+- Manifest file: framework-contract/v0.2.0.json
+  file SHA-256: 99deb82bf0e237b6120b96074b3f16df2b949737e7834e61d855009c3754d0f0
+  internal digest: sha256:74bbade63feeb0d565f8e7aaa6e06d2d495a209da2f15e3208e0d0455895064f
+  manifest source_commit field: 534732af71ef91af6109c24050e406c36790b837
+
+## Verification basis
+
+- Ancestry: 9c78ff6f... is ancestor of origin/main (534732a);
+  tree diff 9c78ff6..origin/main empty.
+- Local matrix at this tree: framework:check EXIT 0
+  (transcripts localgate-20261212T083944Z-p3022256 at f9db658
+  tree; identical tree at 534732a).
+- Pre-G6 review: Prompt37 APPROVE (RC preparation approved;
+  hosted/freeze/release explicitly NOT claimed there).
+
+## Status
+
+RC identity FROZEN for G6 hosted acceptance. Hosted legs are
+owner-terminal runs per g6-hosted-runbook.md; results will be
+verified against THIS identity. No source/manifest edits are
+permitted under this identity — any change mints a new RC.

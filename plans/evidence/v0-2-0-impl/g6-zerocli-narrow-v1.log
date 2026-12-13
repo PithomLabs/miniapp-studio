@@ -1,0 +1,46 @@
+# G6 Sprites-narrowing correction — evidence v1
+
+Trigger: owner first `task dev:fly-bind FORCE=1` run failed:
+"mint Sprites token: fly tokens create failed: organization
+isagani-mendoza issues Sprites 1 tokens, which can't be narrowed
+... (Fly org token miniapp-studio-g6 was minted server-side)".
+
+Verified basis (flyctl v0.5.32 --help probes):
+- `fly tokens create sprites`: narrowing flags (--name-prefix,
+  --max-sprites, --sprite, --label) exist but Sprites 1 orgs
+  reject narrowed mints outright; unrestricted mint is the
+  documented alternative ("Leave out the narrowing flags").
+- `fly tokens create org`: org-manage token, whole FlyV1 string.
+- `fly sprite` built into flyctl; Fly login default credential.
+
+## Correction (this round)
+- flybind.go sprites mint args: dropped --name-prefix=smoke-
+  and --max-sprites=5 (comment records Sprites 1 rejection +
+  live error). Token remains org-scoped, named
+  miniapp-studio-g6-smoke, 720h expiry, revocable by name/id.
+  Smoke sprite names are run-unique regardless; narrowing was
+  least-privilege nice-to-have, never load-bearing.
+- Test assertions updated: required flags now org/name/expiry;
+  explicit ABSENCE assertion for --name-prefix/--max-sprites.
+  Mint-failure/force/refusal cases unchanged. PASS.
+- Orphan note: run-1 bind minted ONE org token server-side
+  (named miniapp-studio-g6, 720h expiry) before Sprites mint
+  failed; no bind files were written (mint-both-before-write
+  held). Orphan expires on its own; owner may revoke sooner
+  via fly tokens list/revoke by name. No action required.
+
+## Gates
+- go vet + TestDevFlyBind* PASS (4 tests incl. flag-like-org).
+- framework:check EXIT 0 retained
+  g6-zerocli-narrow-frameworkcheck-v1.log (scan 0): manifest OK,
+  P7 262/0/3 @ localgate-20261213T071001Z-p4140714
+  (count unchanged vs bug5fix retention — assertion-only test
+  edits in this round).
+
+## Owner rerun (entire remaining interaction)
+1. task dev:fly-bind FORCE=1 FLY_ORG=isagani-mendoza
+   (mints both internally; org pre-supplied, no prompt;
+   FORCE rotates any stale bind files in-verb)
+2. task g6:acceptance-closure
+Agent then verifies drill transcript+deletion, live-proof.json,
+sprite receipt, leak scans. Commits held local unpushed.

@@ -72,12 +72,17 @@ hr_machine_image() {
   return 1
 }
 
-# hr_machine_wait <app> <id> <timeout_s> — poll until stopped/destroyed
-# (0) or timeout (124). The command's exit code is NOT in the API
-# (exit_code fields stay null); callers parse their own EXITMARKER
-# line from the fetched logs instead.
+# hr_machine_wait <app> <id> <timeout_s> [streamlog] — poll until
+# stopped/destroyed (0) or timeout (124). The command's exit code is
+# NOT in the API (exit_code fields stay null); callers parse their
+# own EXITMARKER line from the fetched logs instead. Optional 4th
+# arg: streamed-log capture file — every >=60s an interim section
+# (last 20 lines) is appended to ${streamlog}.interim and the latest
+# phase line echoed to stdout (owner visibility; final fetch stays
+# authoritative). Interim sections live OUTSIDE the final
+# "--- remote output ---" section so completeness counts are exact.
 hr_machine_wait() {
-  local app="$1" id="$2" timeout_s="$3" start now st bad=0
+  local app="$1" id="$2" timeout_s="$3" streamlog="${4:-}" start now st bad=0 last_interim=0
   local poll="${HR_WAIT_POLL_SECS:-10}"
   start=$(date +%s)
   while :; do
@@ -91,6 +96,19 @@ hr_machine_wait() {
     esac
     now=$(date +%s)
     if [ $((now - start)) -ge "$timeout_s" ]; then return 124; fi
+    if [ -n "$streamlog" ] && [ -s "$streamlog" ] && [ $((now - last_interim)) -ge 60 ]; then
+      last_interim=$now
+      {
+        echo "--- interim $(date -u +%Y-%m-%dT%H:%M:%SZ) (stream tail) ---"
+        tail -20 "$streamlog" | sed -r 's/\x1b\[[0-9;]*m//g'
+        echo "--- end interim ---"
+      } >>"${streamlog}.interim" 2>/dev/null || true
+      # stderr ONLY (F1): stdout is hr_run_job's machine-readable
+      # contract (exit code capture in dispatch.sh); phase lines
+      # there corrupt the captured `marked` value. Stderr stays
+      # terminal-visible and lands in the g6 wrapper log via 2>&1.
+      echo "job $id: phase: $(tail -1 "$streamlog" | sed -r 's/\x1b\[[0-9;]*m//g' | cut -c1-160)" >&2
+    fi
     sleep "$poll"
   done
 }
@@ -130,11 +148,28 @@ hr_run_job() {
   if digest="$(hr_machine_image "$app" "$mid" 2>/dev/null)" && [ -n "$digest" ]; then
     echo "job $name: image $digest" >>"$log"
   fi
+  # Streamed log capture: fly logs (tail mode) has no --lines flag
+  # and --no-tail returns only a tail window (~100 lines — shards
+  # 1-8 output was lost in the v1 run). Capture the full stream to
+  # a file during the wait; it becomes the authoritative remote
+  # section. --no-tail fetch remains only as empty-stream fallback.
+  local streamlog="$log.stream" slogpid=""
+  fly logs -a "$app" -m "$mid" >>"$streamlog" 2>&1 &
+  slogpid=$!
+  echo "job $name: wait start $(date -u +%Y-%m-%dT%H:%M:%SZ) timeout=${timeout_s}s (stream pid $slogpid)" >>"$log"
   local wcode=0
-  hr_machine_wait "$app" "$mid" "$timeout_s" || wcode=$?
-  echo "--- remote output ($name) ---" >>"$log"
-  hr_machine_logs "$app" "$mid" 2>/dev/null | sed -r 's/\x1b\[[0-9;]*m//g' >>"$log" || true
-  echo "--- end remote output ---" >>"$log"
+  hr_machine_wait "$app" "$mid" "$timeout_s" "$streamlog" || wcode=$?
+  [ -n "$slogpid" ] && kill "$slogpid" 2>/dev/null; wait "$slogpid" 2>/dev/null
+  if [ -s "$streamlog" ]; then
+    echo "--- remote output ($name) [streamed capture] ---" >>"$log"
+    sed -r 's/\x1b\[[0-9;]*m//g' "$streamlog" >>"$log" || true
+    echo "--- end remote output ---" >>"$log"
+  else
+    echo "--- remote output ($name) ---" >>"$log"
+    hr_machine_logs "$app" "$mid" 2>/dev/null | sed -r 's/\x1b\[[0-9;]*m//g' >>"$log" || true
+    echo "--- end remote output ---" >>"$log"
+  fi
+  [ -s "${streamlog}.interim" ] && { echo "--- interim polls (non-authoritative) ---" >>"$log"; cat "${streamlog}.interim" >>"$log"; }
   fly machine destroy "$mid" -a "$app" --force >/dev/null 2>&1 || true
   if ! hr_machine_gone "$app" "$name"; then
     echo "job $name: machine NOT destroyed" >>"$log"

@@ -4,6 +4,7 @@
 |---|---|
 | Version | **v2** (2026-12-03; Supersedes: `plans/app_category_guidelines.md` legacy v1, preserved unchanged) |
 | Change summary | Class D substrate corrected to PostgreSQL-native default with DBOS-by-exception (was: DBOS); ADR-001 pointers updated to adapted `docs/adr/0003-*`; dangling `rea.md`/plan4.x citations annotated. Taxonomy, selection procedure, and Class A/B/C guidance unchanged. |
+| Errata (2026-12-13) | **Class A provider-effects examples SUPERSEDED by enforcement.** `admit/v3rules.go` (R7, `v3/classa-provider`) rejects provider `Uses`/`Effect`/`Load` in Class A handlers in v0.2.0 — admission is fail-closed and governs over the examples below (§3.1 "External effects", §4.1 step 4, §6.3 skeleton, §7.1). A workload needing any provider call is **not Class A**: classify B (single retryable op) or C (durable composition) so the effect goes through K6/Effect authority. Owner-directed correction (TB v2 Correction B); enforcement unchanged. |
 
 - **Audience:** developers and coding agents building miniapps (agent-invokable business-process automations) in Go on Neon Postgres with River/DBOS governed by Class A–D, on Fly.io
 - **Purpose:** give one shared vocabulary and a set of enforceable rules so that every piece of business logic is organized according to *how it must behave when things go wrong*, not according to which feature it belongs to
@@ -81,7 +82,7 @@ Classification is **per tool or trigger**, not per miniapp. A single miniapp may
 | Substrate | Go handler + Postgres transaction. **No queue, no workflow engine** |
 | Agent contract | Inline result within the sync budget (suggested 5 s) |
 | Typical examples | Read a record, validate input, create or update one record, check availability |
-| External effects | A single provider call is allowed but must go through the effect ledger (a timeout after send is an *unknown* outcome, not a failure) |
+| External effects | **None admitted in Class A (errata 2026-12-13):** provider `Uses`/`Effect`/`Load` are rejected by API v3 admission (`v3/classa-provider`); a single provider call must be classified B/C through the effect ledger (timeout after send = *unknown* outcome) |
 | Tests | Unit, contract, authorization probes, idempotency replay |
 
 **Use when:** the work finishes inside the request and nothing needs to resume.
@@ -153,7 +154,7 @@ These combine with a category rather than replace it.
 3. **Is it several operations or records that finish within a bounded period, where recovery means continuing?** → **C**
 4. **Does it need durable waits, human decisions, external events, multi-day lifetime, or checkpointed resume?** → **D candidate** — complete the ADR-001 decision record before building
 
-If the answer to question 1 is yes but the tool performs an external write, keep it Class A **and** record the effect in the ledger.
+If the answer to question 1 is yes but the tool performs an external write, it is **not Class A** (errata 2026-12-13: admission rejects provider effects in Class A) — classify **B** (single retryable op) and record the effect in the ledger.
 
 ### 4.2 Complexity score (ADR-001 §4 decision aid)
 
@@ -283,6 +284,8 @@ func (h Handler) UpdateContact(ctx context.Context, inv framework.Invocation) (f
         if !decision.Allowed { return framework.Rejected(decision.Reason), nil }
 
         // external write: ledger records intent first; unknown outcomes are quarantined
+        // ERRATA 2026-12-13: this shape is Class C, NOT A — admission
+        // rejects provider calls in Class A handlers (v3/classa-provider).
         out, err := h.cap.Call(ctx, "crm.contact.update", decision.Request,
             effects.Intent{Key: inv.IdempotencyKey("contact.update")})
         return framework.OK(out), err
@@ -2172,7 +2175,7 @@ The rules in this chapter exist because the platform's guarantees depend on them
 
 ### 7.1 Class A: the all-or-nothing request
 
-The defining invariant of Class A is that everything either commits or does not: one request, one transaction, no partial effects. An external operation inside the request is allowed only through the effect ledger, which records the intent before the provider call so that an unknown outcome is quarantined and reconciled rather than lost or blindly retried. Keep the handler stateless, declare the idempotency key so duplicate submits collapse, and return the result inline under the sync-first envelope.
+The defining invariant of Class A is that everything either commits or does not: one request, one transaction, no partial effects. **Errata (2026-12-13): no external operation is admitted inside a Class A request in v0.2.0** — API v3 admission rejects provider `Uses`/`Effect`/`Load` in Class A (`admit/v3rules.go` R7); a workload needing a provider call is Class B/C, where the effect ledger records intent before the call so an unknown outcome is quarantined and reconciled rather than lost or blindly retried. Keep the handler stateless, declare the idempotency key so duplicate submits collapse, and return the result inline under the sync-first envelope.
 
 | Do | Don't |
 |---|---|

@@ -1,0 +1,69 @@
+# G6 Phase B split-bind + capture fix — evidence v1 (owner reruns pending)
+
+Trigger: first closure run failed 3 ways (transcripts fly-01/fly-02
+v1 + absent drill transcript):
+- od5prove: create-app authentication failed with Fly ORG token
+  (deploy-any-app token cannot create apps).
+- sprite-smoke: provision authentication failed with org token
+  (Sprites API expects sprite-login token, per repo docs).
+- restore-drill: failed with NO retained transcript (picker/
+  create phases echoed to terminal only — capture flaw).
+
+Owner decisions: split binds; capture-fix first, then rerun.
+
+## Split fly-bind (ecb8efa successor, this round)
+- studio dev fly-bind now prompts TWO hidden tokens: Fly API
+  token (-> fly-token, od5 app creation) and Sprites token from
+  sprite login (-> sprites-token, smoke). Both 0600 O_EXCL,
+  overwrite refused pre-prompt per file, no half-bind on second
+  failure (first file removed), identity JSON records both
+  basenames + org + bound_at, zero secret values anywhere.
+- Tests: happy (both modes 0600, contents correct, identity
+  leak-free), sprites-existing overwrite refusal pre-prompt,
+  empty-sprites refusal writes NEITHER file. PASS.
+- Taskfile: dev:fly-bind passes both outs; dev:sprite-smoke
+  env prefix -> sprites-token path (shell-expanded; registry
+  env priority-2 resolves path; token read 0600 by command).
+
+## fly-proofs rewired
+- Preflight BOTH bind files + identity (loud exit 2 naming
+  dev:fly-bind — fixture-verified).
+- Leg tokens separated: FLY_API_TOKEN (od5 only) loaded in-shell
+  from fly-token; STUDIO_SPRITES_TOKEN_FILE -> sprites-token
+  (smoke only, command reads it). Leak scan value-compares BOTH
+  token values + regex sweep; transcript deleted on leak.
+
+## restore-drill capture fix
+- Main drill transcript neon-05-restore-drill-vN.log now
+  captures EVERY phase: picker stdout tee'd (owner still
+  interacts live on stdin), create/list/delete summaries
+  appended, final value-compare scan over both DSN values
+  (leak -> transcript deleted + fail). Trap delete unchanged.
+- Fixture extended (12 cases): main-log create/deletion lines
+  present on happy path; fly-proofs preflight exit2+message.
+  Happy + stamp-failure delete paths still PASS; fake secret
+  absent from all transcripts.
+- Drill root cause from run 1 remains UNDETERMINED (no artifact
+  existed); capture-fix makes the rerun self-diagnosing either
+  way. No drill changes beyond capture.
+
+## Gates
+- go test ./cmd/studio PASS (fly-bind split + smoke suites).
+- bash -n all scripts OK. hosted:audit EXIT 0 (12 PASS).
+  tally-test PASS (prior fixtures unaffected).
+- framework:check EXIT 0 at pre-commit HEAD, retained
+  g6-zerocli-split-frameworkcheck-v1.log (scan 0): manifest OK,
+  P7 259/0/3 @ localgate-20261213T035958Z-p3720370.
+  (One YAML desc colon broke Taskfile parsing mid-round;
+  fixed+quoted, gates rerun green — recorded honestly.)
+
+## Owner runs pending (entire remaining interaction)
+1. Obtain tokens owner-side: `fly auth token` (personal access
+   token value) and `sprite login` then its token value.
+2. task dev:fly-bind  (org slug + two hidden pastes)
+3. task g6:acceptance-closure  (picker x2, confirms, sprite
+   phrase once)
+Agent then verifies: drill transcript complete + deletion
+verified, live-proof.json (od5 total success) or typed finding,
+sprite receipt echo_ok/destroyed, leak scans, cleanup.
+Commits held local unpushed pending those runs.
