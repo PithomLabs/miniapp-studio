@@ -201,7 +201,13 @@ func prove(ctx context.Context, api machines.MachinesAPI, cfg proveConfig, stdou
 		MinSecretsVersion: setRes.Version,
 		SkipLaunch:        true,
 	}
-	m, adopted, err := machines.NewReconciler(api).Create(ctx, app, req)
+	m, adopted, err := machines.NewReconcilerWithResolver(api,
+		func(_ context.Context, _ string, intent string) []string {
+			if intent == indexDigest {
+				return []string{indexDigest, amd64Digest}
+			}
+			return []string{intent}
+		}).Create(ctx, app, req)
 	if err != nil {
 		return fail(&finding{Observation: "metadata-on-create", Step: "create-machine",
 			Expected: "fresh create accepted", Observed: err.Error()})

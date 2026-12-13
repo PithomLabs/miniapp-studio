@@ -133,7 +133,7 @@ func NewMachineRuntime(api machines.MachinesAPI, spec MachineSpec, poolClose fun
 	// starters run once, Ready/Claim gate on started&&!draining,
 	// drain hooks run sequentially under a bounded context, and
 	// Drain is idempotent.
-	return &MachineRuntime{api: api, rec: machines.NewReconciler(api), spec: spec, poolClose: poolClose}, nil
+	return &MachineRuntime{api: api, rec: machines.NewReconcilerWithResolver(api, machines.ResolveDigestSet), spec: spec, poolClose: poolClose}, nil
 }
 
 func (r *MachineRuntime) record(ev string) {

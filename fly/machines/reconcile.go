@@ -13,14 +13,50 @@ import (
 // triple. It works over ANY MachinesAPI (live or fake) so
 // the battery proves the algorithm once for both.
 type Reconciler struct {
-	api  MachinesAPI
-	mu   sync.Mutex
-	keys map[string]*sync.Mutex
+	api     MachinesAPI
+	resolve DigestSetResolver
+	mu      sync.Mutex
+	keys    map[string]*sync.Mutex
 }
 
-// NewReconciler binds the algorithm to one API backend.
+// NewReconciler binds the algorithm to one API backend with
+// strict intent-digest equality (legacy/fake behavior).
 func NewReconciler(api MachinesAPI) *Reconciler {
 	return &Reconciler{api: api, keys: map[string]*sync.Mutex{}}
+}
+
+// NewReconcilerWithResolver binds the algorithm plus a digest-set
+// resolver: live create may echo the platform manifest digest
+// for an index intent (OD-5 verified), so adoption accepts any
+// digest in the resolver's set (which must include intent).
+func NewReconcilerWithResolver(api MachinesAPI, resolve DigestSetResolver) *Reconciler {
+	return &Reconciler{api: api, resolve: resolve, keys: map[string]*sync.Mutex{}}
+}
+
+// acceptableDigests computes the intent's acceptable digest set:
+// {intent} plus resolver additions (deduplicated, intent first).
+func (r *Reconciler) acceptableDigests(ctx context.Context, req CreateRequest) []string {
+	intent := intentDigestOf(req)
+	if intent == "" || r.resolve == nil {
+		return []string{intent}
+	}
+	set := []string{intent}
+	for _, d := range r.resolve(ctx, req.ImageURI, intent) {
+		if d != "" && d != intent {
+			set = append(set, d)
+		}
+	}
+	return set
+}
+
+func intentDigestOf(req CreateRequest) string {
+	if want := req.Metadata["image-digest"]; want != "" {
+		return want
+	}
+	if i := strings.LastIndex(req.ImageURI, "@"); i >= 0 {
+		return req.ImageURI[i+1:]
+	}
+	return ""
 }
 
 func (r *Reconciler) lockFor(app, deployID string) *sync.Mutex {
@@ -49,6 +85,7 @@ func (r *Reconciler) Create(ctx context.Context, app string, req CreateRequest) 
 	unlock := r.lockFor(app, req.DeployID)
 	unlock.Lock()
 	defer unlock.Unlock()
+	acceptable := r.acceptableDigests(ctx, req)
 
 	// Fast path: an earlier attempt already delivered.
 	found, err := r.api.ListMachines(ctx, app, MetadataSelector{"deployment-id": req.DeployID})
@@ -59,7 +96,7 @@ func (r *Reconciler) Create(ctx context.Context, app string, req CreateRequest) 
 		return zero, false, &ConflictError{Op: "reconcile", Detail: fmt.Sprintf("%d machines share deployment-id %s", len(found), req.DeployID)}
 	}
 	if len(found) == 1 {
-		if err := checkTriple(found[0], req); err != nil {
+		if err := checkTriple(found[0], req, acceptable); err != nil {
 			return zero, false, err
 		}
 		return found[0], true, nil
@@ -68,7 +105,7 @@ func (r *Reconciler) Create(ctx context.Context, app string, req CreateRequest) 
 	m, err := r.api.CreateMachine(ctx, app, req)
 	if err == nil {
 		// Trust-but-verify the create echo too.
-		if terr := checkTriple(m, req); terr != nil {
+		if terr := checkTriple(m, req, acceptable); terr != nil {
 			return zero, false, terr
 		}
 		return m, false, nil
@@ -84,6 +121,7 @@ func (r *Reconciler) Create(ctx context.Context, app string, req CreateRequest) 
 // one retry + final discovery. It never creates blindly and
 // never adopts on partial identity.
 func (r *Reconciler) reconcile(ctx context.Context, app string, req CreateRequest) (Machine, bool, error) {
+	acceptable := r.acceptableDigests(ctx, req)
 	var zero Machine
 	sel := MetadataSelector{"deployment-id": req.DeployID}
 	found, err := r.api.ListMachines(ctx, app, sel)
@@ -92,7 +130,7 @@ func (r *Reconciler) reconcile(ctx context.Context, app string, req CreateReques
 	}
 	switch len(found) {
 	case 1:
-		if err := checkTriple(found[0], req); err != nil {
+		if err := checkTriple(found[0], req, acceptable); err != nil {
 			return zero, false, err
 		}
 		return found[0], true, nil
@@ -103,7 +141,7 @@ func (r *Reconciler) reconcile(ctx context.Context, app string, req CreateReques
 	}
 	m, err := r.api.CreateMachine(ctx, app, req)
 	if err == nil {
-		if terr := checkTriple(m, req); terr != nil {
+		if terr := checkTriple(m, req, acceptable); terr != nil {
 			return zero, false, terr
 		}
 		return m, false, nil
@@ -117,7 +155,7 @@ func (r *Reconciler) reconcile(ctx context.Context, app string, req CreateReques
 		return zero, false, lerr
 	}
 	if len(found) == 1 {
-		if terr := checkTriple(found[0], req); terr != nil {
+		if terr := checkTriple(found[0], req, acceptable); terr != nil {
 			return zero, false, terr
 		}
 		return found[0], true, nil
@@ -134,24 +172,20 @@ func (r *Reconciler) reconcile(ctx context.Context, app string, req CreateReques
 // filtered); name + digest are intent-echo match signals.
 // Adopting without an expected digest is refused (fail
 // closed): identity unverifiable means identity unsafe.
-func checkTriple(m Machine, req CreateRequest) error {
+func checkTriple(m Machine, req CreateRequest, acceptable []string) error {
 	if m.Metadata["deployment-id"] != req.DeployID {
 		return &ConflictError{Op: "adopt", Detail: "deployment-id mismatch"}
 	}
 	if m.Name != req.Name {
 		return &ConflictError{Op: "adopt", Detail: fmt.Sprintf("name %q != intent %q", m.Name, req.Name)}
 	}
-	want := req.Metadata["image-digest"]
-	if want == "" {
-		if i := strings.LastIndex(req.ImageURI, "@"); i >= 0 {
-			want = req.ImageURI[i+1:]
-		}
-	}
-	if want == "" {
+	if len(acceptable) == 0 {
 		return &ConflictError{Op: "adopt", Detail: "no expected image digest (cannot verify identity)"}
 	}
-	if m.Image.Digest != want {
-		return &ConflictError{Op: "adopt", Detail: fmt.Sprintf("image digest %q != intent %q", m.Image.Digest, want)}
+	for _, d := range acceptable {
+		if m.Image.Digest == d {
+			return nil
+		}
 	}
-	return nil
+	return &ConflictError{Op: "adopt", Detail: fmt.Sprintf("image digest %q != intent %q (acceptable %v)", m.Image.Digest, acceptable[0], acceptable)}
 }
