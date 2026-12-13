@@ -2,38 +2,43 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
-
-	"golang.org/x/term"
 )
 
 // runDevFlyBind is the one-time Fly credential bind (owner terminal
-// only): hidden-prompt TWO distinct credentials into separate 0600
-// files (O_EXCL each — rotate by explicit delete + re-run, mirroring
-// dev bind) plus an identity JSON (org slug + bound_at, no secret
-// values):
-//   - Fly API org token (fly tokens create org): od5prove app
-//     creation + Machines wire (FLY_API_TOKEN in wrappers).
-//     Whole "FlyV1 ..." string incl. prefix is the token.
-//   - Sprites API token (fly tokens create sprites, bare):
-//     sprite-smoke (Sprites API rejects Fly org tokens —
-//     prompt40/41 live finding; flyctl `fly sprite` uses Fly
-//     login by default or SPRITE_TOKEN for this token type).
+// only): it MINTS both credentials itself via the owner's existing
+// flyctl login — no token is ever pasted, printed, or placed on
+// argv/env outside this process:
+//   - Fly API org token (fly tokens create org, whole "FlyV1 ..."
+//     string incl. prefix) -> fly-token: od5prove app creation.
+//     (Dashboard deploy-any-app tokens cannot create apps.)
+//   - Sprites API token (fly tokens create sprites, bare token,
+//     narrowed to smoke- prefix): sprite-smoke.
 //
-// Values are never printed, logged, or placed on argv/env of this
-// process beyond the prompt reads themselves.
+// Captured stdout lives only in memory long enough to write the
+// 0600 files; stderr is scrubbed of the minted values before any
+// error surfaces. Files are O_EXCL; --force rotates (unlink then
+// write) — rotation never needs manual file deletion by the owner.
+// Expiry defaults to 720h (30d) for both mints; revoke anytime by
+// token name in the Fly dashboard / flyctl.
 func runDevFlyBind(args []string) error {
 	fs := flag.NewFlagSet("dev fly-bind", flag.ContinueOnError)
-	tokenOut := fs.String("token-out", "", "where to write the Fly API token file (0600, created outside the repo, never overwritten)")
-	spritesTokenOut := fs.String("sprites-token-out", "", "where to write the Sprites token file (0600, from fly tokens create sprites; never overwritten)")
+	tokenOut := fs.String("token-out", "", "where to write the Fly API token file (0600, never overwritten without --force)")
+	spritesTokenOut := fs.String("sprites-token-out", "", "where to write the Sprites token file (0600, never overwritten without --force)")
 	identityOut := fs.String("identity-out", "", "where to write the Fly identity JSON (org slug, bound_at; no secret values)")
+	orgFlag := fs.String("org", "", "Fly org slug (prompted when empty)")
+	expiry := fs.String("expiry", "720h", "minted token expiry (go duration, e.g. 720h)")
+	force := fs.Bool("force", false, "rotate: replace existing token files after successful mint")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -42,52 +47,68 @@ func runDevFlyBind(args []string) error {
 			return fmt.Errorf("dev fly-bind: --%s is required", name)
 		}
 	}
-	// Refuse overwrite BEFORE prompting (either credential file):
-	// rotation starts with an explicit owner-side delete.
-	for _, p := range []string{*tokenOut, *spritesTokenOut} {
-		if _, err := os.Stat(p); err == nil {
-			return fmt.Errorf("dev fly-bind: refusing to overwrite %q (delete it explicitly to rotate, then re-run)", p)
-		} else if !os.IsNotExist(err) {
-			return fmt.Errorf("dev fly-bind: token file stat: %w", err)
+	// Refuse overwrite BEFORE minting anything (minting creates
+	// server-side tokens; never mint when the bind will refuse).
+	if !*force {
+		for _, p := range []string{*tokenOut, *spritesTokenOut} {
+			if _, err := os.Stat(p); err == nil {
+				return fmt.Errorf("dev fly-bind: refusing to overwrite %q (delete it explicitly to rotate, or pass --force / task FORCE=1, then re-run)", p)
+			} else if !os.IsNotExist(err) {
+				return fmt.Errorf("dev fly-bind: token file stat: %w", err)
+			}
 		}
 	}
-	org, err := flyPromptOrg(os.Stderr, os.Stdin)
-	if err != nil {
-		return fmt.Errorf("dev fly-bind: %w", err)
-	}
-	token, err := flyPromptToken(os.Stderr, "Paste Fly API org token (whole FlyV1 string, hidden): ")
-	if err != nil {
-		return fmt.Errorf("dev fly-bind: %w", err)
-	}
-	spritesToken, err := flyPromptToken(os.Stderr, "Paste Sprites API token (bare, hidden): ")
-	if err != nil {
-		return fmt.Errorf("dev fly-bind: %w", err)
-	}
-	clean := func(label, v string) (string, error) {
-		v = strings.TrimSpace(v)
-		if v == "" {
-			return "", fmt.Errorf("%s token empty (refused, nothing written)", label)
+	org := strings.TrimSpace(*orgFlag)
+	if org == "" {
+		var err error
+		org, err = flyPromptOrg(os.Stderr, os.Stdin)
+		if err != nil {
+			return fmt.Errorf("dev fly-bind: %w", err)
 		}
-		if strings.ContainsAny(v, " \t\r\n") {
-			return "", fmt.Errorf("%s token contains whitespace (refused, nothing written)", label)
-		}
-		return v, nil
 	}
-	if token, err = clean("Fly API", token); err != nil {
-		return fmt.Errorf("dev fly-bind: %w", err)
+	if strings.ContainsAny(org, " \t\r\n") {
+		return fmt.Errorf("dev fly-bind: org slug contains whitespace (refused)")
 	}
-	if spritesToken, err = clean("Sprites", spritesToken); err != nil {
-		return fmt.Errorf("dev fly-bind: %w", err)
+	if _, err := time.ParseDuration(*expiry); err != nil {
+		return fmt.Errorf("dev fly-bind: --expiry %q: %w", *expiry, err)
+	}
+	// Mint BOTH first (in memory only); nothing is written unless
+	// both mints succeed, so a second-mint failure leaves no
+	// half-bind files (the first minted token is orphaned
+	// server-side — loud note below names it for revocation).
+	flyToken, err := flyMintToken(
+		[]string{"tokens", "create", "org", "--org", org, "--name", "miniapp-studio-g6", "--expiry", *expiry})
+	if err != nil {
+		return fmt.Errorf("dev fly-bind: mint Fly org token: %w", err)
+	}
+	if !validFlyToken(flyToken) {
+		return fmt.Errorf("dev fly-bind: minted Fly token malformed (refused, nothing written; revoke %q in dashboard if needed)", "miniapp-studio-g6")
+	}
+	spritesToken, err := flyMintToken(
+		[]string{"tokens", "create", "sprites", "--org", org, "--name", "miniapp-studio-g6-smoke",
+			"--name-prefix", "smoke-", "--max-sprites", "5", "--expiry", *expiry})
+	if err != nil {
+		return fmt.Errorf("dev fly-bind: mint Sprites token: %w (Fly org token %q was minted server-side; revoke it or re-run bind to write it)", err, "miniapp-studio-g6")
+	}
+	if !validSpritesToken(spritesToken) {
+		return fmt.Errorf("dev fly-bind: minted Sprites token malformed (refused, nothing written; revoke %q if needed)", "miniapp-studio-g6-smoke")
 	}
 	for _, p := range []string{*tokenOut, *spritesTokenOut, *identityOut} {
 		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 			return fmt.Errorf("dev fly-bind: mkdir %s: %w", filepath.Dir(p), err)
 		}
 	}
+	if *force {
+		for _, p := range []string{*tokenOut, *spritesTokenOut} {
+			if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+				return fmt.Errorf("dev fly-bind: force-remove %s: %w", p, err)
+			}
+		}
+	}
 	writeSecret := func(path, value string) error {
 		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if err != nil {
-			return fmt.Errorf("dev fly-bind: refusing to overwrite %q (delete it explicitly to rotate, then re-run)", path)
+			return fmt.Errorf("dev fly-bind: refusing to overwrite %q (delete it explicitly to rotate, or pass --force, then re-run)", path)
 		}
 		if _, err := fmt.Fprintf(f, "%s\n", value); err != nil {
 			f.Close()
@@ -100,11 +121,11 @@ func runDevFlyBind(args []string) error {
 		}
 		return nil
 	}
-	if err := writeSecret(*tokenOut, token); err != nil {
+	if err := writeSecret(*tokenOut, flyToken); err != nil {
 		return err
 	}
 	if err := writeSecret(*spritesTokenOut, spritesToken); err != nil {
-		os.Remove(*tokenOut) // no half-bind: second credential failed
+		os.Remove(*tokenOut) // no half-bind
 		return err
 	}
 	identity := map[string]string{
@@ -120,8 +141,6 @@ func runDevFlyBind(args []string) error {
 	if err := os.WriteFile(*identityOut, append(raw, '\n'), 0o600); err != nil {
 		return fmt.Errorf("dev fly-bind: write identity file: %w", err)
 	}
-	// Round-trip: the identity must read back through the same
-	// shape wrappers consume (org slug only, no secret values).
 	back, err := os.ReadFile(*identityOut)
 	if err != nil {
 		return fmt.Errorf("dev fly-bind: read back identity: %w", err)
@@ -130,26 +149,73 @@ func runDevFlyBind(args []string) error {
 	if err := json.Unmarshal(back, &probe); err != nil || probe["org"] != org {
 		return fmt.Errorf("dev fly-bind: identity round-trip mismatch")
 	}
-	fmt.Printf("fly-bind: org %q bound; Fly token -> %s (mode 0600, %d chars, value not shown)\n",
-		org, *tokenOut, len(token))
+	fmt.Printf("fly-bind: org %q bound; Fly token -> %s (mode 0600, %d chars incl. prefix, value not shown)\n",
+		org, *tokenOut, len(flyToken))
 	fmt.Printf("fly-bind: Sprites token -> %s (mode 0600, %d chars, value not shown)\n",
 		*spritesTokenOut, len(spritesToken))
-	fmt.Printf("fly-bind: identity at %s (no secret values)\n", *identityOut)
+	fmt.Printf("fly-bind: identity at %s (tokens expire in %s; revoke by name in dashboard)\n", *identityOut, *expiry)
 	return nil
 }
 
-// flyReadPassword / flyReadLine are seams for tests. Production
-// reads hidden tokens from the real terminal fd and the org slug
-// as a visible line.
-var flyReadPassword = func() (string, error) {
-	b, err := term.ReadPassword(int(os.Stdin.Fd()))
-	fmt.Fprintln(os.Stderr)
-	if err != nil {
-		return "", err
-	}
-	return string(b), nil
+// flyMintExec runs flyctl and returns stdout. Seam for tests;
+// production invokes the owner's installed flyctl (existing login).
+var flyMintExec = func(args ...string) ([]byte, string, error) {
+	cmd := exec.Command("fly", args...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	return out, stderr.String(), err
 }
 
+// flyMintToken mints one token and extracts it from stdout's last
+// non-empty line (org: whole "FlyV1 ..." line; sprites: bare token
+// is the only stdout line). Stderr is scrubbed of the minted value
+// before any error surfaces it.
+func flyMintToken(args []string) (string, error) {
+	out, stderr, err := flyMintExec(args...)
+	lines := strings.Fields(string(out))
+	token := ""
+	if len(lines) > 0 {
+		// Rejoin preserves the internal FlyV1 space: take the trimmed
+		// last line rather than fields when it contains the prefix.
+		trimmed := strings.TrimSpace(string(out))
+		if i := strings.LastIndex(trimmed, "\n"); i >= 0 {
+			token = strings.TrimSpace(trimmed[i+1:])
+		} else {
+			token = trimmed
+		}
+	}
+	if err != nil {
+		// Scrub token-shaped substrings from any surfaced stderr:
+		// a failed mint issues no token, but defense-in-depth keeps
+		// credential-shaped text out of errors/logs regardless.
+		scrubbed := tokenShapeRe.ReplaceAllString(stderr, "[redacted]")
+		if token != "" {
+			scrubbed = strings.ReplaceAll(scrubbed, token, "[redacted]")
+		}
+		return "", fmt.Errorf("fly tokens create failed: %v: %s", err, strings.TrimSpace(scrubbed))
+	}
+	return token, nil
+}
+
+var tokenShapeRe = regexp.MustCompile(`FlyV1 \S+|fm2_\S+|fo1_\S+`)
+
+// validFlyToken: either the documented "FlyV1 <token>" form (the
+// space after the prefix is part of the credential) or a bare
+// single token with no whitespace.
+func validFlyToken(v string) bool {
+	if rest, ok := strings.CutPrefix(v, "FlyV1 "); ok {
+		return rest != "" && !strings.ContainsAny(rest, " \t\r\n")
+	}
+	return v != "" && !strings.ContainsAny(v, " \t\r\n")
+}
+
+func validSpritesToken(v string) bool {
+	return v != "" && !strings.ContainsAny(v, " \t\r\n")
+}
+
+// flyReadLine is a seam for tests; production reads the org slug
+// line from the real terminal stdin.
 var flyReadLine = func(rd io.Reader) (string, error) {
 	return bufio.NewReader(rd).ReadString('\n')
 }
@@ -168,9 +234,4 @@ func flyPromptOrg(out io.Writer, in io.Reader) (string, error) {
 		return "", fmt.Errorf("org slug contains whitespace (refused)")
 	}
 	return org, nil
-}
-
-func flyPromptToken(out io.Writer, prompt string) (string, error) {
-	fmt.Fprint(out, prompt)
-	return flyReadPassword()
 }
