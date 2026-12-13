@@ -1,17 +1,24 @@
-# Technology Boundary Policy v2 — DRAFT
+# Technology Boundary Policy v2
 
 | Field | Value |
 |---|---|
 | Document ID | `technology-boundary-policy` |
-| Version | **v2 (DRAFT)** |
+| Version | **v2** |
 | Date | 2026-12-11 (UTC) |
-| Status | **DRAFT — awaiting Owner approval; NOT enforceable until approved. v1 remains the governing approved policy until then.** |
-| Supersedes | `technology-boundary-policy-v1.md` (upon Owner approval only) |
+| Status | **APPROVED WITH AMENDMENTS — governing Technology Boundary Policy effective 2026-12-13 (owner approval recorded below).** |
+| Supersedes | `technology-boundary-policy-v1.md` (effective 2026-12-13 on recorded owner approval below) |
 | Source | v1 (transcribed) + G2/G3/G4 amendments recorded below with evidence references |
 
-> This draft follows the §16 versioning rule: v1 stays immutable;
-> v2 takes effect only on recorded Owner approval. Until approval,
-> `task policy:check` continues to enforce the v1-derived gates.
+> Activation record (2026-12-13): follows the §16 versioning rule —
+> v1 stays immutable as historical policy text; v2 takes effect
+> on recorded Owner approval (below) as the explicitly adopted
+> governing policy from 2026-12-13. Correction A (v1 status
+> contradiction): v1's own status line reads PROPOSED (awaiting
+> Owner approval; not enforceable until approved) and no v1
+> approval evidence exists in-repo, so v1 is NOT claimed as
+> formally approved; it is preserved unchanged as history.
+> `task policy:check` enforces the v2-derived gates from the
+> effective date (policyDoc const in policy/deps.go).
 
 ---
 
@@ -88,9 +95,11 @@ version of this policy.
 ## Approval block (owner completes)
 
 - [ ] APPROVED by owner (name/date): ______________
-- [ ] APPROVED WITH AMENDMENTS (record amendments): ______________
+- [x] APPROVED WITH AMENDMENTS (record amendments): Isagani Mendoza/Miniapp Studio / 2026-12-13 — (A) v1 status contradiction resolved per Activation record above; (B) Class A guidelines errata (enforcement preserved, explanatory material corrected); (C) activation via policy:check const + live references + manifest regeneration in the same change.
 - [ ] REJECTED — v1 remains governing: ______________
 
-On approval: rename/transition this draft to the governing v2,
-update `task policy:check` inventory references if any, and
-regenerate the framework manifest digests in the same change.
+Activated 2026-12-13: draft transitioned to governing v2
+(this file), `task policy:check` inventory reference updated
+(policy/deps.go policyDoc), framework manifest regenerated in
+the same change. Recorded by agent transcription of the
+owner's decision message; approval is the owner's.

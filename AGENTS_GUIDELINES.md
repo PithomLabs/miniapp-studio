@@ -292,7 +292,7 @@ For shared, long-lived provisioned services:
 ### 6.4 Technology Boundary dependencies (TB9)
 
 - Framework dependencies stay inside the approved substrate: Go, Neon PostgreSQL
-  via pgx, River/DBOS per the Class A–D matrix (`docs/architecture/technology-boundary-policy-v1.md`).
+  via pgx, River/DBOS per the Class A–D matrix (`docs/architecture/technology-boundary-policy-v2.md`).
   No alternative database, queue, workflow engine, or infrastructure provider
   becomes a framework dependency without explicit Owner approval in a new policy
   version. Run `task policy:check` before adding or changing any dependency.

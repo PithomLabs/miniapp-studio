@@ -1,11 +1,11 @@
-# Charter Amendment v1 (DRAFT) — PG18-only database standard
+# Charter Amendment v1 (APPROVED) — PG18-only database standard
 
 | Field | Value |
 |---|---|
 | Document ID | `charter-v0.2.0-amendment-pg18` |
-| Version | **v1 DRAFT** |
+| Version | **v1 APPROVED** |
 | Date | 2026-12-11 (UTC) |
-| Status | **AWAITING OWNER APPROVAL — not in effect until signed below. The unamended charter governs until approval.** |
+| Status | **APPROVED by Isagani Mendoza/Miniapp Studio on 2026-12-13 — in effect as part of the governing charter set from that date; the unamended charter is read subject to this amendment. Approval recorded in the Approval block below.** |
 | Amends | `plans/prompt82/charter-v0.2.0.md` (claimed clauses only; all other charter text unchanged) |
 | Prepared by | G5-07 (agent prep; approval authority is the owner's alone) |
 
@@ -124,14 +124,20 @@ PG18-only.
 
 ## Effect on approval
 
-On signature below, this amendment becomes part of the governing
-charter set; the G6 charter cut (G5-07/V3 §19) records charter +
-amendment + manifest agreement as one reviewed bundle. Until
-signature, engineering acts follow V3/Prompt5 (PG18-only) as the
-owner decisions already in force, and this draft is prep only.
+On signature recorded below, this amendment became part of the
+governing charter set on 2026-12-13; the G6 charter cut
+(G5-07/V3 §19) records charter + amendment + manifest agreement
+as one reviewed bundle. Before signature, engineering acts
+followed V3/Prompt5 (PG18-only) as the owner decisions already
+in force.
 
 ## Approval (owner completes — agent must not sign)
 
-- [ ] APPROVED (name / date): ______________________
+- [x] APPROVED (name / date): Isagani Mendoza/Miniapp Studio / 2026-12-13
 - [ ] APPROVED WITH AMENDMENTS (record): ______________________
 - [ ] REJECTED (charter stands unamended; record consequences): ______________________
+
+Recorded 2026-12-13 by agent transcription of the owner's
+decision message (charter amendment APPROVED AS DRAFTED); the
+approval itself is the owner's. Original charter file unchanged;
+this amendment is the versioned correction vehicle.

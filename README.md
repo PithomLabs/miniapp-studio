@@ -188,7 +188,7 @@ were retired in v0.2.0 G0.
 - [docs/v0.1/ops.md](docs/v0.1/ops.md) — prerequisites, build/test/release/migration/recovery
 - [docs/v0.1/gates.md](docs/v0.1/gates.md) — release gates + go/no-go pack
 - [docs/v0.1/release-notes.md](docs/v0.1/release-notes.md) — v0.1.0 notes + maintenance rules
-- [docs/architecture/technology-boundary-policy-v1.md](docs/architecture/technology-boundary-policy-v1.md) — approved substrate (Go, Neon/pgx, River/DBOS matrix)
+- [docs/architecture/technology-boundary-policy-v2.md](docs/architecture/technology-boundary-policy-v2.md) — approved substrate (Go, Neon/pgx PG18, River/DBOS matrix; v1 preserved as historical text)
 - [docs/architecture/api-v3-authoring.md](docs/architecture/api-v3-authoring.md) — API v3 authoring/admission contract + responsibility table
 - [docs/architecture/ex-traceability.md](docs/architecture/ex-traceability.md) — generated LC×EX and Twelve-Factor×EX matrices
 - [docs/architecture/growth-gate-template.md](docs/architecture/growth-gate-template.md) — Framework Growth Gate proposal template
