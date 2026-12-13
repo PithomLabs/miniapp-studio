@@ -1,0 +1,9 @@
+leg: dev:sprite-smoke
+date: 2026-12-13T12:27:11Z
+head: dbebb7fc5a0c64cef2fc79746f6c739430697529
+command: go run ./cmd/studio dev sprite-smoke (token from fly-bind sprites file; TTY ceremony on stdin)
+About to provision live Sprite smoke-20261213-122712-e6f1eb99.
+Type "provision live sprite smoke-20261213-122712-e6f1eb99" to proceed: smoke: provisioning smoke-20261213-122712-e6f1eb99 (region "iad")
+smoke: echo matched "hello-world-e6f1eb99"
+smoke: destroying smoke-20261213-122712-e6f1eb99
+smoke: receipt name=smoke-20261213-122712-e6f1eb99 started=2026-12-13T12:27:25Z finished=2026-12-13T12:27:27Z echo_ok=true destroyed=true

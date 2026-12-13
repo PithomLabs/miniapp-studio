@@ -126,3 +126,32 @@ Status supersession: hosted evidence is COMPLETE for the gated
 legs above. Freeze approval, merge to main, and release tagging
 remain owner decisions — this addendum claims no freeze, merge,
 or tag. Pushed HEAD includes this record (docs delta declared).
+
+## FINAL PACKET ADDENDUM (2026-12-13, owner option-b sequence complete)
+
+Supersedes the a72c252 binding above for release purposes.
+Two identities (owner instruction):
+- PROOF_CODE_SHA: dbebb7fc5a0c64cef2fc79746f6c739430697529
+  (PR #18 merge; tree identical to pushed reviewed head
+  247a1bc — verified diff-empty). Targeted g6:fly-proofs ran
+  on this tree: od5 ALL PASS + live-proof.json issued
+  (evidence digest sha256:fa2b0f09...), cleanup chain fully
+  verified, zero orphans; sprite receipt PASS. Full record:
+  g6-hosted-acceptance-final-v2.log + this packet log.
+- RELEASE_SHA: origin/main tip AFTER this packet commit
+  merges (to be recalculated at merge; diff vs PROOF_CODE_SHA
+  must be docs-only — verified then). DO NOT tag dbebb7f
+  if the packet is included in the release.
+- Manifest identity (unchanged file): SHA-256
+  d0733e900b84e89d35b212803da0e219adb372d95a6ea02b475b9e1793de779c,
+  internal digest sha256:ffc2e485c3d0ccb86339348a35f8831045d627acd51a58b4bcf486a80c60446c.
+- Governance in merged tree: charter amendment APPROVED +
+  TB v2 governing (both 2026-12-13, owner-signed blocks).
+- Carry-forwards: drill PASS (script byte-identical),
+  T2/decision1 72/72 on a72c252 (unchanged kernel paths),
+  Fly cgroup unavailable (diagnostic limitation), EX-05
+  bounded gap, F-2 documented deferral. F-6 resolved live.
+
+Status: HOSTED EVIDENCE COMPLETE. No freeze claimed by this
+record; freeze approval + merge of this packet + tags +
+release remain explicit owner decisions.
