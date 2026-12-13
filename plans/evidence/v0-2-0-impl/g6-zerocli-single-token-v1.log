@@ -1,0 +1,49 @@
+# G6 single-token correction (sprite CLI folded into flyctl) — evidence v1
+
+Trigger: owner correction — the standalone `sprite` CLI no longer
+exists as a separate login; flyctl v0.5.32 (verified read-only
+--help this session) ships `fly sprite` built in: "They use your
+Fly.io login; set SPRITE_TOKEN to use a Sprites API token
+instead." There is no `sprite login` subcommand. The split-bind
+design (separate Fly token + sprite-login token) was built on
+stale repo text conflating two credential systems.
+
+## Correction (this round, local commits)
+- fly-bind reverted to SINGLE hidden prompt: Fly login token
+  (personal access token from `fly auth token`, or narrowed
+  token via `fly tokens create`) -> fly-token 0600 O_EXCL;
+  identity {org, bound_at, token_file}. Sprites-token prompt/
+  file removed; no half-bind complexity remains.
+- Both legs consume the same bind file: od5 via FLY_API_TOKEN
+  (personal token CAN create apps — org token could not, run-1
+  proof), sprite-smoke via STUDIO_SPRITES_TOKEN_FILE=fly-token
+  path (Taskfile shell-prefix env; fly-proofs export in-shell).
+  Leak scans value-compare the single token.
+- Stale `sprite login` texts corrected in live surfaces:
+  cmd/studio/devsmoke.go (comment + error), cmd/studio/dev.go
+  doctor check, docs/secrets.md, docs/credential-rotation.md.
+  Historical b2-01b evidence doc untouched (dated record).
+- Tests: fly-bind happy/overwrite/empty on single prompt PASS;
+  smoke gate-order still PASS on fake; drill fixture PASS
+  (preflight still exit2 naming dev:fly-bind without binds);
+  audit 12 PASS; tally PASS.
+
+## Gates
+- framework:check EXIT 0 retained
+  g6-zerocli-single-frameworkcheck-v1.log (scan 0): manifest OK
+  (no regen needed — cmd/studio/docs not in digest map),
+  P7 259/0/3 @ localgate-20261213T041304Z-p3756931,
+  kernel 212/54/7 sdk 29 runtime 63/262/6 t1 217/22/0.
+
+## Owner flow now (entire remaining interaction)
+1. In owner terminal only: `fly auth token` (copy value) —
+   or mint narrowed token via `fly tokens create`.
+   No sprite login step exists.
+2. task dev:fly-bind   (org slug + ONE hidden paste;
+   delete stale run-1 fly-token file first if prompted-refused)
+3. task g6:acceptance-closure   (picker x2, confirms, sprite
+   phrase once)
+Fallback retained: if Sprites API still rejects the personal
+token on rerun (transcript-diagnosable), re-split smoke leg to
+a SPRITE_TOKEN from sprites.dev settings — one-file change.
+Commits held local unpushed pending closure evidence.
