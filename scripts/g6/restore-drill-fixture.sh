@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# restore-drill-fixture.sh — stub-CLI regression for restore-drill.sh.
+# No Neon access: stub `neon`, picker, and `task` record their
+# calls; asserts create flags (--no-secrets, --expires-at),
+# delete-with-created-id on BOTH happy and stamp-failure paths
+# (trap cleanup), and zero fake-secret leakage into transcripts.
+set -u
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+STUB="$(mktemp -d)"
+trap 'rm -rf "$STUB"' EXIT
+mkdir -p "$STUB/ev" "$STUB/bin"
+export STUB_STATE="$STUB/state"
+mkdir -p "$STUB_STATE"
+echo 0 >"$STUB_STATE/pickcount"
+
+cat >"$STUB/bin/neon" <<'EOF'
+#!/usr/bin/env bash
+echo "neon $*" >>"$STUB_STATE/calls.log"
+if [ "$1" = "branches" ] && [ "$2" = "create" ]; then
+  echo "drill-999" >"$STUB_STATE/drill-id"
+  printf '{"branch":{"id":"drill-999","name":"%s"}}\n' "$3"
+  exit 0
+fi
+if [ "$1" = "branches" ] && [ "$2" = "list" ]; then
+  if [ -e "$STUB_STATE/deleted" ]; then
+    printf '{"branches":[{"id":"src-111"}]}\n'
+  else
+    printf '{"branches":[{"id":"src-111"},{"id":"drill-999"}]}\n'
+  fi
+  exit 0
+fi
+if [ "$1" = "branches" ] && [ "$2" = "delete" ]; then
+  touch "$STUB_STATE/deleted"
+  printf '{}\n'
+  exit 0
+fi
+echo "stub neon: unexpected args: $*" >&2
+exit 9
+EOF
+
+cat >"$STUB/bin/picker.sh" <<'EOF'
+#!/usr/bin/env bash
+sel=""; dsn=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --selection-out) sel="$2"; shift 2 ;;
+    --dsn-out) dsn="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+n="$(cat "$STUB_STATE/pickcount")"
+echo $((n + 1)) >"$STUB_STATE/pickcount"
+if [ "$n" = "0" ]; then
+  bid="src-111"; host="src.example"
+else
+  bid="$(cat "$STUB_STATE/drill-id")"; host="drill.example"
+fi
+printf '{"project_id":"proj-1","branch_id":"%s","branch_name":"b","project_name":"p","protected":false,"endpoint_hosts":["%s"]}\n' "$bid" "$host" >"$sel"
+printf 'postgres://u:FAKEPW-DRILL@%s/neondb?sslmode=verify-full\n' "$host" >"$dsn"
+chmod 600 "$dsn" "$sel"
+EOF
+
+cat >"$STUB/bin/task" <<'EOF'
+#!/usr/bin/env bash
+echo "task $*" >>"$STUB_STATE/calls.log"
+case "$*" in
+  *kernel:neon:stamp*) exit "${STUB_STAMP_EXIT:-0}" ;;
+  *kernel:db:check*) exit 0 ;;
+esac
+exit 0
+EOF
+chmod +x "$STUB/bin/neon" "$STUB/bin/picker.sh" "$STUB/bin/task"
+
+export PATH="$STUB/bin:$PATH" G6_EVIDENCE_DIR="$STUB/ev"
+export NEON_CLI="$STUB/bin/neon" TASK_CLI="$STUB/bin/task"
+export PICKER_CMD="$STUB/bin/picker.sh"
+FAIL=0
+chk() { if eval "$2"; then echo "DRILL-FIXTURE ok: $1"; else echo "DRILL-FIXTURE FAIL: $1"; FAIL=1; fi; }
+
+# Happy path.
+: >"$STUB_STATE/calls.log"; rm -f "$STUB_STATE/deleted"; echo 0 >"$STUB_STATE/pickcount"
+"$ROOT/scripts/g6/restore-drill.sh" >"$STUB/happy.out" 2>&1; code=$?
+chk "happy path exits 0" "[ $code -eq 0 ]"
+chk "create used --no-secrets" "grep -q -- '--no-secrets' $STUB_STATE/calls.log"
+chk "create used --expires-at" "grep -q -- '--expires-at' $STUB_STATE/calls.log"
+chk "delete called with drill id" "grep -q 'branches delete drill-999' $STUB_STATE/calls.log"
+chk "no fake secret in transcripts" "! grep -rq 'FAKEPW-DRILL' $STUB/ev"
+chk "stamp+dbcheck transcripts exist" "ls $STUB/ev/neon-05-restore-drill-stamp-v*.log $STUB/ev/neon-05-restore-drill-dbcheck-v*.log >/dev/null 2>&1"
+
+# Failure path: stamp leg fails -> drill STILL deleted (trap).
+: >"$STUB_STATE/calls.log"; rm -f "$STUB_STATE/deleted"; echo 0 >"$STUB_STATE/pickcount"
+STUB_STAMP_EXIT=1 "$ROOT/scripts/g6/restore-drill.sh" >"$STUB/fail.out" 2>&1; code=$?
+chk "stamp-failure path exits nonzero" "[ $code -ne 0 ]"
+chk "drill deleted despite stamp failure" "grep -q 'branches delete drill-999' $STUB_STATE/calls.log"
+
+[ "$FAIL" -eq 0 ] && echo "DRILL-FIXTURE PASS" || echo "DRILL-FIXTURE FAIL"
+exit "$FAIL"
