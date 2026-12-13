@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # G6 Fly proofs — ONE owner invocation: task g6:fly-proofs
-# Zero-CLI contract: TWO bind files from one-time
-# `task dev:fly-bind` — fly-token (Fly API/personal token ->
-# od5prove app creation) and sprites-token (sprite login token
-# -> sprite-smoke) — loaded in-shell here, never printed, never
-# on argv. Legs: od5prove (Machines wire contract ->
+# Zero-CLI contract: ONE bind file from one-time
+# `task dev:fly-bind` — fly-token (Fly login/personal token:
+# flyctl's built-in `fly sprite` authenticates with the Fly
+# login by default) — loaded in-shell here, never printed,
+# never on argv. Legs: od5prove (Machines wire contract ->
 # live-proof.json on total success) then sprite-smoke (TTY +
 # typed-phrase ceremony by design — stdout tee'd so the prompt
 # is visible; stdin stays the owner's terminal). Independent
@@ -16,7 +16,6 @@ ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 BIND_DIR="${G6_BIND_DIR:-$HOME/.config/miniapp-studio}"
 EVDIR="${G6_EVIDENCE_DIR:-$ROOT/plans/evidence/v0-2-0-impl/hosted}"
 TOKEN_FILE="$BIND_DIR/fly-token"
-SPRITES_TOKEN_FILE="$BIND_DIR/sprites-token"
 IDENTITY_FILE="$BIND_DIR/fly-identity.json"
 
 mkdir -p "$EVDIR"
@@ -57,12 +56,11 @@ leak_scan() {
 FAILURES=0
 
 # --- Preflight: BOTH bind files (one-time task dev:fly-bind) ---
-for f in "$TOKEN_FILE" "$SPRITES_TOKEN_FILE" "$IDENTITY_FILE"; do
+for f in "$TOKEN_FILE" "$IDENTITY_FILE"; do
   [ -f "$f" ] || { echo "fly-proofs: missing $f — run 'task dev:fly-bind' once first"; exit 2; }
 done
 FLY_API_TOKEN="$(cat "$TOKEN_FILE")"
 export FLY_API_TOKEN
-SPRITES_TOKEN="$(cat "$SPRITES_TOKEN_FILE")"
 FLY_ORG="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["org"])' "$IDENTITY_FILE")"
 export FLY_ORG
 echo "fly-proofs: binds loaded (org=$FLY_ORG, token values not shown)"
@@ -73,7 +71,7 @@ header "$log" "live:od5:prove"
 echo "command: go run ./cmd/od5prove (env from fly-bind; values not shown)" >> "$log"
 (cd "$ROOT" && go run ./cmd/od5prove) >> "$log" 2>&1
 code=$?
-if ! leak_scan "$log" "$FLY_API_TOKEN" "$SPRITES_TOKEN"; then
+if ! leak_scan "$log" "$FLY_API_TOKEN"; then
   rm -f "$log"
   echo "leg live:od5:prove: LEAK-SCAN FAILED (transcript deleted, exit 9)"
   FAILURES=$((FAILURES + 1))
@@ -83,14 +81,14 @@ else
 fi
 
 # --- Leg 2: sprite-smoke (Sprites token; TTY ceremony) ---
-export STUDIO_SPRITES_TOKEN_FILE="$SPRITES_TOKEN_FILE"
+export STUDIO_SPRITES_TOKEN_FILE="$TOKEN_FILE"
 log="$(alloc_log "fly-02-spritesmoke")"
 header "$log" "dev:sprite-smoke"
 echo "command: go run ./cmd/studio dev sprite-smoke (token from fly-bind sprites file; TTY ceremony on stdin)" >> "$log"
 echo "sprite-smoke: when prompted, type the exact phrase shown (provision live sprite <name>):"
 (cd "$ROOT" && go run ./cmd/studio dev sprite-smoke) 2>&1 | tee -a "$log"
 code=${PIPESTATUS[0]}
-if ! leak_scan "$log" "$FLY_API_TOKEN" "$SPRITES_TOKEN"; then
+if ! leak_scan "$log" "$FLY_API_TOKEN"; then
   rm -f "$log"
   echo "leg dev:sprite-smoke: LEAK-SCAN FAILED (transcript deleted, exit 9)"
   FAILURES=$((FAILURES + 1))
