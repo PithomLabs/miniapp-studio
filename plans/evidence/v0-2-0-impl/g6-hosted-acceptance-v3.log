@@ -1,0 +1,65 @@
+# G6 hosted acceptance v3 (Fly same-region, perf-4x) — PASS evidence
+
+Run: owner single invocation `task g6:hosted-neon` (picker-attested
+branch), source 5828f79 (origin-verified fingerprint). Transcripts:
+neon-00-stamp-v6.log, neon-01-dbcheck-v6.log,
+neon-03-fly-dispatch-v3.log (wrapper),
+neon-03-kernelt2-fly-v3.log (dispatch, 1041 lines, streamed capture).
+All transcripts secret-scanned: 0 credential matches.
+
+## Results (verified read-only from transcripts)
+- Stamp exit=0; db:check exit=0 (v6 files).
+- Fly leg exit=0; RUNNER_T2_EXIT=0; RUNNER_D1_EXIT=0;
+  RUNNER_EXITCODE=0. Overall "all legs passed".
+- Completeness assertion: "T2 shards 9/9, D1 shards 5/5 present"
+  in authoritative remote section. Per-test PASS accounting:
+  72 unique `--- PASS: Test*` lines in remote section
+  (58 T2 top-level + 14 decision1), FAIL count 0.
+- CWD proof (bug4 §1 live): TestAdoptSQLUsesDBTime PASS (0.00s),
+  TestDownThenMigrateConverges PASS (0.79s) — package-dir exec
+  restored on Fly.
+- Verdict lines correctly formatted: "leg kernel:test:db (fly):
+  exit=0", "leg live:decision1 (fly): exit=0" (bug4 echo fix
+  live-proven); independent leg verdicts (AND logic, markers
+  authoritative).
+- Timings (machine 8656e9ece379e8, iad, performance-4x/8192MB,
+  pinned golang:1.27.3-bookworm@sha256:dc0963f3...):
+  wait-start 00:37:32Z -> vercheck-done 00:37:47Z (15s) ->
+  T2-start 00:38:15Z (guard race build ~28s) -> T2 done 00:43:33Z
+  (318s vs leg budget 600s) -> D1 done 00:45:50Z (137s vs 300s).
+  Machine wall ~8.5min (outer ceiling 1080s not approached).
+  Interim phase lines visible in wrapper throughout.
+- Cleanup: secret staged via JIT import, removed+verified via
+  trap path (dispatch exit only issued after hr_run_job verified
+  machine gone; persistent secret/machine would return 1);
+  leak check clean (dispatch gates exit 4 on leak; exited 0).
+
+## Fly cgroup finding (diagnosed, not a failure)
+All build phases printed cgroup_peak_memory_bytes=unavailable
+(pgstore race build x2 lines incl guard, durable, river):
+Fly machines do not expose a writable memory.peak to the runner
+cgroup. Builds proceeded normally — prompt40/41 Item-3 fix
+live-proven in production (unavailability degrades measurement
+only, never suppresses builds). LOCAL measurement works (tally
+guard measured 2.64GB pgstore race build in host cgroup).
+Recorded as an observability limitation of the Fly environment,
+not an acceptance blocker (measurement is diagnostic; no leg
+gate depends on it).
+
+## F1 finding (cosmetic, fixed before freeze per owner option b)
+Wrapper stdout contained a garbled false WARN fragment
+("dispatch: WARN machine exit ... != leg-AND 0"): interim phase
+echoes (stdout, lib.sh hr_machine_wait) pollute hr_run_job's
+captured stdout, corrupting the `marked` variable and
+false-triggering the mismatch WARN. Verdicts/codes unaffected
+(leg markers authoritative; LOG leg lines clean; exit 0).
+Fix: route phase echoes to stderr + wait-test stdout-purity
+case (next commit). v3 remains valid historical hosted proof
+on 5828f79; final freeze binds the post-F1 fingerprint rerun.
+
+## Cross-reference
+- Bug4 remediation: g6-bug4-remediation-v1.log (9122b68, 221490c)
+- Prompt40 review: adv_review_prompt40.md (owner file) + summary
+  in g6-bug4-remediation-v1.log §5 (PASS-WITH-FINDINGS, E-1)
+- Prompt41 re-review APPROVED: g6-prompt41-review-v1.log
+- Bug3 diagnosis/remediation: g6-bug3-*.log; Bug2: g6-bug2-*.log
