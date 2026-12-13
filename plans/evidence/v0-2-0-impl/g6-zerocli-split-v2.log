@@ -1,0 +1,61 @@
+# G6 split-bind correction (fly tokens create) — evidence v1
+
+Supersedes the credential half of g6-zerocli-single-token-v1.log
+(single personal-token design) before any owner bind run on it.
+Verified basis (read-only --help probes this session):
+- flyctl v0.5.32: `fly sprite` built in; Fly login is the default
+  credential, SPRITE_TOKEN env overrides with a Sprites API token.
+  No `sprite login` subcommand exists.
+- `fly tokens create org`: "manage one organization and all of
+  its apps and resources", printed WITH "FlyV1 " prefix (part of
+  token), --expiry default 20y.
+- `fly tokens create sprites`: Sprites API token for one org,
+  minted from Fly login, printed BARE (no prefix), valid until
+  revoked or --expiry (max 1y), narrowable (--name-prefix,
+  --max-sprites, --sprite NAME=ACTION..., --read-only...).
+
+Run-1 evidence reinterpreted: dashboard org (deploy-any-app)
+token failed od5 create-app (no app-creation scope) and was
+rejected by Sprites API (wrong token family). Neither failure
+implicates the runners; both are credential-scope mismatches.
+
+## Correction landed (local commits, unpushed)
+- fly-bind split restored (from 04972de) with minting-accurate
+  prompts: Fly org token whole-FlyV1-string prompt + Sprites
+  token bare prompt -> fly-token + sprites-token 0600 O_EXCL
+  files, identity basenames only, no-half-bind. Tests PASS
+  (happy both-files, per-file overwrite pre-prompt refusal,
+  empty-sprites writes neither).
+- fly-proofs: both-bind preflight; Fly token -> od5 only;
+  Sprites token file -> smoke only; value-compare leak scan
+  over both values. Drill fixture preflight case PASS.
+- Taskfile.dev: fly-bind passes both outs; sprite-smoke env
+  prefix -> sprites-token path.
+- Stale texts corrected to minting truth: devsmoke.go comment+
+  error, dev.go doctor check, docs/secrets.md,
+  docs/credential-rotation.md ("fly tokens create sprites" via
+  task dev:fly-bind). Historical b2-01b evidence untouched.
+
+## Gates
+- go vet + cmd/studio tests PASS (fly-bind split, smoke gates).
+- bash -n scripts OK. hosted:audit EXIT 0 (12 PASS).
+  tally-test PASS (all fixtures). DRILL-FIXTURE PASS 12/12.
+- framework:check EXIT 0 retained
+  g6-zerocli-split2-frameworkcheck-v1.log (scan 0): manifest OK
+  (no regen needed: cmd/docs not in digest map), P7 259/0/3 @
+  localgate-20261213T051254Z-p3799582, kernel 212/54/7,
+  sdk 29/0/0, runtime 63/262/6, t1 217/22/0.
+
+## Owner minting + runs (entire remaining interaction)
+1. fly tokens create org --org <slug> --name miniapp-studio-g6
+     --expiry 720h        (copy WHOLE FlyV1 string incl prefix)
+2. fly tokens create sprites --org <slug> \
+     --name miniapp-studio-g6-smoke --name-prefix smoke- \
+     --max-sprites 5 --expiry 720h   (copy bare token)
+3. rm -f ~/.config/miniapp-studio/fly-token   (stale run-1 bind)
+4. task dev:fly-bind   (org slug + two hidden pastes)
+5. task g6:acceptance-closure   (picker x2, confirms, sprite
+   phrase once)
+Fallback if Sprites API rejects even the minted sprites token:
+transcript-diagnosed, re-split already in place — token source
+changes only, no design change. Commits held local unpushed.
