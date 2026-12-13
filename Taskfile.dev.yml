@@ -44,8 +44,13 @@ tasks:
 
   fly-bind:
     desc: "One-time Fly credential bind (mints Fly org + Sprites tokens via flyctl under your login -> two 0600 files + identity JSON; FORCE=1 rotates)"
+    env:
+      # Env delivery (never shell interpolation): user values reach
+      # the verb as literal env strings and are validated there.
+      FLY_BIND_ORG: '{{.FLY_ORG}}'
+      FLY_BIND_FORCE: '{{.FORCE}}'
     cmds:
-      - '{{.STUDIO}} dev fly-bind --token-out {{.FLY_TOKEN_FILE}} --sprites-token-out {{.FLY_SPRITES_TOKEN_FILE}} --identity-out {{.FLY_IDENTITY_FILE}} --org {{.FLY_ORG}} {{if .FORCE}}--force{{end}} --expiry 720h' 
+      - '{{.STUDIO}} dev fly-bind --token-out {{.FLY_TOKEN_FILE}} --sprites-token-out {{.FLY_SPRITES_TOKEN_FILE}} --identity-out {{.FLY_IDENTITY_FILE}} --expiry 720h' 
 
   secrets-validate:
     desc: Validate a dotenv file against the secrets registry (names only; ENV_FILE overridable; extras via --)
@@ -59,13 +64,25 @@ tasks:
 
   secrets-sync:
     desc: Sync registry secrets to a Fly app (default dry-run; --apply stages via stdin import, never activates; APP has no default)
+    env:
+      # Env delivery (never shell interpolation): APP reaches the
+      # verb as a literal env string, validated by rxAppName there.
+      STUDIO_SECRETS_APP: '{{.APP}}'
+    preconditions:
+      - sh: test -n "$STUDIO_SECRETS_APP"
+        msg: "Pass APP=<fly-app> (no default; empty would shift into the next flag)"
     cmds:
-      - '{{.STUDIO}} dev secrets-sync --env-file {{.ENV_FILE | default "./dev.env"}} --env {{.ENV | default "dev"}} --app {{.APP}} {{.CLI_ARGS}}'
+      - '{{.STUDIO}} dev secrets-sync --env-file {{.ENV_FILE | default "./dev.env"}} --env {{.ENV | default "dev"}} {{.CLI_ARGS}}'
 
   secrets-activate:
     desc: Activate staged secrets on a Fly app via fly secrets deploy (restarts machines; owner terminal; APP has no default)
+    env:
+      STUDIO_SECRETS_APP: '{{.APP}}'
+    preconditions:
+      - sh: test -n "$STUDIO_SECRETS_APP"
+        msg: "Pass APP=<fly-app> (no default; empty would shift into the next flag)"
     cmds:
-      - '{{.STUDIO}} dev secrets-activate --app {{.APP}} {{.CLI_ARGS}}'
+      - '{{.STUDIO}} dev secrets-activate {{.CLI_ARGS}}'
 
   broker-init-kek:
     desc: Generate the broker KEK file (0600, refuses overwrite; KEK_FILE overridable)

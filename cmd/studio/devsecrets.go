@@ -152,6 +152,16 @@ type activationManifest struct {
 // runDevSecretsSync syncs registry-managed secrets to one Fly app:
 // plan (always) → drift check → staged stdin import (only with
 // --apply). Activation is the separate `dev secrets-activate`
+// resolveSecretsApp: --app flag wins; else STUDIO_SECRETS_APP env
+// (the Taskfile env channel — values never transit shell text);
+// else empty (callers' rxAppName validation then refuses).
+func resolveSecretsApp(flagVal string) string {
+	if flagVal != "" {
+		return flagVal
+	}
+	return os.Getenv("STUDIO_SECRETS_APP")
+}
+
 // command, never reachable from here. Default is dry-run: planning
 // reads plus a names-only remote listing, zero vault writes. Values
 // travel stdin only, never argv/logs/evidence.
@@ -159,7 +169,7 @@ func runDevSecretsSync(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("dev secrets-sync", flag.ContinueOnError)
 	envFile := fs.String("env-file", "", "dotenv file carrying values (required)")
 	envName := fs.String("env", "", "target environment: dev|preview|staging|production (required)")
-	app := fs.String("app", "", "Fly app name (required)")
+	app := fs.String("app", "", "Fly app name (required; --app or STUDIO_SECRETS_APP env)")
 	manifestFile := fs.String("manifest-file", "", "WU-FS1B activation manifest (required when dotenv carries *_FILE vars)")
 	receiptFile := fs.String("receipt-file", "", "receipt path (required unless dry-run)")
 	apply := fs.Bool("apply", false, "write staged secrets to the vault (owner terminal; never activates)")
@@ -171,6 +181,7 @@ func runDevSecretsSync(args []string, stdout io.Writer) error {
 	default:
 		return fmt.Errorf("usage: studio dev secrets-sync --env-file PATH --env dev|preview|staging|production --app APP [--manifest-file PATH] [--receipt-file PATH] [--apply]")
 	}
+	*app = resolveSecretsApp(*app)
 	if !rxAppName.MatchString(*app) {
 		return fmt.Errorf("secrets-sync: invalid app name %q", *app)
 	}
@@ -294,12 +305,13 @@ func runDevSecretsSync(args []string, stdout io.Writer) error {
 // writes vault values.
 func runDevSecretsActivate(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("dev secrets-activate", flag.ContinueOnError)
-	app := fs.String("app", "", "Fly app name (required)")
+	app := fs.String("app", "", "Fly app name (required; --app or STUDIO_SECRETS_APP env)")
 	receiptFile := fs.String("receipt-file", "", "receipt path (required)")
 	manifestFile := fs.String("manifest-file", "", "activation manifest (optional; digest recorded when given)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	*app = resolveSecretsApp(*app)
 	if !rxAppName.MatchString(*app) {
 		return fmt.Errorf("usage: studio dev secrets-activate --app APP --receipt-file PATH [--manifest-file PATH]")
 	}

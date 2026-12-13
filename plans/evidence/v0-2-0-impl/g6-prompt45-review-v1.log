@@ -1,0 +1,40 @@
+# Prompt45 re-verification — APPROVED 5/5 (evidence record)
+
+Independent reviewer (not implementer), read-only. Report:
+plans/prompt82/adv_review_prompt45.md (owner filed, untracked,
+preserved untouched). Range: atop df49f0b — de95731 (APP env
+delivery + verb fallback) + 19fa4b7 (evidence). Verdict:
+APPROVED for publication of 03542fc..de95731 (+ this record).
+
+## Item verdicts (all PASS)
+1. Taskfile env-only APP delivery: neither secrets-sync nor
+   secrets-activate interpolates APP into shell command text;
+   env block + quoted precondition expansion only.
+2. Flag -> env -> refusal precedence: --app flag wins, else
+   STUDIO_SECRETS_APP, else existing rxAppName refusal;
+   unchanged allowlist authoritative on every path.
+3. Actual Taskfile-path injection tests: semicolon, $(),
+   backtick payloads executed through both tasks by reviewer —
+   all refused by verb validation, ZERO sentinel files created.
+4. Diff/scope hygiene: limited to Taskfile.dev.yml (two tasks),
+   devsecrets.go resolver + help texts, tests, evidence. No
+   unrelated runtime/database/performance changes; zero
+   weakened assertions.
+5. Full cmd/studio suite + retained framework evidence PASS
+   (reviewer-executed; g6-secretsapp-frameworkcheck-v1.log
+   claims match body).
+
+## Qualification (documented, out of review scope)
+ENV_FILE/ENV interpolation and operator-controlled CLI_ARGS
+passthrough in the same commands were outside this review;
+this PASS does not certify those boundaries. Tracked as
+follow-up candidates, not fixed here (bounded scope).
+
+## Publication record
+- Owner authorization: push fix/fly-bind-contract, PR into
+  main (owner merges), recalculate release SHA from merged
+  main, targeted g6:fly-proofs against merged SHA, freeze
+  packet binding both PROOF_CODE_SHA and RELEASE_SHA.
+- This record commit precedes push; code tree identical to
+  reviewed de95731 for all code paths (docs-only delta).
+- No merge/tag/release performed by agent.

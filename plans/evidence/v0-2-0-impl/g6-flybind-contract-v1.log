@@ -1,0 +1,118 @@
+# Fly-bind argument/credential contract correction — §9 completion report
+
+Base: origin/main 03542fc (PR #17 merge) in NEW worktree
+studio-flybind-fix on branch fix/fly-bind-contract. Impl
+worktree (vision/v02-impl + uncommitted flag-shift edits +
+preserved dirt) untouched throughout; verified at end.
+
+## 1. Root cause and exact faulty flow
+Owner run: `task dev:fly-bind FORCE=1` with FLY_ORG unset.
+Taskfile line expanded to:
+  dev fly-bind ... --org  --force --expiry 720h
+Go flag parsing consumes the next argv token as --org's value
+even when dash-prefixed -> org="--force" -> flyctl querying
+organization "--force" -> 404. Three compounding design flaws:
+(a) Taskfile interpolated an OPTIONAL value as a bare
+space-separated flag value (empty => shift);
+(b) --force passed through {{if .FORCE}} (any non-empty string
+incl. "0"/"banana" rotated — invalid control values silently
+accepted as rotation);
+(c) verb prompt path had no TTY gate (noninteractive stdin
+could silently supply org) and org validation was only
+whitespace/dash checks (metacharacters reached flyctl argv).
+Injection surface (owner amendment): raw values interpolated
+into SHELL command text would execute metacharacters (; $()
+backticks quotes globs) before verb validation ever ran.
+
+## 2. Why the old shape allowed it
+Space-form optional flags + conditional inclusion are only
+shift-safe when the flag is omitted ENTIRELY; {{.FLY_ORG}}
+interpolated unconditionally. Bool flag --force had no value
+validation domain. No env channel existed, so Taskfile had to
+interpolate into argv text.
+
+## 3. Corrected contracts
+Taskfile->verb: env delivery ONLY (FLY_BIND_ORG / FLY_BIND_FORCE
+via Taskfile env block; values never enter shell command text;
+paths/expiry stay literal template values as before).
+Verb parsing: --force is now a STRING flag (or env) parsed by
+strict parseForceValue: ""/0/false=false, 1/true=true, else
+refused pre-mint. Org precedence: flag > env > TTY prompt >
+fail (noninteractive empty fails with zero exec calls; TTY
+seam flyStdinIsTerminal). validateOrgSlug whitelist
+[A-Za-z0-9][A-Za-z0-9_-]* on EVERY source (leading dash,
+whitespace, ; $() backticks quotes globs slash newline all
+rejected pre-mint, zero exec calls in tests).
+Verb->flyctl: argv slices, equals-form everywhere
+(--org=<validated>, --name=..., --expiry=...; Sprites attempt-1
+keeps named+expiry form, fallback is org-only — asserted in
+tests).
+Safety invariants unchanged: mint-both-before-write, O_EXCL
+0600 files, no half-bind, force unlink only after both mints,
+orphan revoke best-effort, Sprites fallback chain intact,
+scrubbed errors.
+
+## 4. Regression evidence (RED->GREEN)
+Pre-fix shape reproduced at Taskfile layer: dry-run expansion
+showed `--org  --force` (prior session, impl worktree).
+Post-fix matrix (cmd/studio/flybind_test.go, exec seam):
+- valid org no-force / force=1: correct equals-form argv.
+- env org used when flag absent; flag wins over env.
+- interactive prompt (TTY seam true) supplies org.
+- noninteractive empty org: fails pre-mint, 0 exec calls.
+- FORCE=0/false normal; banana/yes/2/-1/TRUE/on refused
+  pre-mint (parseForceValue table).
+- metachar orgs via env AND flag (;, $(), backticks, quotes,
+  glob, newline, slash, equals, leading-dash incl. literal
+  "--force" via --org=--force): all refused, 0 exec calls.
+- second-mint failure: nothing written; rotation failure
+  preserves existing binding (no-half-bind cases retained).
+- stdout/stderr purity: captured stdout contains neither
+  synthetic token substring on any path.
+Dry-run expansions inspected: empty FLY_ORG+FORCE=1 now emits
+NO --org flag (env channel instead); FLY_ORG=personal emits
+env only in env block (command text carries no user value).
+
+## 5. Adjacent audit (same defect class)
+All Taskfile*.yml optional-value sites classified by expanded
+argv + parser semantics (extends Bug5 Item-3 inventory):
+- EXPOSED (fixed here, separate commit): Taskfile.dev.yml
+  secrets-sync/secrets-activate `--app {{.APP}}` — added
+  house-style `test -n "{{.APP}}"` preconditions (verified:
+  empty fails pre-command with guidance; set expands correctly).
+  Parser validation in devsecrets.go previously backstopped.
+- SAFE: conditional {{if}} flag+value pairs (dev:test
+  --pkgs/--proof), nonempty-default file flags, sprig-default
+  env-file flags, quoted positionals, bool flags not carrying
+  string vars, terminal CLI_ARGS after verified values,
+  single-quoted op.yml values, kernel env-gated tasks.
+- No other Taskfile changes made.
+
+## 6. Gates (this worktree @ fix HEAD~docs)
+- go vet clean; cmd/studio fly-bind/smoke suites PASS (10 tests
+  incl. new matrix); drill fixture PASS (prior round, unchanged);
+  hosted:audit EXIT 0 (12 PASS); tally-test PASS (fixtures).
+- framework:check EXIT 0 retained
+  g6-flybind-contract-frameworkcheck-v1.log (scan 0):
+  manifest OK (no regen needed — cmd/studio not in digest map),
+  kernel 212/54/7, sdk 29/0/0, runtime 63/262/6, t1 217/22/0,
+  P7 273/0/3 @ localgate-20261213T104315Z-p208400.
+
+## 7. Commits (local, unpushed)
+See git log on fix/fly-bind-contract (contract / secrets
+preconditions / this evidence). Exact SHAs in final report.
+
+## 8. Preservation confirmation
+Impl worktree untouched: its uncommitted flag-shift edits,
+preserved dirt (AGENTS_CONTAINER.md, devtestreap*.go,
+test-db.sh line-27 hunk), and untracked localgate artifacts
+all verified still present unmodified at session end.
+This worktree started clean from origin/main; only files in
+§7 commits changed.
+
+## 9. Authorization boundaries honored
+NO push, merge, tag, release, credential mint/rotation against
+real Fly (all tests use fake exec seam + synthetic tokens),
+no live Neon/Fly operations. Release target 03542fc must NOT
+be reused if this correction merges — recalculate from final
+merged SHA per owner instruction.
