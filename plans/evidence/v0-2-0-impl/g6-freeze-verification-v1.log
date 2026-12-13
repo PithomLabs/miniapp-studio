@@ -1,4 +1,4 @@
-# G6-04 freeze-verification record (PREP — hosted sections pending)
+# G6-04 freeze-verification record (FINALIZED 2026-12-13 — see FINALIZED binding section; prep snapshot retained as history)
 
 Frozen RC identity (per g6-rc-identity-v1.log):
 - Release source: 534732af71ef91af6109c24050e406c36790b837 (PR #16 merge)
@@ -52,8 +52,45 @@ produced; one-shot excluded (DEFER).
 (decision1 env absent; Fly legs credential/terminal-gated).
 Transcripts secret-scanned clean (0 matches) before commit.
 
+## FINALIZED binding (2026-12-13, owner option b — supersedes hosted-pending above)
+
+Hosted sections above are the 2026-12-12 PREP snapshot (historical).
+Final hosted proof (single owner invocation, picker-attested
+us-east-1 Neon branch, Fly iad performance-4x/8192MB ephemeral
+machine, digest-pinned golang:1.27.3-bookworm):
+
+- Source fingerprint: a72c25233ed7a94b7a6f465853563fdd8aff2969
+  (pushed HEAD; machine log "commit a72c25233ed7" verified).
+  Code HEAD for local framework acceptance: 8e7279b; delta to
+  fingerprint is docs-only (evidence/tracker commits).
+- Manifest: file SHA-256 99deb82bf0e237b6120b96074b3f16df2b949737e7834e61d855009c3754d0f0,
+  internal digest sha256:74bbade63feeb0d565f8e7aaa6e06d2d495a209da2f15e3208e0d0455895064f
+  — IDENTICAL to the 534732a RC record above (manifest sources
+  unchanged by bug2/bug3/bug4 fixes; framework:manifest OK).
+- Hosted PASS: stamp v7 exit 0; dbcheck v7 exit 0; Fly T2 9/9
+  shards + D1 5/5 shards, 72/72 per-test PASS, 0 FAIL;
+  completeness assertion present; independent leg verdicts;
+  cwd-proof PASS lines present; secret removal + machine
+  destruction verified; leak scan clean. Transcripts:
+  neon-03-fly-dispatch-v4.log, neon-03-kernelt2-fly-v4.log.
+  Full record: g6-hosted-acceptance-final.log. Prior run v3
+  (5828f79, also ALL PASS) preserved in g6-hosted-acceptance-v3.log.
+- Fly cgroup memory.peak: UNAVAILABLE on Fly (honest degraded
+  measurement, builds unaffected) — observability limitation,
+  not an acceptance blocker. Local measurement proven.
+- Local PASS at final code: framework:check EXIT 0 retained in
+  g6-final-frameworkcheck-v1.log (kernel 212/54/7, sdk 29/0/0,
+  runtime 63/262/6, t1 217/22/0, P7 257/0/3 @
+  localgate-20261213T005644Z-p3570529), inventory empty.
+- STILL NOT RUN (unchanged, credential/TTY-gated): fly-01
+  od5prove, fly-02 sprite-smoke. EX-05 bounded gap unchanged;
+  one-shot DEFER unchanged.
+
 ## Status
 
-G6-04 PREP COMPLETE except hosted evidence completion +
-owner signatures. No freeze claimed. No tag/release/hosted
-ops beyond the authorized Neon legs above.
+FINAL EVIDENCE COMPLETE: local + hosted proof bound to
+a72c252 above. NO freeze claimed by this record — freeze
+approval, charter signature, TB-v2 decision, and release
+go/no-go/tag remain owner-reserved decisions. This finalized
+record + evidence commits are held LOCAL (unpushed) pending
+owner publication authorization for the freeze packet.
