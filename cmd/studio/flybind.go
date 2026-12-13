@@ -75,6 +75,11 @@ func runDevFlyBind(args []string) error {
 	if _, err := time.ParseDuration(*expiry); err != nil {
 		return fmt.Errorf("dev fly-bind: --expiry %q: %w", *expiry, err)
 	}
+	// Revoke stale same-name tokens from prior failed binds first
+	// (best-effort: list/revoke failures never block minting).
+	if n := flyRevokeStaleNamed(org); n > 0 {
+		fmt.Printf("fly-bind: revoked %d stale token(s) with bind names\n", n)
+	}
 	// Mint BOTH first (in memory only); nothing is written unless
 	// both mints succeed, so a second-mint failure leaves no
 	// half-bind files (the first minted token is orphaned
@@ -90,19 +95,23 @@ func runDevFlyBind(args []string) error {
 	if !validFlyToken(flyToken) {
 		return fmt.Errorf("dev fly-bind: minted Fly token malformed (refused, nothing written; revoke %q in dashboard if needed)", "miniapp-studio-g6")
 	}
-	// No narrowing flags (--name-prefix/--max-sprites): orgs on
-	// Sprites 1 reject narrowed mints outright (live-verified:
-	// "organization ... issues Sprites 1 tokens, which can't be
-	// narrowed"). The token is still org-scoped, name-revocable,
-	// and expiry-bounded; smoke names are run-unique regardless.
-	spritesToken, err := flyMintToken(
-		[]string{"tokens", "create", "sprites", "--org=" + org, "--name=miniapp-studio-g6-smoke",
-			"--expiry=" + *expiry})
+	// Sprites mint with fallback chain (live-verified on a
+	// Sprites 1 org): attempt 1 = named+expiry org-scoped token;
+	// if flyctl rejects it as narrowing ("can't be narrowed"),
+	// retry org-only (flyctl defaults: default name, NO expiry —
+	// valid until revoked; the verb prints the form used so the
+	// transcript records the broader lifetime honestly). Other
+	// errors never fall back.
+	spritesToken, spritesForm, err := flyMintSprites(org, *expiry)
+	_ = spritesForm
 	if err != nil {
 		return fmt.Errorf("dev fly-bind: mint Sprites token: %w (Fly org token %q was minted server-side; revoke it or re-run bind to write it)", err, "miniapp-studio-g6")
 	}
 	if !validSpritesToken(spritesToken) {
 		return fmt.Errorf("dev fly-bind: minted Sprites token malformed (refused, nothing written; revoke %q if needed)", "miniapp-studio-g6-smoke")
+	}
+	if spritesForm == "org-only-fallback" {
+		fmt.Printf("fly-bind: Sprites token minted via org-only fallback (no expiry; revoke by default name in dashboard)\n")
 	}
 	for _, p := range []string{*tokenOut, *spritesTokenOut, *identityOut} {
 		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
@@ -210,6 +219,53 @@ func flyMintToken(args []string) (string, error) {
 }
 
 var tokenShapeRe = regexp.MustCompile(`FlyV1 \S+|fm2_\S+|fo1_\S+`)
+
+// flyMintSprites mints the Sprites token with the narrowing
+// fallback chain; returns (token, form, error) where form is
+// "named-expiry" or "org-only-fallback" (printed by caller).
+func flyMintSprites(org, expiry string) (string, string, error) {
+	token, err := flyMintToken([]string{
+		"tokens", "create", "sprites", "--org=" + org,
+		"--name=miniapp-studio-g6-smoke", "--expiry=" + expiry})
+	if err == nil {
+		return token, "named-expiry", nil
+	}
+	if !strings.Contains(err.Error(), "can't be narrowed") {
+		return "", "", err
+	}
+	token2, err2 := flyMintToken([]string{"tokens", "create", "sprites", "--org=" + org})
+	if err2 != nil {
+		return "", "", fmt.Errorf("sprites mint rejected as narrowing (%v); org-only retry also failed: %w", err, err2)
+	}
+	return token2, "org-only-fallback", nil
+}
+
+// flyRevokeStaleNamed best-effort revokes prior bind tokens by
+// exact name (miniapp-studio-g6 / -smoke) so failed bind attempts
+// do not accumulate server-side credentials. Returns count
+// revoked; any list/parse/revoke failure just reduces the count.
+func flyRevokeStaleNamed(org string) int {
+	out, _, err := flyMintExec("tokens", "list", "--org", org, "-j")
+	if err != nil {
+		return 0
+	}
+	var items []map[string]any
+	if err := json.Unmarshal(out, &items); err != nil {
+		return 0
+	}
+	names := map[string]bool{"miniapp-studio-g6": true, "miniapp-studio-g6-smoke": true}
+	n := 0
+	for _, it := range items {
+		name, _ := it["name"].(string)
+		id, _ := it["id"].(string)
+		if names[name] && id != "" {
+			if _, _, err := flyMintExec("tokens", "revoke", id); err == nil {
+				n++
+			}
+		}
+	}
+	return n
+}
 
 // validFlyToken: either the documented "FlyV1 <token>" form (the
 // space after the prefix is part of the credential) or a bare

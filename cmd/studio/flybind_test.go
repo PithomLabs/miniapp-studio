@@ -10,31 +10,34 @@ import (
 	"testing"
 )
 
-// fakeMint installs a recording flyMintExec seam. orgOut/sprOut are
-// raw stdouts per subcommand; sprErr makes the sprites mint fail
-// with stderr containing a token-shaped string (must be scrubbed).
-func fakeMint(orgOut, sprOut string, sprErr string) *[][]string {
+// fakeMint installs a recording flyMintExec seam. Behavior by
+// subcommand: list -> one stale same-name token; revoke -> ok;
+// create org -> orgOut; create sprites -> sprOut, or sprErr (with
+// stderr sprErrText) for the FIRST sprites attempt when
+// sprFailFirst is set, then succeeds with sprOut2.
+func fakeMint(orgOut, sprOut, sprOut2, sprErrText string, sprFailFirst bool) *[][]string {
 	calls := &[][]string{}
-	old := flyMintExec
-	// restored by caller via defer in each test using t.Cleanup
-	_ = old
-	var fn func(args ...string) ([]byte, string, error)
-	fn = func(args ...string) ([]byte, string, error) {
+	sprAttempts := 0
+	flyMintExec = func(args ...string) ([]byte, string, error) {
 		cp := append([]string(nil), args...)
 		*calls = append(*calls, cp)
 		joined := strings.Join(args, " ")
-		if strings.Contains(joined, "create org") {
+		switch {
+		case strings.Contains(joined, "tokens list"):
+			return []byte(`[{"id":"tok-old","name":"miniapp-studio-g6"}]`), "", nil
+		case strings.Contains(joined, "tokens revoke"):
+			return []byte("{}"), "", nil
+		case strings.Contains(joined, "create org"):
 			return []byte(orgOut), "", nil
-		}
-		if strings.Contains(joined, "create sprites") {
-			if sprErr != "" {
-				return nil, sprErr, fmt.Errorf("exit status 1")
+		case strings.Contains(joined, "create sprites"):
+			sprAttempts++
+			if sprFailFirst && sprAttempts == 1 {
+				return nil, sprErrText, fmt.Errorf("exit status 1")
 			}
-			return []byte(sprOut), "", nil
+			return []byte(sprOut2), "", nil
 		}
-		return nil, "unexpected mint args", fmt.Errorf("unexpected")
+		return nil, "unexpected: " + joined, fmt.Errorf("unexpected mint args")
 	}
-	flyMintExec = fn
 	return calls
 }
 
@@ -65,7 +68,7 @@ func bindArgs(dir string) []string {
 func TestDevFlyBindMintsBothTokens(t *testing.T) {
 	oldMint := flyMintExec
 	defer func() { flyMintExec = oldMint }()
-	calls := fakeMint("FlyV1 fm2_ORGSECRET\n", "fm2_SPRITESSECRET\n", "")
+	calls := fakeMint("FlyV1 fm2_ORGSECRET\n", "", "fm2_SPRITESSECRET\n", "", false)
 	dir := t.TempDir()
 	out, err := captureStdout(t, func() error { return runDevFlyBind(bindArgs(dir)) })
 	if err != nil {
@@ -74,24 +77,27 @@ func TestDevFlyBindMintsBothTokens(t *testing.T) {
 	if strings.Contains(out, "ORGSECRET") || strings.Contains(out, "SPRITESSECRET") {
 		t.Fatalf("token leaked to stdout:\n%s", out)
 	}
-	if len(*calls) != 2 {
-		t.Fatalf("mint calls = %d, want 2", len(*calls))
+	// Order: list -> revoke stale -> create org -> create sprites.
+	if len(*calls) != 4 {
+		t.Fatalf("exec calls = %d, want 4 (list, revoke, org, sprites): %v", len(*calls), *calls)
 	}
-	orgArgs := strings.Join((*calls)[0], " ")
+	if !strings.Contains(strings.Join((*calls)[1], " "), "revoke tok-old") {
+		t.Fatalf("stale revoke missing: %v", (*calls)[1])
+	}
+	orgArgs := strings.Join((*calls)[2], " ")
 	for _, want := range []string{"tokens create org", "--org=personal", "--name=miniapp-studio-g6", "--expiry=720h"} {
 		if !strings.Contains(orgArgs, want) {
 			t.Fatalf("org mint args missing %q: %s", want, orgArgs)
 		}
 	}
-	sprArgs := strings.Join((*calls)[1], " ")
-	if strings.Contains(sprArgs, "--name-prefix") || strings.Contains(sprArgs, "--max-sprites") {
-		t.Fatalf("sprites mint must not narrow (Sprites 1 orgs reject it): %s", sprArgs)
-	}
-	// No narrowing flags: Sprites 1 orgs reject them (live-verified).
+	sprArgs := strings.Join((*calls)[3], " ")
 	for _, want := range []string{"tokens create sprites", "--org=personal", "--expiry=720h"} {
 		if !strings.Contains(sprArgs, want) {
 			t.Fatalf("sprites mint args missing %q: %s", want, sprArgs)
 		}
+	}
+	if strings.Contains(sprArgs, "--name-prefix") || strings.Contains(sprArgs, "--max-sprites") {
+		t.Fatalf("sprites mint must not narrow (Sprites 1 orgs reject it): %s", sprArgs)
 	}
 	flyRaw, _ := os.ReadFile(filepath.Join(dir, "fly-token"))
 	if strings.TrimSpace(string(flyRaw)) != "FlyV1 fm2_ORGSECRET" {
@@ -120,6 +126,36 @@ func TestDevFlyBindMintsBothTokens(t *testing.T) {
 	}
 }
 
+func TestDevFlyBindSpritesFallbackOnNarrowingRejection(t *testing.T) {
+	oldMint := flyMintExec
+	defer func() { flyMintExec = oldMint }()
+	narrowErr := "Error: organization x issues Sprites 1 tokens, which can't be narrowed"
+	calls := fakeMint("FlyV1 fm2_ORGSECRET\n", "", "fm2_FALLBACKSECRET\n", narrowErr, true)
+	dir := t.TempDir()
+	out, err := captureStdout(t, func() error { return runDevFlyBind(bindArgs(dir)) })
+	if err != nil {
+		t.Fatalf("fly-bind fallback: %v", err)
+	}
+	if !strings.Contains(out, "org-only fallback") {
+		t.Fatalf("fallback form not announced:\n%s", out)
+	}
+	if strings.Contains(out, "FALLBACKSECRET") || strings.Contains(out, "ORGSECRET") {
+		t.Fatalf("token leaked to stdout:\n%s", out)
+	}
+	// Calls: list, revoke, org, sprites(named+expiry, rejected), sprites(org-only).
+	if len(*calls) != 5 {
+		t.Fatalf("exec calls = %d, want 5: %v", len(*calls), *calls)
+	}
+	last := strings.Join((*calls)[4], " ")
+	if last != "tokens create sprites --org=personal" {
+		t.Fatalf("fallback args = %q, want org-only form", last)
+	}
+	sprRaw, _ := os.ReadFile(filepath.Join(dir, "sprites-token"))
+	if strings.TrimSpace(string(sprRaw)) != "fm2_FALLBACKSECRET" {
+		t.Fatalf("sprites token file = %q", sprRaw)
+	}
+}
+
 func TestDevFlyBindRefusesBeforeMintAndForceRotates(t *testing.T) {
 	oldMint := flyMintExec
 	defer func() { flyMintExec = oldMint }()
@@ -127,13 +163,13 @@ func TestDevFlyBindRefusesBeforeMintAndForceRotates(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "fly-token"), []byte("old\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	calls := fakeMint("FlyV1 fm2_NEWORG\n", "fm2_NEWSPR\n", "")
+	calls := fakeMint("FlyV1 fm2_NEWORG\n", "", "fm2_NEWSPR\n", "", false)
 	_, err := captureStdout(t, func() error { return runDevFlyBind(bindArgs(dir)) })
 	if err == nil || !strings.Contains(err.Error(), "refusing to overwrite") {
 		t.Fatalf("overwrite err = %v", err)
 	}
 	if len(*calls) != 0 {
-		t.Fatalf("minted before refusal (%d calls)", len(*calls))
+		t.Fatalf("exec called before refusal (%d calls)", len(*calls))
 	}
 	// Force rotates.
 	_, err = captureStdout(t, func() error {
@@ -151,7 +187,7 @@ func TestDevFlyBindRefusesBeforeMintAndForceRotates(t *testing.T) {
 func TestDevFlyBindSecondMintFailureWritesNothing(t *testing.T) {
 	oldMint := flyMintExec
 	defer func() { flyMintExec = oldMint }()
-	_ = fakeMint("FlyV1 fm2_ORGSECRET\n", "", "boom fm2_LEAKME in stderr")
+	_ = fakeMint("FlyV1 fm2_ORGSECRET\n", "", "", "boom fm2_LEAKME in stderr", true)
 	dir := t.TempDir()
 	out, err := captureStdout(t, func() error { return runDevFlyBind(bindArgs(dir)) })
 	if err == nil {
@@ -174,11 +210,9 @@ func TestDevFlyBindSecondMintFailureWritesNothing(t *testing.T) {
 func TestDevFlyBindRefusesFlagLikeOrg(t *testing.T) {
 	oldMint := flyMintExec
 	defer func() { flyMintExec = oldMint }()
-	calls := fakeMint("FlyV1 fm2_X\n", "fm2_Y\n", "")
+	calls := fakeMint("FlyV1 fm2_X\n", "", "fm2_Y\n", "", false)
 	dir := t.TempDir()
-	args := append(bindArgs(dir), "--org", "--force")
-	// bindArgs already sets --org personal; drop it for the bare case:
-	args = []string{"--token-out", filepath.Join(dir, "fly-token"),
+	args := []string{"--token-out", filepath.Join(dir, "fly-token"),
 		"--sprites-token-out", filepath.Join(dir, "sprites-token"),
 		"--identity-out", filepath.Join(dir, "fly-identity.json"),
 		"--org", "--force"}
