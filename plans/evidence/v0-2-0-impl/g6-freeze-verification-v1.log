@@ -94,3 +94,35 @@ approval, charter signature, TB-v2 decision, and release
 go/no-go/tag remain owner-reserved decisions. This finalized
 record + evidence commits are held LOCAL (unpushed) pending
 owner publication authorization for the freeze packet.
+
+## FINAL ADDENDUM (2026-12-13, owner option-b sequence complete)
+
+Binding execution: publish of the exact reviewed range incl.
+Bug6 corrections, then owner targeted rerun on the pushed
+fingerprint. Final hosted proof (g6-hosted-acceptance-final-v2.log):
+- Source fingerprint: 8873968a943ea78f8258781ac35679b544bd614d
+  (origin-verified == local HEAD at push; code HEAD for local
+  gates 3b513ad, delta to fingerprint = docs-only commits).
+- Manifest identity at final HEAD: file SHA-256
+  d0733e900b84e89d35b212803da0e219adb372d95a6ea02b475b9e1793de779c;
+  internal digest sha256:ffc2e485c3d0ccb86339348a35f8831045d627acd51a58b4bcf486a80c60446c
+  (source_commit field b5b6127 from regen; check-mode exempt).
+- od5 LIVE PROOF issued on final fingerprint: live-proof.json
+  contract fly-machines-r2a-2026-12-07, 7/7 observations,
+  evidence digest sha256:2af18157f7233df401a0f0807b6dae6519ce9151e5a5e5f6b6526c7bffbc29ec;
+  cleanup chain verified (force-delete -> wait-destroyed ->
+  secret absence via list -> app absence via typed NotFound);
+  post-run app/machine absence re-verified read-only.
+- Sprite smoke PASS x3 receipts retained (v2/v3/v4).
+- Restore drill PASS carried forward (script byte-identical
+  since PASS, diff-verified this session).
+- T2/decision1 72/72 PASS bound to a72c252 with unchanged-code
+  delta statement (see final-v2 evidence).
+- F-6 resolved live (WaitMachineResponse.version string decodes).
+- Fly cgroup memory.peak unavailable in-machine (diagnostic
+  limitation only; local measurement proven).
+
+Status supersession: hosted evidence is COMPLETE for the gated
+legs above. Freeze approval, merge to main, and release tagging
+remain owner decisions — this addendum claims no freeze, merge,
+or tag. Pushed HEAD includes this record (docs delta declared).

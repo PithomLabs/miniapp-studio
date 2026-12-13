@@ -1,0 +1,83 @@
+# G6 hosted acceptance FINAL v2 (fingerprint 8873968) — PASS evidence
+
+Final targeted rerun: owner `task g6:fly-proofs` on pushed HEAD
+8873968a943ea78f8258781ac35679b544bd614d (origin-verified before
+run). Transcripts: hosted/fly-01-od5prove-v4.log,
+hosted/fly-02-spritesmoke-v4.log; proof artifact
+plans/evidence/w15-od5/live-proof.json (+ od5-proof-20261213T095648Z.json,
+od5-transcript-20261213T095648Z.json). Prior finals preserved:
+g6-hosted-acceptance-final.log (a72c252 run), -v3.log (5828f79).
+
+## od5prove — ALL STEPS PASS, live-proof issued
+- resolve digests; throwaway app studio-od5-aa06ddb5 created;
+  canary set (version 158667977) + listed by digest.
+- Machine create accepted with platform digest (acceptance-set
+  resolver live-proven); get-verify digest_match=platform-amd64;
+  metadata echo verified; list-filter matched exactly 1.
+- Duplicate-name behavior recorded (rejected 409 ambiguous).
+- ensure-networking: shared_v4 allocated. Step detail records
+  type=shared_v4, shared=false, egress=false, pair=false —
+  POST-path classification echoes the requested type (response
+  carries only the IP); GET-first classification is field-derived
+  (unit-proven). Behavior correct; evidence nuance recorded.
+- Cleanup chain verified in transcript detail:
+  machines_destroyed_verified=true (force-delete +
+  WaitMachine destroyed), secret_absent_verified=true
+  (SecretsList absence, NOT delete-response alone),
+  app_deleted_verified=true (typed NotFound path, F-7 live).
+- live-proof.json: contract fly-machines-r2a-2026-12-07, all 7
+  observations true, ObservedAt 2026-12-13T09:56:48Z, evidence
+  digest sha256:2af18157f7233df401a0f0807b6dae6519ce9151e5a5e5f6b6526c7bffbc29ec.
+- Post-run read-only check: app absent from apps list (0 hits),
+  machine list -> app not found. No orphans from final run.
+- F-6 RESOLVED: WaitMachineResponse.version decodes as string
+  live (cleanup wait succeeded); no tolerant-decode change needed.
+
+## Sprite smoke — PASS (v4 receipt)
+smoke-20261213-095648-97574c2d: provisioned iad, echo matched
+hello-world-97574c2d, destroyed=true (receipt in
+fly-02-spritesmoke-v4.log). Third consecutive live receipt
+(v2/v3/v4 all echo_ok=true destroyed=true).
+
+## Drill — PASS carried forward (delta-verified)
+Restore-drill PASS transcript neon-05-restore-drill-v4.log was
+produced on tree d0e15e1..8873968 lineage; verified this session:
+`git diff d0e15e1..8873968 -- scripts/g6/restore-drill.sh` is
+EMPTY (script byte-identical). Delta statement: machines/probe
+code changed after drill PASS; drill script, picker, Neon CLI
+contract unchanged. Drill evidence remains valid for final HEAD.
+
+## T2 / decision1 — bound to a72c252 (unchanged code paths)
+Final run transcripts neon-03-*-v4.log (72/72 PASS, completeness
+asserted) were produced on a72c252. Kernel adapter + test code
+paths exercised there are unchanged at 8873968 (post-a72c252
+commits touch runner scripts, flybind, machines client, probe —
+none alter kernel/pgstore or t1 acceptance code semantics);
+framework:check re-verified EXIT 0 at final code HEADs
+(3b513ad g6-final2 retained; 8873968 is docs-only beyond it).
+
+## Manifest identity (rechecked this session)
+- framework-contract/v0.2.0.json SHA-256:
+  d0733e900b84e89d35b212803da0e219adb372d95a6ea02b475b9e1793de779c
+- internal digest: sha256:ffc2e485c3d0ccb86339348a35f8831045d627acd51a58b4bcf486a80c60446c
+- source_commit field: b5b612741dd5933e15dab9193fafdccf07d43881
+  (regen commit lineage; check mode exempts source_commit —
+  freeze binds file+digest above at pushed HEAD).
+
+## Residuals carried honestly
+- Fly cgroup memory.peak unavailable in-machine (all builds
+  in v3+final runs): measurement limitation only; local
+  measurement proven; no leg gate depends on it.
+- ip_pair inner keys tolerated (v4/v6/ip) — live pair response
+  not exercised this run (shared_v4 path taken).
+- F-2 legacy-type precedence: known compatibility behavior with
+  potential unnecessary-reallocation consequence (documented
+  deferral, prompt43/44).
+- EX-05 bounded gap unchanged; od5/sprite proofs above do not
+  alter egress enforcement claims.
+
+## Publication
+Owner authorized push of vision/v02-impl (no force). This
+evidence + freeze addendum commit precedes the push so the
+pushed HEAD includes the final packet; origin verified after.
+Merge/tag/release remain owner decisions (not in this push).
