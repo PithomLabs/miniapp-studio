@@ -1,0 +1,55 @@
+# G6 Sprites mint fallback — evidence v1 (owner rerun pending)
+
+Trigger: owner rerun after narrowing-drop still failed Sprites
+mint: "organization isagani-mendoza issues Sprites 1 tokens,
+which can't be narrowed" — with args already free of narrowing
+flags (--org/--name/--expiry only). Forensic state after failed
+run: NO bind files written (mint-both-before-write held); stale
+run-1 identity JSON remained; each failed attempt mints one
+orphan org token server-side (720h expiry, named).
+
+Diagnosis: for Sprites 1 orgs the attenuated-token mint path
+rejects on the narrowing pathway itself; flyctl directs leaving
+narrowing flags out for an unrestricted token. Owner decision:
+fallback chain in the verb (recommended option).
+
+## Correction (local commits, unpushed)
+- flyMintSprites: attempt 1 = named+720h-expiry token; ONLY on
+  a "can't be narrowed" rejection, attempt 2 = org-only mint
+  (flyctl defaults: default name, NO expiry — valid until
+  revoked). Form used is printed ("org-only fallback"); other
+  errors never fall back (loud, scrubbed as before).
+- flyRevokeStaleNamed before minting: `fly tokens list --org
+  <slug> -j` (JSON array), revoke by ID any tokens named
+  miniapp-studio-g6 / miniapp-studio-g6-smoke (best-effort:
+  list/parse/revoke failures never block minting; count only
+  printed). Fallback-minted tokens carry flyctl's default
+  name, so they are NOT auto-revoked by name matching —
+  documented; owner revokes by name in dashboard if desired.
+- Tests (exec seam, all PASS):
+  TestDevFlyBindMintsBothTokens (list->revoke->org->sprites
+  order, equals-form args, prefix preserved, stdout purity);
+  TestDevFlyBindSpritesFallbackOnNarrowingRejection (attempt1
+  narrowing error -> attempt2 exact org-only args, files
+  written, form announced, no token substrings in stdout);
+  SecondMintFailureWritesNothing (generic error: NO fallback,
+  nothing written, stderr token-shape scrubbed);
+  RefusesBeforeMintAndForceRotates; RefusesFlagLikeOrg.
+
+## Gates
+- go vet clean; cmd/studio fly-bind suite PASS (5 tests).
+- hosted:audit EXIT 0 (12 PASS); tally-test PASS (fixtures).
+- framework:check EXIT 0 retained
+  g6-zerocli-fallback-frameworkcheck-v1.log (scan 0):
+  manifest OK, P7 263/0/3 @ localgate-20261213T073023Z-p4173813
+  (count +1 fallback test vs 262), kernel 212/54/7.
+
+## Owner rerun (entire remaining interaction)
+1. task dev:fly-bind FORCE=1 FLY_ORG=isagani-mendoza
+   (revokes stale same-name orphans best-effort, mints pair;
+   Sprites via fallback chain if needed — form logged)
+2. task g6:acceptance-closure
+Agent verifies: drill transcript + deletion, live-proof.json,
+sprite receipt, leak scans, fallback form recorded.
+Hygiene note for closeout: fallback Sprites token has no
+expiry — revoke by name after closure if desired.
