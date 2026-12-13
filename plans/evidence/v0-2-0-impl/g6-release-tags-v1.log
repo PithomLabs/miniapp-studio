@@ -1,0 +1,72 @@
+# v0.2.0 release publication record (tags + GitHub release)
+
+Authorization: owner explicit RELEASE AUTHORIZED / Tag it,
+with preflight script (all-tags-absent check, double main-tip
+guard). Executed verbatim from studio-release-freeze worktree.
+
+## Published refs (verified post-push via ls-remote + rev-list)
+All five annotated tags peel to RELEASE_SHA
+14e020670201023100e8f0656f83550f7641a8e6:
+- v0.2.0            tag object 96a0ec4c38c84ccf402d57fe8e6583a38f0d9cf7
+- kernel/v0.2.0    tag object 61c302ef834b3f306149fe517d841b26b6269b4d
+- runtime/v0.2.0   tag object 3e1ebef210758b9de3c204cbc76587491af6998e
+- sdk/v0.2.0       tag object 00292b538c2228ca7515ce9dbe1cb5ef443c9634
+- t1/v0.2.0        tag object dda408c922d37d85682606c9ad8d1983a7899a53
+Push output: 5x [new tag], no force. Guards passed pre-create
+and pre-push (origin/main unchanged throughout).
+
+## GitHub Release
+- v0.2.0: https://github.com/PithomLabs/miniapp-studio/releases/tag/v0.2.0
+  targetCommitish=14e0206..., isDraft=false, isPrerelease=false
+  (verified via gh release view). Auto-generated notes.
+
+## Identity chain (two-SHA model, owner instruction)
+- PROOF_CODE_SHA dbebb7f: od5 live-proof issued against this
+  tree (evidence sha256:fa2b0f09...), T2/decision1 72/72 on
+  its code-identical predecessor tree, drill PASS carried.
+- RELEASE_SHA 14e0206: PR #19 merge of freeze packet
+  (cherry-picked fa2a94c); delta vs PROOF proven docs-only
+  (name-status + diff --check + pathspec-exclusion exit 0,
+  g6-release-sha-verification-v1.log).
+- Manifest identity unchanged: file d0733e90..., internal
+  digest ffc2e485...
+- Neither dbebb7f nor fa2a94c is tagged. 03542fc retired as
+  release target per owner governance sequence.
+
+## Governance state at release
+Charter PG18 amendment APPROVED + TB v2 governing (both
+2026-12-13, in tagged tree via PR #17/#18/#19 lineage).
+Known carried items (documented, non-blocking per owner
+dispositions): EX-05 bounded gap (restricted Machines fail
+closed), F-2 legacy-type allocation consequence, Fly cgroup
+memory.peak unavailable in-machine (diagnostic limitation),
+ENV_FILE/ENV + CLI_ARGS interpolation residuals outside
+Prompt45 scope, uncommitted fly-bind flag-shift edits in
+impl worktree (NOT in tagged tree — follow-up candidate).
+
+## Clarification (2026-12-13, release-audit consolidation)
+
+The qualification above referring to "uncommitted fly-bind
+flag-shift edits in impl worktree (not in tagged tree)" is
+SUPERSEDED by the following chronology:
+- The canonical fly-bind argument-contract correction (env
+  delivery of FLY_ORG/FORCE, strict parseForceValue, org
+  whitelist validation, TTY-gated prompt, equals-form flyctl
+  argv) was merged into main via PR #18 BEFORE the v0.2.0
+  tagging, and IS included in the tagged tree at RELEASE_SHA
+  14e0206 (verified: Taskfile.dev.yml fly-bind env block +
+  cmd/studio/flybind.go parseForceValue/validateOrgSlug/
+  flyStdinIsTerminal present on origin/main).
+- The uncommitted edits in the impl worktree were a local
+  PRECURSOR of that correction (conditional --org omission +
+  equals-form mint args + leading-dash refusal, developed
+  during the flag-shift diagnosis). Those exact local edits
+  were never themselves merged; PR #18's implementation is
+  the canonical successor (env delivery superseded the
+  conditional-omission approach). This note distinguishes
+  the two; it does not claim the local edits were merged.
+- All other qualifications in this record stand unchanged:
+  EX-05 bounded egress gap; F-2 known compatibility behavior
+  with potential unnecessary-reallocation consequence; Fly
+  cgroup memory.peak observability limitation; ENV_FILE/ENV
+  interpolation and CLI_ARGS residuals outside Prompt45 scope.

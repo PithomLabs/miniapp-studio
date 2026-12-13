@@ -1,0 +1,30 @@
+# RELEASE_SHA verification v1 (post-merge, docs-only delta proven)
+
+- PROOF_CODE_SHA: dbebb7fc5a0c64cef2fc79746f6c739430697529
+  (PR #18 merge; od5 live-proof issued against this tree,
+  evidence sha256:fa2b0f09...)
+- Freeze packet: fa2a94c cherry-picked -x onto origin/main
+  as cf942cc on branch release/v0.2.0-freeze (PR #19);
+  one trivial tracker EOF append-conflict resolved as union
+  (all lines retained, disclosed in PR).
+- RELEASE_SHA: 14e020670201023100e8f0656f83550f7641a8e6
+  (PR #19 merge commit on origin/main; parents dbebb7f +
+  cf942cc — verified by git log this session after fetch).
+- Delta dbebb7f..RELEASE_SHA (verified this session):
+  * git diff --name-status: ONLY plans/evidence/** (6 files:
+    freeze-verification-v1.log M, fly-01/02 v5 transcripts A,
+    w15-od5 live-proof + proof + transcript A) and
+    plans/miniapp-studio-v0.2.0/todo.md M.
+  * git diff --check: clean (exit 0).
+  * git diff --exit-code with pathspec exclusions
+    (plans/evidence/**, tracker): exit 0 — zero code changes.
+- Manifest identity on RELEASE_SHA tree: file sha256
+  d0733e900b84e89d35b212803da0e219adb372d95a6ea02b475b9e1793de779c
+  (identical to pre-merge bind; internal digest ffc2e485...
+  unchanged — merge touched no manifest-source paths).
+- Neither dbebb7f nor fa2a94c is a tag target. Tagged target
+  is RELEASE_SHA only, on explicit owner go.
+- This record lives on vision/v02-impl (post-merge docs);
+  it is intentionally NOT committed to main, so RELEASE_SHA
+  remains stable for tagging. Tag annotation + release notes
+  carry both SHAs and this delta statement.
