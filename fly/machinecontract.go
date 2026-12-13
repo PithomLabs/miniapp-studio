@@ -310,6 +310,17 @@ func SweepOrphanMachines(ctx context.Context, api machines.MachinesAPI, app stri
 		if keep[dep] {
 			continue
 		}
+		// Lifecycle-aware deletion (Bug6): the live API refuses
+		// ordinary delete outside stopped/suspended/failed/
+		// pending/archived (412). Stop first (bounded), then
+		// delete — never force-kill an owned-identity machine.
+		switch m.State {
+		case "stopped", "suspended", "failed", "pending", "archived":
+		default:
+			if _, err := api.StopMachine(ctx, app, m.ID, 30*time.Second); err != nil {
+				return deleted, fmt.Errorf("machine sweep: stop %s: %w", m.ID, err)
+			}
+		}
 		if err := api.DeleteMachine(ctx, app, m.ID); err != nil {
 			return deleted, fmt.Errorf("machine sweep: delete %s: %w", m.ID, err)
 		}

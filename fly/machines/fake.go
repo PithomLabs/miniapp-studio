@@ -19,13 +19,14 @@ import (
 // methods are mutex-guarded (the serializer test hammers
 // them concurrently).
 type FakeMachines struct {
-	mu       sync.Mutex
-	apps     map[string]bool
-	machines map[string]map[string]Machine // app -> id -> machine
-	seq      int
-	secrets  map[string]map[string]fakeSecret // app -> name -> secret
-	versions map[string]int                   // app -> secrets version
-	ips      map[string][]IPAssignment        // app -> allocations
+	mu        sync.Mutex
+	apps      map[string]bool
+	machines  map[string]map[string]Machine // app -> id -> machine
+	seq       int
+	secrets   map[string]map[string]fakeSecret // app -> name -> secret
+	versions  map[string]int                   // app -> secrets version
+	ips       map[string][]IPAssignment        // app -> allocations
+	destroyed map[string]bool                  // app\x00id tombstones (wait-for-destroyed)
 
 	creates  int
 	lists    int
@@ -57,11 +58,12 @@ type fakeSecret struct {
 // NewFakeMachines returns an empty fake (no apps).
 func NewFakeMachines() *FakeMachines {
 	return &FakeMachines{
-		apps:     map[string]bool{},
-		machines: map[string]map[string]Machine{},
-		secrets:  map[string]map[string]fakeSecret{},
-		versions: map[string]int{},
-		ips:      map[string][]IPAssignment{},
+		apps:      map[string]bool{},
+		machines:  map[string]map[string]Machine{},
+		secrets:   map[string]map[string]fakeSecret{},
+		versions:  map[string]int{},
+		ips:       map[string][]IPAssignment{},
+		destroyed: map[string]bool{},
 	}
 }
 
@@ -210,16 +212,31 @@ func (f *FakeMachines) GetMachine(ctx context.Context, app, id string) (Machine,
 	return m, nil
 }
 
-func (f *FakeMachines) DeleteMachine(ctx context.Context, app, id string) error {
+// DeleteMachine mirrors the live precondition: ordinary delete
+// only from stopped/suspended/failed/pending/archived; other
+// states return a 412-shaped ConflictError unless force.
+func (f *FakeMachines) DeleteMachine(ctx context.Context, app, id string, force ...bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !f.knownApp(app) {
 		return &NotFoundError{Resource: "app " + app}
 	}
-	if _, ok := f.machines[app][id]; !ok {
+	m, ok := f.machines[app][id]
+	if !ok {
 		return &NotFoundError{Resource: "machine " + id}
 	}
+	if !(len(force) > 0 && force[0]) {
+		switch m.State {
+		case "stopped", "suspended", "failed", "pending", "archived":
+		default:
+			return &ConflictError{Op: "delete-machine", Detail: fmt.Sprintf("status 412: machine state %q is not deletable without force", m.State)}
+		}
+	}
 	delete(f.machines[app], id)
+	if f.destroyed == nil {
+		f.destroyed = map[string]bool{}
+	}
+	f.destroyed[app+"\x00"+id] = true
 	return nil
 }
 
@@ -227,12 +244,15 @@ func (f *FakeMachines) DeleteMachine(ctx context.Context, app, id string) error 
 // in the fake unless AutoStart is set (created->started on
 // wait-for-started), so a non-matching want is already a
 // timeout (surfaced ambiguous, like the live client).
-func (f *FakeMachines) WaitMachine(ctx context.Context, app, id, state string, timeout time.Duration) (Machine, error) {
-	var zero Machine
+func (f *FakeMachines) WaitMachine(ctx context.Context, app, id, state string, timeout time.Duration) (WaitMachineResponse, error) {
+	var zero WaitMachineResponse
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	m, ok := f.machines[app][id]
 	if !ok {
+		if f.destroyed[app+"\x00"+id] && (state == "destroyed" || state == "settled") {
+			return WaitMachineResponse{OK: true, State: "destroyed", Version: id}, nil
+		}
 		return zero, &NotFoundError{Resource: "machine " + id}
 	}
 	if f.AutoStart && state == "started" && m.State == "created" {
@@ -242,50 +262,55 @@ func (f *FakeMachines) WaitMachine(ctx context.Context, app, id, state string, t
 	if m.State != state {
 		return zero, &AmbiguousError{Op: "wait-machine", Err: fmt.Errorf("state %q unreachable in fake", state)}
 	}
-	return m, nil
+	return WaitMachineResponse{OK: true, State: m.State, Version: m.ID}, nil
 }
 
-// StartMachine transitions any existing machine to started.
-func (f *FakeMachines) StartMachine(ctx context.Context, app, id string, timeout time.Duration) (Machine, error) {
+// StartMachine transitions any existing machine to started and
+// returns the documented StartMachineResponse shape.
+func (f *FakeMachines) StartMachine(ctx context.Context, app, id string, timeout time.Duration) (StartMachineResponse, error) {
+	var zero StartMachineResponse
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.starts++
 	m, ok := f.machines[app][id]
 	if !ok {
-		return Machine{}, &NotFoundError{Resource: "machine " + id}
+		return zero, &NotFoundError{Resource: "machine " + id}
 	}
+	prev := m.State
 	m.State = "started"
 	f.machines[app][id] = m
-	return m, nil
+	return StartMachineResponse{PreviousState: prev}, nil
 }
 
 // StopMachine transitions any existing machine to stopped.
-func (f *FakeMachines) StopMachine(ctx context.Context, app, id string, timeout time.Duration) (Machine, error) {
+func (f *FakeMachines) StopMachine(ctx context.Context, app, id string, timeout time.Duration) (OkResponse, error) {
+	var zero OkResponse
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.stops++
 	m, ok := f.machines[app][id]
 	if !ok {
-		return Machine{}, &NotFoundError{Resource: "machine " + id}
+		return zero, &NotFoundError{Resource: "machine " + id}
 	}
 	m.State = "stopped"
 	f.machines[app][id] = m
-	return m, nil
+	return OkResponse{OK: true}, nil
 }
 
 // RestartMachine transitions any existing machine to started
 // (stop+start collapsed; G4-01 contract proof uses counters).
-func (f *FakeMachines) RestartMachine(ctx context.Context, app, id string, timeout time.Duration) (Machine, error) {
+func (f *FakeMachines) RestartMachine(ctx context.Context, app, id string, timeout time.Duration) (OkResponse, error) {
+	var zero OkResponse
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.restarts++
 	m, ok := f.machines[app][id]
 	if !ok {
-		return Machine{}, &NotFoundError{Resource: "machine " + id}
+		return zero, &NotFoundError{Resource: "machine " + id}
 	}
 	m.State = "started"
 	f.machines[app][id] = m
-	return m, nil
+	return OkResponse{OK: true}, nil
 }
 
 // StartCalls counts StartMachine invocations.
@@ -310,7 +335,10 @@ func (f *FakeMachines) RestartCalls() int {
 }
 
 func (f *FakeMachines) HealthCheck(ctx context.Context, app, id string, timeout time.Duration) (Machine, error) {
-	return f.WaitMachine(ctx, app, id, "started", timeout)
+	if _, err := f.WaitMachine(ctx, app, id, "started", timeout); err != nil {
+		return Machine{}, err
+	}
+	return f.GetMachine(ctx, app, id)
 }
 
 func (f *FakeMachines) ListMachines(ctx context.Context, app string, sel MetadataSelector) ([]Machine, error) {

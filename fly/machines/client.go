@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -253,62 +254,77 @@ func (c *LiveClient) GetMachine(ctx context.Context, app, id string) (Machine, e
 	return w.machine(), nil
 }
 
-// DeleteMachine destroys one machine permanently.
-func (c *LiveClient) DeleteMachine(ctx context.Context, app, id string) error {
-	return c.do(ctx, "delete-machine", http.MethodDelete, appPath(app, "/machines/"+id), nil, nil, nil)
+// DeleteMachine destroys one machine permanently. With force the
+// ?force=true parameter asks Fly to kill then delete (required
+// for states outside the ordinary-deletion set, else 412).
+func (c *LiveClient) DeleteMachine(ctx context.Context, app, id string, force ...bool) error {
+	var q url.Values
+	if len(force) > 0 && force[0] {
+		q = url.Values{}
+		q.Set("force", "true")
+	}
+	return c.do(ctx, "delete-machine", http.MethodDelete, appPath(app, "/machines/"+id), q, nil, nil)
 }
 
-// StartMachine starts one machine (docs-derived endpoint shape;
-// live proof remains NOT RUN in G4 — fakes prove semantics).
-func (c *LiveClient) StartMachine(ctx context.Context, app, id string, timeout time.Duration) (Machine, error) {
-	var zero Machine
-	var w wireMachine
+// StartMachine starts one machine. The documented response is
+// StartMachineResponse (migration info), NOT a Machine object.
+func (c *LiveClient) StartMachine(ctx context.Context, app, id string, timeout time.Duration) (StartMachineResponse, error) {
+	var zero StartMachineResponse
+	var w StartMachineResponse
 	if err := c.do(ctx, "start-machine", http.MethodPost, appPath(app, "/machines/"+id+"/start"), nil, map[string]any{}, &w); err != nil {
 		return zero, err
 	}
-	return w.machine(), nil
+	return w, nil
 }
 
 // StopMachine stops one machine within timeout (docs-derived;
 // the timeout is the sized kill bound from the G4-01 contract).
-func (c *LiveClient) StopMachine(ctx context.Context, app, id string, timeout time.Duration) (Machine, error) {
-	var zero Machine
-	var w wireMachine
+func (c *LiveClient) StopMachine(ctx context.Context, app, id string, timeout time.Duration) (OkResponse, error) {
+	var zero OkResponse
+	var w OkResponse
 	body := map[string]any{"timeout": int(timeout.Seconds())}
 	if err := c.do(ctx, "stop-machine", http.MethodPost, appPath(app, "/machines/"+id+"/stop"), nil, body, &w); err != nil {
 		return zero, err
 	}
-	return w.machine(), nil
+	return w, nil
 }
 
-// RestartMachine restarts one machine (docs-derived shape).
-func (c *LiveClient) RestartMachine(ctx context.Context, app, id string, timeout time.Duration) (Machine, error) {
-	var zero Machine
-	var w wireMachine
-	if err := c.do(ctx, "restart-machine", http.MethodPost, appPath(app, "/machines/"+id+"/restart"), nil, map[string]any{}, &w); err != nil {
+// RestartMachine restarts one machine. Documented shape: timeout
+// is a QUERY parameter; the response is OkResponse. (Our
+// signature carries no signal arg, so the API default applies.)
+func (c *LiveClient) RestartMachine(ctx context.Context, app, id string, timeout time.Duration) (OkResponse, error) {
+	var zero OkResponse
+	var w OkResponse
+	q := url.Values{}
+	q.Set("timeout", fmt.Sprintf("%d", int(timeout.Seconds())))
+	if err := c.do(ctx, "restart-machine", http.MethodPost, appPath(app, "/machines/"+id+"/restart"), q, nil, &w); err != nil {
 		return zero, err
 	}
-	return w.machine(), nil
+	return w, nil
 }
 
 // WaitMachine blocks until the machine reaches the wanted
 // state (or the timeout lapses — surfaced ambiguous, since
 // the machine may reach it right after).
-func (c *LiveClient) WaitMachine(ctx context.Context, app, id, state string, timeout time.Duration) (Machine, error) {
-	var zero Machine
+func (c *LiveClient) WaitMachine(ctx context.Context, app, id, state string, timeout time.Duration) (WaitMachineResponse, error) {
+	var zero WaitMachineResponse
 	q := url.Values{}
 	q.Set("state", state)
 	q.Set("timeout", fmt.Sprintf("%d", int(timeout.Seconds())))
-	var w wireMachine
+	var w WaitMachineResponse
 	if err := c.do(ctx, "wait-machine", http.MethodGet, appPath(app, "/machines/"+id+"/wait"), q, nil, &w); err != nil {
 		return zero, err
 	}
-	return w.machine(), nil
+	return w, nil
 }
 
-// HealthCheck waits for the started state.
+// HealthCheck waits for the started state, then reads the Machine
+// back (the wait response is not a Machine object).
 func (c *LiveClient) HealthCheck(ctx context.Context, app, id string, timeout time.Duration) (Machine, error) {
-	return c.WaitMachine(ctx, app, id, "started", timeout)
+	if _, err := c.WaitMachine(ctx, app, id, "started", timeout); err != nil {
+		return Machine{}, err
+	}
+	return c.GetMachine(ctx, app, id)
 }
 
 // ListMachines renders the selector with the EXACT
@@ -380,6 +396,103 @@ func (c *LiveClient) SecretsDelete(ctx context.Context, app, name string) error 
 	return c.do(ctx, "secrets-delete", http.MethodDelete, appPath(app, "/secrets/"+name), nil, nil, nil)
 }
 
+// wireIPAssignment is the documented assignment object. The
+// live API has NO "type" field (legacy fakes may carry one;
+// honored verbatim when present for compatibility).
+type wireIPAssignment struct {
+	IP          string          `json:"ip"`
+	Type        string          `json:"type"`
+	Shared      bool            `json:"shared"`
+	Egress      bool            `json:"egress"`
+	Network     json.RawMessage `json:"network"`
+	Region      string          `json:"region"`
+	ServiceName string          `json:"service_name"`
+	CreatedAt   string          `json:"created_at"`
+	IPPair      *wireIPPair     `json:"ip_pair"`
+}
+
+type wireIPPair struct {
+	V4 string `json:"v4"`
+	V6 string `json:"v6"`
+	IP string `json:"ip"`
+}
+
+// classifyWireIPAssign maps a wire assignment to the public
+// shape using documented fields only: shared+IPv4 -> shared_v4,
+// egress -> egress_v4/v6 by family, pair -> egress_pair,
+// otherwise family-typed v4/v6. A legacy wire "type" (fakes)
+// is honored verbatim.
+func classifyWireIPAssign(w wireIPAssignment) IPAssignment {
+	out := IPAssignment{IP: w.IP, Shared: w.Shared, Egress: w.Egress}
+	switch {
+	case w.IPPair != nil:
+		out.Type = "egress_pair"
+		out.PairV4, out.PairV6 = w.IPPair.V4, w.IPPair.V6
+		if out.PairV4 == "" && w.IPPair.IP != "" {
+			out.PairV4 = w.IPPair.IP
+		}
+		out.IP = ""
+	case w.Type != "":
+		out.Type = w.Type
+	default:
+		ip := net.ParseIP(w.IP)
+		is4 := ip != nil && ip.To4() != nil
+		switch {
+		case w.Shared && is4:
+			out.Type = "shared_v4"
+		case w.Egress && is4:
+			out.Type = "egress_v4"
+		case w.Egress:
+			out.Type = "egress_v6"
+		case is4:
+			out.Type = "v4"
+		default:
+			out.Type = "v6"
+		}
+	}
+	return out
+}
+
+// decodeIPList accepts the documented {"ips":[...]} envelope
+// and the legacy top-level array (compatibility); every other
+// shape is an error — unknown envelopes never decode to a
+// silently-empty list.
+func decodeIPList(raw json.RawMessage) ([]IPAssignment, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return nil, fmt.Errorf("machines: list-ips: empty body")
+	}
+	switch trimmed[0] {
+	case '[':
+		var ws []wireIPAssignment
+		if err := json.Unmarshal(trimmed, &ws); err != nil {
+			return nil, fmt.Errorf("machines: list-ips array: %w", err)
+		}
+		out := make([]IPAssignment, 0, len(ws))
+		for _, w := range ws {
+			out = append(out, classifyWireIPAssign(w))
+		}
+		return out, nil
+	case '{':
+		var env struct {
+			IPs *[]wireIPAssignment `json:"ips"`
+		}
+		if err := json.Unmarshal(trimmed, &env); err != nil {
+			return nil, fmt.Errorf("machines: list-ips envelope: %w", err)
+		}
+		if env.IPs == nil {
+			return nil, fmt.Errorf("machines: list-ips envelope missing ips")
+		}
+		out := make([]IPAssignment, 0, len(*env.IPs))
+		for _, w := range *env.IPs {
+			out = append(out, classifyWireIPAssign(w))
+		}
+		return out, nil
+	default:
+		return nil, fmt.Errorf("machines: list-ips: unknown top-level shape %q", trimmed[0])
+	}
+}
+
 // EnsurePublicNetworking is GET-first (safe to retry): if
 // the app already holds an IP of the wanted type it returns
 // it; else it allocates one. A raced allocate surfaces from
@@ -389,27 +502,36 @@ func (c *LiveClient) EnsurePublicNetworking(ctx context.Context, app, ipType str
 	if ipType == "" {
 		return zero, &DeniedError{Op: "ensure-networking", Detail: "ip type required"}
 	}
-	var list []struct {
-		IP   string `json:"ip"`
-		Type string `json:"type"`
-	}
-	if err := c.do(ctx, "list-ips", http.MethodGet, appPath(app, "/ip_assignments"), nil, nil, &list); err != nil {
+	var raw json.RawMessage
+	if err := c.do(ctx, "list-ips", http.MethodGet, appPath(app, "/ip_assignments"), nil, nil, &raw); err != nil {
 		return zero, err
 	}
+	list, err := decodeIPList(raw)
+	if err != nil {
+		return zero, &AmbiguousError{Op: "list-ips", Err: err}
+	}
 	for _, a := range list {
-		if a.Type == ipType && a.IP != "" {
-			return IPAssignment{IP: a.IP, Type: a.Type}, nil
+		if a.Type == ipType && (a.IP != "" || a.Type == "egress_pair") {
+			return a, nil
 		}
 	}
 	var got struct {
-		IP string `json:"ip"`
+		IP     *string         `json:"ip"`
+		IPPair json.RawMessage `json:"ip_pair"`
 	}
 	if err := c.do(ctx, "allocate-ip", http.MethodPost, appPath(app, "/ip_assignments"),
 		nil, map[string]string{"type": ipType}, &got); err != nil {
 		return zero, err
 	}
-	if got.IP == "" {
+	if len(got.IPPair) > 0 && string(got.IPPair) != "null" {
+		var pair wireIPPair
+		if err := json.Unmarshal(got.IPPair, &pair); err != nil {
+			return zero, &AmbiguousError{Op: "allocate-ip", Err: fmt.Errorf("ip_pair undecodable: %w", err)}
+		}
+		return classifyWireIPAssign(wireIPAssignment{IPPair: &pair}), nil
+	}
+	if got.IP == nil || *got.IP == "" {
 		return zero, &AmbiguousError{Op: "allocate-ip", Err: fmt.Errorf("empty allocation")}
 	}
-	return IPAssignment{IP: got.IP, Type: ipType}, nil
+	return IPAssignment{IP: *got.IP, Type: ipType}, nil
 }
