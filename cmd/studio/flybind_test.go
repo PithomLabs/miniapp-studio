@@ -78,13 +78,17 @@ func TestDevFlyBindMintsBothTokens(t *testing.T) {
 		t.Fatalf("mint calls = %d, want 2", len(*calls))
 	}
 	orgArgs := strings.Join((*calls)[0], " ")
-	for _, want := range []string{"tokens create org", "--org personal", "--name miniapp-studio-g6", "--expiry 720h"} {
+	for _, want := range []string{"tokens create org", "--org=personal", "--name=miniapp-studio-g6", "--expiry=720h"} {
 		if !strings.Contains(orgArgs, want) {
 			t.Fatalf("org mint args missing %q: %s", want, orgArgs)
 		}
 	}
 	sprArgs := strings.Join((*calls)[1], " ")
-	for _, want := range []string{"tokens create sprites", "--name-prefix smoke-", "--max-sprites 5", "--expiry 720h"} {
+	if strings.Contains(sprArgs, "--name-prefix") || strings.Contains(sprArgs, "--max-sprites") {
+		t.Fatalf("sprites mint must not narrow (Sprites 1 orgs reject it): %s", sprArgs)
+	}
+	// No narrowing flags: Sprites 1 orgs reject them (live-verified).
+	for _, want := range []string{"tokens create sprites", "--org=personal", "--expiry=720h"} {
 		if !strings.Contains(sprArgs, want) {
 			t.Fatalf("sprites mint args missing %q: %s", want, sprArgs)
 		}
@@ -159,6 +163,35 @@ func TestDevFlyBindSecondMintFailureWritesNothing(t *testing.T) {
 	for _, p := range []string{"fly-token", "sprites-token", "fly-identity.json"} {
 		if _, err := os.Stat(filepath.Join(dir, p)); !os.IsNotExist(err) {
 			t.Fatalf("%s exists after failed second mint (err=%v)", p, err)
+		}
+	}
+}
+
+// TestDevFlyBindRefusesFlagLikeOrg is the flag-shift regression
+// (empty Taskfile FLY_ORG once expanded to "--org --force", and
+// flyctl consumed --force as the slug -> 404): a leading-dash org
+// must be refused before ANY mint call.
+func TestDevFlyBindRefusesFlagLikeOrg(t *testing.T) {
+	oldMint := flyMintExec
+	defer func() { flyMintExec = oldMint }()
+	calls := fakeMint("FlyV1 fm2_X\n", "fm2_Y\n", "")
+	dir := t.TempDir()
+	args := append(bindArgs(dir), "--org", "--force")
+	// bindArgs already sets --org personal; drop it for the bare case:
+	args = []string{"--token-out", filepath.Join(dir, "fly-token"),
+		"--sprites-token-out", filepath.Join(dir, "sprites-token"),
+		"--identity-out", filepath.Join(dir, "fly-identity.json"),
+		"--org", "--force"}
+	_, err := captureStdout(t, func() error { return runDevFlyBind(args) })
+	if err == nil || !strings.Contains(err.Error(), "looks like a flag") {
+		t.Fatalf("flag-like org err = %v", err)
+	}
+	if len(*calls) != 0 {
+		t.Fatalf("minted %d times on refused org", len(*calls))
+	}
+	for _, p := range []string{"fly-token", "sprites-token"} {
+		if _, err := os.Stat(filepath.Join(dir, p)); !os.IsNotExist(err) {
+			t.Fatalf("%s written on refusal", p)
 		}
 	}
 }

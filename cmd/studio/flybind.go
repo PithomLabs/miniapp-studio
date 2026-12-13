@@ -66,8 +66,11 @@ func runDevFlyBind(args []string) error {
 			return fmt.Errorf("dev fly-bind: %w", err)
 		}
 	}
-	if strings.ContainsAny(org, " \t\r\n") {
-		return fmt.Errorf("dev fly-bind: org slug contains whitespace (refused)")
+	if strings.ContainsAny(org, " \t\r\n") || strings.HasPrefix(org, "-") {
+		// Leading-dash values are flag-shift artifacts (e.g. empty
+		// --org consuming the next flag as its value, bug4 follow-up):
+		// refuse before any mint attempt.
+		return fmt.Errorf("dev fly-bind: org slug %q looks like a flag (refused; pass --org <slug> or answer the prompt)", org)
 	}
 	if _, err := time.ParseDuration(*expiry); err != nil {
 		return fmt.Errorf("dev fly-bind: --expiry %q: %w", *expiry, err)
@@ -76,17 +79,25 @@ func runDevFlyBind(args []string) error {
 	// both mints succeed, so a second-mint failure leaves no
 	// half-bind files (the first minted token is orphaned
 	// server-side — loud note below names it for revocation).
+	// Equals-form args everywhere below: immune to value shifting
+	// by construction (a following flag can never be consumed as
+	// this flag's value).
 	flyToken, err := flyMintToken(
-		[]string{"tokens", "create", "org", "--org", org, "--name", "miniapp-studio-g6", "--expiry", *expiry})
+		[]string{"tokens", "create", "org", "--org=" + org, "--name=miniapp-studio-g6", "--expiry=" + *expiry})
 	if err != nil {
 		return fmt.Errorf("dev fly-bind: mint Fly org token: %w", err)
 	}
 	if !validFlyToken(flyToken) {
 		return fmt.Errorf("dev fly-bind: minted Fly token malformed (refused, nothing written; revoke %q in dashboard if needed)", "miniapp-studio-g6")
 	}
+	// No narrowing flags (--name-prefix/--max-sprites): orgs on
+	// Sprites 1 reject narrowed mints outright (live-verified:
+	// "organization ... issues Sprites 1 tokens, which can't be
+	// narrowed"). The token is still org-scoped, name-revocable,
+	// and expiry-bounded; smoke names are run-unique regardless.
 	spritesToken, err := flyMintToken(
-		[]string{"tokens", "create", "sprites", "--org", org, "--name", "miniapp-studio-g6-smoke",
-			"--name-prefix", "smoke-", "--max-sprites", "5", "--expiry", *expiry})
+		[]string{"tokens", "create", "sprites", "--org=" + org, "--name=miniapp-studio-g6-smoke",
+			"--expiry=" + *expiry})
 	if err != nil {
 		return fmt.Errorf("dev fly-bind: mint Sprites token: %w (Fly org token %q was minted server-side; revoke it or re-run bind to write it)", err, "miniapp-studio-g6")
 	}
