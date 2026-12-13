@@ -128,8 +128,11 @@ DRILL_NAME="drill-restore-$TS"
 EXPIRES="$(date -u -d '+2 hours' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
 PARENT="${DRILL_PARENT:-$SRC_BRANCH_ID}"
 echo "restore-drill: creating $DRILL_NAME from parent $PARENT (no-secrets, expires $EXPIRES)" | tee -a "$DRILL_LOG"
-CREATE_OUT="$("$NEON_CLI" branches create "$DRILL_NAME" --project-id "$SRC_PROJECT_ID" --parent "$PARENT" --no-secrets --expires-at "$EXPIRES" -o json 2>/dev/null)" || {
-  echo "restore-drill: branch create FAILED" | tee -a "$DRILL_LOG"; exit 1; }
+CREATE_OUT="$("$NEON_CLI" branches create "$DRILL_NAME" --project-id "$SRC_PROJECT_ID" --parent "$PARENT" --no-secrets --expires-at "$EXPIRES" -o json 2>&1)"
+create_code=$?
+printf '%s\n' "$CREATE_OUT" >>"$DRILL_LOG"
+if [ "$create_code" -ne 0 ]; then
+  echo "restore-drill: branch create FAILED" | tee -a "$DRILL_LOG"; exit 1; fi
 DRILL_ID="$(printf '%s' "$CREATE_OUT" | python3 -c 'import json,sys; d=json.load(sys.stdin); b=d.get("branch",d); print(b.get("id",""))')"
 [ -n "$DRILL_ID" ] || { echo "restore-drill: create output had no branch id"; exit 1; }
 PROJECT_ID="$SRC_PROJECT_ID"
