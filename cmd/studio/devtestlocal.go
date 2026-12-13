@@ -476,6 +476,10 @@ func dockerRunPG(ctx context.Context, container string, port int, password strin
 	return nil
 }
 
+// pgReadyExec runs the readiness probe (seam for tests, mirroring
+// the dockerRunner pattern in devtestreap.go).
+var pgReadyExec dockerRunner = realDockerRunner
+
 func dockerWaitReady(ctx context.Context, container string) error {
 	deadline := time.Now().Add(time.Duration(localReadyTries) * localReadyPause)
 	var last string
@@ -485,13 +489,18 @@ func dockerWaitReady(ctx context.Context, container string) error {
 			return ctx.Err()
 		default:
 		}
-		cmd := exec.CommandContext(ctx, "docker", "exec", container,
-			"pg_isready", "-U", "postgres", "-d", localConnectDB)
-		if out, err := cmd.CombinedOutput(); err == nil {
+		// BUG5 F1: probe the TCP endpoint the guard actually dials
+		// (-h 127.0.0.1 -p 5432 INSIDE the container). A socket-only
+		// pg_isready answers during the entrypoint's temporary
+		// init server (~115ms before the real TCP listener), and
+		// the host-port guard then gets connection-reset by the
+		// docker proxy. Bounded loop unchanged; no new sleeps.
+		out, err := pgReadyExec(ctx, "exec", container,
+			"pg_isready", "-U", "postgres", "-d", localConnectDB, "-h", "127.0.0.1", "-p", "5432")
+		if err == nil {
 			return nil
-		} else {
-			last = strings.TrimSpace(string(out))
 		}
+		last = strings.TrimSpace(string(out))
 		time.Sleep(localReadyPause)
 	}
 	return fmt.Errorf("dev test: %s never became ready: %s", container, last)
