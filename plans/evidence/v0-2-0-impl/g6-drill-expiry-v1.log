@@ -1,0 +1,56 @@
+# G6 drill expiry handling — evidence v1 (owner rerun pending)
+
+Trigger: owner targeted run `task g6:restore-drill` failed at
+create (transcript neon-05-restore-drill-v3.log, captured by the
+run-2 capture fix):
+  ERROR: Branches with an expiration date cannot have child branches
+
+Read-only verification (this session): `neon branches list` for
+project shiny-morning-29404035 shows miniapps
+(br-shiny-cherry-bbfhed06) expires_at=2027-01-09T03:13:00Z
+(dev also expires 2027-01-04; production none but denylisted).
+Neon blocks children of expiring branches — neither our child
+--expires-at nor the --name fix could matter while the parent
+expiry stood. Picker/selection worked; smoke/T2 evidence from
+prior runs unaffected.
+
+## Fix (scripts/g6/restore-drill.sh, local commit d0e15e1)
+- After source selection: read source expires_at via branches
+  list JSON (by ID). If set: save original, clear via
+  `neon branches set-expiration <id> --project-id <p>` (flag
+  omitted = removal, per installed CLI --help), log to main
+  transcript. Clear failure aborts BEFORE create (nothing made).
+- Create proceeds as before (--name form, child --expires-at
+  +2h backstop retained).
+- Trap (every exit path): delete drill + list-verify, THEN
+  restore original expiry via set-expiration --expires-at
+  <orig> and READ-BACK verify via list (value equality);
+  failure is loud with the exact manual restore command.
+  Restore runs even when stamp/dbcheck legs fail.
+- No-op when source has no expiry (no set-expiration calls).
+- Fixture: stub set-expiration + expiry-bearing list; asserts
+  clear<create<delete<restore ordering, verified-restore line
+  in transcript, plus all prior cases. PASS (17 checks).
+
+## Gates
+- bash -n OK; DRILL-FIXTURE PASS (17/17).
+- framework:check EXIT 0 at d0e15e1 retained
+  g6-drillfix-frameworkcheck-v1.log (scan 0): manifest OK,
+  P7 263/0/3 @ localgate-20261213T085244Z-p88152, inventory empty.
+- No other files changed; fly-bind/drill/fly-proofs wiring and
+  preserved dirt untouched. Commits held local unpushed.
+
+## Owner rerun (entire remaining interaction)
+1. task dev:fly-bind FORCE=1 FLY_ORG=isagani-mendoza
+   (only if bind files expired/missing — minted 720h tokens
+   from the successful bind remain valid; SKIP this if the
+   closure run already bound successfully this session cycle)
+2. task g6:restore-drill
+   Expected transcript chain: source expiry cleared (logged)
+   -> create -> stamp+dbcheck PASS -> deletion verified ->
+   source expiry restored+verified. Agent verifies from
+   neon-05-restore-drill-v4.log + stamp/dbcheck transcripts.
+Note: od5 leg already proven this cycle? No — od5 still needs
+its rerun after prompt43 review of the digest fix (separate
+gate). This drill fix commits ahead of that review; publish
+decision remains owner's.
