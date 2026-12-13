@@ -22,11 +22,17 @@ if [ "$1" = "branches" ] && [ "$2" = "create" ]; then
   exit 0
 fi
 if [ "$1" = "branches" ] && [ "$2" = "list" ]; then
+  exp=""
+  [ -n "${STUB_SRC_EXPIRY:-}" ] && exp=",\"expires_at\":\"${STUB_SRC_EXPIRY}\""
   if [ -e "$STUB_STATE/deleted" ]; then
-    printf '{"branches":[{"id":"src-111"}]}\n'
+    printf '{"branches":[{"id":"src-111"%s}]}\n' "$exp"
   else
-    printf '{"branches":[{"id":"src-111"},{"id":"drill-999"}]}\n'
+    printf '{"branches":[{"id":"src-111"%s},{"id":"drill-999"}]}\n' "$exp"
   fi
+  exit 0
+fi
+if [ "$1" = "branches" ] && [ "$2" = "set-expiration" ]; then
+  printf '{}\n'
   exit 0
 fi
 if [ "$1" = "branches" ] && [ "$2" = "delete" ]; then
@@ -100,6 +106,19 @@ chk "drill deleted despite stamp failure" "grep -q 'branches delete drill-999' $
 out="$(G6_BIND_DIR="$STUB/empty-bind" G6_EVIDENCE_DIR="$STUB/ev" "$ROOT/scripts/g6/fly-proofs.sh" 2>&1)"; code=$?
 chk "fly-proofs preflight exits 2 without binds" "[ $code -eq 2 ]"
 chk "fly-proofs preflight names dev:fly-bind" "printf '%s' \"$out\" | grep -q 'dev:fly-bind'"
+
+# Expiry scenario: source branch carries expires_at -> script
+# clears it pre-create and restores it (verified) post-delete.
+: >"$STUB_STATE/calls.log"; rm -f "$STUB_STATE/deleted"; echo 0 >"$STUB_STATE/pickcount"
+STUB_SRC_EXPIRY="2027-01-09T03:13:00Z" "$ROOT/scripts/g6/restore-drill.sh" >"$STUB/exp.out" 2>&1; code=$?
+chk "expiry scenario exits 0" "[ $code -eq 0 ]"
+clear_ln=$(grep -n "set-expiration" "$STUB_STATE/calls.log" | grep -v "expires-at" | head -1 | cut -d: -f1)
+create_ln=$(grep -n "branches create" "$STUB_STATE/calls.log" | head -1 | cut -d: -f1)
+delete_ln=$(grep -n "branches delete" "$STUB_STATE/calls.log" | head -1 | cut -d: -f1)
+restore_ln=$(grep -n "expires-at 2027-01-09T03:13:00Z" "$STUB_STATE/calls.log" | head -1 | cut -d: -f1)
+chk "expiry cleared before create" "[ -n \"$clear_ln\" ] && [ -n \"$create_ln\" ] && [ $clear_ln -lt $create_ln ]"
+chk "expiry restored after delete" "[ -n \"$restore_ln\" ] && [ -n \"$delete_ln\" ] && [ $restore_ln -gt $delete_ln ]"
+chk "expiry restore verified in transcript" "grep -rq 'source expiry restored (2027-01-09T03:13:00Z, verified)' $STUB/ev"
 
 [ "$FAIL" -eq 0 ] && echo "DRILL-FIXTURE PASS" || echo "DRILL-FIXTURE FAIL"
 exit "$FAIL"

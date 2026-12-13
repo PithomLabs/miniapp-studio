@@ -53,8 +53,30 @@ delete_drill() {
   echo "restore-drill: drill branch $DRILL_ID deleted (verified absent)" | tee -a "${DRILL_LOG:-/dev/null}"
   DRILL_ID=""
 }
+SRC_EXPIRY_ORIG=""
+EXPIRY_CLEARED=0
+# Restore the source branch's original expiration (set-expiration
+# with the flag omitted REMOVES expiry; with it, restores). Runs
+# in cleanup after drill deletion, on every exit path; failure
+# is loud with the exact manual restore command (no secrets).
+restore_source_expiry() {
+  [ "$EXPIRY_CLEARED" = "1" ] || return 0
+  if "$NEON_CLI" branches set-expiration "$SRC_BRANCH_ID" --project-id "$SRC_PROJECT_ID" --expires-at "$SRC_EXPIRY_ORIG" >>"$DRILL_LOG" 2>&1; then
+    now_exp="$("$NEON_CLI" branches list --project-id "$SRC_PROJECT_ID" -o json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); items=d if isinstance(d,list) else d.get("branches",[]); print(next((b.get("expires_at") or "" for b in items if b.get("id")==sys.argv[1]), ""))' "$SRC_BRANCH_ID")"
+    if [ "$now_exp" = "$SRC_EXPIRY_ORIG" ]; then
+      echo "restore-drill: source expiry restored ($SRC_EXPIRY_ORIG, verified)" | tee -a "$DRILL_LOG"
+      EXPIRY_CLEARED=0
+      return 0
+    fi
+    echo "restore-drill: WARNING source expiry restore unverified (now=$now_exp want=$SRC_EXPIRY_ORIG)" | tee -a "$DRILL_LOG"
+    return 1
+  fi
+  echo "restore-drill: WARNING source expiry restore FAILED (manual: neon branches set-expiration $SRC_BRANCH_ID --project-id $SRC_PROJECT_ID --expires-at $SRC_EXPIRY_ORIG)" | tee -a "$DRILL_LOG"
+  return 1
+}
 cleanup() {
   delete_drill || true
+  restore_source_expiry || true
   [ -n "${DSNFILE:-}" ] && rm -f "$DSNFILE"
   [ -n "${SELFILE:-}" ] && rm -f "$SELFILE"
 }
@@ -129,6 +151,20 @@ TS="$(date -u +%Y%m%dT%H%M%SZ)"
 DRILL_NAME="drill-restore-$TS"
 EXPIRES="$(date -u -d '+2 hours' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
 PARENT="${DRILL_PARENT:-$SRC_BRANCH_ID}"
+# Neon refuses children of expiring branches ("Branches with an
+# expiration date cannot have child branches" — live-verified).
+# If the source carries an expiry, clear it for the drill window
+# (remembered above; trap restores + verifies). No-op when unset.
+SRC_EXPIRY_ORIG="$("$NEON_CLI" branches list --project-id "$SRC_PROJECT_ID" -o json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); items=d if isinstance(d,list) else d.get("branches",[]); print(next((b.get("expires_at") or "" for b in items if b.get("id")==sys.argv[1]), ""))' "$SRC_BRANCH_ID")"
+if [ -n "$SRC_EXPIRY_ORIG" ]; then
+  if "$NEON_CLI" branches set-expiration "$SRC_BRANCH_ID" --project-id "$SRC_PROJECT_ID" >>"$DRILL_LOG" 2>&1; then
+    EXPIRY_CLEARED=1
+    echo "restore-drill: source expiry $SRC_EXPIRY_ORIG cleared for drill window (trap restores)" >>"$DRILL_LOG"
+  else
+    echo "restore-drill: clearing source expiry FAILED (nothing created; source untouched)" | tee -a "$DRILL_LOG"
+    exit 1
+  fi
+fi
 echo "restore-drill: creating $DRILL_NAME from parent $PARENT (no-secrets, expires $EXPIRES)" | tee -a "$DRILL_LOG"
 CREATE_OUT="$("$NEON_CLI" branches create --name "$DRILL_NAME" --project-id "$SRC_PROJECT_ID" --parent "$PARENT" --no-secrets --expires-at "$EXPIRES" -o json 2>&1)"
 create_code=$?
