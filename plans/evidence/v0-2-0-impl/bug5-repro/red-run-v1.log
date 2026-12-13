@@ -1,0 +1,14 @@
+bug5 RED reproduction (pre-fix emulator rerun, diagnostician scripts retained alongside)
+date: 2026-12-13T06:29:31Z
+head: 2a73c2cada43a3032066ccacdbf74ea31b7d9183
+---
+trial0 name=bug5-emu-1152ead3 port=33755 first_sock_ready_at=1.405s immediate_host_startup -> RESET on read after startup sent: [Errno 104] Connection reset by peer
+  tcp-in ready at 1.742s restart=0
+  leftover: (none)
+trial1 name=bug5-emu-90b3aa8c port=33756 first_sock_ready_at=1.594s immediate_host_startup -> recv=b'E\x00\x00\x00\x89SFATAL\x00VFATAL\x00C' len=64
+  tcp-in ready at 1.655s restart=0
+  leftover: (none)
+trial2 name=bug5-emu-4081eeed port=33757 first_sock_ready_at=1.427s immediate_host_startup -> RESET on read after startup sent: [Errno 104] Connection reset by peer
+  tcp-in ready at 1.766s restart=0
+  leftover: (none)
+note: trial1 raced past the ~60-340ms socket-to-TCP window (protocol answer); trials 0,2 RESET — reset class occurs only inside the window, confirming socket-ready precedes TCP-ready.

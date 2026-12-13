@@ -1,0 +1,23 @@
+bug5 20-run loop start 2026-12-13T06:30:45Z head=2a73c2cada43a3032066ccacdbf74ea31b7d9183 dirty=160
+load pids: 3949112 3949113
+iter attempt=1 streak=1 GREEN start=2026-12-13T06:30:45Z end=2026-12-13T06:31:02Z exit=0 action=pass proof=localgate-20261213T063102Z-p3949366 containers_after=0 rundir_delta=0
+iter attempt=2 streak=2 GREEN start=2026-12-13T06:31:02Z end=2026-12-13T06:31:19Z exit=0 action=pass proof=localgate-20261213T063119Z-p3954969 containers_after=0 rundir_delta=0
+iter attempt=3 streak=3 GREEN start=2026-12-13T06:31:19Z end=2026-12-13T06:31:36Z exit=0 action=pass proof=localgate-20261213T063135Z-p3960714 containers_after=0 rundir_delta=0
+iter attempt=4 streak=4 GREEN start=2026-12-13T06:31:36Z end=2026-12-13T06:31:52Z exit=0 action=pass proof=localgate-20261213T063152Z-p3966525 containers_after=0 rundir_delta=0
+iter attempt=5 streak=5 GREEN start=2026-12-13T06:31:52Z end=2026-12-13T06:32:08Z exit=0 action=pass proof=localgate-20261213T063208Z-p3972305 containers_after=0 rundir_delta=0
+iter attempt=6 streak=6 GREEN start=2026-12-13T06:32:08Z end=2026-12-13T06:32:25Z exit=0 action=pass proof=localgate-20261213T063224Z-p3978096 containers_after=0 rundir_delta=0
+iter attempt=7 streak=7 GREEN start=2026-12-13T06:32:25Z end=2026-12-13T06:32:41Z exit=0 action=pass proof=localgate-20261213T063241Z-p3983810 containers_after=0 rundir_delta=0
+iter attempt=8 streak=8 GREEN start=2026-12-13T06:32:41Z end=2026-12-13T06:32:57Z exit=0 action=pass proof=localgate-20261213T063257Z-p3989603 containers_after=0 rundir_delta=0
+iter attempt=9 streak=9 GREEN start=2026-12-13T06:32:57Z end=2026-12-13T06:33:14Z exit=0 action=pass proof=localgate-20261213T063313Z-p3995378 containers_after=0 rundir_delta=0
+iter attempt=10 streak=10 GREEN start=2026-12-13T06:33:14Z end=2026-12-13T06:33:30Z exit=0 action=pass proof=localgate-20261213T063330Z-p4001151 containers_after=0 rundir_delta=0
+iter attempt=11 streak=11 GREEN start=2026-12-13T06:33:30Z end=2026-12-13T06:33:46Z exit=0 action=pass proof=localgate-20261213T063346Z-p4006884 containers_after=0 rundir_delta=0
+iter attempt=12 streak=12 GREEN start=2026-12-13T06:33:47Z end=2026-12-13T06:34:03Z exit=0 action=pass proof=localgate-20261213T063402Z-p4012693 containers_after=0 rundir_delta=0
+iter attempt=13 streak=13 GREEN start=2026-12-13T06:34:03Z end=2026-12-13T06:34:19Z exit=0 action=pass proof=localgate-20261213T063419Z-p4018402 containers_after=0 rundir_delta=0
+iter attempt=14 streak=14 GREEN start=2026-12-13T06:34:19Z end=2026-12-13T06:34:35Z exit=0 action=pass proof=localgate-20261213T063435Z-p4024188 containers_after=0 rundir_delta=0
+iter attempt=15 streak=15 GREEN start=2026-12-13T06:34:35Z end=2026-12-13T06:34:52Z exit=0 action=pass proof=localgate-20261213T063451Z-p4029943 containers_after=0 rundir_delta=0
+iter attempt=16 streak=16 GREEN start=2026-12-13T06:34:52Z end=2026-12-13T06:35:08Z exit=0 action=pass proof=localgate-20261213T063508Z-p4035759 containers_after=0 rundir_delta=0
+iter attempt=17 streak=17 GREEN start=2026-12-13T06:35:08Z end=2026-12-13T06:35:24Z exit=0 action=pass proof=localgate-20261213T063524Z-p4041547 containers_after=0 rundir_delta=0
+iter attempt=18 streak=18 GREEN start=2026-12-13T06:35:24Z end=2026-12-13T06:35:41Z exit=0 action=pass proof=localgate-20261213T063540Z-p4047328 containers_after=0 rundir_delta=0
+iter attempt=19 streak=19 GREEN start=2026-12-13T06:35:41Z end=2026-12-13T06:35:57Z exit=0 action=pass proof=localgate-20261213T063557Z-p4053120 containers_after=0 rundir_delta=0
+iter attempt=20 streak=20 GREEN start=2026-12-13T06:35:57Z end=2026-12-13T06:36:13Z exit=0 action=pass proof=localgate-20261213T063613Z-p4058880 containers_after=0 rundir_delta=0
+bug5 loop done attempts=20 final_streak=20 2026-12-13T06:36:14Z
