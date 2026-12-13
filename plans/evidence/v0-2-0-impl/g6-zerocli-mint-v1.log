@@ -1,0 +1,78 @@
+# G6 mint-inside-bind correction — evidence v1 (owner bind+closure pending)
+
+Supersedes the credential-acquisition half of
+g6-zerocli-split-v2.log (owner pastes tokens) and
+g6-zerocli-single-token-v1.log (single-token design). Owner
+rule restated: owner never runs CLI commands or pastes secrets;
+automation mints internally via Taskfile-invoked verb.
+
+## Verified basis (read-only --help probes this session)
+- flyctl v0.5.32 `fly tokens create org`: org-manage token,
+  printed WITH "FlyV1 " prefix (prefix+space are part of the
+  credential), --expiry default 20y.
+- `fly tokens create sprites`: bare token on stdout (caveats on
+  stderr), --name-prefix/--max-sprites/--expiry narrowing,
+  minted from Fly login, valid until revoked or expiry (<=1y).
+- `fly sprite` is built into flyctl (Fly login default;
+  SPRITE_TOKEN alternative). No `sprite login` subcommand.
+
+## Implementation (local commits, unpushed)
+- dev fly-bind v3: prompts ONLY org slug (flag --org or line
+  prompt). Mints both tokens by subprocess under owner's
+  existing flyctl login:
+    fly tokens create org --org <slug> --name miniapp-studio-g6
+      --expiry 720h
+    fly tokens create sprites --org <slug>
+      --name miniapp-studio-g6-smoke --name-prefix smoke-
+      --max-sprites 5 --expiry 720h
+  Stdout captured in memory only; last-line extraction
+  preserves the FlyV1 internal space; validation: org token =
+  "FlyV1 <single-token>" or bare single token; sprites token =
+  single bare token. Stderr scrubbed of token-shaped substrings
+  (FlyV1 \S+ | fm2_\S+ | fo1_\S+) before any error surfaces.
+  Mint-both-before-write: any failure writes NOTHING (orphaned
+  server-side mint named loudly for revocation). Writes are
+  0600 O_EXCL; --force rotates (unlink inside verb after
+  successful mints; pre-check refuses before minting when
+  files exist and !force). Identity JSON: org/bound_at/both
+  basenames, zero secret values. Confirmations print paths +
+  char counts only.
+- Taskfile.dev: dev:fly-bind passes --org {{.FLY_ORG}} (empty =
+  prompt) + {{if .FORCE}}--force{{end}} + --expiry 720h.
+  Owner rotation = `task dev:fly-bind FORCE=1` — no rm, no CLI.
+- fly-proofs unchanged (loads both bind files per leg).
+
+## Tests (executed proof)
+- TestDevFlyBindMintsBothTokens: fake exec seam asserts exact
+  mint args (org/name/expiry; sprites name-prefix smoke-,
+  max-sprites 5, expiry 720h), FlyV1 prefix preserved in file,
+  both modes 0600, identity leak-free, captured stdout contains
+  NEITHER token substring.
+- TestDevFlyBindRefusesBeforeMintAndForceRotates: existing file
+  -> refusal with ZERO mint calls; --force rotates contents.
+- TestDevFlyBindSecondMintFailureWritesNothing: second mint
+  fails with token-shaped stderr -> error+stdout contain no
+  leaked substring; neither token file nor identity exists.
+- Existing smoke/gate-order tests still PASS.
+
+## Gates
+- go vet ./cmd/studio clean; cmd/studio tests PASS.
+- DRILL-FIXTURE PASS 12/12 (preflight still exit2 naming
+  dev:fly-bind); hosted:audit EXIT 0 (12 PASS);
+  tally-test PASS (all fixtures + measured cgroup guard).
+- framework:check: first attempt FAILED local gate 259/1
+  solely on pre-existing TestDevTestConcurrentRunsIsolated
+  flake (localgate-20261213T052902Z-p3831568; same signature
+  documented at bug2 closeout, root untouched by this change).
+  Rerun EXIT 0 retained g6-zerocli-mint-frameworkcheck-v1.log:
+  manifest OK, kernel 212/54/7, sdk 29/0/0, runtime 63/262/6,
+  t1 217/22/0, P7 260/0/3 @ localgate-20261213T053606Z-p3859401
+  (+1 fly-bind test vs 259 baseline). Scan 0. Inventory empty.
+
+## Owner interaction (complete remaining list)
+1. task dev:fly-bind FORCE=1   (org slug prompt only; mints
+   both tokens internally via existing flyctl login — nothing
+   to paste, nothing to run manually)
+2. task g6:acceptance-closure  (picker x2, confirms, sprite
+   phrase once)
+Agent never sees/pastes/handles token values in either step.
