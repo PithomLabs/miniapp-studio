@@ -43,7 +43,9 @@ DRILL_ID=""
 FAILURES=0
 delete_drill() {
   [ -n "$DRILL_ID" ] || return 0
-  printf 'y\n' | "$NEON_CLI" branches delete "$DRILL_ID" --project-id "$PROJECT_ID" -o json >/dev/null 2>&1 || true
+  # v9.9.3 delete is non-interactive (no --force/--yes exists):
+  # direct delete-by-id + list-verify below is the contract.
+  "$NEON_CLI" branches delete "$DRILL_ID" --project-id "$PROJECT_ID" -o json >>"$DRILL_LOG" 2>&1 || true
   if "$NEON_CLI" branches list --project-id "$PROJECT_ID" -o json 2>/dev/null | grep -q "$DRILL_ID"; then
     echo "restore-drill: WARNING drill branch $DRILL_ID still present (delete manually: neon branches delete $DRILL_ID --project-id $PROJECT_ID)" | tee -a "${DRILL_LOG:-/dev/null}"
     return 1
@@ -128,7 +130,7 @@ DRILL_NAME="drill-restore-$TS"
 EXPIRES="$(date -u -d '+2 hours' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
 PARENT="${DRILL_PARENT:-$SRC_BRANCH_ID}"
 echo "restore-drill: creating $DRILL_NAME from parent $PARENT (no-secrets, expires $EXPIRES)" | tee -a "$DRILL_LOG"
-CREATE_OUT="$("$NEON_CLI" branches create "$DRILL_NAME" --project-id "$SRC_PROJECT_ID" --parent "$PARENT" --no-secrets --expires-at "$EXPIRES" -o json 2>&1)"
+CREATE_OUT="$("$NEON_CLI" branches create --name "$DRILL_NAME" --project-id "$SRC_PROJECT_ID" --parent "$PARENT" --no-secrets --expires-at "$EXPIRES" -o json 2>&1)"
 create_code=$?
 printf '%s\n' "$CREATE_OUT" >>"$DRILL_LOG"
 if [ "$create_code" -ne 0 ]; then

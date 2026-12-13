@@ -82,6 +82,7 @@ chk() { if eval "$2"; then echo "DRILL-FIXTURE ok: $1"; else echo "DRILL-FIXTURE
 "$ROOT/scripts/g6/restore-drill.sh" >"$STUB/happy.out" 2>&1; code=$?
 chk "happy path exits 0" "[ $code -eq 0 ]"
 chk "create used --no-secrets" "grep -q -- '--no-secrets' $STUB_STATE/calls.log"
+chk "create used --name flag form" "grep -q -- '--name drill-restore-' $STUB_STATE/calls.log"
 chk "create used --expires-at" "grep -q -- '--expires-at' $STUB_STATE/calls.log"
 chk "delete called with drill id" "grep -q 'branches delete drill-999' $STUB_STATE/calls.log"
 chk "no fake secret in transcripts" "! grep -rq 'FAKEPW-DRILL' $STUB/ev"
