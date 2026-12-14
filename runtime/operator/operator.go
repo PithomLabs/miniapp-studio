@@ -50,6 +50,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
+	"github.com/PithomLabs/miniapp-studio/admit"
 	"github.com/PithomLabs/miniapp-studio/kernel/audit"
 	"github.com/PithomLabs/miniapp-studio/kernel/authz"
 	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
@@ -67,6 +68,11 @@ type Operator struct {
 	t1    *tdurable.PGStore
 	t1rt  *tdurable.Runtime
 	river *river.Client[pgx.Tx]
+	// releaseLock and devStudioRoot are the authenticated framework identity
+	// modes used by admission (ContractCheck). Trusted operator configuration,
+	// never Miniapp manifest fields.
+	releaseLock   admit.ModulesLock
+	devStudioRoot string
 }
 
 // Config builds an Operator. Pool reaches the Miniapp database;
@@ -77,6 +83,13 @@ type Operator struct {
 type Config struct {
 	Pool *pgxpool.Pool
 	Auth authz.Policy
+	// ReleaseLock is the operator-supplied framework release anchor
+	// (default mode). Exactly one of ReleaseLock or DevStudioRoot is required.
+	ReleaseLock admit.ModulesLock
+	// DevStudioRoot opts into local development provenance against an explicit
+	// Studio checkout. It is UNRELEASED development identity, never official
+	// release verification.
+	DevStudioRoot string
 }
 
 // stubWorker satisfies River's kind validation on the
@@ -98,6 +111,9 @@ func New(ctx context.Context, cfg Config) (*Operator, error) {
 	}
 	if cfg.Auth == nil {
 		return nil, fmt.Errorf("operator: role policy required (explicit DenyAll if unconfigured)")
+	}
+	if (strings.TrimSpace(cfg.DevStudioRoot) == "") == (len(cfg.ReleaseLock.Modules) == 0) {
+		return nil, fmt.Errorf("operator: exactly one framework identity mode required: release lock (default) or explicit DevStudioRoot")
 	}
 	workers := river.NewWorkers()
 	river.AddWorker(workers, stubWorker[t1river.ResumeArgs]{})
@@ -132,7 +148,8 @@ func New(ctx context.Context, cfg Config) (*Operator, error) {
 		return nil, fmt.Errorf("operator: t1 runtime: %w", err)
 	}
 	return &Operator{pool: cfg.Pool, auth: cfg.Auth, ks: ks,
-		t1: t1store, t1rt: t1rt, river: client}, nil
+		t1: t1store, t1rt: t1rt, river: client,
+		releaseLock: cfg.ReleaseLock, devStudioRoot: cfg.DevStudioRoot}, nil
 }
 
 // Close releases operator-owned handles (not the pool/client).

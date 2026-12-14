@@ -1,0 +1,1 @@
+{"id":"fail-inside-root-t1-provenance","owner":"t","workflows":[{"id":"flow","class":"D","substrate":"pgnative","database":"neon","files":["*.go"],"crash_tests":["crash_test.go"],"role":"2b","target":"machine"}],"allow_modules":["github.com/PithomLabs/miniapp-studio"]}

@@ -40,7 +40,13 @@ func TestCoverageTransportProbe(t *testing.T) {
 // seal's domain: an unmatched raw-stores construction fails via
 // coverage (no seal finding — unscanned, not clean).
 func TestCoverageKernelProbe(t *testing.T) {
-	fs := checkFixture(t, "fail-coverage-kernel")
+	// The fixture's Kernel module is the real local checkout, so pin this
+	// repository as the framework root: composition is genuine and the only
+	// expected finding stays the coverage one.
+	fs, err := checkFixtureEx(t, "fail-coverage-kernel", CheckOptions{FrameworkRoot: ".."})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(fs) != 1 || fs[0].Rule != "coverage/uncovered" {
 		t.Fatalf("findings: %v", fs)
 	}
@@ -123,7 +129,13 @@ func TestCoverageNoWorkflowsProbe(t *testing.T) {
 // workflow (per-check class scoping applies within) — multi-class
 // workspaces with complete globs stay clean, no false positives.
 func TestCoverageMulticlassPass(t *testing.T) {
-	if fs := checkFixture(t, "pass-coverage-multiclass"); len(fs) != 0 {
+	fs, err := checkFixtureEx(t, "pass-coverage-multiclass", CheckOptions{
+		FrameworkRoot: filepath.Join("testdata", "pass-coverage-multiclass", ".stubs"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 0 {
 		t.Fatalf("findings: %v", fs)
 	}
 }

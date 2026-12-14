@@ -21,6 +21,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/PithomLabs/miniapp-studio/admit"
 	"github.com/PithomLabs/miniapp-studio/kernel/authz"
 	"github.com/PithomLabs/miniapp-studio/kernel/journal"
 	"github.com/PithomLabs/miniapp-studio/runtime/operator"
@@ -34,12 +35,14 @@ func run(args []string) int {
 	dsn := fs.String("dsn", os.Getenv("STUDIO_OP_DSN"), "Miniapp database DSN")
 	authPath := fs.String("auth", os.Getenv("STUDIO_OP_AUTH"), "operator grants JSON path")
 	actor := fs.String("actor", "", "operator actor (required)")
+	devRoot := fs.String("dev-studio-root", os.Getenv("MINIAPP_STUDIO_DIR"), "explicit local development Studio checkout (UNRELEASED; mutually exclusive with -release-lock)")
+	releaseLockPath := fs.String("release-lock", os.Getenv("MINIAPP_RELEASE_LOCK"), "operator release lock JSON (default release mode)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	rest := fs.Args()
 	if len(rest) == 0 || *actor == "" || *dsn == "" || *authPath == "" {
-		fmt.Fprintln(os.Stderr, "usage: studio-op -dsn DSN -auth GRANTS.json -actor NAME <verb> [flags]")
+		fmt.Fprintln(os.Stderr, "usage: studio-op -dsn DSN -auth GRANTS.json -actor NAME [-release-lock LOCK.json | -dev-studio-root DIR] <verb> [flags]")
 		fmt.Fprintln(os.Stderr, "verbs: explain list-held resolve redrive cancel contract-check contract-diff")
 		return 2
 	}
@@ -61,7 +64,18 @@ func run(args []string) int {
 		return fail("cannot reach database (check DSN)")
 	}
 	defer pool.Close()
-	op, err := operator.New(ctx, operator.Config{Pool: pool, Auth: authz.NewStaticPolicy(grants)})
+	var releaseLock admit.ModulesLock
+	if *releaseLockPath != "" {
+		raw, err := os.ReadFile(*releaseLockPath)
+		if err != nil {
+			return fail("release lock: %v", err)
+		}
+		if err := json.Unmarshal(raw, &releaseLock); err != nil {
+			return fail("release lock parse: %v", err)
+		}
+	}
+	op, err := operator.New(ctx, operator.Config{Pool: pool, Auth: authz.NewStaticPolicy(grants),
+		ReleaseLock: releaseLock, DevStudioRoot: *devRoot})
 	if err != nil {
 		return fail("cannot open operator stores (check DSN)")
 	}

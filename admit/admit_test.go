@@ -12,15 +12,11 @@ import (
 
 func checkFixture(t *testing.T, name string) []Finding {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("testdata", name, "miniapp.json"))
+	fs, err := checkFixtureEx(t, name, CheckOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	findings, err := Check(raw, filepath.Join("testdata", name))
-	if err != nil {
-		t.Fatalf("%s: check error: %v", name, err)
-	}
-	return findings
+	return fs
 }
 
 func rules(fs []Finding) map[string]int {
@@ -310,6 +306,201 @@ func TestAdmitTransitive(t *testing.T) {
 	if !strings.Contains(fs[0].Message, "fixture.local/helper") ||
 		!strings.Contains(fs[0].Message, "fixture.local/evilstore") {
 		t.Fatalf("finding names no edge: %v", fs[0])
+	}
+}
+
+// TestT1KernelCompositionAllowed pins A-10: a T1 framework package
+// composing with the Kernel (t1/durable imports kernel/receipts) is
+// authorized framework wiring, exactly like the existing
+// Kernel→Kernel exemption. The fixture encodes the edge in a real
+// go list graph, not a mocked path helper.
+func TestT1KernelCompositionAllowed(t *testing.T) {
+	fs, err := checkFixtureEx(t, "pass-t1-kernel-composition", CheckOptions{
+		FrameworkRoot: filepath.Join("testdata", "pass-t1-kernel-composition", ".stubs"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 0 {
+		t.Fatalf("findings: %v", fs)
+	}
+}
+
+// TestFakeT1ProvenanceDenied pins F-1: a module that merely CLAIMS the T1
+// module path through a local replace must not receive the framework
+// composition exemption. The pinned framework root is .trusted; the fake T1
+// module resolves under .stubs.
+func TestFakeT1ProvenanceDenied(t *testing.T) {
+	fs, err := checkFixtureEx(t, "fail-fake-t1-provenance", CheckOptions{
+		FrameworkRoot: filepath.Join("testdata", "fail-fake-t1-provenance", ".trusted"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].Rule != "modules/transitive" {
+		t.Fatalf("impersonated T1 admitted: %v", fs)
+	}
+	if !strings.Contains(fs[0].Message, "t1/raw") || !strings.Contains(fs[0].Message, "kernel/pgstore") {
+		t.Fatalf("finding names no edge: %v", fs[0])
+	}
+}
+
+// TestCompositionRequiresFrameworkRoot pins fail-closed: without a pinned
+// framework root, no composition exemption is granted even for a genuine T1
+// shape.
+func TestCompositionRequiresFrameworkRoot(t *testing.T) {
+	// Bypass the fixture helper's .stubs default: this test is exactly about
+	// an admission call with no identity configured.
+	dir := filepath.Join("testdata", "pass-t1-kernel-composition")
+	raw, err := os.ReadFile(filepath.Join(dir, "miniapp.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := CheckEx(raw, dir, CheckOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) == 0 {
+		t.Fatal("empty FrameworkRoot granted the composition exemption")
+	}
+}
+
+// TestManifestDenyOverridesComposition pins F-4: an explicit DenyImports entry
+// wins over the framework composition exemption.
+func TestManifestDenyOverridesComposition(t *testing.T) {
+	fs, err := checkFixtureEx(t, "fail-manifest-deny-t1-composition", CheckOptions{
+		FrameworkRoot: filepath.Join("testdata", "fail-manifest-deny-t1-composition", ".stubs"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].Rule != "modules/transitive" {
+		t.Fatalf("manifest deny was overridden by composition: %v", fs)
+	}
+}
+
+// TestThirdPartyKernelEdgeStillDenied is the negative control for
+// A-10: the composition exemption covers framework modules only.
+func TestThirdPartyKernelEdgeStillDenied(t *testing.T) {
+	fs := checkFixture(t, "fail-thirdparty-kernel-edge")
+	if len(fs) != 1 || fs[0].Rule != "modules/transitive" {
+		t.Fatalf("findings: %v", fs)
+	}
+	if !strings.Contains(fs[0].Message, "fixture.local/evilmod") ||
+		!strings.Contains(fs[0].Message, "kernel/receipts") {
+		t.Fatalf("finding names no edge: %v", fs[0])
+	}
+}
+
+// TestInsideRootT1ImpersonationDenied pins F-1R: a fake T1 module placed
+// INSIDE the pinned root but not at the canonical <root>/t1 directory must not
+// receive framework privileges. Ancestor membership is not ownership.
+func TestInsideRootT1ImpersonationDenied(t *testing.T) {
+	fs, err := checkFixtureEx(t, "fail-inside-root-t1-provenance", CheckOptions{
+		FrameworkRoot: filepath.Join("testdata", "fail-inside-root-t1-provenance", "trusted"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].Rule != "modules/transitive" {
+		t.Fatalf("inside-root impersonator admitted: %v", fs)
+	}
+	if !strings.Contains(fs[0].Message, "t1/durable") || !strings.Contains(fs[0].Message, "kernel/receipts") {
+		t.Fatalf("finding names no edge: %v", fs[0])
+	}
+}
+
+// TestWorkspaceDivergenceDenied pins F-GW: admission must resolve the same
+// workspace configuration the build uses. A go.work that redirects T1 to a
+// fake module (while go.mod points at the genuine one) is rejected.
+func TestWorkspaceDivergenceDenied(t *testing.T) {
+	fs, err := checkFixtureEx(t, "fail-workspace-divergence", CheckOptions{
+		FrameworkRoot: filepath.Join("testdata", "fail-workspace-divergence", "trusted"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	denied := false
+	for _, f := range fs {
+		if f.Rule == "modules/transitive" && strings.Contains(f.Message, "kernel/pgstore") {
+			denied = true
+		}
+	}
+	if !denied {
+		t.Fatalf("workspace divergence admitted: %v", fs)
+	}
+}
+
+// TestTransitiveCompositionMatrix pins both sides of the classifier:
+// genuinely framework-owned modules may use their pinned Kernel edges;
+// impersonators (path claims, replaces, symlinks, lookalikes), out-of-matrix
+// edges, third-party edges and denied non-Kernel imports stay forbidden.
+func TestTransitiveCompositionMatrix(t *testing.T) {
+	const mainMod = "fixture.local/main"
+	root := t.TempDir()
+	inside := filepath.Join(root, "t1")
+	kernelDir := filepath.Join(root, "kernel")
+	runtimeDir := filepath.Join(root, "runtime")
+	nestedT1 := filepath.Join(root, "writable", "fake-t1")
+	nestedKernel := filepath.Join(root, "writable", "fake-kernel")
+	outside := t.TempDir()
+	for _, d := range []string{inside, kernelDir, runtimeDir, nestedT1, nestedKernel} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(root, "link-t1")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	m := Manifest{DenyImports: []string{"evil.example/store"}}
+	mod := func(path, dir string) *listModule { return &listModule{Path: path, Dir: dir} }
+	cases := []struct {
+		name string
+		pkg  depPackage
+		want int
+	}{
+		{"kernel to kernel", depPackage{ImportPath: kernelModule + "/minirun",
+			Module: mod(kernelModule, kernelDir), Imports: []string{kernelModule + "/journal"}}, 0},
+		{"runtime to root helper", depPackage{ImportPath: frameworkModule + "/runtime/execa",
+			Module: mod(frameworkModule+"/runtime", runtimeDir), Imports: []string{frameworkModule + "/pgutil"}}, 0},
+		{"root internal composition", depPackage{ImportPath: frameworkModule + "/dbenv",
+			Module: mod(frameworkModule, root), Imports: []string{frameworkModule + "/migratedb"}}, 0},
+		{"root module path outside root", depPackage{ImportPath: frameworkModule + "/dbenv",
+			Module: mod(frameworkModule, nestedT1), Imports: []string{frameworkModule + "/migratedb"}}, 1},
+		{"genuine t1 to kernel", depPackage{ImportPath: t1Module + "/durable",
+			Module: mod(t1Module, inside), Imports: []string{kernelModule + "/receipts"}}, 0},
+		{"river to idempotency", depPackage{ImportPath: t1Module + "/river",
+			Module: mod(t1Module, inside), Imports: []string{kernelModule + "/idempotency"}}, 0},
+		{"t1 module path outside root", depPackage{ImportPath: t1Module + "/raw",
+			Module: mod(t1Module, outside), Imports: []string{kernelModule + "/receipts"}}, 1},
+		{"t1 nested inside root non-canonical", depPackage{ImportPath: t1Module + "/raw",
+			Module: mod(t1Module, nestedT1), Imports: []string{kernelModule + "/receipts"}}, 1},
+		{"kernel nested inside root non-canonical", depPackage{ImportPath: kernelModule + "/raw",
+			Module: mod(kernelModule, nestedKernel), Imports: []string{kernelModule + "/receipts"}}, 1},
+		{"t1 replace outside root", depPackage{ImportPath: t1Module + "/raw",
+			Module:  &listModule{Path: t1Module, Dir: inside, Replace: &listModule{Path: t1Module, Dir: outside}},
+			Imports: []string{kernelModule + "/receipts"}}, 1},
+		{"t1 symlink escapes root", depPackage{ImportPath: t1Module + "/raw",
+			Module: mod(t1Module, link), Imports: []string{kernelModule + "/receipts"}}, 1},
+		{"lookalike t1evil", depPackage{ImportPath: t1Module + "evil/raw",
+			Module: mod(t1Module+"evil", inside), Imports: []string{kernelModule + "/receipts"}}, 1},
+		{"t1 to pgstore outside matrix", depPackage{ImportPath: t1Module + "/durable",
+			Module: mod(t1Module, inside), Imports: []string{kernelModule + "/pgstore"}}, 1},
+		{"third party to kernel", depPackage{ImportPath: "third.party/lib",
+			Module: mod("third.party", filepath.Join(root, "third")), Imports: []string{kernelModule + "/receipts"}}, 1},
+		{"t1 to denied third party", depPackage{ImportPath: t1Module + "/x",
+			Module: mod(t1Module, inside), Imports: []string{"evil.example/store"}}, 1},
+		{"kernel to denied third party", depPackage{ImportPath: kernelModule + "/x",
+			Module: mod(kernelModule, kernelDir), Imports: []string{"evil.example/store"}}, 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fs := checkTransitive(m, mainMod, provenance{root: root}, []depPackage{c.pkg})
+			if len(fs) != c.want {
+				t.Fatalf("findings = %v, want %d", fs, c.want)
+			}
+		})
 	}
 }
 
@@ -649,7 +840,12 @@ func TestAdmitKernelSeal(t *testing.T) {
 // TestAdmitRawStores pins the constructor seal: minirun.MemoryStores
 // in handler files fails (handlers receive Bundle-backed contexts).
 func TestAdmitRawStores(t *testing.T) {
-	fs := checkFixture(t, "fail-raw-stores")
+	// The fixture composes the real Kernel module, so pin this repository
+	// as the framework root for provenance.
+	fs, err := checkFixtureEx(t, "fail-raw-stores", CheckOptions{FrameworkRoot: ".."})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(fs) != 1 || fs[0].Rule != "seal/raw-stores" {
 		t.Fatalf("findings: %v", fs)
 	}
@@ -660,7 +856,13 @@ func TestAdmitRawStores(t *testing.T) {
 func TestAdmitMinirunUse(t *testing.T) {
 	t.Setenv("GOPROXY", "off")
 	t.Setenv("GOTOOLCHAIN", "local")
-	if fs := checkFixture(t, "pass-minirun-use"); len(fs) != 0 {
+	// The fixture composes the real Kernel module, so pin this repository
+	// as the framework root for provenance.
+	fs, err := checkFixtureEx(t, "pass-minirun-use", CheckOptions{FrameworkRoot: ".."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 0 {
 		t.Fatalf("findings: %v", fs)
 	}
 }
@@ -787,15 +989,30 @@ func specRawWithOp(t *testing.T, id, class string) []byte {
 
 func checkFixtureEx(t *testing.T, name string, o CheckOptions) ([]Finding, error) {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("testdata", name, "miniapp.json"))
+	dir := filepath.Join("testdata", name)
+	if o.FrameworkRoot == "" {
+		// Fixtures simulate framework modules under their own .stubs tree;
+		// that directory is the fixture's trusted root unless a test pins
+		// something else explicitly.
+		if stubs := filepath.Join(dir, ".stubs"); dirExists(stubs) {
+			o.FrameworkRoot = stubs
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "miniapp.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	fs, err := CheckEx(raw, filepath.Join("testdata", name), o)
+	fs, err := CheckEx(raw, dir, o)
 	if err != nil {
 		return nil, err
 	}
 	return fs, nil
+}
+
+// dirExists reports a readable directory.
+func dirExists(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && info.IsDir()
 }
 
 // TestClassBindPass pins the Row 25 cross-check's accept path: spec
@@ -804,7 +1021,7 @@ func checkFixtureEx(t *testing.T, name string, o CheckOptions) ([]Finding, error
 // env cause, like the other baseline-7 reds).
 func TestClassBindPass(t *testing.T) {
 	fs, err := checkFixtureEx(t, "pass-classbind-b",
-		CheckOptions{SpecRaw: specRawWithOp(t, "purchasing.order.match", "B")})
+		CheckOptions{FrameworkRoot: "..", SpecRaw: specRawWithOp(t, "purchasing.order.match", "B")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -824,7 +1041,7 @@ func TestClassBindBNoRunner(t *testing.T) {
 		t.Fatal(err)
 	}
 	fs, err := CheckEx(raw, filepath.Join("testdata", "fail-classbind-b-no-runner"),
-		CheckOptions{SpecRaw: specRawWithOp(t, "purchasing.order.match", "B")})
+		CheckOptions{FrameworkRoot: "..", SpecRaw: specRawWithOp(t, "purchasing.order.match", "B")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -905,7 +1122,8 @@ func TestClassBindDualDBOSDurable(t *testing.T) {
 		t.Fatal(err)
 	}
 	fs, err := CheckEx(raw, filepath.Join("testdata", "fail-classbind-d-dbos-mixed"),
-		CheckOptions{SpecRaw: specRawWithOp(t, "billing.invoice.remind", "D")})
+		CheckOptions{FrameworkRoot: filepath.Join("testdata", "fail-classbind-d-dbos-mixed", ".stubs"),
+			SpecRaw: specRawWithOp(t, "billing.invoice.remind", "D")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -922,7 +1140,7 @@ func TestClassBindBWithDurable(t *testing.T) {
 		t.Fatal(err)
 	}
 	fs, err := CheckEx(raw, filepath.Join("testdata", "fail-classbind-b-with-durable"),
-		CheckOptions{SpecRaw: specRawWithOp(t, "purchasing.order.match", "B")})
+		CheckOptions{FrameworkRoot: "..", SpecRaw: specRawWithOp(t, "purchasing.order.match", "B")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -941,7 +1159,7 @@ func TestClassBindAWithRunner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fs, err := checkFixtureEx(t, "fail-classbind-a-with-runner", CheckOptions{SpecRaw: raw})
+	fs, err := checkFixtureEx(t, "fail-classbind-a-with-runner", CheckOptions{FrameworkRoot: "..", SpecRaw: raw})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -955,7 +1173,7 @@ func TestClassBindAWithRunner(t *testing.T) {
 // for the same operation id — the legs disagree.
 func TestClassBindSpecMismatch(t *testing.T) {
 	fs, err := checkFixtureEx(t, "pass-classbind-b",
-		CheckOptions{SpecRaw: specRawWithOp(t, "purchasing.order.match", "C")})
+		CheckOptions{FrameworkRoot: "..", SpecRaw: specRawWithOp(t, "purchasing.order.match", "C")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -981,7 +1199,13 @@ func TestClassBindSpecUnregistered(t *testing.T) {
 // the spec↔manifest leg does not run (the manifest↔source leg in
 // checkRunnerUsage always runs since TB6/R18).
 func TestClassBindSkippedWithoutSpec(t *testing.T) {
-	if fs := checkFixture(t, "pass-classbind-b"); len(fs) != 0 {
+	// The fixture composes the real Kernel module, so pin this repository
+	// as the framework root for provenance.
+	fs, err := checkFixtureEx(t, "pass-classbind-b", CheckOptions{FrameworkRoot: ".."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 0 {
 		t.Fatalf("findings: %v", fs)
 	}
 }
@@ -1205,5 +1429,23 @@ func TestIdentityVerbSites(t *testing.T) {
 				t.Fatalf("findings = %d, want %d", len(got), tc.want)
 			}
 		})
+	}
+}
+
+// TestFakeKernelOnlyGraphDenied pins F-2: a Kernel-only graph gets no free
+// pass. A fake module claiming the canonical Kernel path is denied the
+// Kernel→Kernel exemption.
+func TestFakeKernelOnlyGraphDenied(t *testing.T) {
+	fs, err := checkFixtureEx(t, "fail-fake-kernel-only", CheckOptions{
+		FrameworkRoot: filepath.Join("testdata", "fail-fake-kernel-only", "trusted"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].Rule != "modules/transitive" {
+		t.Fatalf("fake kernel-only graph admitted: %v", fs)
+	}
+	if !strings.Contains(fs[0].Message, "kernel/minirun") || !strings.Contains(fs[0].Message, "kernel/receipts") {
+		t.Fatalf("finding names no edge: %v", fs[0])
 	}
 }

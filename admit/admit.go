@@ -193,6 +193,17 @@ func importDeniedByBoundary(p string, denyImports []string) bool {
 	return false
 }
 
+// matchesDenyImports reports whether p matches an EXPLICIT manifest denial
+// (substring semantics, preserving the documented manifest contract).
+func matchesDenyImports(p string, denyImports []string) bool {
+	for _, d := range denyImports {
+		if d != "" && strings.Contains(p, d) {
+			return true
+		}
+	}
+	return false
+}
+
 // allowPrefix marks a justified escape hatch. The comment must sit
 // on the flagged line with non-empty reason text after the prefix.
 const allowPrefix = "admit:allow"
@@ -230,6 +241,15 @@ type CheckOptions struct {
 	// the check (existing callers unaffected); set, the spec must
 	// validate or the check itself errors (blocking).
 	SpecRaw []byte
+	// FrameworkRoot is an EXPLICIT local development checkout. Supplying it
+	// opts into UNRELEASED development provenance (canonical module
+	// directories under this root); it is never production identity.
+	FrameworkRoot string
+	// ReleaseLock is the operator-supplied release anchor used when
+	// FrameworkRoot is empty: the expected framework module identities. The
+	// shipped modules.lock inside the authenticated root module supplies the
+	// nested identities and this lock supplies the independent root checksum.
+	ReleaseLock ModulesLock
 }
 
 // CheckEx is Check plus identity cross-check and M14 crash proof.
@@ -284,7 +304,9 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 		out = append(out, *bad)
 	} else {
 		out = append(out, checkModules(m, mainMod, pkgs)...)
-		out = append(out, checkTransitive(m, mainMod, pkgs)...)
+		prov, pf := provenanceFor(pkgs, o)
+		out = append(out, pf...)
+		out = append(out, checkTransitive(m, mainMod, prov, pkgs)...)
 	}
 	out = append(out, checkKernel(m, srcDir, files)...)
 	if len(o.SpecRaw) != 0 {
@@ -1211,7 +1233,7 @@ func loadDepClosure(srcDir string) ([]depPackage, *Finding) {
 		Message: "cannot verify transitive imports", Fix: "ensure go is installed with a complete go.mod"}
 	cmd := exec.Command("go", "list", "-deps", "-e", "-json", "./...")
 	cmd.Dir = srcDir
-	cmd.Env = append(os.Environ(), "GOWORK=off")
+	cmd.Env = os.Environ()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -1249,7 +1271,10 @@ func checkModules(m Manifest, mainMod string, pkgs []depPackage) []Finding {
 			continue
 		}
 		mod := p.Module.Path
-		if p.Module.Main || (mainMod != "" && mod == mainMod) {
+		// Workspace modules all report Main=true; skip only the Miniapp's
+		// own module so other workspace members stay subject to the
+		// allowlist (fail closed when the module path is unreadable).
+		if mainMod != "" && mod == mainMod {
 			continue // main module always passes
 		}
 		if seen[mod] {
@@ -1282,7 +1307,7 @@ type depPackage struct {
 // package in the shared `go list -deps` closure is inspected; a
 // denied edge is a finding naming importer → import. Unresolvable
 // imports are modules/unverified (fail closed).
-func checkTransitive(m Manifest, mainMod string, pkgs []depPackage) []Finding {
+func checkTransitive(m Manifest, mainMod string, prov provenance, pkgs []depPackage) []Finding {
 	var out []Finding
 	for _, p := range pkgs {
 		if p.Error != nil {
@@ -1316,18 +1341,35 @@ func checkTransitive(m Manifest, mainMod string, pkgs []depPackage) []Finding {
 				Fix:     "ensure go is installed with a complete go.mod"})
 			continue
 		}
-		if p.Module.Main || (mainMod != "" && p.Module.Path == mainMod) {
+		// In workspace mode every module listed by `use` reports
+		// Main=true, so Main alone would exempt attacker-added
+		// workspace modules. Only the Miniapp's own module is
+		// skipped; other workspace modules are inspected like any
+		// dependency. An unreadable module path skips nothing
+		// (fail closed).
+		if mainMod != "" && p.Module.Path == mainMod {
 			continue // main-module files are checkImports' job
 		}
 		for _, imp := range p.Imports {
-			if !importDeniedByBoundary(imp, m.DenyImports) && !kernelImportDenied(imp) {
+			boundaryDenied := importDeniedByBoundary(imp, m.DenyImports)
+			if !boundaryDenied && !kernelImportDenied(imp) {
 				continue
 			}
-			// Intra-kernel edges (minirun→journal) are authorized
-			// framework composition, not a Miniapp bypass — the
-			// kernel seal governs HANDLER files, not the
-			// framework's own wiring.
-			if isKernelPath(p.ImportPath) && isKernelPath(imp) {
+			// An EXPLICIT application prohibition always wins over a
+			// framework composition exemption (F-4): the manifest is
+			// the operator's stated policy. Studio's own boundary
+			// classification is not a manifest deny.
+			if matchesDenyImports(imp, m.DenyImports) {
+				out = append(out, Finding{File: "go.mod", Rule: "modules/transitive",
+					Message: fmt.Sprintf("dependency package %s imports denied %q", p.ImportPath, imp),
+					Fix:     "drop the dependency or remove its denied import"})
+				continue
+			}
+			// Framework composition is authorized wiring only when the
+			// importer's owning module is verifiably framework-owned
+			// (module provenance under the pinned root) and the exact
+			// edge belongs to the pinned composition policy.
+			if frameworkComposition(p, imp, prov) {
 				continue
 			}
 			out = append(out, Finding{File: "go.mod", Rule: "modules/transitive",
@@ -1390,6 +1432,233 @@ func isKernelPath(p string) bool {
 // as miniapp-studio/t1evil do not match.
 func isT1Path(p string) bool {
 	return p == t1Module || strings.HasPrefix(p, t1Module+"/")
+}
+
+// t1KernelComposition is the pinned matrix of legitimate T1→Kernel edges,
+// derived from the framework's non-test source: t1/durable needs audit,
+// idempotency and receipts; t1/river needs idempotency. Anything else (for
+// example t1→kernel/pgstore) is denied even for a genuine T1 module.
+var t1KernelComposition = map[string]map[string]bool{
+	t1Module + "/durable": {
+		kernelModule + "/audit":       true,
+		kernelModule + "/idempotency": true,
+		kernelModule + "/receipts":    true,
+	},
+	t1Module + "/river": {kernelModule + "/idempotency": true},
+}
+
+// frameworkModule is the Miniapp Studio root module path.
+const frameworkModule = "github.com/PithomLabs/miniapp-studio"
+
+// frameworkModuleDirs maps each framework module path to its canonical
+// directory relative to the framework root ("" = the root itself).
+var frameworkModuleDirs = map[string]string{
+	frameworkModule:              "",
+	frameworkModule + "/sdk":     "sdk",
+	frameworkModule + "/kernel":  "kernel",
+	frameworkModule + "/t1":      "t1",
+	frameworkModule + "/runtime": "runtime",
+}
+
+// frameworkModuleOf returns the longest framework module owning p ("" when p
+// is not a framework package).
+func frameworkModuleOf(p string) string {
+	best := ""
+	for mod := range frameworkModuleDirs {
+		if p == mod || strings.HasPrefix(p, mod+"/") {
+			if len(mod) > len(best) {
+				best = mod
+			}
+		}
+	}
+	return best
+}
+
+// frameworkComposition reports whether p→imp is verified framework-internal
+// wiring. The importer's owning module must BE its canonical framework module
+// directory under the operator-pinned root, the imported package must belong to
+// a framework module, and T1→Kernel edges must still match the pinned matrix. A
+// matching import path or a mere descendant of the root never counts.
+func frameworkComposition(p depPackage, imp string, prov provenance) bool {
+	if p.Module == nil || frameworkModuleOf(imp) == "" {
+		return false
+	}
+	importer := p.Module.Path
+	if !frameworkOwned(p, prov) {
+		return false
+	}
+	// T1 may reach the Kernel only along the pinned composition matrix.
+	if isT1Path(importer) && isKernelPath(imp) {
+		for prefix, allowed := range t1KernelComposition {
+			if p.ImportPath == prefix || strings.HasPrefix(p.ImportPath, prefix+"/") {
+				return allowed[imp]
+			}
+		}
+		return false
+	}
+	return true
+}
+
+// canonicalFrameworkDir returns the one canonical on-disk directory for a
+// framework module path under the resolved framework root.
+func canonicalFrameworkDir(modulePath, realRoot string) (string, bool) {
+	rel, ok := frameworkModuleDirs[modulePath]
+	if !ok {
+		return "", false
+	}
+	if rel == "" {
+		return realRoot, true
+	}
+	return filepath.Join(realRoot, rel), true
+}
+
+// frameworkOwned proves the package's owning module is THE canonical framework
+// module: its module path is exactly a framework module and its resolved
+// directory (following any replace and symlinks) equals
+// <resolved FrameworkRoot>/{kernel,t1}. Nested modules inside the root, path
+// claims through local replaces, symlink escapes, empty roots and unresolvable
+// paths all fail closed.
+// provenance is the authenticated framework identity for one admission run.
+// Exactly one mode is active: an explicit local development checkout
+// (root != "") or a pinned release lock (release non-empty). Ambiguity is
+// rejected before either is used.
+type provenance struct {
+	root    string
+	release releaseIdentity
+}
+
+// provenanceFor selects and authenticates the framework identity mode.
+func provenanceFor(pkgs []depPackage, o CheckOptions) (provenance, []Finding) {
+	fail := func(rule, msg, fix string) (provenance, []Finding) {
+		return provenance{}, []Finding{{File: "go.mod", Rule: rule, Message: msg, Fix: fix}}
+	}
+	if o.FrameworkRoot != "" && len(o.ReleaseLock.Modules) > 0 {
+		return fail("framework/identity", "both a development checkout and a release lock were supplied",
+			"use an explicit -dev-studio-root OR the release lock, never both")
+	}
+	if o.FrameworkRoot != "" {
+		return provenance{root: o.FrameworkRoot}, nil
+	}
+	// No framework module is reachable: no composition exemption exists and
+	// there is no framework identity to authenticate.
+	hasFramework := false
+	for _, p := range pkgs {
+		if p.Module != nil && frameworkModuleOf(p.Module.Path) != "" {
+			hasFramework = true
+			break
+		}
+	}
+	if !hasFramework {
+		return provenance{}, nil
+	}
+	if len(o.ReleaseLock.Modules) == 0 {
+		return fail("framework/identity", "release mode requires an operator release lock",
+			"supply the operator lock for the official Studio release, or opt into -dev-studio-root <dir>")
+	}
+	op, err := indexOperatorLock(o.ReleaseLock)
+	if err != nil {
+		return fail("framework/identity", err.Error(), "correct the operator release lock")
+	}
+	rootWant, ok := op[frameworkModule]
+	if !ok || rootWant.Sum == "" {
+		return fail("framework/identity", "the operator lock must pin the Studio root module checksum (independent anchor)",
+			"add the root module version and checksum to the operator lock")
+	}
+	// Resolve the graph's root module and authenticate it BEFORE reading any
+	// shipped lock: the operator anchor decides, never the application graph.
+	var rootMod *listModule
+	for _, p := range pkgs {
+		if p.Module == nil || p.Module.Path != frameworkModule {
+			continue
+		}
+		if rootMod == nil {
+			rootMod = p.Module
+			continue
+		}
+		if rootMod.Dir != p.Module.Dir || rootMod.Version != p.Module.Version || rootMod.Sum != p.Module.Sum {
+			return fail("framework/identity", "ambiguous Studio root module identity in the dependency graph",
+				"resolve the graph to exactly one root module")
+		}
+	}
+	switch {
+	case rootMod == nil:
+		return fail("framework/identity", "the Studio root module is absent from the dependency graph",
+			"require the root module of the pinned release")
+	case rootMod.Replace != nil:
+		return fail("framework/identity", "the Studio root module is locally replaced",
+			"remove the replace and consume the official release")
+	case rootMod.Version != rootWant.Version || rootMod.Sum != rootWant.Sum:
+		return fail("framework/identity", fmt.Sprintf("Studio root module is %s %s, operator lock pins %s %s",
+			rootMod.Version, rootMod.Sum, rootWant.Version, rootWant.Sum), "consume the exact pinned release")
+	case rootMod.Dir == "":
+		return fail("framework/identity", "the Studio root module directory is unresolved", "verify the module download")
+	}
+	// The root directory is authenticated: only now may the shipped lock be
+	// read. Its embedded identities are bound by the root module checksum.
+	rel, err := loadReleaseIdentity(rootMod.Dir, o.ReleaseLock)
+	if err != nil {
+		return fail("framework/identity", err.Error(), "pin the framework release lock or opt into -dev-studio-root <dir>")
+	}
+	// The complete resolved framework graph must match the merged identity.
+	for _, p := range pkgs {
+		if p.Module == nil || frameworkModuleOf(p.Module.Path) == "" {
+			continue
+		}
+		if !frameworkOwnedRelease(p, rel) {
+			return fail("framework/identity", fmt.Sprintf("resolved framework module %s is not the pinned release identity", p.Module.Path),
+				"consume the exact pinned release or remove the dependency")
+		}
+	}
+	// Additional check: the binary that enforces the lock must itself be built
+	// from it. Never the trust basis (a root-only binary carries no nested deps).
+	if err := verifySelfBinding(readBuildInfo(), rel); err != nil {
+		return fail("framework/self-binding", err.Error(), "rebuild admission from the pinned framework release")
+	}
+	return provenance{release: rel}, nil
+}
+
+// frameworkOwned dispatches on the authenticated mode.
+func frameworkOwned(p depPackage, prov provenance) bool {
+	if prov.root != "" {
+		return frameworkOwnedDev(p, prov.root)
+	}
+	return frameworkOwnedRelease(p, prov.release)
+}
+
+func frameworkOwnedDev(p depPackage, frameworkRoot string) bool {
+	if p.Module == nil || frameworkRoot == "" {
+		return false
+	}
+	dir := p.Module.Dir
+	if p.Module.Replace != nil && p.Module.Replace.Dir != "" {
+		dir = p.Module.Replace.Dir
+	}
+	if dir == "" {
+		return false
+	}
+	// Normalize both sides to absolute paths before resolving links: go list
+	// may return absolute dirs while the pinned root is configured relative.
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		return false
+	}
+	absRoot, err := filepath.Abs(frameworkRoot)
+	if err != nil {
+		return false
+	}
+	realDir, err := filepath.EvalSymlinks(absDir)
+	if err != nil {
+		return false
+	}
+	realRoot, err := filepath.EvalSymlinks(absRoot)
+	if err != nil {
+		return false
+	}
+	want, ok := canonicalFrameworkDir(p.Module.Path, realRoot)
+	if !ok {
+		return false
+	}
+	return realDir == want
 }
 
 // checkKernel enforces the B3 seal in handler files: kernel imports
