@@ -100,11 +100,18 @@ func TestNestedSumMatchesIndependentDirhash(t *testing.T) {
 		if m.Path == RootModule {
 			continue
 		}
-		want, err := dirhash.HashDir(m.Dir, m.Path+"@v0.2.1", dirhash.DefaultHash)
+		// The canonical archive layout (root LICENSE injected when absent)
+		// is what both the zip path and the independent dir path must hash.
+		work, cleanup, err := archiveDir(root, m.Path, m.Dir)
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := ModuleSum(m.Path, "v0.2.1", m.Dir)
+		want, err := dirhash.HashDir(work, m.Path+"@v0.2.1", dirhash.DefaultHash)
+		cleanup()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := ModuleSum(root, m.Path, "v0.2.1", m.Dir)
 		if err != nil {
 			t.Fatal(err)
 		}
