@@ -14,6 +14,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -225,17 +226,41 @@ func ModuleSum(root, path, version, dir string) (string, error) {
 // archiveDir returns the directory whose file set equals the canonical module
 // archive: the module directory itself, or a temporary copy carrying the
 // repository-root LICENSE when a nested module has none.
+//
+// License handling matches the go command and fails closed on ambiguity. For
+// the nested module: an absent LICENSE is injected from the root, a regular one
+// is kept, and an unreadable or non-regular one is an error. For the root:
+// absent means no injection, while unreadable or non-regular is an error.
 func archiveDir(root, path, dir string) (string, func(), error) {
 	noop := func() {}
 	if path == RootModule {
 		return dir, noop, nil
 	}
-	if _, err := os.Stat(filepath.Join(dir, "LICENSE")); err == nil {
+	info, err := os.Lstat(filepath.Join(dir, "LICENSE"))
+	switch {
+	case err == nil:
+		if !info.Mode().IsRegular() {
+			return "", noop, fmt.Errorf("%s/LICENSE exists but is not a regular file (%s); refusing to guess",
+				path, info.Mode().Type())
+		}
 		return dir, noop, nil
+	case !errors.Is(err, os.ErrNotExist):
+		return "", noop, fmt.Errorf("%s/LICENSE: %w", path, err)
 	}
-	license, err := os.ReadFile(filepath.Join(root, "LICENSE"))
+
+	rootLicense := filepath.Join(root, "LICENSE")
+	info, err = os.Lstat(rootLicense)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return dir, noop, nil // nothing to inject
+	case err != nil:
+		return "", noop, fmt.Errorf("root LICENSE: %w", err)
+	case !info.Mode().IsRegular():
+		return "", noop, fmt.Errorf("root LICENSE is not a regular file (%s)", info.Mode().Type())
+	}
+	license, err := os.ReadFile(rootLicense)
 	if err != nil {
-		return "", noop, nil // no repository license: archive is the plain dir
+		return "", noop, fmt.Errorf("root LICENSE: %w", err)
 	}
 	tmp, err := os.MkdirTemp("", "moduleslock-dir-*")
 	if err != nil {
