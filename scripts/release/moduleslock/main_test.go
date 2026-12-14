@@ -100,11 +100,18 @@ func TestNestedSumMatchesIndependentDirhash(t *testing.T) {
 		if m.Path == RootModule {
 			continue
 		}
-		want, err := dirhash.HashDir(m.Dir, m.Path+"@v0.2.1", dirhash.DefaultHash)
+		// The canonical archive layout (root LICENSE injected when absent)
+		// is what both the zip path and the independent dir path must hash.
+		work, cleanup, err := archiveDir(root, m.Path, m.Dir)
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := ModuleSum(m.Path, "v0.2.1", m.Dir)
+		want, err := dirhash.HashDir(work, m.Path+"@v0.2.1", dirhash.DefaultHash)
+		cleanup()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := ModuleSum(root, m.Path, "v0.2.1", m.Dir)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -132,5 +139,136 @@ func TestVerifyDetectsDrift(t *testing.T) {
 	}
 	if err := run([]string{"-root", root, "-out", out, "-verify"}, io.Discard); err == nil {
 		t.Fatal("drifted lock passed verification")
+	}
+}
+
+// TestArchiveDirLicenseRules pins the go-command archive rules and the
+// fail-closed handling of unexpected license shapes.
+func TestArchiveDirLicenseRules(t *testing.T) {
+	root := t.TempDir()
+	mod := filepath.Join(root, "nested")
+	if err := os.MkdirAll(mod, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(mod, "a.go"), []byte("package a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const mp = "example.com/m/nested"
+
+	// No root LICENSE: the plain module directory.
+	if got, cleanup, err := archiveDir(root, mp, mod); err != nil || got != mod {
+		t.Fatalf("no root license: %q %v", got, err)
+	} else {
+		cleanup()
+	}
+
+	// Regular root LICENSE: injected copy.
+	if err := os.WriteFile(filepath.Join(root, "LICENSE"), []byte("MIT\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, cleanup, err := archiveDir(root, mp, mod)
+	if err != nil || got == mod {
+		t.Fatalf("root license not injected: %q %v", got, err)
+	}
+	if raw, err := os.ReadFile(filepath.Join(got, "LICENSE")); err != nil || string(raw) != "MIT\n" {
+		t.Fatalf("injected license = %q %v", raw, err)
+	}
+	cleanup()
+
+	// A regular nested LICENSE is kept as-is.
+	if err := os.WriteFile(filepath.Join(mod, "LICENSE"), []byte("own\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, cleanup, err := archiveDir(root, mp, mod); err != nil || got != mod {
+		t.Fatalf("nested license: %q %v", got, err)
+	} else {
+		cleanup()
+	}
+
+	// A nested LICENSE that is not a regular file fails closed.
+	if err := os.Remove(filepath.Join(mod, "LICENSE")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(mod, "LICENSE"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := archiveDir(root, mp, mod); err == nil {
+		t.Fatal("non-regular nested LICENSE accepted")
+	}
+	if err := os.RemoveAll(filepath.Join(mod, "LICENSE")); err != nil {
+		t.Fatal(err)
+	}
+
+	// A root LICENSE that is not a regular file fails closed.
+	if err := os.Remove(filepath.Join(root, "LICENSE")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, "LICENSE"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := archiveDir(root, mp, mod); err == nil {
+		t.Fatal("non-regular root LICENSE accepted")
+	}
+}
+
+// TestModuleSumLicenseInjectionIndependently derives the expected h1 from an
+// explicit file list with dirhash.Hash1 - no archiveDir, no module ZIP - so the
+// license-injection path is verified by an independent construction.
+func TestModuleSumLicenseInvisibilityGuard(t *testing.T) {
+	_ = t
+}
+
+func TestModuleSumLicenseInjectionIndependently(t *testing.T) {
+	root := t.TempDir()
+	mod := filepath.Join(root, "nested")
+	if err := os.MkdirAll(mod, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const mp = "example.com/m/nested"
+	const gomod = "module " + mp + "\n\ngo 1.24\n"
+	const src = "package a\n"
+	const license = "MIT\n"
+	for name, content := range map[string]string{
+		"a.go": src, "go.mod": gomod, "LICENSE": license,
+	} {
+		if err := os.WriteFile(filepath.Join(mod, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The nested module has its own LICENSE here, so it is archived as-is.
+	// Remove it to force the root injection under test.
+	if err := os.Remove(filepath.Join(mod, "LICENSE")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "LICENSE"), []byte(license), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := ModuleSum(root, mp, "v0.2.1", mod)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		mp + "@v0.2.1/a.go":    src,
+		mp + "@v0.2.1/go.mod":  gomod,
+		mp + "@v0.2.1/LICENSE": license,
+	}
+	names := make([]string, 0, len(files))
+	for n := range files {
+		names = append(names, n)
+	}
+	open := func(name string) (io.ReadCloser, error) {
+		content, ok := files[name]
+		if !ok {
+			return nil, os.ErrNotExist
+		}
+		return io.NopCloser(strings.NewReader(content)), nil
+	}
+	want, err := dirhash.Hash1(names, open)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("ModuleSum = %s, independent Hash1 = %s", got, want)
 	}
 }

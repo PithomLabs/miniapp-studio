@@ -29,9 +29,9 @@ tasks:
   modules-lock:
     desc: Generate modules.lock from the actual root and nested module content
     cmds:
-      - go run ./scripts/release/moduleslock
+      - go run ./scripts/release/moduleslock {{.CLI_ARGS}}
 
   modules-lock:verify:
     desc: Verify modules.lock is current (deterministic regeneration + compare)
     cmds:
-      - go run ./scripts/release/moduleslock -verify
+      - go run ./scripts/release/moduleslock -verify {{.CLI_ARGS}}

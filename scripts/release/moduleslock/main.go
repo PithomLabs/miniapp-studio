@@ -14,6 +14,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -183,7 +184,7 @@ func Generate(root, release string) (Lock, error) {
 			return Lock{}, fmt.Errorf("%s is not a nested module of %s", m.Path, RootModule)
 		}
 		entry.Tag = strings.TrimPrefix(m.Path, RootModule+"/") + "/" + release
-		sum, err := ModuleSum(m.Path, release, m.Dir)
+		sum, err := ModuleSum(root, m.Path, release, m.Dir)
 		if err != nil {
 			return Lock{}, fmt.Errorf("%s: %w", m.Path, err)
 		}
@@ -195,14 +196,24 @@ func Generate(root, release string) (Lock, error) {
 
 // ModuleSum computes the canonical h1: checksum of a module directory using
 // Go's own module-ZIP construction and dirhash.
-func ModuleSum(path, version, dir string) (string, error) {
+//
+// For a nested module the go command copies the repository-root LICENSE into
+// the archive when the module directory has none (go.dev/ref/mod, "zip files").
+// Omitting that produced sums that did not match published archives, so the
+// canonical archive layout is reproduced exactly.
+func ModuleSum(root, path, version, dir string) (string, error) {
+	work, cleanup, err := archiveDir(root, path, dir)
+	if err != nil {
+		return "", err
+	}
+	defer cleanup()
 	tmp, err := os.CreateTemp("", "moduleslock-*.zip")
 	if err != nil {
 		return "", err
 	}
 	name := tmp.Name()
 	defer os.Remove(name)
-	if err := zip.CreateFromDir(tmp, module.Version{Path: path, Version: version}, dir); err != nil {
+	if err := zip.CreateFromDir(tmp, module.Version{Path: path, Version: version}, work); err != nil {
 		tmp.Close()
 		return "", err
 	}
@@ -210,4 +221,84 @@ func ModuleSum(path, version, dir string) (string, error) {
 		return "", err
 	}
 	return dirhash.HashZip(name, dirhash.DefaultHash)
+}
+
+// archiveDir returns the directory whose file set equals the canonical module
+// archive: the module directory itself, or a temporary copy carrying the
+// repository-root LICENSE when a nested module has none.
+//
+// License handling matches the go command and fails closed on ambiguity. For
+// the nested module: an absent LICENSE is injected from the root, a regular one
+// is kept, and an unreadable or non-regular one is an error. For the root:
+// absent means no injection, while unreadable or non-regular is an error.
+func archiveDir(root, path, dir string) (string, func(), error) {
+	noop := func() {}
+	if path == RootModule {
+		return dir, noop, nil
+	}
+	info, err := os.Lstat(filepath.Join(dir, "LICENSE"))
+	switch {
+	case err == nil:
+		if !info.Mode().IsRegular() {
+			return "", noop, fmt.Errorf("%s/LICENSE exists but is not a regular file (%s); refusing to guess",
+				path, info.Mode().Type())
+		}
+		return dir, noop, nil
+	case !errors.Is(err, os.ErrNotExist):
+		return "", noop, fmt.Errorf("%s/LICENSE: %w", path, err)
+	}
+
+	rootLicense := filepath.Join(root, "LICENSE")
+	info, err = os.Lstat(rootLicense)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return dir, noop, nil // nothing to inject
+	case err != nil:
+		return "", noop, fmt.Errorf("root LICENSE: %w", err)
+	case !info.Mode().IsRegular():
+		return "", noop, fmt.Errorf("root LICENSE is not a regular file (%s)", info.Mode().Type())
+	}
+	license, err := os.ReadFile(rootLicense)
+	if err != nil {
+		return "", noop, fmt.Errorf("root LICENSE: %w", err)
+	}
+	tmp, err := os.MkdirTemp("", "moduleslock-dir-*")
+	if err != nil {
+		return "", noop, err
+	}
+	cleanup := func() { _ = os.RemoveAll(tmp) }
+	if err := copyTree(dir, tmp); err != nil {
+		cleanup()
+		return "", noop, err
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "LICENSE"), license, 0o644); err != nil {
+		cleanup()
+		return "", noop, err
+	}
+	return tmp, cleanup, nil
+}
+
+// copyTree copies the regular file content of src into dst.
+func copyTree(src, dst string) error {
+	return filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, raw, 0o644)
+	})
 }
