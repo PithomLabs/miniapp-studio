@@ -25,3 +25,13 @@ tasks:
     desc: Assert the T1 catalogue matches the locked set (freeze gate)
     cmds:
       - ./scripts/release/catalogue-lock.sh
+
+  modules-lock:
+    desc: Generate modules.lock from the actual root and nested module content
+    cmds:
+      - go run ./scripts/release/moduleslock
+
+  modules-lock:verify:
+    desc: Verify modules.lock is current (deterministic regeneration + compare)
+    cmds:
+      - go run ./scripts/release/moduleslock -verify
