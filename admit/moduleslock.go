@@ -48,36 +48,59 @@ type releaseIdentity struct {
 
 func (r releaseIdentity) empty() bool { return len(r.modules) == 0 }
 
-// parseModulesLock validates one lock. The root entry may omit its sum when it
-// is the shipped (self) lock; every nested module needs version and sum.
+// parseModulesLock decodes and validates one lock.
 func parseModulesLock(raw []byte) (ModulesLock, error) {
 	var l ModulesLock
 	if err := json.Unmarshal(raw, &l); err != nil {
 		return l, fmt.Errorf("admit: modules.lock: %w", err)
 	}
+	if err := validateLockShape(l, true); err != nil {
+		return l, err
+	}
+	return l, nil
+}
+
+// validateLockShape checks format, known module paths and uniqueness. Nested
+// checksums are required for a shipped lock; an operator anchor may pin only
+// the root (the shipped lock supplies nested sums).
+func validateLockShape(l ModulesLock, requireNestedSums bool) error {
 	if l.Format != 1 {
-		return l, fmt.Errorf("admit: modules.lock: unsupported format %d", l.Format)
+		return fmt.Errorf("admit: modules.lock: unsupported format %d", l.Format)
 	}
 	if len(l.Modules) == 0 {
-		return l, fmt.Errorf("admit: modules.lock: no modules")
+		return fmt.Errorf("admit: modules.lock: no modules")
 	}
 	seen := map[string]bool{}
 	for _, m := range l.Modules {
 		if _, ok := frameworkModuleDirs[m.Path]; !ok {
-			return l, fmt.Errorf("admit: modules.lock: unknown framework module %q", m.Path)
+			return fmt.Errorf("admit: modules.lock: unknown framework module %q", m.Path)
 		}
 		if m.Version == "" {
-			return l, fmt.Errorf("admit: modules.lock: %s needs a version", m.Path)
+			return fmt.Errorf("admit: modules.lock: %s needs a version", m.Path)
 		}
-		if m.Sum == "" && m.Path != frameworkModule {
-			return l, fmt.Errorf("admit: modules.lock: %s needs a checksum", m.Path)
+		// The root entry may omit its sum (a module archive cannot contain
+		// its own checksum); the operator anchor supplies it separately.
+		if m.Sum == "" && m.Path != frameworkModule && requireNestedSums {
+			return fmt.Errorf("admit: modules.lock: %s needs a checksum", m.Path)
 		}
 		if seen[m.Path] {
-			return l, fmt.Errorf("admit: modules.lock: duplicate module %q", m.Path)
+			return fmt.Errorf("admit: modules.lock: duplicate module %q", m.Path)
 		}
 		seen[m.Path] = true
 	}
-	return l, nil
+	return nil
+}
+
+// indexOperatorLock validates the operator anchor and indexes it.
+func indexOperatorLock(l ModulesLock) (map[string]FrameworkModule, error) {
+	if err := validateLockShape(l, false); err != nil {
+		return nil, err
+	}
+	out := map[string]FrameworkModule{}
+	for _, m := range l.Modules {
+		out[m.Path] = m
+	}
+	return out, nil
 }
 
 // mergeLocks applies the operator lock to the shipped lock. The operator lock

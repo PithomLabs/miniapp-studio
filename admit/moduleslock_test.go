@@ -157,8 +157,107 @@ func TestProvenanceModesAreExclusive(t *testing.T) {
 	if prov, fs := provenanceFor(pkgs, CheckOptions{FrameworkRoot: "/studio"}); len(fs) != 0 || prov.root != "/studio" {
 		t.Fatalf("dev mode: %+v %v", prov, fs)
 	}
-	// Kernel-only graphs keep the pre-existing behavior (no identity needed).
-	if _, fs := provenanceFor([]depPackage{{Module: &listModule{Path: kernelModule}}}, CheckOptions{}); len(fs) != 0 {
-		t.Fatalf("kernel-only graph demanded identity: %v", fs)
+	// Kernel-only graphs are authenticated too: no bypass (F-2).
+	if _, fs := provenanceFor([]depPackage{{Module: &listModule{Path: kernelModule}}}, CheckOptions{}); len(fs) == 0 {
+		t.Fatal("kernel-only graph skipped identity")
+	}
+}
+
+// TestReleaseRootAuthenticatedBeforeShippedLock pins F-1: the shipped
+// modules.lock is read only from a root module directory that the operator
+// anchor authenticated. A locally replaced fake root cannot supply the lock
+// that defines nested framework identity.
+func TestReleaseRootAuthenticatedBeforeShippedLock(t *testing.T) {
+	// Self-binding must not mask the trust-chain hole: pin it to a consistent
+	// view so the root-directory authentication is the property under test.
+	oldInfo := readBuildInfo
+	readBuildInfo = func() []selfModule {
+		return []selfModule{
+			{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:root"},
+			{Path: t1Module, Version: "v0.2.1", Sum: "h1:ATTACKER-T1"},
+		}
+	}
+	defer func() { readBuildInfo = oldInfo }()
+	op := ModulesLock{Format: 1, Modules: []FrameworkModule{
+		{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:root"}}}
+
+	fakeRoot := t.TempDir()
+	forged := `{"format":1,"release":"v0.2.1","modules":[
+		{"path":"github.com/PithomLabs/miniapp-studio","version":"v0.2.1"},
+		{"path":"github.com/PithomLabs/miniapp-studio/t1","version":"v0.2.1","sum":"h1:ATTACKER-T1"}]}`
+	if err := os.WriteFile(filepath.Join(fakeRoot, ModulesLockFile), []byte(forged), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	attackerT1 := depPackage{ImportPath: t1Module + "/durable",
+		Module: &listModule{Path: t1Module, Version: "v0.2.1", Sum: "h1:ATTACKER-T1"}}
+	fakeRootPkg := depPackage{ImportPath: frameworkModule + "/x",
+		Module: &listModule{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:FAKE-ROOT", Dir: fakeRoot}}
+
+	prov, fs := provenanceFor([]depPackage{fakeRootPkg, attackerT1}, CheckOptions{ReleaseLock: op})
+	if len(fs) == 0 {
+		t.Fatal("forged root lock was trusted")
+	}
+	if frameworkComposition(attackerT1, kernelModule+"/receipts", prov) {
+		t.Fatal("attacker T1 gained a composition exemption")
+	}
+
+	// A root resolved through a local replacement is rejected too.
+	fakeRootPkg.Module.Replace = &listModule{Path: "./fake", Dir: fakeRoot}
+	if _, fs := provenanceFor([]depPackage{fakeRootPkg, attackerT1}, CheckOptions{ReleaseLock: op}); len(fs) == 0 {
+		t.Fatal("replaced root accepted")
+	}
+
+	// Positive control: authenticated root + shipped lock passes, and the
+	// genuine T1 edge still composes.
+	readBuildInfo = func() []selfModule {
+		return []selfModule{
+			{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:root"},
+			{Path: t1Module, Version: "v0.2.1", Sum: "h1:t1"},
+		}
+	}
+	genuineRoot := t.TempDir()
+	shipped := `{"format":1,"release":"v0.2.1","modules":[
+		{"path":"github.com/PithomLabs/miniapp-studio","version":"v0.2.1"},
+		{"path":"github.com/PithomLabs/miniapp-studio/t1","version":"v0.2.1","sum":"h1:t1"}]}`
+	if err := os.WriteFile(filepath.Join(genuineRoot, ModulesLockFile), []byte(shipped), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	genuineT1 := depPackage{ImportPath: t1Module + "/durable",
+		Module: &listModule{Path: t1Module, Version: "v0.2.1", Sum: "h1:t1"}}
+	genuineRootPkg := depPackage{ImportPath: frameworkModule + "/x",
+		Module: &listModule{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:root", Dir: genuineRoot}}
+	prov, fs = provenanceFor([]depPackage{genuineRootPkg, genuineT1}, CheckOptions{ReleaseLock: op})
+	if len(fs) != 0 {
+		t.Fatalf("genuine release rejected: %v", fs)
+	}
+	if !frameworkComposition(genuineT1, kernelModule+"/receipts", prov) {
+		t.Fatal("genuine T1 composition denied")
+	}
+}
+
+// TestReleaseMismatchedNestedModuleDenied pins the complete-graph check: a
+// framework module resolved in the graph that is not the locked identity is a
+// finding even when no composition edge touches it.
+func TestReleaseMismatchedNestedModuleDenied(t *testing.T) {
+	oldInfo := readBuildInfo
+	readBuildInfo = func() []selfModule {
+		return []selfModule{{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:root"}}
+	}
+	defer func() { readBuildInfo = oldInfo }()
+	root := t.TempDir()
+	shipped := `{"format":1,"release":"v0.2.1","modules":[
+		{"path":"github.com/PithomLabs/miniapp-studio","version":"v0.2.1"},
+		{"path":"github.com/PithomLabs/miniapp-studio/t1","version":"v0.2.1","sum":"h1:t1"}]}`
+	if err := os.WriteFile(filepath.Join(root, ModulesLockFile), []byte(shipped), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	op := ModulesLock{Format: 1, Modules: []FrameworkModule{
+		{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:root"}}}
+	pkgs := []depPackage{
+		{ImportPath: frameworkModule + "/x", Module: &listModule{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:root", Dir: root}},
+		{ImportPath: t1Module + "/x", Module: &listModule{Path: t1Module, Version: "v0.2.1", Sum: "h1:EVIL"}},
+	}
+	if _, fs := provenanceFor(pkgs, CheckOptions{ReleaseLock: op}); len(fs) == 0 {
+		t.Fatal("mismatched nested module accepted")
 	}
 }

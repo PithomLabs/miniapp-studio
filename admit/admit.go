@@ -1484,12 +1484,6 @@ func frameworkComposition(p depPackage, imp string, prov provenance) bool {
 		return false
 	}
 	importer := p.Module.Path
-	configured := prov.root != "" || !prov.release.empty()
-	// The pre-existing path-based Kernel→Kernel exemption is preserved when no
-	// framework identity is configured (documented residual F-K).
-	if isKernelPath(importer) && !configured {
-		return isKernelPath(imp)
-	}
 	if !frameworkOwned(p, prov) {
 		return false
 	}
@@ -1535,47 +1529,90 @@ type provenance struct {
 
 // provenanceFor selects and authenticates the framework identity mode.
 func provenanceFor(pkgs []depPackage, o CheckOptions) (provenance, []Finding) {
-	// Identity is required only when T1 composition is reachable: T1 is the
-	// impersonation surface this contract protects. Kernel-only graphs keep
-	// the pre-existing Kernel→Kernel behavior (documented residual F-K).
-	hasT1 := false
-	for _, p := range pkgs {
-		if p.Module != nil && isT1Path(p.Module.Path) {
-			hasT1 = true
-			break
-		}
-	}
-	if !hasT1 {
-		return provenance{}, nil
+	fail := func(rule, msg, fix string) (provenance, []Finding) {
+		return provenance{}, []Finding{{File: "go.mod", Rule: rule, Message: msg, Fix: fix}}
 	}
 	if o.FrameworkRoot != "" && len(o.ReleaseLock.Modules) > 0 {
-		return provenance{}, []Finding{{File: "go.mod", Rule: "framework/identity",
-			Message: "both a development checkout and a release lock were supplied",
-			Fix:     "use an explicit -dev-studio-root OR the release lock, never both"}}
+		return fail("framework/identity", "both a development checkout and a release lock were supplied",
+			"use an explicit -dev-studio-root OR the release lock, never both")
 	}
 	if o.FrameworkRoot != "" {
 		return provenance{root: o.FrameworkRoot}, nil
 	}
-	rootDir := ""
+	// No framework module is reachable: no composition exemption exists and
+	// there is no framework identity to authenticate.
+	hasFramework := false
+	for _, p := range pkgs {
+		if p.Module != nil && frameworkModuleOf(p.Module.Path) != "" {
+			hasFramework = true
+			break
+		}
+	}
+	if !hasFramework {
+		return provenance{}, nil
+	}
+	if len(o.ReleaseLock.Modules) == 0 {
+		return fail("framework/identity", "release mode requires an operator release lock",
+			"supply the operator lock for the official Studio release, or opt into -dev-studio-root <dir>")
+	}
+	op, err := indexOperatorLock(o.ReleaseLock)
+	if err != nil {
+		return fail("framework/identity", err.Error(), "correct the operator release lock")
+	}
+	rootWant, ok := op[frameworkModule]
+	if !ok || rootWant.Sum == "" {
+		return fail("framework/identity", "the operator lock must pin the Studio root module checksum (independent anchor)",
+			"add the root module version and checksum to the operator lock")
+	}
+	// Resolve the graph's root module and authenticate it BEFORE reading any
+	// shipped lock: the operator anchor decides, never the application graph.
+	var rootMod *listModule
 	for _, p := range pkgs {
 		if p.Module == nil || p.Module.Path != frameworkModule {
 			continue
 		}
-		rootDir = p.Module.Dir
-		if p.Module.Replace != nil && p.Module.Replace.Dir != "" {
-			rootDir = p.Module.Replace.Dir
+		if rootMod == nil {
+			rootMod = p.Module
+			continue
+		}
+		if rootMod.Dir != p.Module.Dir || rootMod.Version != p.Module.Version || rootMod.Sum != p.Module.Sum {
+			return fail("framework/identity", "ambiguous Studio root module identity in the dependency graph",
+				"resolve the graph to exactly one root module")
 		}
 	}
-	rel, err := loadReleaseIdentity(rootDir, o.ReleaseLock)
-	if err != nil {
-		return provenance{}, []Finding{{File: "go.mod", Rule: "framework/identity",
-			Message: err.Error(),
-			Fix:     "pin the framework release lock or opt into -dev-studio-root <dir>"}}
+	switch {
+	case rootMod == nil:
+		return fail("framework/identity", "the Studio root module is absent from the dependency graph",
+			"require the root module of the pinned release")
+	case rootMod.Replace != nil:
+		return fail("framework/identity", "the Studio root module is locally replaced",
+			"remove the replace and consume the official release")
+	case rootMod.Version != rootWant.Version || rootMod.Sum != rootWant.Sum:
+		return fail("framework/identity", fmt.Sprintf("Studio root module is %s %s, operator lock pins %s %s",
+			rootMod.Version, rootMod.Sum, rootWant.Version, rootWant.Sum), "consume the exact pinned release")
+	case rootMod.Dir == "":
+		return fail("framework/identity", "the Studio root module directory is unresolved", "verify the module download")
 	}
+	// The root directory is authenticated: only now may the shipped lock be
+	// read. Its embedded identities are bound by the root module checksum.
+	rel, err := loadReleaseIdentity(rootMod.Dir, o.ReleaseLock)
+	if err != nil {
+		return fail("framework/identity", err.Error(), "pin the framework release lock or opt into -dev-studio-root <dir>")
+	}
+	// The complete resolved framework graph must match the merged identity.
+	for _, p := range pkgs {
+		if p.Module == nil || frameworkModuleOf(p.Module.Path) == "" {
+			continue
+		}
+		if !frameworkOwnedRelease(p, rel) {
+			return fail("framework/identity", fmt.Sprintf("resolved framework module %s is not the pinned release identity", p.Module.Path),
+				"consume the exact pinned release or remove the dependency")
+		}
+	}
+	// Additional check: the binary that enforces the lock must itself be built
+	// from it. Never the trust basis (a root-only binary carries no nested deps).
 	if err := verifySelfBinding(readBuildInfo(), rel); err != nil {
-		return provenance{}, []Finding{{File: "go.mod", Rule: "framework/self-binding",
-			Message: err.Error(),
-			Fix:     "rebuild admission from the pinned framework release"}}
+		return fail("framework/self-binding", err.Error(), "rebuild admission from the pinned framework release")
 	}
 	return provenance{release: rel}, nil
 }

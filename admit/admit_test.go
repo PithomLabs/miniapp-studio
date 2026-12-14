@@ -1431,3 +1431,21 @@ func TestIdentityVerbSites(t *testing.T) {
 		})
 	}
 }
+
+// TestFakeKernelOnlyGraphDenied pins F-2: a Kernel-only graph gets no free
+// pass. A fake module claiming the canonical Kernel path is denied the
+// Kernel→Kernel exemption.
+func TestFakeKernelOnlyGraphDenied(t *testing.T) {
+	fs, err := checkFixtureEx(t, "fail-fake-kernel-only", CheckOptions{
+		FrameworkRoot: filepath.Join("testdata", "fail-fake-kernel-only", "trusted"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 1 || fs[0].Rule != "modules/transitive" {
+		t.Fatalf("fake kernel-only graph admitted: %v", fs)
+	}
+	if !strings.Contains(fs[0].Message, "kernel/minirun") || !strings.Contains(fs[0].Message, "kernel/receipts") {
+		t.Fatalf("finding names no edge: %v", fs[0])
+	}
+}

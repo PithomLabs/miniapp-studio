@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/PithomLabs/miniapp-studio/admit"
 	"github.com/PithomLabs/miniapp-studio/kernel/authz"
 	"github.com/PithomLabs/miniapp-studio/kernel/journal"
 	kpgstore "github.com/PithomLabs/miniapp-studio/kernel/pgstore"
@@ -94,7 +95,7 @@ func newOpWorldWithRoot(t *testing.T, frameworkRoot string) *opWorld {
 			t.Fatalf("truncate %s: %v", tbl, err)
 		}
 	}
-	op, err := New(ctx, Config{Pool: pool, Auth: opGrants(), FrameworkRoot: frameworkRoot})
+	op, err := New(ctx, Config{Pool: pool, Auth: opGrants(), DevStudioRoot: frameworkRoot})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -726,4 +727,23 @@ func TestOperatorCanarySweep(t *testing.T) {
 		t.Fatal(err)
 	}
 	clean("contract-diff", diff)
+}
+
+// TestOperatorIdentityModeRequired pins F-3: the production entrypoint cannot
+// silently run in development mode. Exactly one identity mode is required.
+func TestOperatorIdentityModeRequired(t *testing.T) {
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, mtest.DSN(t, "TEST_MINIAPP_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if _, err := New(ctx, Config{Pool: pool, Auth: opGrants()}); err == nil {
+		t.Fatal("operator without any framework identity mode accepted")
+	}
+	if _, err := New(ctx, Config{Pool: pool, Auth: opGrants(), DevStudioRoot: ".", ReleaseLock: admit.ModulesLock{
+		Format: 1, Modules: []admit.FrameworkModule{{Path: "github.com/PithomLabs/miniapp-studio", Version: "v0.2.1", Sum: "h1:x"}},
+	}}); err == nil {
+		t.Fatal("operator with both identity modes accepted")
+	}
 }
