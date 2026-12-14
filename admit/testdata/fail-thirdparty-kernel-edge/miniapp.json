@@ -1,0 +1,1 @@
+{"id":"fail-thirdparty-kernel-edge","owner":"t","workflows":[{"id":"run","class":"A","substrate":"go","database":"neon","files":["*.go"],"role":"2b","target":"machine"}],"allow_modules":["github.com/PithomLabs/miniapp-studio","fixture.local/evilmod"]}

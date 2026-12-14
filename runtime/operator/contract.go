@@ -25,7 +25,10 @@ func (o *Operator) ContractCheck(ctx context.Context, actor, dir string) ([]admi
 	if err != nil {
 		return nil, fmt.Errorf("operator: manifest unreadable: %w", err)
 	}
-	fs, err := admit.Check(raw, dir)
+	if o.frameworkRoot == "" {
+		return nil, fmt.Errorf("operator: FrameworkRoot not configured (admission refuses to guess framework identity)")
+	}
+	fs, err := admit.CheckEx(raw, dir, admit.CheckOptions{FrameworkRoot: o.frameworkRoot})
 	if err != nil {
 		return nil, err
 	}

@@ -118,7 +118,8 @@ func TestReadManifestFile(t *testing.T) {
 func TestCrashProofMatrix(t *testing.T) {
 	dir := filepath.Join("testdata", "pass-crashproof")
 	base := func() CheckOptions {
-		return CheckOptions{AppID: "pass-crashproof", Owner: "t", RequireCrash: true}
+		return CheckOptions{AppID: "pass-crashproof", Owner: "t", RequireCrash: true,
+			FrameworkRoot: filepath.Join(dir, ".stubs")}
 	}
 	run := func(t *testing.T, o CheckOptions) []Finding {
 		raw, err := os.ReadFile(filepath.Join(dir, "miniapp.json"))
@@ -220,7 +221,8 @@ func TestCrashNonTest(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := CheckOptions{AppID: "fail-crash-nontest", Owner: "t", RequireCrash: true,
-		Crash: validEvidence(t, dir, GradeLocalDev)}
+		FrameworkRoot: filepath.Join(dir, ".stubs"),
+		Crash:         validEvidence(t, dir, GradeLocalDev)}
 	fs, err := CheckEx(raw, dir, o)
 	if err != nil {
 		t.Fatalf("check error: %v", err)

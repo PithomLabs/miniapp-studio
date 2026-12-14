@@ -34,12 +34,13 @@ func run(args []string) int {
 	dsn := fs.String("dsn", os.Getenv("STUDIO_OP_DSN"), "Miniapp database DSN")
 	authPath := fs.String("auth", os.Getenv("STUDIO_OP_AUTH"), "operator grants JSON path")
 	actor := fs.String("actor", "", "operator actor (required)")
+	studio := fs.String("studio", os.Getenv("MINIAPP_STUDIO_DIR"), "pinned Miniapp Studio source root (required for admission)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	rest := fs.Args()
 	if len(rest) == 0 || *actor == "" || *dsn == "" || *authPath == "" {
-		fmt.Fprintln(os.Stderr, "usage: studio-op -dsn DSN -auth GRANTS.json -actor NAME <verb> [flags]")
+		fmt.Fprintln(os.Stderr, "usage: studio-op -dsn DSN -auth GRANTS.json -actor NAME -studio STUDIO_ROOT <verb> [flags]")
 		fmt.Fprintln(os.Stderr, "verbs: explain list-held resolve redrive cancel contract-check contract-diff")
 		return 2
 	}
@@ -61,7 +62,7 @@ func run(args []string) int {
 		return fail("cannot reach database (check DSN)")
 	}
 	defer pool.Close()
-	op, err := operator.New(ctx, operator.Config{Pool: pool, Auth: authz.NewStaticPolicy(grants)})
+	op, err := operator.New(ctx, operator.Config{Pool: pool, Auth: authz.NewStaticPolicy(grants), FrameworkRoot: *studio})
 	if err != nil {
 		return fail("cannot open operator stores (check DSN)")
 	}

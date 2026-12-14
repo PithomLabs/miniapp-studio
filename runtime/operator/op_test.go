@@ -47,6 +47,15 @@ func opGrants() authz.Policy {
 
 func newOpWorld(t *testing.T) *opWorld {
 	t.Helper()
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newOpWorldWithRoot(t, root)
+}
+
+func newOpWorldWithRoot(t *testing.T, frameworkRoot string) *opWorld {
+	t.Helper()
 	dsn := mtest.DSN(t, "TEST_MINIAPP_DATABASE_URL")
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -85,7 +94,7 @@ func newOpWorld(t *testing.T) *opWorld {
 			t.Fatalf("truncate %s: %v", tbl, err)
 		}
 	}
-	op, err := New(ctx, Config{Pool: pool, Auth: opGrants()})
+	op, err := New(ctx, Config{Pool: pool, Auth: opGrants(), FrameworkRoot: frameworkRoot})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -524,6 +533,33 @@ func TestOperatorContractCheck(t *testing.T) {
 	}
 	if _, err := w.op.ContractCheck(ctx, "nobody", dir); err == nil {
 		t.Fatal("unroled check ACCEPTED")
+	}
+}
+
+// TestOperatorContractCheckFrameworkProvenance pins F-WIRE: the
+// authoritative operator admission entrypoint carries FrameworkRoot, so
+// genuine framework composition passes and an inside-root impersonator is
+// denied through the SAME entrypoint.
+func TestOperatorContractCheckFrameworkProvenance(t *testing.T) {
+	ctx := context.Background()
+	genuineDir := filepath.Join("..", "..", "admit", "testdata", "pass-t1-kernel-composition")
+	w := newOpWorldWithRoot(t, filepath.Join(genuineDir, ".stubs"))
+	fs, err := w.op.ContractCheck(ctx, "op-alice", genuineDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) != 0 {
+		t.Fatalf("genuine composition denied through operator: %v", fs)
+	}
+
+	fakeDir := filepath.Join("..", "..", "admit", "testdata", "fail-inside-root-t1-provenance")
+	w2 := newOpWorldWithRoot(t, filepath.Join(fakeDir, "trusted"))
+	fs, err = w2.op.ContractCheck(ctx, "op-alice", fakeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) == 0 {
+		t.Fatal("fake framework module admitted through the operator entrypoint")
 	}
 }
 

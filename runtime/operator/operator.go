@@ -67,6 +67,10 @@ type Operator struct {
 	t1    *tdurable.PGStore
 	t1rt  *tdurable.Runtime
 	river *river.Client[pgx.Tx]
+	// frameworkRoot is the operator-pinned Miniapp Studio source root used
+	// by admission (ContractCheck). It is trusted operator configuration,
+	// never a Miniapp manifest field.
+	frameworkRoot string
 }
 
 // Config builds an Operator. Pool reaches the Miniapp database;
@@ -77,6 +81,10 @@ type Operator struct {
 type Config struct {
 	Pool *pgxpool.Pool
 	Auth authz.Policy
+	// FrameworkRoot is the operator-pinned Miniapp Studio source root that
+	// admission verifies module provenance against. Required: without it no
+	// framework composition can be authenticated (fail closed).
+	FrameworkRoot string
 }
 
 // stubWorker satisfies River's kind validation on the
@@ -98,6 +106,9 @@ func New(ctx context.Context, cfg Config) (*Operator, error) {
 	}
 	if cfg.Auth == nil {
 		return nil, fmt.Errorf("operator: role policy required (explicit DenyAll if unconfigured)")
+	}
+	if strings.TrimSpace(cfg.FrameworkRoot) == "" {
+		return nil, fmt.Errorf("operator: FrameworkRoot required (admission cannot authenticate framework composition without it)")
 	}
 	workers := river.NewWorkers()
 	river.AddWorker(workers, stubWorker[t1river.ResumeArgs]{})
@@ -132,7 +143,7 @@ func New(ctx context.Context, cfg Config) (*Operator, error) {
 		return nil, fmt.Errorf("operator: t1 runtime: %w", err)
 	}
 	return &Operator{pool: cfg.Pool, auth: cfg.Auth, ks: ks,
-		t1: t1store, t1rt: t1rt, river: client}, nil
+		t1: t1store, t1rt: t1rt, river: client, frameworkRoot: cfg.FrameworkRoot}, nil
 }
 
 // Close releases operator-owned handles (not the pool/client).

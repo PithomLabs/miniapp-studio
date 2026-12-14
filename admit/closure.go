@@ -244,7 +244,7 @@ func probeConfig(abs, tags string) (BuildConfig, error) {
 	keys := []string{"GOOS", "GOARCH", "CGO_ENABLED", "GOAMD64", "GOARM", "GOFLAGS", "CC", "CXX"}
 	cmd := exec.Command("go", append([]string{"env"}, keys...)...)
 	cmd.Dir = abs
-	cmd.Env = append(os.Environ(), "GOWORK=off")
+	cmd.Env = os.Environ()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -264,7 +264,7 @@ func probeConfig(abs, tags string) (BuildConfig, error) {
 	}
 	ver := exec.Command("go", "version")
 	ver.Dir = abs
-	ver.Env = append(os.Environ(), "GOWORK=off")
+	ver.Env = os.Environ()
 	raw, err := ver.Output()
 	if err != nil {
 		return BuildConfig{}, fmt.Errorf("admit: digest: go version: %w", err)
@@ -286,7 +286,7 @@ func probeConfig(abs, tags string) (BuildConfig, error) {
 func probeCgoToolchain(abs string) (string, error) {
 	cmd := exec.Command("go", "env", "CC", "CXX")
 	cmd.Dir = abs
-	cmd.Env = append(os.Environ(), "GOWORK=off")
+	cmd.Env = os.Environ()
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
 	if err := cmd.Run(); err != nil {
@@ -338,7 +338,13 @@ type listPackage struct {
 type listModule struct {
 	Path    string
 	Version string
+	Sum     string
 	Main    bool
+	// Dir is the resolved module directory. Replace is non-nil when the
+	// module is resolved through a replace (local path or another module
+	// identity); its Dir is the actual on-disk provenance.
+	Dir     string
+	Replace *listModule
 }
 
 type listError struct {
@@ -356,7 +362,7 @@ func listClosure(abs, tags, goflags string) ([]listPackage, error) {
 	args = append(args, "./...")
 	cmd := exec.Command("go", args...)
 	cmd.Dir = abs
-	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS="+goflags)
+	cmd.Env = append(os.Environ(), "GOFLAGS="+goflags)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

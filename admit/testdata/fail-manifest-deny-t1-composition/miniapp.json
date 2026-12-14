@@ -1,0 +1,1 @@
+{"id":"fail-manifest-deny-t1-composition","owner":"t","workflows":[{"id":"flow","class":"D","substrate":"pgnative","database":"neon","files":["flow.go"],"crash_tests":["crash_test.go"],"role":"2b","target":"machine"}],"allow_modules":["github.com/PithomLabs/miniapp-studio"],"deny_imports":["github.com/PithomLabs/miniapp-studio/kernel/receipts"]}
