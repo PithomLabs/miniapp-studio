@@ -160,7 +160,7 @@ Only the independent reviewer can move a finding to `VERIFIED`. A code change al
 | PH5-01 | Framework interoperability exposure (re-anchored: contract artifact + API v3; MCP server retired) | FIXED-PENDING-REVIEW (`docs/architecture/framework-interoperability-v1.md`; contract emit/verify/check tests in `cmd/studio`) |
 | PH5-02 | Publish the Standard document | FIXED-PENDING-REVIEW (`docs/architecture/agent-ready-durable-miniapp-standard-v1.md`, ARD-1..13 re-anchored to the current architecture) |
 | PH5-03 | AGENTS and skills updates | FIXED-PENDING-REVIEW (`AGENTS.md` §8 points at the Standard and interop docs; implement.command/query Skills carry the same pointer and were regenerated with `task skills:gen`; the retired MCP catalog reader is not restored) |
-| PH5-04 | Final gate, evidence pack, Owner report | IN PROGRESS (integration gates recorded; consolidated adversarial review and final pack pending) |
+| PH5-04 | Final gate, evidence pack, Owner report | FIXED-PENDING-REVIEW (hermetic gate ALL GREEN at `9b44b90`; runtime + root PG18 lanes PASS; consolidated review NEEDS-REWORK remediated; residuals recorded in §17 and the integration report) |
 
 ## 9. Critical path
 
@@ -357,4 +357,12 @@ Remediation commit: `a5df124`. Details: `phase5-integration-report.md`.
 | F-10 | Low | Reservation reuse did not validate scope; concurrent duplicate surfaced a raw unique violation | FIXED: scope check + 23505 convergence; scope-mismatch and concurrent tests |
 | F-11 | Low | Credentialed reconcile outside the reservation contract | DOCUMENTED: read-only, no spend recorded (main's contract) |
 
-Final gate state after remediation: recorded below when the rerun completes.
+Final gate state after remediation (commit `9b44b90`, clean tree):
+
+| Gate | Result |
+|---|---|
+| `task release:gates:hermetic` | ALL GREEN (17 gates incl. runtime-unit and receipts), log `plans/evidence/agent-ready-durable-miniapps/gates-20261221T123026Z.log` |
+| `task runtime:test:db` (Docker PG18, -race) | PASS, log `plans/evidence/agent-ready-durable-miniapps/ph5-integration-runtime-db-v3.log` |
+| `task release:gates:db` (root PG18) | PASS 282/0/3 owner-only skips, proof `plans/evidence/agent-ready-durable-miniapps/localgate-20261221T122609Z-p1678941` |
+
+The original review verdict (NEEDS-REWORK) remains recorded; a focused verifier confirmed the remediations were accepted except the explicitly documented residuals.

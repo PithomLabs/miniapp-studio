@@ -109,12 +109,15 @@ outside the reservation contract (no spend is recorded for it).
   receipts, policy, scripts, admit, admit-check, catalogue-lock, frozen-diff,
   deploy at `plans/evidence/agent-ready-durable-miniapps/gates-20261221T121056Z.log`.
   Commits: integration `3d8ff40`, review remediation `a5df124`, re-pin
-  `f2f1d27`.
-- Docker PG18 runtime suite: **PASS** (`ph5-integration-runtime-db-v1.log`).
+  `f2f1d27`, retry-test fix `9b44b90`. Final gate run at `9b44b90`: ALL GREEN,
+  `plans/evidence/agent-ready-durable-miniapps/gates-20261221T123026Z.log`.
+- Docker PG18 runtime suite: **PASS** on the final commit
+  (`ph5-integration-runtime-db-v3.log`; v2's harness capture was truncated).
 - Root PG18 database lane (`task release:gates:db`): **PASS** 282 pass / 0 fail /
-  3 owner-only T2 skips after the broker version re-pin. The earlier proofs were
-  taken on the uncommitted worktree; the post-remediation rerun on the committed
-  tree is the binding evidence.
+  3 owner-only T2 skips, proof
+  `plans/evidence/agent-ready-durable-miniapps/localgate-20261221T122609Z-p1678941`.
+  Earlier proofs were taken on the uncommitted worktree; this post-remediation
+  rerun on the committed tree is the binding evidence.
 
 ## 7. Capabilities not carried (semantics changed)
 
