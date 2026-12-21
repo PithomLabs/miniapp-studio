@@ -6,9 +6,7 @@
   ],
   "api_v3": "v3",
   "budget_minor": 0,
-  "capabilities": [
-    "project_state"
-  ],
+  "capabilities": [],
   "classes": [],
   "description": "Diagnose Miniapp test failures to root cause: reproduce, isolate, fix the product (never weaken the test).",
   "framework_min": "mcp-framework/1",

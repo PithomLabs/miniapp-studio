@@ -5,9 +5,7 @@
   ],
   "api_v3": "v3",
   "budget_minor": 0,
-  "capabilities": [
-    "project_state"
-  ],
+  "capabilities": [],
   "classes": [],
   "description": "Identify material unknowns in a draft intent and ask the user exactly the questions that unblock submission.",
   "framework_min": "mcp-framework/1",

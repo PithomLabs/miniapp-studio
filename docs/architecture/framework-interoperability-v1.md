@@ -20,8 +20,9 @@ v3**, not MCP tool generation.
 
 1. Emit the contract and record its digest:
    `go run ./cmd/studio contract emit --format json --out capabilities.json`
-   (`--skills` is reserved; the catalog reader was retired with the control
-   plane and re-homes under PH5-03.)
+   `--skills skills/catalog` adds the installed skill metadata (name,
+   version, API v3 flag, classes, capabilities, validators, placement, trust)
+   loaded from the actual catalog by `policy.NewSkillCatalog`.
 2. Verify before trusting it:
    `go run ./cmd/studio contract verify capabilities.json`.
 3. Read capability metadata (class, effect, approval, idempotency, revision,

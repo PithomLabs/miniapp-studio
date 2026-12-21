@@ -6,9 +6,7 @@
   ],
   "api_v3": "v3",
   "budget_minor": 0,
-  "capabilities": [
-    "project_state"
-  ],
+  "capabilities": [],
   "classes": [],
   "description": "Implement Command behavior: single atomic transaction, idempotent on LogicalKey, provider work modeled as async Start only.",
   "framework_min": "mcp-framework/1",

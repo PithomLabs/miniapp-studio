@@ -5,10 +5,7 @@
   ],
   "api_v3": "v3",
   "budget_minor": 0,
-  "capabilities": [
-    "plan_summary",
-    "project_state"
-  ],
+  "capabilities": [],
   "classes": [],
   "description": "Explain Studio-derived plan facts in business language. Read-only: every sentence traces to plan_summary output.",
   "framework_min": "mcp-framework/1",

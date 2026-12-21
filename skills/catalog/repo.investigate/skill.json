@@ -5,11 +5,7 @@
   ],
   "api_v3": "v3",
   "budget_minor": 0,
-  "capabilities": [
-    "project_state",
-    "skill_list",
-    "skill_get"
-  ],
+  "capabilities": [],
   "classes": [],
   "description": "Inspect existing project structure and report which tenant-envelope capabilities are compatible with the task.",
   "framework_min": "mcp-framework/1",

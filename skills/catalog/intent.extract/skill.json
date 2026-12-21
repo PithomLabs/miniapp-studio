@@ -5,10 +5,7 @@
   ],
   "api_v3": "v3",
   "budget_minor": 0,
-  "capabilities": [
-    "project_state",
-    "intent_submit"
-  ],
+  "capabilities": [],
   "classes": [],
   "description": "Convert natural-language user intent into a structured Intent IR submission, retaining uncertainty instead of inventing facts.",
   "framework_min": "mcp-framework/1",

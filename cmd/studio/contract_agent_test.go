@@ -29,6 +29,9 @@ func TestContractEmitDeterministic(t *testing.T) {
 	if !strings.Contains(a, `"validators"`) {
 		t.Error("validator section missing")
 	}
+	if !strings.Contains(a, "miniapp.implement.command") {
+		t.Error("skills section missing from the contract")
+	}
 }
 
 func TestContractEmitMiniappAndProviderDeclarations(t *testing.T) {
