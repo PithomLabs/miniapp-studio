@@ -26,9 +26,9 @@ const contractUsageText = `usage: studio contract <verb> [...]
 verbs:
   check <dir> [--manifest miniapp.json] [--format text|json] [--emit-derived]
                   derive the v3 contract from source and compare with declared
-  emit [dir] [--out FILE] [--skills DIR] [--format text|json]
+  emit [dir] [--out FILE] [--skills DIR (reserved)] [--format text|json]
                   emit the descriptive agent-ready capability contract
-  verify <file> [--digest D] [--against DIR] [--skills DIR]
+  verify <file> [--digest D] [--against DIR] [--skills DIR (reserved)]
                   verify an emitted contract's digest (and freshness vs DIR)`
 
 func runContract(args []string) error {
@@ -168,7 +168,7 @@ func absJoin(dir, p string) string {
 	return filepath.Join(dir, p)
 }
 
-const agentContractUsageText = `usage: studio contract emit [dir] [--out FILE] [--skills DIR] [--format text|json]
+const agentContractUsageText = `usage: studio contract emit [dir] [--out FILE] [--skills DIR (reserved)] [--format text|json]
 
 The contract is DESCRIPTIVE: it is generated from existing declarations and
 is never consulted for authorization. [dir] adds a Miniapp's derived v3
@@ -392,6 +392,7 @@ func providerCapability(d admit.DerivedCapability) admit.AgentCapability {
 // currently in the tree (freshness: a stale artifact fails).
 func runContractVerifyTo(args []string, out io.Writer) error {
 	digest, against, skillsDir := "", "", "skills/catalog"
+	skillsSet := false
 	var rest []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -408,15 +409,20 @@ func runContractVerifyTo(args []string, out io.Writer) error {
 			against = strings.TrimPrefix(a, "--against=")
 		case a == "--skills" && i+1 < len(args):
 			skillsDir = args[i+1]
+			skillsSet = true
 			i++
 		case strings.HasPrefix(a, "--skills="):
 			skillsDir = strings.TrimPrefix(a, "--skills=")
+			skillsSet = true
 		case strings.HasPrefix(a, "-"):
 			fmt.Fprintln(os.Stderr, agentContractUsageText)
 			return &silentExit{Code: AppExitUsage}
 		default:
 			rest = append(rest, a)
 		}
+	}
+	if skillsSet {
+		fmt.Fprintln(os.Stderr, "contract: --skills is reserved (catalog reader retired; PH5-03 re-homes it)")
 	}
 	if len(rest) != 1 {
 		fmt.Fprintln(os.Stderr, agentContractUsageText)

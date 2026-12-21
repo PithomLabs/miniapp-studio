@@ -205,26 +205,37 @@ WHERE tenant_id = $1 AND scope = $2 FOR UPDATE`, tenant, scope).Scan(&capMinor, 
 			return &BudgetExhaustedError{Tenant: tenant, Scope: scope,
 				Spent: spentMinor + reservedMinor, Cap: capMinor}
 		}
+		// Savepoint: a duplicate INSERT aborts the transaction, so the
+		// convergence read is only possible after rolling back to here.
+		if _, err := tx.Exec(ctx, `SAVEPOINT reserve_insert`); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO studio.broker_budget_reservations
 (tenant_id, reservation_id, scope, amount_minor, state) VALUES ($1, $2, $3, $4, 'reserved')`,
 			tenant, reservationID, scope, amount); err != nil {
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
+				return fmt.Errorf("broker: insert reservation: %w", err)
+			}
 			// Concurrent duplicate: converge on the winner's row instead of
 			// surfacing a raw unique violation.
-			var pgErr *pgconn.PgError
-			if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-				var ra int64
-				var rs, rscope string
-				if rerr := tx.QueryRow(ctx, `SELECT amount_minor, state, scope FROM studio.broker_budget_reservations
-WHERE tenant_id = $1 AND reservation_id = $2`, tenant, reservationID).Scan(&ra, &rs, &rscope); rerr != nil {
-					return rerr
-				}
-				if rscope != scope || rs != ReservationReserved {
-					return fmt.Errorf("broker: reservation %q concurrently %s under scope %q", reservationID, rs, rscope)
-				}
-				out = BudgetReservation{ID: reservationID, Scope: scope, AmountMinor: ra}
-				return nil
+			if _, rerr := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT reserve_insert`); rerr != nil {
+				return rerr
 			}
-			return fmt.Errorf("broker: insert reservation: %w", err)
+			var ra int64
+			var rs, rscope string
+			if rerr := tx.QueryRow(ctx, `SELECT amount_minor, state, scope FROM studio.broker_budget_reservations
+WHERE tenant_id = $1 AND reservation_id = $2`, tenant, reservationID).Scan(&ra, &rs, &rscope); rerr != nil {
+				return rerr
+			}
+			if rscope != scope || rs != ReservationReserved {
+				return fmt.Errorf("broker: reservation %q concurrently %s under scope %q", reservationID, rs, rscope)
+			}
+			out = BudgetReservation{ID: reservationID, Scope: scope, AmountMinor: ra}
+			return nil
+		}
+		if _, err := tx.Exec(ctx, `RELEASE SAVEPOINT reserve_insert`); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE studio.broker_budgets
 SET reserved_minor = reserved_minor + $3, updated_at = now()

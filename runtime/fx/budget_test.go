@@ -265,11 +265,13 @@ var _ BudgetAuthority = (*fakeAuthority)(nil)
 
 type fakeAuthority struct {
 	reserved, settled, released int
+	ids                         []string
 }
 
 func (f *fakeAuthority) CheckBudget(context.Context, string, string) error { return nil }
-func (f *fakeAuthority) Reserve(context.Context, string, string, string, int64) (int64, error) {
+func (f *fakeAuthority) Reserve(_ context.Context, _, _, reservationID string, _ int64) (int64, error) {
 	f.reserved++
+	f.ids = append(f.ids, reservationID)
 	return 7, nil
 }
 func (f *fakeAuthority) Settle(context.Context, string, string, int64) error {
@@ -321,5 +323,11 @@ func TestBudgetRetryableAttemptReservesAgain(t *testing.T) {
 	}
 	if fa.reserved != 2 || fa.released != 1 || fa.settled != 1 {
 		t.Fatalf("reserved=%d released=%d settled=%d, want 2/1/1", fa.reserved, fa.released, fa.settled)
+	}
+	// Each provider try reserves under its OWN identity (a released hold is
+	// never reused), so removing the /try-N suffix fails here.
+	if len(fa.ids) != 2 || fa.ids[0] == fa.ids[1] ||
+		!strings.HasSuffix(fa.ids[0], "try-1") || !strings.HasSuffix(fa.ids[1], "try-2") {
+		t.Fatalf("reservation ids = %v, want distinct try-1/try-2", fa.ids)
 	}
 }
