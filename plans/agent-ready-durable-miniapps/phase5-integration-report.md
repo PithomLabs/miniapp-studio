@@ -104,10 +104,12 @@ outside the reservation contract (no spend is recorded for it).
 - `task dev:admit:check`: PASS.
 - `task policy:check`: PASS.
 - `task runtime:test` (curated pins): PASS.
-- Full hermetic release gate: **ALL GREEN** (fmt, vet, build, unit-root,
-  race-kernel, race-t1, runtime-unit, receipts, policy, scripts, admit,
-  admit-check, catalogue-lock, frozen-diff, deploy) at
-  `plans/evidence/agent-ready-durable-miniapps/gates-20261221T112041Z.log`.
+- Full hermetic release gate: **ALL GREEN** on the committed tree
+  (`f2f1d27`): fmt, vet, build, unit-root, race-kernel, race-t1, runtime-unit,
+  receipts, policy, scripts, admit, admit-check, catalogue-lock, frozen-diff,
+  deploy at `plans/evidence/agent-ready-durable-miniapps/gates-20261221T121056Z.log`.
+  Commits: integration `3d8ff40`, review remediation `a5df124`, re-pin
+  `f2f1d27`.
 - Docker PG18 runtime suite: **PASS** (`ph5-integration-runtime-db-v1.log`).
 - Root PG18 database lane (`task release:gates:db`): **PASS** 282 pass / 0 fail /
   3 owner-only T2 skips after the broker version re-pin. The earlier proofs were

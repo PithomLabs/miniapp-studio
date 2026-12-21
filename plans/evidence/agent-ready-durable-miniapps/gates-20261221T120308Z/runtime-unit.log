@@ -1,0 +1,10 @@
+task: [runtime:test] test -z "$(gofmt -l .)"
+task: [runtime:test] go vet ./...
+task: [runtime:test] go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label runtime --expect-pass 100 --expect-skip 297 --expect-pkskip 5
+countcheck[runtime]: pass=99 skip=298 pkskip=5 (expected pass=100 skip=297 pkskip=5)
+countcheck[runtime]: FAILURES (must be zero)
+  FAIL github.com/PithomLabs/miniapp-studio/runtime TestExportFreeze
+  PKG-FAIL github.com/PithomLabs/miniapp-studio/runtime
+countcheck[runtime]: COUNT DRIFT (curate the pins or fix the suite)
+countcheck[runtime]: GATE FAILED
+task: Failed to run task "runtime:test": exit status 1

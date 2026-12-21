@@ -261,6 +261,8 @@ WHERE tenant_id = 'ten1' AND scope = 'fx.res'`).Scan(&spent, &reserved); err != 
 }
 
 // fakeAuthority is an in-memory BudgetChecker + BudgetAuthority.
+var _ BudgetAuthority = (*fakeAuthority)(nil)
+
 type fakeAuthority struct {
 	reserved, settled, released int
 }
@@ -274,7 +276,7 @@ func (f *fakeAuthority) Settle(context.Context, string, string, int64) error {
 	f.settled++
 	return nil
 }
-func (f *fakeAuthority) Release(context.Context, string) error {
+func (f *fakeAuthority) Release(context.Context, string, string) error {
 	f.released++
 	return nil
 }
@@ -306,7 +308,13 @@ func TestBudgetRetryableAttemptReservesAgain(t *testing.T) {
 	}
 	out, err := Execute(ctx, w.driver, w.conn, w.call(cap, testEffectID(t, "budget-retry")))
 	if err != nil {
-		t.Fatalf("retry after a no-send failure was poisoned: %v", err)
+		var held *HeldError
+		_ = errors.As(err, &held)
+		ev := ""
+		if held != nil {
+			ev = held.Evidence
+		}
+		t.Fatalf("retry after a no-send failure was poisoned: %v (evidence=%q reserved=%d settled=%d released=%d tries=%d)", err, ev, fa.reserved, fa.settled, fa.released, tries)
 	}
 	if out.Msg != "ok:hello" || cap.calls != 2 {
 		t.Fatalf("out=%+v calls=%d", out, cap.calls)

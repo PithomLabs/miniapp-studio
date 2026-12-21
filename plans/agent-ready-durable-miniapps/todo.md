@@ -337,3 +337,24 @@ evidence: `phase4-evidence-index.md` §8. The review verdict is not self-upgrade
 | AM-57 Taskfile-first verification | PARTIAL | Lanes exist and execute; discovery is dry-run evidence only; owner-only rows remain SKIP |
 | P4-11 operator audit | RETAINED (Low) | Kernel/T1 mutations write authoritative audit atomically; River cancel/redrive actor lines are best-effort with loud stderr, and the River job state is the mutation record. No cross-transaction rewrite was introduced |
 | Consolidated review | NEEDS-REWORK recorded; 14/15 findings remediated and focused-verified; P4-11 retained | `phase4-evidence-index.md` §8 |
+
+## 17. Phase 5 consolidated review (2026-12-21)
+
+Independent reviewer verdict: **NEEDS-REWORK** (recorded as issued; not self-upgraded).
+Remediation commit: `a5df124`. Details: `phase5-integration-report.md`.
+
+| ID | Sev | Finding | Disposition |
+|---|---|---|---|
+| F-01 | High | Committed tree failed the hermetic gate: framework manifest stale after the skills edit | FIXED: `frameworkgen -write`; manifest check PASS |
+| F-02 | High (latent) | Reservation id constant across K7 retries; a released hold was re-used | FIXED: per-provider-try reservation id + PG18 retry regression test |
+| F-03 | Medium | Activation ratchet scanned `Budget`, not the mandatory `Budgets`/`BindBudgets` | FIXED: ratchet targets the reservation authority; fixtures updated |
+| F-04 | Medium | Conformance lanes referenced the retired MCP task and packages | FIXED: surviving packages only; DB lane is the approved DB gate |
+| F-05 | Medium | `budget-enforcement-v1.md` presented retired architecture as current | FIXED: marked historical/superseded with a pointer to the reservation contract |
+| F-06 | Medium | `--skills` advertised a no-op | RELABELED reserved (reader re-home deferred to PH5-03 follow-up) |
+| F-07 | Low | Interop doc `contract check` argument shape wrong | FIXED |
+| F-08 | Low | ARD-4 said AuthorizeAttempt commits "inside the effect transaction" | FIXED: own authorization transaction (ADR-0021) |
+| F-09 | Low | DB proofs came from the uncommitted worktree and omitted the 3 T2 skips | FIXED: post-commit reruns recorded; skips stated |
+| F-10 | Low | Reservation reuse did not validate scope; concurrent duplicate surfaced a raw unique violation | FIXED: scope check + 23505 convergence; scope-mismatch and concurrent tests |
+| F-11 | Low | Credentialed reconcile outside the reservation contract | DOCUMENTED: read-only, no spend recorded (main's contract) |
+
+Final gate state after remediation: recorded below when the rerun completes.

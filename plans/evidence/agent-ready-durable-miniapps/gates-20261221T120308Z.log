@@ -1,0 +1,22 @@
+== release gates ==
+date: 20261221T120308Z head: a5df124
+
+PASS fmt
+PASS vet
+PASS build
+PASS unit-root
+PASS race-kernel
+PASS race-t1
+FAIL runtime-unit (exit 201; see plans/evidence/agent-ready-durable-miniapps/gates-20261221T120308Z/runtime-unit.log)
+PASS receipts
+PASS policy
+PASS scripts
+PASS admit
+PASS admit-check
+PASS catalogue-lock
+PASS frozen-diff
+PASS deploy
+
+--- database lane (NOT RUN here; separate verdict) ---
+db: task release:gates:db (local PG18 gate; hosted legs stay owner-terminal)
+gates: FAILURES present
