@@ -54,3 +54,32 @@ func unenvelopeResponse(evidence string) (data []byte, capID string, schema wire
 	}
 	return []byte(env.Data), env.Cap, env.Schema, true, nil
 }
+
+// ReadbackSummary describes recorded response evidence without exposing its
+// data: framing, capability provenance, response-schema fingerprint and the
+// stored byte length. It is the only shape the operator report may emit.
+type ReadbackSummary struct {
+	Enveloped         bool
+	Malformed         bool
+	Capability        string
+	SchemaFingerprint string
+	Bytes             int
+}
+
+// SummarizeRecordedResponse parses recorded evidence for its shape only.
+// The business payload is never returned.
+func SummarizeRecordedResponse(evidence string) ReadbackSummary {
+	sum := ReadbackSummary{Bytes: len(evidence)}
+	_, capID, schema, enveloped, err := unenvelopeResponse(evidence)
+	sum.Enveloped = enveloped
+	if !enveloped {
+		return sum
+	}
+	if err != nil {
+		sum.Malformed = true
+		return sum
+	}
+	sum.Capability = capID
+	sum.SchemaFingerprint = schema.Fingerprint()
+	return sum
+}

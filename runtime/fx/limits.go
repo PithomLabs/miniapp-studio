@@ -23,8 +23,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"fmt"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -44,26 +42,11 @@ func limitScope(tenant, declared string) string {
 }
 
 // ValidateLimits enforces §11.3 declaration rules (fail-fast at
-// host wiring via ValidateDeclaration, never at call time).
+// host wiring via ValidateDeclaration, never at call time). The
+// canonical implementation lives in the SDK so admission and the
+// runtime share exactly one rule set.
 func ValidateLimits(lim sdk.Limits) error {
-	concFinite := lim.MaxConcurrency.State == sdk.LimitFinite
-	rateFinite := lim.Rate.State == sdk.LimitFinite
-	if !concFinite && !rateFinite {
-		return nil // no claim — nothing to enforce
-	}
-	if lim.Scope == "" {
-		return fmt.Errorf("fx: finite limits need a non-empty scope")
-	}
-	if strings.ContainsAny(lim.Scope, "\x1f\x00") {
-		return fmt.Errorf("fx: limit scope carries a namespace separator")
-	}
-	if concFinite && lim.MaxConcurrency.Value == 0 {
-		return fmt.Errorf("fx: finite concurrency needs a positive value")
-	}
-	if rateFinite && (lim.Rate.Requests == 0 || lim.Rate.PerNanos <= 0) {
-		return fmt.Errorf("fx: finite rate needs positive requests + window")
-	}
-	return nil
+	return sdk.ValidateLimits(lim)
 }
 
 // acquireRate consumes one rate token (windowed bucket).

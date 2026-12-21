@@ -1,0 +1,8 @@
+# rerun (original record had no header; this is a NEW run, not a rewrite)
+# command: task mompop:host:test
+# utc_start: 2026-12-21T04:27:08Z
+# head: 87aa301ff2df49338a4fdb3648992487bd4919f5
+task: [mompop:host:test] ./scripts/runtime/test-db.sh miniapps/mom-n-pop/host TEST_MOM_DATABASE_URL
+ok  	example.local/mom-n-pop-host	4.301s
+# exit: 0
+# result: PASS

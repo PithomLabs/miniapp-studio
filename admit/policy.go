@@ -13,7 +13,13 @@ package admit
 // Rule ID: v3/tx-policy.
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -40,7 +46,9 @@ func CheckRuntimePolicy(profileJSON []byte) []Finding {
 			"provide the versioned runtime policy profile (sdk/policy/profile.json)")
 	}
 	var p runtimeProfile
-	if err := json.Unmarshal(profileJSON, &p); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(profileJSON))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&p); err != nil {
 		return fail("runtime policy unparseable: "+err.Error(), "fix the profile document")
 	}
 	if p.Version != 1 {
@@ -68,4 +76,40 @@ func CheckRuntimePolicy(profileJSON []byte) []Finding {
 		return fail("runtime policy size/retention must be positive", "set finite values")
 	}
 	return nil
+}
+
+// ResolveRuntimeProfile returns the effective deployment policy profile
+// (R-9): an explicit Miniapp workspace profile wins over an explicitly
+// configured deployment default, and there is never an implicit permissive
+// fallback. Two different workspace profiles are ambiguous and refused.
+func ResolveRuntimeProfile(srcDir string, deploymentDefault []byte) ([]byte, string, error) {
+	var found []byte
+	source := ""
+	for _, rel := range []string{"sdk/policy/profile.json", "policy/profile.json"} {
+		raw, err := os.ReadFile(filepath.Join(srcDir, rel))
+		if err != nil {
+			continue
+		}
+		if found != nil && string(found) != string(raw) {
+			return nil, "", fmt.Errorf("admit: ambiguous runtime profile: %s and an earlier profile disagree", rel)
+		}
+		found, source = raw, rel
+	}
+	if found != nil {
+		return found, source, nil
+	}
+	if len(deploymentDefault) > 0 {
+		return deploymentDefault, "deployment-default", nil
+	}
+	return nil, "none", nil
+}
+
+// RuntimeProfileDigest names the effective profile in evidence
+// ("" when no profile is available).
+func RuntimeProfileDigest(raw []byte) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	sum := sha256.Sum256(raw)
+	return "sha256:" + hex.EncodeToString(sum[:])
 }

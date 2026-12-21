@@ -1,0 +1,7 @@
+# rerun (original record had no header; this is a NEW run, not a rewrite)
+# command: go -C runtime test ./execb -race -count=1 -run TestFlowBindRejectsDuplicateStepNames|TestFlowAdoptRequiresSourceVersion
+# utc_start: 2026-12-21T04:27:02Z
+# head: 87aa301ff2df49338a4fdb3648992487bd4919f5
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execb	1.601s
+# exit: 0
+# result: PASS

@@ -116,7 +116,7 @@ func TestCheckReplace_AllowlistWithReason(t *testing.T) {
 	}
 	cfg.AllowReplace = []AllowEntry{{Module: "github.com/gone/missing", Reason: "stale"}}
 	found := false
-	for _, f := range CheckReplace([]byte(fixtureCleanMod), cfg) {
+	for _, f := range CheckStaleReplace([][]byte{[]byte(fixtureCleanMod)}, cfg) {
 		if f.Rule == "deps/stale-replace-allow" {
 			found = true
 		}

@@ -1,0 +1,10 @@
+# PH4-13 intentional-violation proof: the admit gate is load-bearing
+# Command: GOLDEN=/tmp/bogus-golden ./scripts/admit/check.sh   (expect exit 1)
+# Default path is green: task dev:admit:check (PASS in gates-20261221T071446Z.log)
+# UTC: 2026-12-21T07:23:47Z  HEAD: 87aa301ff2df49338a4fdb3648992487bd4919f5  Worktree: dirty (implementation in progress)
+# --- output ---
+== determinism ==
+== golden digest ==
+FAIL: contract digest sha256:b2bf10b9f5a30424a02cded0c37b3e50de649352f3fc49582fdf39e8be7edf1d != golden deadbeef
+If the contract change is intended, re-record scripts/admit/agent-contract.golden deliberately.
+# observed exit: 1 (recorded when the command was run)

@@ -4,6 +4,7 @@ go 1.27.3
 
 require (
 	github.com/PithomLabs/miniapp v0.0.0-20261123181255-73351a801fc5
+	github.com/PithomLabs/miniapp-studio/sdk v0.0.0
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/superfly/sprites-go v0.2.2
@@ -11,6 +12,7 @@ require (
 	golang.org/x/mod v0.42.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.46.0
+	golang.org/x/tools v0.52.0
 )
 
 require (
@@ -40,3 +42,5 @@ require (
 )
 
 replace github.com/PithomLabs/miniapp-studio/kernel => ./kernel
+
+replace github.com/PithomLabs/miniapp-studio/sdk => ./sdk

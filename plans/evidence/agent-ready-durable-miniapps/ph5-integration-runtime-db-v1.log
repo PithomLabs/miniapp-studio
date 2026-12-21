@@ -1,0 +1,21 @@
+# Phase 5 integration: runtime module on disposable Docker PG18 (-race, -p 1)
+# Command: task runtime:test:db  (scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL)
+# UTC: 2026-12-21T11:37:19Z  HEAD: aa4ff6131d7887a643954fff96a72c5f2cda5b7b  Worktree: integration uncommitted
+# exit=0
+# --- full output ---
+task: [runtime:test:db] ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL
+ok  	github.com/PithomLabs/miniapp-studio/runtime	3.127s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/acc	4.187s
+?   	github.com/PithomLabs/miniapp-studio/runtime/cmd/studio-migrate	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/runtime/cmd/studio-op	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execa	3.980s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execb	184.946s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/fx	18.636s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/ingress	1.620s
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/agglock	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/internal/ids	1.013s
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/mtest	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/pgxadapt	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx	1.013s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/migrate	1.558s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/operator	6.324s

@@ -737,37 +737,38 @@ func TestFlowVersionSkewHolds(t *testing.T) {
 		t.Fatalf("state moved under hold (%s/%d → %s/%d)",
 			before.Status, before.NextStep, after.Status, after.NextStep)
 	}
-	// Attested migration proceeds (same sites, pointer in range).
-	if err := h2.AdoptVersion(ctx, "ten1", "t.demoflow", "flow:e2e", 1, 2, "op-u", "v2 rollout"); err != nil {
-		t.Fatalf("adopt: %v", err)
+	// Attested migration is REFUSED under the decided F-2 policy: the source
+	// version is not bound on this host, so step order cannot be proven. An
+	// actor/reason attestation and the recorded manifest fingerprint do not
+	// reconstruct the original step order, so replay compatibility is unproven.
+	hitsBefore := w.hits.Load()
+	if err := h2.AdoptVersion(ctx, "ten1", "t.demoflow", "flow:e2e", 1, 2, "op-u", "v2 rollout"); err == nil ||
+		!strings.Contains(err.Error(), "cannot prove step order") {
+		t.Fatalf("adopt without the source version = %v (must refuse)", err)
 	}
 	var pin int
 	if err := w.pool.QueryRow(ctx, `SELECT callee_version FROM miniapp_job_intake
 WHERE tenant_id = 'ten1' AND operation = 't.demoflow' AND logical_key = 'flow:e2e'`).Scan(&pin); err != nil {
 		t.Fatal(err)
 	}
-	if pin != 2 {
-		t.Fatalf("pin = %d, want 2", pin)
+	if pin != 1 {
+		t.Fatalf("pin = %d after a refused adoption, want 1 (unchanged)", pin)
 	}
 	var adoptions int
 	if err := w.pool.QueryRow(ctx, `SELECT count(*) FROM miniapp_version_adoptions
 WHERE tenant_id = 'ten1' AND logical_key = 'flow:e2e'`).Scan(&adoptions); err != nil {
 		t.Fatal(err)
 	}
-	if adoptions != 1 {
-		t.Fatalf("adoption records = %d, want 1", adoptions)
+	if adoptions != 0 {
+		t.Fatalf("adoption records = %d after refusal, want 0", adoptions)
 	}
-	if err := w.store.InsertSignal(ctx, "ten1", tdurable.SignalRecord{
-		WorkflowID: "flow:e2e", Channel: "approve", Payload: []byte(`"yes"`)},
-	); err != nil {
-		t.Fatal(err)
+	after2 := flowStatus(t, w, "ten1", "flow:e2e")
+	if after2.Status != after.Status || after2.NextStep != after.NextStep {
+		t.Fatalf("refused adoption mutated state (%s/%d → %s/%d)",
+			after.Status, after.NextStep, after2.Status, after2.NextStep)
 	}
-	if err := driveFlow(t, h2, "ten1", "flow:e2e"); err != nil {
-		t.Fatalf("drive after adopt: %v", err)
-	}
-	wf := flowStatus(t, w, "ten1", "flow:e2e")
-	if wf.Status == tdurable.StatusHeld || wf.Status == tdurable.StatusFailed {
-		t.Fatalf("status after adopt = %s", wf.Status)
+	if w.hits.Load() != hitsBefore {
+		t.Fatalf("refused adoption re-executed steps (hits %d → %d)", hitsBefore, w.hits.Load())
 	}
 }
 
@@ -1359,5 +1360,53 @@ func TestFlowTxMarkerSkips(t *testing.T) {
 	_ = w.pool.QueryRow(ctx, `SELECT count(*) FROM taskverb_probe WHERE tenant='flow'`).Scan(&n)
 	if n != 0 {
 		t.Fatalf("business rows = %d, want 0 (skipped via marker)", n)
+	}
+}
+
+// TestFlowAdoptRequiresSourceVersion is the PH2-08 guard: adoption cannot
+// prove step order when the source version is not bound, so it refuses and
+// the workflow stays HELD rather than replaying against a possibly reordered
+// target. t1/durable is untouched.
+func TestFlowAdoptRequiresSourceVersion(t *testing.T) {
+	w := newFlowWorld(t)
+	m := extractDemoManifest(t, "t.demoflow")
+	app2 := sdk.New("flowdemo-v2")
+	spec2 := sdk.Spec[flowIn]{Permission: "t.demoflow",
+		LogicalKey: func(in flowIn) string { return "flow:" + in.ID },
+		Uses:       []sdk.CapabilityRef{flowMailer}, Version: 2}
+	ref2 := sdk.Flow[flowIn, flowOut](app2, "t.demoflow", spec2, sdk.WithSignals("approve"), demoFlowHandler)
+	if err := BindFlow(w.host, app2, FlowBinding[flowIn, flowOut]{Ref: ref2,
+		Spec: spec2, Manifest: m, Handler: demoFlowHandler}); err != nil {
+		t.Fatalf("bind v2: %v", err)
+	}
+	def, err := w.host.DefinitionFor("t.demoflow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.rt.Register(def); err != nil {
+		t.Fatal(err)
+	}
+	seedFlow(t, w, "ten1", "flow:src", `{"id":"src"}`)
+	err = w.host.AdoptVersion(context.Background(), "ten1", "t.demoflow", "flow:src", 1, 2, "operator", "test")
+	if err == nil || !strings.Contains(err.Error(), "cannot prove step order") {
+		t.Fatalf("adoption without the source version = %v (must refuse)", err)
+	}
+}
+
+// TestFlowBindRejectsDuplicateStepNames is the PH2-07 guard: durable records
+// are keyed by step name, so a duplicate inside one version is rejected at
+// bind, before registration or execution. t1/durable is untouched.
+func TestFlowBindRejectsDuplicateStepNames(t *testing.T) {
+	w := newFlowWorld(t)
+	m := extractDemoManifest(t, "t.demoflow")
+	m.Sites = append(m.Sites, m.Sites[0])
+	m.Fingerprint = flowtranslate.FingerprintOf(m.Flow, m.Handler, m.Sites)
+	err := BindFlow(w.host, flowApp, FlowBinding[flowIn, flowOut]{
+		Ref: demoFlowRef, Spec: flowSpec, Manifest: m, Handler: demoFlowHandler})
+	if err == nil || !strings.Contains(err.Error(), "duplicate durable step name") {
+		t.Fatalf("duplicate step names accepted: %v", err)
+	}
+	if _, ok := w.host.flowVersion("t.demoflow", flowSpec.Version); ok {
+		t.Fatal("a rejected bind registered a flow version")
 	}
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/PithomLabs/miniapp-studio/secretspan"
 	"github.com/PithomLabs/miniapp/audit"
 )
 
@@ -131,13 +132,18 @@ func validatedDetails(r Receipt) (json.RawMessage, error) {
 		allow[k] = true
 	}
 	var unknown []string
-	for k := range r.Details {
+	for _, k := range sortedDetailKeys(r.Details) {
 		if !allow[k] {
 			unknown = append(unknown, k)
+			continue
+		}
+		// Allowlisted KEY is not enough: a credential-shaped VALUE is
+		// refused, never silently redacted into the receipt.
+		if secretspan.MatchSecretSpan(r.Details[k]) {
+			return nil, fmt.Errorf("receipts: action %q detail %q carries a credential-shaped value", r.Action, k)
 		}
 	}
 	if len(unknown) > 0 {
-		sort.Strings(unknown)
 		return nil, fmt.Errorf("receipts: action %q forbids detail keys %v", r.Action, unknown)
 	}
 	raw, err := json.Marshal(r.Details)
@@ -145,6 +151,16 @@ func validatedDetails(r Receipt) (json.RawMessage, error) {
 		return nil, fmt.Errorf("receipts: encode details: %w", err)
 	}
 	return raw, nil
+}
+
+// sortedDetailKeys keeps validation errors deterministic.
+func sortedDetailKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func toEvent(r Receipt, raw json.RawMessage) audit.Event {

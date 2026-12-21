@@ -1,0 +1,5 @@
+task: [kernel:test] gofmt -l .
+task: [kernel:test] go vet ./...
+task: [kernel:test] go test -json ./... -race -count=1 | python3 ../scripts/ci/countcheck.py --label kernel --expect-pass 200 --expect-skip 53 --expect-pkskip 8
+countcheck[kernel]: pass=200 skip=53 pkskip=8 (expected pass=200 skip=53 pkskip=8)
+countcheck[kernel]: clean

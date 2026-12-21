@@ -53,10 +53,10 @@ func TestFxRLSAppRoleIsolation(t *testing.T) {
 		t.Fatalf("app Allows ten2 = %v,%v, want false (cross-tenant)", ok, err)
 	}
 	// AuthorizeAttempt under app role: tenA authorized, tenB denied.
-	if _, err := AuthorizeAttempt(ctx, appPool, appGrants, perm, "ten1", "fx.job", "opkey-rls", 1); err != nil {
+	if _, err := AuthorizeAttempt(ctx, appPool, appGrants, perm, "ten1", "fx.job", "opkey-rls", 1, "sha256:rls"); err != nil {
 		t.Fatalf("app AuthorizeAttempt ten1: %v", err)
 	}
-	if _, err := AuthorizeAttempt(ctx, appPool, appGrants, perm, "ten2", "fx.job", "opkey-rls", 1); err == nil {
+	if _, err := AuthorizeAttempt(ctx, appPool, appGrants, perm, "ten2", "fx.job", "opkey-rls", 1, "sha256:rls"); err == nil {
 		t.Fatal("app AuthorizeAttempt ten2 accepted (cross-tenant grant must deny)")
 	}
 	// Dispatch CAS under app role: claim tenA, invisible to tenB.

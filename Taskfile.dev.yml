@@ -192,6 +192,17 @@ tasks:
       - test -z "$(gofmt -l .)"
       - go vet ./...
       - go build ./...
+      - go -C runtime build ./...
+
+  admit:check:
+    desc: "Admission rules, runtime-policy profile and agent-contract determinism (no database; always safe)."
+    cmds:
+      - ./scripts/admit/check.sh
+
+  admit:consistency:
+    desc: "F01 AST<->runtime capability consistency on a disposable database (requires TEST_MINIAPP_DATABASE_URL; SKIP is non-green)."
+    cmds:
+      - ./scripts/admit/consistency.sh
 
   miniapps:sync:
     desc: "Fetch the pinned Miniapps commit into the content-addressed cache (the only network step; idempotent; verifies before trusting)."
@@ -227,6 +238,28 @@ tasks:
       MINIAPPS_DIR: '{{.MINIAPPS_RESOLVED}}'
     cmds:
       - '{{.STUDIO}} dev test {{if .PKGS}}--pkgs {{.PKGS}}{{end}} {{.CLI_ARGS}}'
+
+  conformance:agent:
+    desc: "Agent-ready conformance (hermetic): admission/contract determinism, MCP authority matrix, receipt allowlist."
+    cmds:
+      - task: admit:check
+      - task: :mcp:test
+      - go test ./receipts/ ./admit/ -count=1
+
+  conformance:agent:db:
+    desc: "Agent-ready conformance on disposable Docker PG18 (envelope/budget, RLS, audit readback, MCP budget e2e). Proof lands in the program evidence dir."
+    cmds:
+      - >-
+        {{.STUDIO}} dev test
+        --pkgs ./orch/...,./server/...,./store/...,./receipts/...,./cmd/studio/...
+        --run 'TestEnvelope|TestConsumeAgentBudget|TestPhaseARLSEnforced|TestAuditEvents|TestMCPAgentBudgetEndToEnd'
+        --evidence-dir plans/evidence/agent-ready-durable-miniapps
+        {{.CLI_ARGS}}
+
+  conformance:runtime:db:
+    desc: "Runtime-module conformance on disposable Docker PG18 (-race): fx, execb, execa, ingress, operator, acc."
+    cmds:
+      - ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL
 
   test:prune:
     desc: "Remove dead-owner local-gate containers (safe default; -- --force also removes live ones)"

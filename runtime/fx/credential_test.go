@@ -325,6 +325,11 @@ func validCredDescriptor() connector.Descriptor {
 func (cw *credWorld) bind(t *testing.T, minter CredentialMinter, bindings map[string]CredentialBinding) {
 	t.Helper()
 	cw.w.driver.Budgets = BrokerBudgets(cw.w.pool)
+	// The reservation contract fails closed without a cap row; enroll a
+	// generous scope for the dispatch tests (the money test re-caps it).
+	if err := broker.SetBudget(context.Background(), cw.w.pool, "ten1", "fx.test", 1_000_000); err != nil {
+		t.Fatalf("budget: %v", err)
+	}
 	if err := cw.w.driver.BindCredentials(minter, bindings); err != nil {
 		t.Fatalf("BindCredentials: %v", err)
 	}

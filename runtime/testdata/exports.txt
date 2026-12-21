@@ -113,6 +113,37 @@ func TenantFromContext(ctx context.Context) string
 
 TYPES
 
+type ApprovalBinding struct {
+	ID       string
+	Revision uint64
+}
+    ApprovalBinding is the caller-declared approval identity for one command.
+
+type ApprovalPolicy interface {
+	Authorize(ctx context.Context, tx pgx.Tx, req ApprovalRequest) error
+}
+    ApprovalPolicy validates AND consumes a durable approval inside the
+    command transaction. A non-nil error aborts the transaction: no approval
+    consumption, no business write. Implementations MUST bind principal,
+    subject, revision, payload digest and permission; if that cannot be done
+    safely, the operation belongs in a Class D Flow.
+
+type ApprovalRequest struct {
+	Tenant           string
+	Principal        string
+	Operation        string
+	LogicalKey       string
+	InputFingerprint string
+	Permission       string
+	ApprovalRef      string
+	Revision         uint64
+}
+    ApprovalRequest is the exact consequential operation an approval must
+    authorize. The executor builds it; handler input never sets these fields.
+
+func (r ApprovalRequest) Subject() string
+    Subject is the operation identity an approval record must name.
+
 type BatchArgs struct {
 	Tenant      string          `json:"tenant" river:"unique"`
 	Operation   string          `json:"operation" river:"unique"`
@@ -135,6 +166,11 @@ type CommandOp[I, O any] struct {
 	Ref     sdk.SyncOperationRef[I]
 	Spec    sdk.Spec[I]
 	Handler CommandHandler[I, O]
+	// ApprovalBinding names the durable approval record and the exact
+	// business revision it must authorize. Required when the Executor has
+	// an ApprovalPolicy: the executor fails closed rather than executing an
+	// unapproved consequential write.
+	ApprovalBinding func(I) ApprovalBinding
 }
     CommandOp binds a registered Command to its spec + handler. The Spec SHOULD
     be the same literal passed to sdk.Command; the executor re-verifies it
@@ -148,6 +184,12 @@ type Config struct {
 	App     *sdk.App
 	River   *river.Client[pgx.Tx]
 	Deliver func(tx pgx.Tx, tenant, principal string) sdk.DeliverHook
+	// Approval is an optional Class A approval policy. When set, every new
+	// Command must present an approval reference and the policy must
+	// validate + consume it inside the command transaction. Nil keeps the
+	// previous behavior (no Class A approval); consequential operations
+	// must then be modeled as Class D Flows.
+	Approval ApprovalPolicy
 }
     Config wires an Executor. Pool is the Miniapp database pool; Pol is the
     R12-validated runtime profile; Auth is the Miniapp's K3 policy (static
@@ -219,6 +261,16 @@ type QueryOp[I, O any] struct {
 	Handler QueryHandler[I, O]
 }
     QueryOp binds a registered Query to its spec + handler.
+
+type ReferenceApprovalPolicy struct{}
+    ReferenceApprovalPolicy validates the reference miniapp_approval_records
+    table (migration 000007). It is a userland pattern, not a framework
+    authority: a Miniapp may substitute any table with the same invariants.
+
+func (ReferenceApprovalPolicy) Authorize(ctx context.Context, tx pgx.Tx, req ApprovalRequest) error
+    Authorize locks the approval row FOR SHARE, verifies every binding against
+    executor-built values, then consumes it exactly once -- all inside the
+    caller's command transaction.
 
 type TriggerSource struct {
 	Kind       string // "schedule" | "webhook"
@@ -373,8 +425,9 @@ func SweepPeriodicJob(sched river.PeriodicSchedule) *river.PeriodicJob
     SweepPeriodicJob builds the River periodic entry (ops client).
 
 func ValidateDeclaration(d sdk.CapabilityDeclaration) error
-    ValidateDeclaration enforces v3 §11.1–11.3 declaration rules (fail-fast at
-    host wiring, never at call time).
+    ValidateDeclaration enforces v3 §11.1–11.3 declaration rules (fail-fast
+    at host wiring, never at call time). Thin wrapper over the SDK's canonical
+    validator: admission calls the same function.
 
 
 TYPES
@@ -570,6 +623,12 @@ func (h *Host) BindRiverClient(c *river.Client[pgx.Tx])
     BindRiverClient enables Deliver from Task/Run transactions (the client is
     transport for the atomic resume enqueue — River's delivery authority, not a
     second one; nil leaves Tx writers delivery-unbound — Deliver panics loudly).
+
+func (h *Host) DeclaredCapabilities() map[string]sdk.CapabilityDeclaration
+    DeclaredCapabilities returns the validated declarations bound to this host,
+    keyed by capability ID, for every operation class (A–D) alike: the map
+    is keyed by capability, not by the class of the operation that uses it,
+    so no class is filtered out. The returned map is a copy.
 
 func (h *Host) DefinitionFor(op string) (tdurable.Definition, error)
     DefinitionFor builds the durable Definition for a bound flow: one RESOLVING
@@ -778,6 +837,9 @@ const DefaultLeaseTTL = 5 * time.Second
 const DefaultMintTTL = 5 * time.Minute
     DefaultMintTTL bounds a minted lease when binding.TTL is 0.
 
+const ReserveAll = int64(-1)
+    ReserveAll asks the authority to hold the scope's whole remaining cap.
+
 
 VARIABLES
 
@@ -785,6 +847,12 @@ var ErrAttemptDenied = errors.New("fx: effect attempt denied")
     ErrAttemptDenied reports an authorization refusal for one effect attempt (no
     provider call was made — zero-call proof lives in the journal attempt record
     + the driver's denied evidence).
+
+var ErrBudgetExhausted = errors.New("fx: budget exhausted")
+    ErrBudgetExhausted marks a per-attempt budget refusal (PH3-07):
+    the host's closure wraps its budget authority's exhausted error with this
+    so fx distinguishes a bounded refusal (terminal, never retried) from an
+    infrastructure failure (held and redelivered).
 
 
 FUNCTIONS
@@ -796,6 +864,12 @@ func CasDispatch(ctx context.Context, pool *pgxpool.Pool, tenant, namespace, key
     Machine-illegal (from,to) pairs fail with an error (programming error,
     never contention). Absent rows read as NotDispatched: a from=NotDispatched
     CAS inserts-or-moves.
+
+func CheckReplayPayload(ctx context.Context, db Queryer, tenant, namespace, opKey, digest string) error
+    CheckReplayPayload enforces ADR-0023 on the replay path: a recorded identity
+    always means one request. It compares the current canonical request digest
+    against every recorded non-legacy digest for the identity. Legacy rows (pre
+    payload binding) are grandfathered.
 
 func DefaultRetryPolicy() retry.Policy
     DefaultRetryPolicy is the provisional engine K7 policy (decided here under
@@ -873,10 +947,28 @@ func Schema() string
 
 func ValidateLimits(lim sdk.Limits) error
     ValidateLimits enforces §11.3 declaration rules (fail-fast at host wiring
-    via ValidateDeclaration, never at call time).
+    via ValidateDeclaration, never at call time). The canonical implementation
+    lives in the SDK so admission and the runtime share exactly one rule set.
 
 
 TYPES
+
+type AttemptDecision struct {
+	EffectID      string
+	Attempt       int
+	Principal     string
+	GrantVersion  int
+	RequestDigest string
+	CreatedAt     time.Time
+}
+    AttemptDecision is one committed attempt authorization, read-only evidence
+    (never consulted for execution gating).
+
+func AttemptDecisions(ctx context.Context, db Queryer, tenant, namespace, opKey string) ([]AttemptDecision, error)
+    AttemptDecisions reads the authorization evidence recorded for one effect.
+    READ-ONLY EVIDENCE: callers must never consult it for claims, adoption,
+    fencing or results (ADR-0021). It lives here because this file is the one
+    owner of the attempt-authz table reference outside DDL.
 
 type Authorization struct {
 	Tenant    string
@@ -892,13 +984,19 @@ type Authorization struct {
     execution — the row is evidence).
 
 func AuthorizeAttempt(ctx context.Context, pool *pgxpool.Pool, store *GrantStore,
-	perm authz.Permission, tenant, namespace, opKey string, attemptSeq int,
+	perm authz.Permission, tenant, namespace, opKey string, attemptSeq int, requestDigest string,
 ) (*Authorization, error)
     AuthorizeAttempt commits one authorization (or denies). attemptSeq SHOULD
     be journal-attempt-count+1 (see ADR-0021 on adopt-path numbering drift —
     safety-unaffecting, audit-visible). The row insert is idempotent-convergent
     (UNIQUE + re-read): crash retry re-authorizes the same sequence without
     forking.
+
+    requestDigest binds the authorization to the canonical request payload
+    (ADR-0023): reusing the same (tenant, namespace, op_key) identity with a
+    different digest is denied before any provider call. An empty digest is
+    refused (it can never create an identity); only pre-migration rows marked
+    legacy are exempt from the conflict check.
 
 type BindingKind string
     BindingKind classifies a capability's credential requirement. The
@@ -914,6 +1012,21 @@ const (
 	// legitimate bypass of the mint path in credentialed mode).
 	BindingUncredentialed BindingKind = "uncredentialed"
 )
+type BudgetAuthority interface {
+	// Reserve holds room for one attempt. amountMinor < 0 (ReserveAll)
+	// holds all remaining room. Returns the held amount.
+	Reserve(ctx context.Context, tenant, scope, reservationID string, amountMinor int64) (int64, error)
+	// Settle converts the hold into spend exactly once (actual <= held).
+	Settle(ctx context.Context, tenant, reservationID string, actualMinor int64) error
+	// Release returns the hold without spend (confirmed no-send only).
+	Release(ctx context.Context, tenant, reservationID string) error
+}
+    BudgetAuthority is the MANDATORY pre-send reservation contract. A provider
+    attempt reserves atomically against the tenant cap before the send,
+    settles exactly once when applied, releases on a confirmed no-send, and
+    retains its hold on an unknown outcome. Implementations must be idempotent
+    per reservationID and must fail closed when no cap exists.
+
 type BudgetChecker interface {
 	CheckBudget(ctx context.Context, tenant, scope string) error
 }
@@ -1138,6 +1251,13 @@ type Driver struct {
 	// registry bound, binding Provider trusted as-is).
 	Connections connector.Registry
 
+	// Budget, when non-nil, is charged once per provider attempt
+	// BEFORE authorization and the provider call (PH3-07 per-attempt
+	// half). The host supplies a closure over the tenant's existing
+	// budget authority (orch_budgets); fx owns no budget state and is
+	// not a second ledger. ErrBudgetExhausted is a terminal refusal;
+	// any other error is an infrastructure hold.
+	Budget func(ctx context.Context, tenant string) error
 	// Has unexported fields.
 }
     Driver executes logical effects. Stores/Authz are the frozen kernel
@@ -1277,6 +1397,26 @@ type MintedLease struct {
     MintedLease is the recordable result of a Mint. The access token field
     is unexported: only the fx-internal adapter can set it, and only the Conn
     injection carrier reads it.
+
+type Queryer interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+    Queryer is the read handle for authorization evidence (pool or tx).
+
+type ReadbackSummary struct {
+	Enveloped         bool
+	Malformed         bool
+	Capability        string
+	SchemaFingerprint string
+	Bytes             int
+}
+    ReadbackSummary describes recorded response evidence without exposing its
+    data: framing, capability provenance, response-schema fingerprint and the
+    stored byte length. It is the only shape the operator report may emit.
+
+func SummarizeRecordedResponse(evidence string) ReadbackSummary
+    SummarizeRecordedResponse parses recorded evidence for its shape only.
+    The business payload is never returned.
 
 type RetryableError struct {
 	Err error
@@ -1470,11 +1610,84 @@ inputs/outputs/payloads/args). "Last progress" is step names + statuses +
 attempts + byte counts. Secrets cannot appear because the fields that could
 carry them are never selected.
 
+CONSTANTS
+
+const (
+	EvidenceCompleted  = "completed"
+	EvidenceFailed     = "failed"
+	EvidenceDenied     = "denied"
+	EvidenceUnknown    = "unknown"
+	EvidenceIncomplete = "incomplete"
+	EvidenceAbsent     = "absent"
+)
+    Evidence verdict vocabulary: the record states which of these it can prove,
+    never collapsing them.
+
+const (
+	CorrelationExact         = "exact"
+	CorrelationNamespaceOnly = "namespace-only"
+)
+    Correlation labels for rows whose logical-key link is not recomputable.
+
+const (
+	FindingTamper    = "tamper"
+	FindingMalformed = "malformed"
+	FindingLeak      = "leak"
+)
+    Finding kinds.
+
+
 TYPES
+
+type ApprovalEvidence struct {
+	Flow    []FlowApprovalEvidence   `json:"flow"`
+	ClassA  []ClassAApprovalEvidence `json:"class_a"`
+	Studio  []StudioApprovalEvidence `json:"studio"`
+	Reached bool                     `json:"studio_reachable"`
+}
+    ApprovalEvidence keeps the three approval representations separate.
+
+type ApprovalRevision struct {
+	Kind      string `json:"kind"`
+	Reference string `json:"reference"`
+	Revision  int64  `json:"revision"`
+	Consumed  bool   `json:"consumed"`
+}
+    ApprovalRevision is one approval's subject revision and consumption.
+
+type AttemptEvidence struct {
+	Attempt            int       `json:"attempt"`
+	State              string    `json:"state"`
+	OpenEvidenceBytes  int       `json:"open_evidence_bytes"`
+	CloseEvidenceBytes int       `json:"close_evidence_bytes"`
+	CloseEvidenceSHA   string    `json:"close_evidence_sha256,omitempty"`
+	CreatedAt          time.Time `json:"created_at"`
+}
+    AttemptEvidence is one K5 attempt record, evidence summarized.
+
+type ClassAApprovalEvidence struct {
+	ApprovalID string     `json:"approval_id"`
+	Principal  string     `json:"principal"`
+	SubjectID  string     `json:"subject_id"`
+	Revision   int64      `json:"revision"`
+	Digest     string     `json:"digest"`
+	Permission string     `json:"permission"`
+	ConsumedAt *time.Time `json:"consumed_at,omitempty"`
+	ExpiresAt  time.Time  `json:"expires_at"`
+	CreatedAt  time.Time  `json:"created_at"`
+}
+    ClassAApprovalEvidence is one reference Class A approval record.
 
 type Config struct {
 	Pool *pgxpool.Pool
 	Auth authz.Policy
+	// ReleaseLock is the operator-supplied framework release anchor
+	// (default mode). Exactly one of ReleaseLock or DevStudioRoot is required.
+	ReleaseLock admit.ModulesLock
+	// DevStudioRoot opts into local development provenance against an explicit
+	// Studio checkout. It is UNRELEASED development identity, never official
+	// release verification.
+	DevStudioRoot string
 }
     Config builds an Operator. Pool reaches the Miniapp database; Auth is
     the operator ROLE policy (static, deploy-configured — separate from
@@ -1493,6 +1706,77 @@ type ContractDiffResult struct {
 	AffectedWork []string         `json:"affected_work"` // op/key refs (tenant-scoped)
 }
     ContractDiffResult is the classified diff + affected work.
+
+type DecisionEvidence struct {
+	EffectID      string    `json:"effect_id"`
+	Attempt       int       `json:"attempt"`
+	Principal     string    `json:"principal"`
+	GrantVersion  int       `json:"grant_version"`
+	RequestDigest string    `json:"request_digest"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+    DecisionEvidence is one committed attempt authorization.
+
+type DeliveryEvidence struct {
+	Signal    string    `json:"signal"`
+	EventID   string    `json:"event_id"`
+	ValueFP   string    `json:"value_fingerprint"`
+	Decision  string    `json:"decision"`
+	DecidedAt time.Time `json:"decided_at"`
+}
+    DeliveryEvidence is one recorded signal-delivery identity.
+
+type EffectEvidence struct {
+	Correlation string            `json:"correlation"`
+	Namespace   string            `json:"namespace"`
+	EffectID    string            `json:"effect_id"`
+	State       string            `json:"state"`
+	Version     int64             `json:"version"`
+	UpdatedAt   time.Time         `json:"updated_at"`
+	Attempts    []AttemptEvidence `json:"attempts"`
+	Receipts    []ReceiptEvidence `json:"receipts"`
+}
+    EffectEvidence is one kernel journal effect with its attempts, receipts and
+    authorization decisions.
+
+type EffectRevision struct {
+	EffectID string `json:"effect_id"`
+	Version  int64  `json:"version"`
+	State    string `json:"state"`
+}
+    EffectRevision is one effect's fencing version.
+
+type EventEvidence struct {
+	Source      string            `json:"source"`
+	ID          string            `json:"id"`
+	At          time.Time         `json:"at"`
+	Actor       string            `json:"actor"`
+	Action      string            `json:"action"`
+	Outcome     string            `json:"outcome"`
+	Object      string            `json:"object,omitempty"`
+	Correlation string            `json:"correlation_id,omitempty"`
+	Provenance  string            `json:"provenance,omitempty"`
+	Digest      string            `json:"digest,omitempty"`
+	Details     map[string]string `json:"details,omitempty"`
+}
+    EventEvidence is one K4 (kernel) or framework audit row. Details are
+    allowlisted keys with sanitized values; unlisted values never appear.
+
+type Evidence struct {
+	Operation  OperationEvidence  `json:"operation"`
+	Verdict    string             `json:"verdict"`
+	Flow       *FlowEvidence      `json:"flow,omitempty"`
+	Events     []EventEvidence    `json:"events"`
+	Decisions  []DecisionEvidence `json:"decisions"`
+	Approvals  ApprovalEvidence   `json:"approvals"`
+	Deliveries []DeliveryEvidence `json:"deliveries"`
+	Effects    []EffectEvidence   `json:"effects"`
+	Revision   RevisionEvidence   `json:"revision"`
+	Retries    RetryEvidence      `json:"retries"`
+	Readback   []ReadbackEvidence `json:"readback"`
+	Gaps       []string           `json:"gaps"`
+}
+    Evidence is the documented ARD-12 record for one execution.
 
 type Explanation struct {
 	Ref       string `json:"ref"`
@@ -1519,6 +1803,53 @@ type Explanation struct {
 	Adoptions []string       `json:"adoptions,omitempty"`
 }
     Explanation is the full read-only picture (D-OP1 shaped).
+
+type Finding struct {
+	Effect  string `json:"effect"`
+	Attempt int    `json:"attempt"`
+	Kind    string `json:"kind"`
+	Detail  string `json:"detail"`
+}
+    Finding is one integrity defect over exposed evidence.
+
+func VerifyReceipts(ctx context.Context, db Queryer, tenant string) ([]Finding, error)
+    VerifyReceipts checks one tenant's receipts and returns defects in
+    deterministic order (empty = verified). It never mutates.
+
+func (f Finding) String() string
+
+type FlowApprovalEvidence struct {
+	Signal           string     `json:"signal"`
+	SubjectID        string     `json:"subject_id"`
+	SubjectRevision  int64      `json:"subject_revision"`
+	Digest           string     `json:"digest"`
+	RequestedBy      string     `json:"requested_by"`
+	BoundAt          time.Time  `json:"bound_at"`
+	AcceptedAt       *time.Time `json:"accepted_at,omitempty"`
+	AcceptedRevision *int64     `json:"accepted_revision,omitempty"`
+	AcceptedDigest   string     `json:"accepted_digest,omitempty"`
+}
+    FlowApprovalEvidence is one Execb Flow approval binding + accept.
+
+type FlowEvidence struct {
+	WorkflowID    string         `json:"workflow_id"`
+	Kind          string         `json:"kind"`
+	Version       string         `json:"version"`
+	Status        string         `json:"status"`
+	NextStep      int            `json:"next_step"`
+	Attempts      int            `json:"attempts"`
+	Fence         int64          `json:"fence"`
+	WaitChannel   string         `json:"wait_channel,omitempty"`
+	WaitTimer     *time.Time     `json:"wait_timer,omitempty"`
+	CreatedAt     time.Time      `json:"created_at"`
+	UpdatedAt     time.Time      `json:"updated_at"`
+	Steps         []StepEvidence `json:"steps"`
+	Signals       map[string]int `json:"unconsumed_signals"`
+	Expiries      []string       `json:"expiry_signals"`
+	Adoptions     []string       `json:"adoptions"`
+	CorrelationID string         `json:"correlation_id"`
+}
+    FlowEvidence is the durable workflow state (Class D).
 
 type HeldItem struct {
 	Kind    string `json:"kind"` // held | stuck | uncreated | expired
@@ -1549,6 +1880,22 @@ type ListHeldOptions struct {
 	Limit int
 }
     ListHeldOptions bounds the scan (operator-paced defaults).
+
+type OperationEvidence struct {
+	Tenant           string     `json:"tenant"`
+	Operation        string     `json:"operation"`
+	LogicalKey       string     `json:"logical_key"`
+	ExecRef          string     `json:"exec_ref,omitempty"`
+	Class            string     `json:"class"`
+	Status           string     `json:"status,omitempty"`
+	InitiatedBy      string     `json:"initiated_by,omitempty"`
+	InputFingerprint string     `json:"input_fingerprint,omitempty"`
+	PinnedVersion    int        `json:"pinned_version,omitempty"`
+	DefinitionFP     string     `json:"definition_fingerprint,omitempty"`
+	CreatedAt        *time.Time `json:"created_at,omitempty"`
+}
+    OperationEvidence is the execution identity from the intake or Class A
+    command record.
 
 type Operator struct {
 	// Has unexported fields.
@@ -1582,6 +1929,9 @@ func (o *Operator) ContractDiff(ctx context.Context, actor, oldDir, newDir, tena
       - version bump (any fingerprint) ⟹ MIGRATION (old executions hold until
         bound/adopted — compatible, not silent).
 
+func (o *Operator) Evidence(ctx context.Context, actor, tenant, locator string) (*Evidence, error)
+    Evidence assembles the ARD-12 record for one execution locator.
+
 func (o *Operator) Explain(ctx context.Context, tenant, actor, locator string) (*Explanation, error)
     Explain resolves the locator under the trusted tenant and renders the
     explanation (pure reads — no mutation).
@@ -1596,6 +1946,51 @@ func (o *Operator) Resolve(ctx context.Context, tenant, actor string, key journa
     Resolve resolves one UNKNOWN journaled effect (tenant-scoped: the key's
     tenant MUST equal the trusted tenant).
 
+func (o *Operator) VerifyReceipts(ctx context.Context, tenant, actor string) ([]Finding, error)
+    VerifyReceipts checks persisted K8 receipts for one tenant (read-only)
+    and returns the findings. The operator role policy authorizes the action;
+    the read itself never mutates.
+
+type Queryer interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+    Queryer is the read handle (pool or transaction).
+
+type ReadbackEvidence struct {
+	Source      string `json:"source"`
+	Reference   string `json:"reference"`
+	Bytes       int    `json:"bytes"`
+	SHA256      string `json:"sha256"`
+	Enveloped   bool   `json:"enveloped"`
+	Capability  string `json:"capability,omitempty"`
+	SchemaFP    string `json:"response_schema_fingerprint,omitempty"`
+	Correlation string `json:"correlation"`
+}
+    ReadbackEvidence describes one recorded result without its bytes.
+
+type ReceiptEvidence struct {
+	Attempt       int       `json:"attempt"`
+	Outcome       string    `json:"outcome"`
+	Actor         string    `json:"actor"`
+	Digest        string    `json:"digest"`
+	At            time.Time `json:"at"`
+	EvidenceBytes int       `json:"evidence_bytes"`
+	EvidenceSHA   string    `json:"evidence_sha256"`
+	Enveloped     bool      `json:"enveloped"`
+	Capability    string    `json:"capability,omitempty"`
+	SchemaFP      string    `json:"response_schema_fingerprint,omitempty"`
+}
+    ReceiptEvidence is one K8 receipt, evidence summarized.
+
+type ReportText string
+    ReportText is the rendered report. String lets the CLI print it as text
+    instead of JSON.
+
+func Report(ev *Evidence) ReportText
+    Report renders the explanation for one Evidence record deterministically.
+
+func (r ReportText) String() string
+
 type ResolveOutcome string
     ResolveOutcome selects the resolution target (kernel vocabulary).
 
@@ -1603,6 +1998,41 @@ const (
 	ResolveConfirmed ResolveOutcome = "CONFIRMED"
 	ResolveFailed    ResolveOutcome = "FAILED"
 )
+type RetryEvidence struct {
+	KernelAttempts  int            `json:"kernel_attempts"`
+	RiverAttempts   []RiverAttempt `json:"river_attempts"`
+	DurableAttempts int            `json:"durable_attempts"`
+}
+    RetryEvidence counts the independent retry authorities.
+
+type RevisionEvidence struct {
+	OperationVersion  int                `json:"operation_pinned_version"`
+	EffectVersions    []EffectRevision   `json:"effect_versions"`
+	ApprovalRevisions []ApprovalRevision `json:"approval_revisions"`
+	DurablePointer    int                `json:"durable_pointer"`
+	DurableAttempts   int                `json:"durable_attempts"`
+}
+    RevisionEvidence keeps every revision meaning separate.
+
+type RiverAttempt struct {
+	ID       int64  `json:"id"`
+	Kind     string `json:"kind"`
+	Queue    string `json:"queue"`
+	State    string `json:"state"`
+	Attempts int    `json:"attempts"`
+	Error    string `json:"error,omitempty"`
+}
+    RiverAttempt is one River job's shape (never its args).
+
+type StepEvidence struct {
+	Name     string `json:"name"`
+	Status   string `json:"status"`
+	Attempts int    `json:"attempts"`
+	Bytes    int    `json:"result_bytes"`
+	Error    string `json:"error,omitempty"`
+}
+    StepEvidence is one durable step shape (never its result bytes).
+
 type StepProgress struct {
 	Name     string `json:"name"`
 	Status   string `json:"status"`
@@ -1610,4 +2040,16 @@ type StepProgress struct {
 	Bytes    int    `json:"result_bytes"`
 }
     StepProgress is one step's shape (never its result bytes).
+
+type StudioApprovalEvidence struct {
+	ID        string     `json:"id"`
+	SubjectID string     `json:"subject_id"`
+	Digest    string     `json:"subject_digest"`
+	State     string     `json:"state"`
+	Approver  string     `json:"approver,omitempty"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	DecidedAt *time.Time `json:"decided_at,omitempty"`
+}
+    StudioApprovalEvidence is one Studio control-plane approval request (only
+    when that database is reachable).
 

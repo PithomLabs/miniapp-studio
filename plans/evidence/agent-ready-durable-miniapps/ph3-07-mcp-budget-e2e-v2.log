@@ -1,0 +1,64 @@
+# PH3-07 MCP in-memory client -> adapter wrapper -> mcpBudgetGate -> Server.ConsumeAgentBudget -> orch_budgets (final tree)
+# Command: task dev:test:focused -- --pkgs ./cmd/studio/... --run TestMCPAgentBudgetEndToEnd -v
+# UTC: 2026-12-21T03:36:52Z  HEAD: 87aa301ff2df49338a4fdb3648992487bd4919f5  Worktree: dirty (implementation in progress)
+# Docker PG18 (pinned postgres digest); exit=0
+local gate: pass=1 fail=0 skip=0 pkgs=1 duration=5s
+transcript: /home/chaschel/Documents/go/worktrees/studio-agent-ready-planning/plans/evidence/test-overhaul/localgate-20261221T033652Z-p644271/go-test.jsonl
+proof: /home/chaschel/Documents/go/worktrees/studio-agent-ready-planning/plans/evidence/test-overhaul/localgate-20261221T033652Z-p644271/proof.json (exit 0)
+# --- proof.json ---
+{
+  "at_utc": "2026-12-21T03:36:52Z",
+  "git_head": "87aa301ff2df49338a4fdb3648992487bd4919f5",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "7a689fb2ae546a893b3253521279cdacf18ed68ee77b24c8bff64b69c923fa4f",
+  "pg_image": "postgres@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71",
+  "pg_image_id": "sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "template_db": "studio_test_run_644271_1797824209_e9a4d567",
+  "template_fp": "65087840f6151d7143107aa5424c29a555f3172d3ee3c5aaeabe8dddc6b0ff53",
+  "template_extensions": [
+    "pgcrypto",
+    "plpgsql"
+  ],
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "37021",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 -run TestMCPAgentBudgetEndToEnd -v ./cmd/studio/..."
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "pass": true,
+      "duration_s": 0.362,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 1,
+    "fail": 0,
+    "skip": 0
+  },
+  "skips": null,
+  "slowest_tests": null,
+  "first_error": "",
+  "exit_code": 0,
+  "started_utc": "2026-12-21T03:36:46Z",
+  "ended_utc": "2026-12-21T03:36:52Z",
+  "duration_s": 5.109215964
+}

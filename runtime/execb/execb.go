@@ -89,17 +89,23 @@ type anySpec struct {
 // commander (optional) enables same-tx Start from Task
 // transactions (nil ⇒ Start panics loudly — no delivery).
 type Host struct {
-	fx            *fx.Driver
-	pool          *pgxpool.Pool
-	pol           policy.Profile
-	k6            idempotency.Store
-	commander     *execa.Executor
-	conns         map[string]*fx.Conn // capability ID → bound transport
-	caps          map[string]boundCapability
-	readCaps      map[string]readCapability
-	ops           map[string]boundHandler
-	uses          map[string][]sdk.CapabilityRef // op → allowlist (from spec)
-	declOf        map[string]sdk.CapabilityDeclaration
+	fx        *fx.Driver
+	pool      *pgxpool.Pool
+	pol       policy.Profile
+	k6        idempotency.Store
+	commander *execa.Executor
+	conns     map[string]*fx.Conn // capability ID → bound transport
+	caps      map[string]boundCapability
+	readCaps  map[string]readCapability
+	ops       map[string]boundHandler
+	uses      map[string][]sdk.CapabilityRef // op → allowlist (from spec)
+	declOf    map[string]sdk.CapabilityDeclaration
+	// boundGen records the deployment generation each capability was
+	// bound in; deployGen is the current generation, advanced only by the
+	// trusted lifecycle seam. bindMu serializes both.
+	boundGen      map[string]uint64
+	deployGen     uint64
+	bindMu        sync.Mutex
 	triggers      map[string]triggerBinding
 	triggerInputs map[string]func(occurrence string) (any, error)
 	batches       map[string]boundBatch
@@ -138,6 +144,7 @@ func NewHost(driver *fx.Driver, pool *pgxpool.Pool, k6 idempotency.Store, pol po
 		readCaps: map[string]readCapability{},
 		ops:      map[string]boundHandler{}, uses: map[string][]sdk.CapabilityRef{},
 		declOf:        map[string]sdk.CapabilityDeclaration{},
+		boundGen:      map[string]uint64{},
 		triggers:      map[string]triggerBinding{},
 		triggerInputs: map[string]func(occurrence string) (any, error){},
 		batches:       map[string]boundBatch{},
@@ -223,6 +230,19 @@ func BindCapability[Req, Resp any](h *Host, cap sdk.Capability[Req, Resp], decl 
 	if serr != nil {
 		return fmt.Errorf("execb: response shape for %q: %v", id, serr)
 	}
+	// PH3-03: the response type IS the projection. An open node (any, map,
+	// opaque marshaler) can carry undeclared fields past it, so it is
+	// rejected at bind, before any call can return data.
+	if wireschema.HasOpenNode(rshape) {
+		return fmt.Errorf("execb: response type for %q is not a closed projection (any/map/opaque node)", id)
+	}
+	// Serialize the rebind decision with deployment-generation changes,
+	// then decide BEFORE any mutation: all-or-nothing.
+	h.bindMu.Lock()
+	defer h.bindMu.Unlock()
+	if err := h.capabilityRebind(id, decl, false); err != nil {
+		return err
+	}
 	h.fx.BindCapResp(id, rshape)
 	h.caps[id] = boundCapability{
 		decl: decl,
@@ -244,50 +264,71 @@ func BindCapability[Req, Resp any](h *Host, cap sdk.Capability[Req, Resp], decl 
 	}
 	h.conns[id] = conn
 	h.declOf[id] = decl
+	h.recordBinding(id)
 	return nil
 }
 
+// beginDeployment establishes a new deployment generation. It is
+// deliberately UNEXPORTED: Miniapp SDK code, request handlers, tools and
+// model-controlled paths cannot reach it, and any lifecycle caller
+// outside runtime/execb needs a reviewed wrapper. Generation changes and
+// capability binding serialize on bindMu.
+func (h *Host) beginDeployment() uint64 {
+	h.bindMu.Lock()
+	defer h.bindMu.Unlock()
+	h.deployGen++
+	return h.deployGen
+}
+
+// recordBinding records the generation a capability was bound in.
+// Caller holds bindMu.
+func (h *Host) recordBinding(id string) {
+	if h.boundGen == nil {
+		h.boundGen = map[string]uint64{}
+	}
+	h.boundGen[id] = h.deployGen
+}
+
+// capabilityRebind decides whether binding id is allowed, before any
+// mutation. Within one deployment generation there is exactly one
+// declaration per capability ID: an identical redeclaration is
+// idempotent and a conflicting one is rejected. A NEWER generation
+// (established only by the trusted lifecycle seam) may replace a
+// same-ID, same-Name, same-Kind declaration. Cross-type (read vs effect),
+// Name or Kind changes are always rejected.
+//
+// This is the one duplicate policy shared with the static path: static
+// view = one declaration per build (identical collapse, conflicting
+// finding); runtime = identical idempotent, conflicting rejected, new
+// deployment may replace.
+func (h *Host) capabilityRebind(id string, decl sdk.CapabilityDeclaration, readOnly bool) error {
+	prev, ok := h.declOf[id]
+	if !ok {
+		return nil
+	}
+	if readOnly {
+		if _, effect := h.caps[id]; effect || prev.Kind != sdk.CapabilityReadOnly {
+			return fmt.Errorf("execb: capability %q already bound as a non-read capability", id)
+		}
+	} else if _, read := h.readCaps[id]; read || prev.Kind == sdk.CapabilityReadOnly {
+		return fmt.Errorf("execb: capability %q already bound as a read capability", id)
+	}
+	if prev.Name != decl.Name || prev.Kind != decl.Kind {
+		return fmt.Errorf("execb: capability %q rebind changes name or kind", id)
+	}
+	if h.boundGen[id] >= h.deployGen {
+		if !reflect.DeepEqual(prev, decl) {
+			return fmt.Errorf("execb: capability %q rebound with a conflicting declaration in the same deployment generation", id)
+		}
+	}
+	return nil // identical, or a newer deployment generation
+}
+
 // ValidateDeclaration enforces v3 §11.1–11.3 declaration rules
-// (fail-fast at host wiring, never at call time).
+// (fail-fast at host wiring, never at call time). Thin wrapper over
+// the SDK's canonical validator: admission calls the same function.
 func ValidateDeclaration(d sdk.CapabilityDeclaration) error {
-	if d.Name == "" {
-		return fmt.Errorf("execb: declaration needs a name")
-	}
-	if err := fx.ValidateLimits(d.Limits); err != nil {
-		return fmt.Errorf("execb: %q: %w", d.Name, err)
-	}
-	switch d.Kind {
-	case sdk.CapabilityMutatingEffect:
-		switch d.Idempotency.Mode {
-		case sdk.ProviderHonorsEffectID:
-			if d.Idempotency.Scope == "" {
-				return fmt.Errorf("execb: %q: idempotency scope required", d.Name)
-			}
-			switch d.Idempotency.Retention.Kind {
-			case sdk.RetentionFinite:
-				if d.Idempotency.Retention.Window <= 0 {
-					return fmt.Errorf("execb: %q: finite retention needs a window", d.Name)
-				}
-			case sdk.RetentionNeverExpires:
-			default:
-				return fmt.Errorf("execb: %q: retention kind required", d.Name)
-			}
-		case sdk.NoProviderIdempotency:
-			if d.Idempotency.Retention.Kind != sdk.RetentionNotApplicable {
-				return fmt.Errorf("execb: %q: retention must be N/A without provider idempotency", d.Name)
-			}
-		default:
-			return fmt.Errorf("execb: %q: idempotency mode required", d.Name)
-		}
-	case sdk.CapabilityReadOnly:
-		if d.Idempotency.Mode != sdk.IdempotencyNotApplicable ||
-			d.Idempotency.Retention.Kind != sdk.RetentionNotApplicable {
-			return fmt.Errorf("execb: %q: read-only requires N/A idempotency", d.Name)
-		}
-	default:
-		return fmt.Errorf("execb: %q: capability kind required", d.Name)
-	}
-	return nil
+	return sdk.ValidateCapabilityDeclaration(d)
 }
 
 // BindJob registers a Job handler (fail-fast on spec mismatch).

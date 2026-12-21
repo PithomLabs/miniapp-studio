@@ -131,3 +131,26 @@ func TestK6Fit(t *testing.T) {
 		t.Fatalf("K6MaxKeyLen = %d, kernel bound is 256", K6MaxKeyLen)
 	}
 }
+
+func TestRequestDigest(t *testing.T) {
+	a, err := RequestDigest(map[string]any{"b": 1, "a": "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Golden: the domain and canonical JSON bytes are part of the contract.
+	want := H(DomainEffectRequest, Bytes([]byte(`{"a":"x","b":1}`)))
+	if a != want {
+		t.Fatalf("digest %q != golden %q", a, want)
+	}
+	b, err := RequestDigest(map[string]any{"a": "x", "b": 1})
+	if err != nil || a != b {
+		t.Fatalf("map insertion order changed the digest: %q %q %v", a, b, err)
+	}
+	c, _ := RequestDigest(map[string]any{"a": "x", "b": 2})
+	if a == c {
+		t.Fatal("field change did not change the digest")
+	}
+	if _, err := RequestDigest(make(chan int)); err == nil {
+		t.Fatal("unencodable value accepted")
+	}
+}

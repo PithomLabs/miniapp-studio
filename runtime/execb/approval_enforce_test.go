@@ -723,3 +723,63 @@ WHERE tenant_id = 'ten1' AND id = 'sig:w1'`).Scan(&st); err != nil {
 		t.Fatalf("no divergence audit (events: %+v)", w.audit.Events())
 	}
 }
+
+// sigApprGrantDecl declares the permission-bearing approval used by the
+// apply-time grant recheck test.
+var sigApprGrantDecl = sdk.Approval[flowIn, string, string]("sig.apprgrant",
+	sdk.RequirePermission("sig.decide"), sdk.NoExpiry(), sdk.BindTo(sigSubjectBinderNoLock))
+
+// TestApprovalGrantRecheckedAtApply: Owner decision 2026-12-21. The grant
+// that authorized the approval is re-read in the applying transaction; a
+// revocation after acceptance voids the approval and applies nothing. The
+// positive control proves the recheck does not over-deny a live grant.
+func TestApprovalGrantRecheckedAtApply(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		revoke     bool
+		wantStatus string
+		wantProbe  int
+	}{
+		{"grant held", false, "completed", 1},
+		{"grant revoked", true, "failed", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newSigWorldWT(t, "t.siggrant", "sig.apprgrant")
+			if err := BindApproval(w.host, w.op, ApprovalBinding[flowIn, string, string]{
+				Name: "sig.apprgrant", Permission: "sig.decide", NoExpiry: true,
+				Binder: sigSubjectBinderNoLock}); err != nil {
+				t.Fatal(err)
+			}
+			ctx := context.Background()
+			for _, subj := range []string{"manager-m", "requester-u"} {
+				if err := w.grants.Grant(ctx, "ten1", subj, "op:"+w.op, "sig.decide"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			putSigSubject(t, w, "g1", 1, "gv1")
+			parkSignalFlow(t, w, "ten1", "g1", "requester-u")
+			if err := deliverInTx(t, w, "ten1", "manager-m", "v1:exec-g1", "sig.apprgrant", "", "approve"); err != nil {
+				t.Fatalf("deliver: %v", err)
+			}
+			if tc.revoke {
+				if err := w.grants.Revoke(ctx, "ten1", "requester-u", "op:"+w.op, "sig.decide"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := driveFlow(t, w.host, "ten1", "sig:g1"); err != nil {
+				t.Fatalf("drive: %v", err)
+			}
+			var st string
+			if err := w.pool.QueryRow(ctx, `SELECT status FROM durable_workflows
+WHERE tenant_id = 'ten1' AND id = 'sig:g1'`).Scan(&st); err != nil {
+				t.Fatal(err)
+			}
+			if st != tc.wantStatus {
+				t.Fatalf("status = %s, want %s", st, tc.wantStatus)
+			}
+			if n := sigCount(t, w, `SELECT count(*) FROM sig_apply_probe WHERE flow_key = 'sig:g1'`); n != tc.wantProbe {
+				t.Fatalf("probe rows = %d, want %d", n, tc.wantProbe)
+			}
+		})
+	}
+}

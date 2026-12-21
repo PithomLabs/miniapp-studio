@@ -321,3 +321,19 @@ is next when the approved plan already determines it.
   `clean` to hide state; no narrowing a failing run to pass it.
 - No second scheduler/runtime/client invented beside an existing
   seam; no scope expansion beyond the authorized work unit.
+
+## 8. Agent-Ready and Durable Miniapp Standard
+
+Normative external-agent guidance:
+[docs/architecture/agent-ready-durable-miniapp-standard-v1.md](docs/architecture/agent-ready-durable-miniapp-standard-v1.md)
+(ARD-1..ARD-13 re-anchored to the current architecture). The
+interoperability surface is
+[docs/architecture/framework-interoperability-v1.md](docs/architecture/framework-interoperability-v1.md):
+the digest-verified contract artifact plus API v3, not an MCP server.
+
+When building or reviewing a Miniapp: API v3 is the only operation
+boundary; tenant/principal come from trusted ingress; capability
+kind/effect is declared and cannot be reclassified; consequential
+work uses a durable approval; unknown outcomes reconcile or hold;
+budgets reserve before a provider send and fail closed without a cap
+row; evidence is sanitized.

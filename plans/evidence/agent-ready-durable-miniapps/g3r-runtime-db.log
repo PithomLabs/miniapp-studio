@@ -1,0 +1,4 @@
+task: [runtime:test:db] ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL
+test-db: container never became ready
+task: Failed to run task "runtime:test:db": exit status 1
+runtime-db-exit=201

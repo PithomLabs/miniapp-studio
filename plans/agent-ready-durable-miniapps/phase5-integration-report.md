@@ -1,0 +1,143 @@
+# Phase 5 Integration Report
+
+- Integration branch: `integration/agent-ready-phase5`
+- Integration baseline: `origin/main` `aa4ff6131d7887a643954fff96a72c5f2cda5b7b`
+- Checkpoint source (immutable): `backup/agent-ready-durable-miniapps` `1e7a8032b735fa74c2e3cf129ac8db0b7153f751`
+- Checkpoint base: `87aa301ff2df49338a4fdb3648992487bd4919f5`
+- Date: 2026-12-21
+
+## 1. Method
+
+The checkpoint was applied as a **no-commit 3-way cherry-pick** onto current
+main, then reconciled path by path. No rebase, no checkpoint rewrite, no
+restoration of retired packages.
+
+## 2. Retired paths (main's deletion accepted)
+
+All 19 modify/delete conflicts plus test files added under retired packages
+were removed:
+
+- `server/` (audit, intent, projectstate, validate + tests and budget gate)
+- `mcp/` (contract, framework, server, skills + tests and budget gate)
+- `orch/budgets.go` and its envelope test
+- `store/rls_behavior_test.go`
+- `cmd/studio/{mcp,toolkit,validatelocal}.go` (+ tests), `cmd/studio/mcp_budget_e2e_test.go`
+- `deploy/broker.go`
+
+The Phase 3 MCP-adapter budget dimensions (turns/tool_calls/peer_calls) have
+no surviving host on this architecture; the budget guarantees were carried to
+the runtime's reservation contract instead (§5).
+
+## 3. Mechanical reconciliation
+
+- **Module paths**: 7 runtime files rewritten from `miniapp-kernel`/`miniapp-t1`
+  to `miniapp-studio/kernel`/`miniapp-studio/t1`.
+- **Migration number collisions** (both sides added at the same version):
+  - `runtime/fx/migrations/000005_request_digest.sql` → `000007`
+  - `runtime/fx/migrations/000006_legacy_digest_marker.sql` → `000008`
+  - `runtime/execa/migrations/000007_approval_records.sql` → `000008`
+  - `runtime/fx/schema.go` and `runtime/execa/schema.go` embed lists updated.
+- **Deliberate pins regenerated** after review:
+  - `runtime/testdata/exports.txt` (carried-forward public API)
+  - `runtime/migrate/manifest.json` (renumbered migrations)
+  - `scripts/admit/agent-contract.golden` (framework-tool and skill sections retired)
+  - `Taskfile.runtime.yml` countcheck pins `100/297/5`
+  - `policy/testdata/inventory-v1.json` (+ `sdk`, `x/tools`)
+  - `policy/deps.go` replace allow for the R-7 `sdk` module
+- **Kept from main**: root/runtime `go.sum`, `scripts/ci/skip-allowlist.txt`,
+  `plans/evidence/test-overhaul/localgate-latest.txt`.
+
+## 4. Semantic adaptations
+
+- `cmd/studio/contract.go`: the MCP framework-tool section and skill-catalog
+  metadata were removed (both sources retired). Skills metadata is printed as
+  a non-silent notice and re-homes under PH5-03.
+- `cmd/studio/contract_agent_test.go`: framework-tool assertions removed;
+  tamper fixture re-pointed at a surviving validator entry.
+- `admit/provenance_test.go`: Class A fixture now supplies the approved
+  runtime policy profile.
+- `runtime/fx/rls_test.go`: call updated to the payload-digest signature.
+- `deploy/bundle_h1_test.go`: main's version restored; the checkpoint's added
+  tests depended on `liveDeployBinding` from the deleted deploy broker.
+- `skills/catalog/miniapp.implement.command/SKILL.md`: main's version
+  restored; the checkpoint's guidance is re-homed under PH5-03.
+
+## 5. Budget enforcement (Owner requirement)
+
+Main's `studio.broker_budgets` remains the **sole** budget authority. No
+second ledger was introduced.
+
+New contract (`broker/budget.go`, migration `000003_budget_reservations`):
+
+- `reserved_minor` on the existing budget row plus
+  `broker_budget_reservations` keyed by `(tenant, reservation_id)` with
+  `reserved|settled|released` state.
+- `broker.Reserve` locks the budget row, fails closed with
+  `ErrBudgetUnconfigured` when no cap row exists (no implicit unlimited
+  spending), is idempotent per reservation id, and refuses to oversubscribe.
+- `broker.Settle` converts a hold to spend exactly once (idempotent;
+  `actual <= held`); `broker.Release` returns room on a confirmed no-send.
+
+`fx` integration (`runtime/fx`):
+
+- Reservation id = the FX attempt identity
+  `tenant/namespace/op/attempt-N`.
+- Reserved before `Cap.Call`; the exact metered `SpendMinor` when known,
+  otherwise the whole remaining cap (conservative; documented trade-off).
+- Applied → settle; definitively not applied → release; unknown outcome →
+  hold retained. A settle/release failure is never silent: the outcome turns
+  ambiguous and the hold stays.
+- Replay of a confirmed attempt never re-enters the send path, so it never
+  reserves or charges again.
+- The former post-hoc `RecordSpend` call was removed (no double charge).
+
+Residuals: a crash between reserve and send leaves a hold until an operator
+reconciles (no settle/release CLI yet); reconciliation does not yet settle
+retained holds; the provider cost for unmetered sends is not observable, the
+same limit main had.
+
+## 6. Verification
+
+- Root module hermetic suite: PASS.
+- Runtime module hermetic suite: PASS.
+- `task dev:admit:check`: PASS.
+- `task policy:check`: PASS.
+- `task runtime:test` (curated pins): PASS.
+- Full hermetic release gate: **ALL GREEN** (fmt, vet, build, unit-root,
+  race-kernel, race-t1, runtime-unit, receipts, policy, scripts, admit,
+  admit-check, catalogue-lock, frozen-diff, deploy) at
+  `plans/evidence/agent-ready-durable-miniapps/gates-20261221T112041Z.log`.
+- Docker PG18 runtime suite: **PASS** (`ph5-integration-runtime-db-v1.log`).
+- Root PG18 database lane (`task release:gates:db`): **PASS** 281/1→0 after the broker
+  version re-pin; final proof under `plans/evidence/agent-ready-durable-miniapps/`.
+
+## 7. Capabilities not carried (semantics changed)
+
+- **MCP adapter and framework-tool contract sections**: retired with `mcp/`.
+  The agent contract now contains Miniapp operations, provider
+  capabilities and validators only; the golden digest was re-recorded
+  deliberately (`sha256:ccb15a15...`).
+- **Skill-catalog metadata in the contract**: the reader lived in `mcp/`.
+  It is not emitted (non-silent notice) and re-homes under PH5-03.
+- **MCP budget dimensions (turns/tool_calls/peer_calls)**: no MCP host
+  survives. Budget enforcement is now the runtime reservation contract over
+  `broker_budgets`; the dimension vocabulary has no consumer here.
+- **`orch_budgets` envelope**: retired. The reservation table is part of the
+  broker budget authority, not a second ledger.
+- **Deploy broker-wired H1 tests**: discarded with `deploy/broker.go`; main's
+  deploy tests stand.
+- **Class A approval reference policy**: carried forward in `runtime/execa`
+  (implemented and tested; not activated by an in-repo host).
+
+## 8. Phase 5 re-anchored scope (canonical rows: `todo.md` §8, plan §9)
+
+| ID | Re-anchored scope on current main | Dependencies |
+|---|---|---|
+| PH5-01 | **Framework interoperability**: the machine-readable artifact is `studio contract emit --format json` (digest-verified, `contract verify/check`); document it as the external-agent interop surface, with `sdk/` API v3 as the authoring boundary and `connector/` descriptors as capability metadata. The MCP server is retired; no tool-generation revival. | integration baseline |
+| PH5-02 | **Standard publication**: one document mapping ARD-1..ARD-13 to the surviving mechanisms, marking retired/not-applicable items explicitly (MCP adapter, `orch_budgets` envelope, Studio control plane). | PH5-01 |
+| PH5-03 | **Agent guidance**: update `AGENTS.md`/`AGENTS_FRAMEWORK.md` and `skills/catalog`; re-home the skill-catalog metadata reader into a surviving package (`policy` already owns skills generation) so the contract can carry skills again; remove guidance that references the retired control plane. | PH5-02 |
+| PH5-04 | **End-to-end acceptance**: a reference Miniapp built with API v3 through the SDK, admitted by `admit`, contract-checked by `cmd/studio`, executed through `runtime` on Docker PG18, with one consolidated adversarial review and a final evidence pack. | PH5-03 |
+
+Verification lanes for Phase 5: `task dev:conformance:agent`,
+`task release:gates:hermetic`, `task runtime:test:db`,
+`task release:gates:db`.

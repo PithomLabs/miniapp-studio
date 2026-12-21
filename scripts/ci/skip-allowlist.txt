@@ -119,3 +119,6 @@ github.com/PithomLabs/miniapp-studio/testdb TestGrantRefusesNonRunDB
 github.com/PithomLabs/miniapp-studio/testdb TestRunDSNRejectsUnapprovedChild
 github.com/PithomLabs/miniapp-studio/testdb TestRunDSNSingleton
 
+
+# CLASS (1) [expect: AGENT_CONSISTENCY_DUMP not set]: runtime comparison needs the Docker PG18 lane
+github.com/PithomLabs/miniapp-studio/admit TestAgentConsistencyAgainstRuntimeDump

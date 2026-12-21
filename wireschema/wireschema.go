@@ -70,6 +70,30 @@ func (s Schema) Fingerprint() string {
 	return hex.EncodeToString(sum[:])
 }
 
+// HasOpenNode reports whether the schema contains a node that can carry
+// undeclared data past a typed projection: `any`, an open map, or an opaque
+// custom marshaler. A closed projection (object/array/scalar of closed nodes)
+// returns false.
+func HasOpenNode(s Schema) bool { return nodeOpen(s.Root) }
+
+func nodeOpen(n Node) bool {
+	switch n.Kind {
+	case KindAny, KindMap, KindOpaque:
+		return true
+	case KindObject:
+		for _, f := range n.Fields {
+			if nodeOpen(f) {
+				return true
+			}
+		}
+	case KindArray:
+		if n.Elem != nil && nodeOpen(*n.Elem) {
+			return true
+		}
+	}
+	return false
+}
+
 // Marshal renders the canonical JSON (persisted in intake /
 // marker / evidence records — the recorded side of worker
 // comparisons).

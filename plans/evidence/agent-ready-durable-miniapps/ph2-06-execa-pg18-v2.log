@@ -1,0 +1,5 @@
+--- FAIL: TestCommandApprovalEndToEnd (0.03s)
+    approval_test.go:167: approved command: execa: denied: approval: approval "ap-e2e" not found
+FAIL
+FAIL	github.com/PithomLabs/miniapp-studio/runtime/execa	2.925s
+FAIL

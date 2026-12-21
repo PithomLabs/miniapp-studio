@@ -1,0 +1,5 @@
+# Frozen-path approvals (ADR-0010).
+#
+# One entry per line: <path or path-prefix> # <Owner decision reference>
+# An entry approves that path (or everything under that directory prefix).
+# No approvals are recorded by default.

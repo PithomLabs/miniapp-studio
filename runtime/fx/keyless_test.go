@@ -33,6 +33,7 @@ import (
 	"github.com/PithomLabs/miniapp-studio/kernel/minirun"
 	kpgstore "github.com/PithomLabs/miniapp-studio/kernel/pgstore"
 	"github.com/PithomLabs/miniapp-studio/kernel/retry"
+	"github.com/PithomLabs/miniapp-studio/runtime/internal/ids"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/mtest"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
 	"github.com/PithomLabs/miniapp-studio/sdk/policy"
@@ -96,7 +97,7 @@ func keylessCall(w *drvWorld, cap sdk.Capability[fxReq, fxResp], key string) Cal
 // undecided), the pre-send authz row committed (seq mirrors
 // oneProviderTry's derivation), K6 unclaimed (fresh-claim
 // adopt path) unless staleClaim is set. No journal decision.
-func crashOpen(t *testing.T, w *drvWorld, ctx context.Context, key string, staleClaim bool) {
+func crashOpen(t *testing.T, w *drvWorld, ctx context.Context, key string, staleClaim bool, req any) {
 	t.Helper()
 	jk := journal.Key{Tenant: "ten1", Namespace: "fx.job", Key: key}
 	if _, err := w.stores.Journal.Open(ctx, jk); err != nil {
@@ -110,8 +111,12 @@ func crashOpen(t *testing.T, w *drvWorld, ctx context.Context, key string, stale
 		t.Fatalf("attempts: %v", err)
 	}
 	perm := authz.Permission{Subject: "u1", Object: "op:fx.job", Operation: "fx.execute"}
+	dig, err := ids.RequestDigest(req)
+	if err != nil {
+		t.Fatalf("request digest: %v", err)
+	}
 	if _, err := AuthorizeAttempt(ctx, w.pool, w.grants, perm,
-		"ten1", "fx.job", key, len(atts)+1); err != nil {
+		"ten1", "fx.job", key, len(atts)+1, dig); err != nil {
 		t.Fatalf("pre-send authorize: %v", err)
 	}
 	if staleClaim {
@@ -153,7 +158,7 @@ func TestFxKeylessAdoptReentryHolds(t *testing.T) {
 			w.grant(t)
 			ctx := context.Background()
 			key := testEffectID(t, "kl-"+name)
-			crashOpen(t, w, ctx, key, stale)
+			crashOpen(t, w, ctx, key, stale, fxReq{Msg: "hello"})
 			// The crashed try SENT (provider-side truth).
 			stub := &keylessCap{}
 			if _, err := stub.Call(nil, nil, fxReq{Msg: "x"}, sdk.EffectID(key)); err != nil {
@@ -348,7 +353,7 @@ func TestFxFiniteWindowExpiredAdoptHolds(t *testing.T) {
 	w.grant(t)
 	ctx := context.Background()
 	key := testEffectID(t, "klw")
-	crashOpen(t, w, ctx, key, false)
+	crashOpen(t, w, ctx, key, false, fxReq{Msg: "hello"})
 	stub := &amnesiaCap{window: time.Hour, seen: map[string]time.Time{}, resp: map[string]fxResp{}}
 	// The crashed try sent (provider applied, now forgotten).
 	if _, err := stub.Call(nil, nil, fxReq{Msg: "x"}, sdk.EffectID(key)); err != nil {
@@ -380,7 +385,7 @@ func TestFxFiniteWindowUnexpiredAdoptProceeds(t *testing.T) {
 	w.grant(t)
 	ctx := context.Background()
 	key := testEffectID(t, "klc")
-	crashOpen(t, w, ctx, key, false)
+	crashOpen(t, w, ctx, key, false, fxReq{Msg: "hello"})
 	stub := &amnesiaCap{window: time.Hour, seen: map[string]time.Time{}, resp: map[string]fxResp{}}
 	if _, err := stub.Call(nil, nil, fxReq{Msg: "x"}, sdk.EffectID(key)); err != nil {
 		t.Fatal(err)

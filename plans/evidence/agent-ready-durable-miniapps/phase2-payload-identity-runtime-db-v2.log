@@ -1,0 +1,230 @@
+task: [runtime:test:db] ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL
+ok  	github.com/PithomLabs/miniapp-studio/runtime/acc	3.777s
+?   	github.com/PithomLabs/miniapp-studio/runtime/cmd/studio-migrate	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/runtime/cmd/studio-op	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execa	3.723s
+--- FAIL: TestBatchEndToEnd (0.20s)
+    batch_test.go:331: work: JobSnoozeError: 30s
+--- FAIL: TestBatchStepIDsScoped (0.19s)
+    batch_test.go:375: work: JobSnoozeError: 30s
+--- FAIL: TestBatchResumeParksCursor (0.23s)
+    batch_test.go:404: first run err = JobSnoozeError: 30s, want abort
+--- FAIL: TestBatchDigestChangedRefuses (0.20s)
+    batch_test.go:445: work: JobSnoozeError: 30s
+--- FAIL: TestBatchDuplicateIDs (0.20s)
+    batch_test.go:472: identical dup: JobSnoozeError: 30s
+--- FAIL: TestBatchDenyHolds (0.20s)
+    batch_test.go:548: restored: JobSnoozeError: 30s
+--- FAIL: TestBatchRiverEndToEnd (30.24s)
+    batch_test.go:813: batch never completed (cursor={Offset:0 Status:aborted Report:[123 34 100 111 110 101 34 58 32 110 117 108 108 44 32 34 116 111 116 97 108 34 58 32 50 44 32 34 101 114 114 111 114 115 34 58 32 123 125 44 32 34 102 97 105 108 101 100 34 58 32 48 44 32 34 99 111 109 112 108 101 116 101 100 34 58 32 48 125] Version:1 ItemsDigest:b185e0d2737e1c8069dc4e77a107c745fbcd9a628a45134d4d8a5df9dd53f1b9} err=<nil>)
+--- FAIL: TestBatchTenantIsolation (0.23s)
+    batch_test.go:914: work: JobSnoozeError: 30s
+--- FAIL: TestDTxBetweenTxKill (52.40s)
+    dtx_test.go:331: status = "failed", want completed (never driverless)
+--- FAIL: TestDTxTerminateAmbiguity (52.43s)
+    dtx_test.go:402: status = "failed", want completed (never driverless)
+--- FAIL: TestDTxWaitRetirementSplit (60.17s)
+    dtx_test.go:427: parked-at-approval never reached (last: off=2 st=failed)
+--- FAIL: TestB1EndToEnd (30.16s)
+    execb_test.go:259: job never completed (last="available" err=<nil>)
+--- FAIL: TestVersionSkewHolds (0.15s)
+    execb_test.go:444: aligned work: JobSnoozeError: 30s
+--- FAIL: TestFlowHappyPath (25.90s)
+    flow_test.go:488: after drive1: status=failed next=1 (want waiting@2)
+--- FAIL: TestFlowDeliverBeforeWait (25.91s)
+    flow_test.go:565: after drive1: status=failed next=1 (want waiting@3)
+--- FAIL: TestFlowDuplicateWakeups (25.89s)
+    flow_test.go:602: consumed = 0, want exactly 1
+--- FAIL: TestFlowVersionSkewHolds (25.89s)
+    flow_test.go:728: drive under v2-only succeeded (must hold — never route to latest)
+--- FAIL: TestFlowAdoptMidFlight (0.23s)
+    flow_test.go:812: drive1: durable: attempt in flight, retry after 30s
+--- FAIL: TestFlowCorruptionDecidedWithoutRecord (25.90s)
+    flow_test.go:937: corruption not audited as divergence
+--- FAIL: TestFlowWorkerDispositions (0.24s)
+    flow_test.go:1038: first work: durable: attempt in flight, retry after 30s
+--- FAIL: TestFlowHeldMapsBusy (25.87s)
+    flow_test.go:1147: after restore: status=failed next=1 (want waiting@2)
+--- FAIL: TestFlowFencedEndToEnd (30.29s)
+    flow_test.go:1266: never reached waiting@2 (wf={ID:src:schedule:fsched:occh:c0d13d10a4389635e66c66db37b4305f Tenant:ten1 Kind:t.demoflow Version:facade/1 Status:running NextStep:1 Attempts:3 Fence:3 Input:[123 34 105 100 34 58 32 34 102 101 110 99 101 100 34 125] WaitChan: WaitTimer:<nil> CreatedAt:2026-12-21 01:58:09.148033 +0800 PST UpdatedAt:2026-12-21 01:58:34.085193 +0800 PST} err=<nil>)
+--- FAIL: TestFlowTxMarkerSkips (25.88s)
+    flow_test.go:1346: after drive1: next=1 (want 3: profile+notify ran, approval consumed)
+--- FAIL: TestBKillRestart (60.35s)
+    --- FAIL: TestBKillRestart/park-load (0.27s)
+        kill_test.go:392: child2 exit: exit status 1
+            === RUN   TestBKillChildMain
+            PARKED-load
+            kill-child: invoke: fx: held: outcome unresolvable
+    --- FAIL: TestBKillRestart/park-fire (60.09s)
+        kill_test.go:354: child1 never reached park-fire (hits=0 state="UNKNOWN" markers=1 out==== RUN   TestBKillChildMain
+            kill-child: invoke: fx: held: outcome unresolvable
+            )
+panic: test timed out after 10m0s
+	running tests:
+		TestCKillRestart (1m27s)
+		TestCKillRestart/park-rec1-load (26s)
+
+goroutine 2090 [running]:
+testing.(*M).startAlarm.func1()
+	/usr/local/go/src/testing/testing.go:2961 +0x605
+created by time.goFunc
+	/usr/local/go/src/time/sleep.go:182 +0x45
+
+goroutine 1 [chan receive, 2 minutes]:
+testing.(*T).Run(0xc0001b4248, {0x107d421, 0x10}, 0x1935978)
+	/usr/local/go/src/testing/testing.go:2268 +0xb3e
+testing.runTests.func1(0xc0001b4248)
+	/usr/local/go/src/testing/testing.go:2744 +0x85
+testing.tRunner(0xc0001b4248, 0xc000055a40)
+	/usr/local/go/src/testing/testing.go:2195 +0x21d
+testing.runTests({0x109c3d9, 0x2c}, {0x10a14a0, 0x32}, 0xc0000161b0, {0x19cad48, 0x93, 0x93}, {0xc2c223df0efad229, 0x8bb2edf7cf, ...})
+	/usr/local/go/src/testing/testing.go:2742 +0x9ea
+testing.(*M).Run(0xc0000e74a0)
+	/usr/local/go/src/testing/testing.go:2602 +0xf45
+main.main()
+	_testmain.go:338 +0x165
+
+goroutine 2088 [IO wait]:
+internal/poll.runtime_pollWait(0x756e8e98dc00, 0x72)
+	/usr/local/go/src/runtime/netpoll.go:351 +0x85
+internal/poll.(*pollDesc).wait(0xc00059e220, 0x72, 0x0)
+	/usr/local/go/src/internal/poll/fd_poll_runtime.go:84 +0xb1
+internal/poll.(*pollDesc).waitRead(...)
+	/usr/local/go/src/internal/poll/fd_poll_runtime.go:89
+internal/poll.(*FD).Accept(0xc00059e200)
+	/usr/local/go/src/internal/poll/fd_unix.go:618 +0x4ea
+net.(*netFD).accept(0xc00059e200)
+	/usr/local/go/src/net/fd_unix.go:149 +0x45
+net.(*TCPListener).accept(0xc0001c2340)
+	/usr/local/go/src/net/tcpsock_posix.go:159 +0x4e
+net.(*TCPListener).Accept(0xc0001c2340)
+	/usr/local/go/src/net/tcpsock.go:387 +0x65
+net/http.(*Server).Serve(0xc000494500, {0x1932308, 0xc0001c2340})
+	/usr/local/go/src/net/http/server.go:3574 +0x6ad
+net/http/httptest.(*Server).goServe.func1()
+	/usr/local/go/src/net/http/httptest/server.go:586 +0xad
+created by net/http/httptest.(*Server).goServe in goroutine 2083
+	/usr/local/go/src/net/http/httptest/server.go:584 +0xeb
+
+goroutine 2036 [chan receive]:
+testing.(*T).Run(0xc0001b46c8, {0xc0003a8112, 0xe}, 0xc0002a0018)
+	/usr/local/go/src/testing/testing.go:2268 +0xb3e
+github.com/PithomLabs/miniapp-studio/runtime/execb.TestCKillRestart(0xc0001b46c8)
+	/home/chaschel/Documents/go/worktrees/studio-agent-ready-planning/runtime/execb/killbatch_test.go:286 +0x105
+testing.tRunner(0xc0001b46c8, 0x1935978)
+	/usr/local/go/src/testing/testing.go:2195 +0x21d
+created by testing.(*T).Run in goroutine 1
+	/usr/local/go/src/testing/testing.go:2260 +0xb13
+
+goroutine 2083 [runnable]:
+github.com/jackc/pgx/v5/pgconn/ctxwatch.(*ContextWatcher).Watch(0xc000388810, {0x1932c98, 0xc0002f45b0})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/ctxwatch/context_watcher.go:47 +0x24a
+github.com/jackc/pgx/v5/pgconn.(*PgConn).execExtendedPrefix(0xc0001c4008, {0x1932c98, 0xc0002f45b0}, {0xc0000d64e0?, 0x0, 0xc0002a0430?})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1429 +0x5db
+github.com/jackc/pgx/v5/pgconn.(*PgConn).ExecStatement(0xc0001c4008, {0x1932c98, 0xc0002f45b0}, 0xc0002fe460, {0xc0000d64e0, 0x0, 0x4}, {0xc0003a8c18, 0x0, 0x4}, ...)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgconn/pgconn.go:1388 +0x94
+github.com/jackc/pgx/v5.(*Conn).Query(0xc0001be000, {0x1932c98, 0xc0002f45b0}, {0x10b0cbd, 0x58}, {0x0, 0x0, 0x0})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:857 +0x20f6
+github.com/jackc/pgx/v5.(*Conn).QueryRow(...)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/conn.go:941
+github.com/jackc/pgx/v5/pgxpool.(*Conn).QueryRow(0xc0000f4fa8, {0x1932c98, 0xc0002f45b0}, {0x10b0cbd, 0x58}, {0x0, 0x0, 0x0})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/conn.go:94 +0x107
+github.com/jackc/pgx/v5/pgxpool.(*Pool).QueryRow(0xc00031c000, {0x1932c98, 0xc0002f45b0}, {0x10b0cbd, 0x58}, {0x0, 0x0, 0x0})
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:834 +0xd0
+github.com/PithomLabs/miniapp-studio/runtime/execb.ckillRestartAt(0xc000144248, {0x107783a, 0x9})
+	/home/chaschel/Documents/go/worktrees/studio-agent-ready-planning/runtime/execb/killbatch_test.go:381 +0x11d3
+github.com/PithomLabs/miniapp-studio/runtime/execb.TestCKillRestart.func1(0xc000144248)
+	/home/chaschel/Documents/go/worktrees/studio-agent-ready-planning/runtime/execb/killbatch_test.go:287 +0x45
+testing.tRunner(0xc000144248, 0xc0002a0018)
+	/usr/local/go/src/testing/testing.go:2195 +0x21d
+created by testing.(*T).Run in goroutine 2036
+	/usr/local/go/src/testing/testing.go:2260 +0xb13
+
+goroutine 2085 [select]:
+github.com/jackc/pgx/v5/pgxpool.(*Pool).backgroundHealthCheck(0xc00031c1c0)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:523 +0x1cc
+github.com/jackc/pgx/v5/pgxpool.NewWithConfig.func5()
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:350 +0xc8
+created by github.com/jackc/pgx/v5/pgxpool.NewWithConfig in goroutine 2083
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:347 +0xc1d
+
+goroutine 2084 [select]:
+github.com/jackc/pgx/v5/pgxpool.(*Pool).backgroundHealthCheck(0xc00031c000)
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:523 +0x1cc
+github.com/jackc/pgx/v5/pgxpool.NewWithConfig.func5()
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:350 +0xc8
+created by github.com/jackc/pgx/v5/pgxpool.NewWithConfig in goroutine 2083
+	/home/chaschel/go/pkg/mod/github.com/jackc/pgx/v5@v5.13.0/pgxpool/pool.go:347 +0xc1d
+FAIL	github.com/PithomLabs/miniapp-studio/runtime/execb	600.028s
+--- FAIL: TestAuthorizeAllowDenyConverge (0.04s)
+    authorize_test.go:97: ERROR: column "request_digest" does not exist (SQLSTATE 42703)
+--- FAIL: TestAuthorizeWinsCommittedOrder (0.04s)
+    authorize_test.go:189: ERROR: column "request_digest" does not exist (SQLSTATE 42703)
+--- FAIL: TestAuthorizeAttemptPayloadConflict (0.04s)
+    authorize_test.go:354: ERROR: column "request_digest" does not exist (SQLSTATE 42703)
+--- FAIL: TestFxEffectRespHold (0.10s)
+    effect_schema_test.go:86: execute#1: fx: held: outcome unresolvable
+--- FAIL: TestFxEffectRespAdditiveFlows (0.10s)
+    effect_schema_test.go:112: execute#1: fx: held: outcome unresolvable
+--- FAIL: TestFxConfirmAndReplay (0.10s)
+    fx_test.go:171: fx: held: outcome unresolvable
+--- FAIL: TestFxTerminalFailure (0.10s)
+    fx_test.go:201: err = fx: held: outcome unresolvable (want FailedError)
+--- FAIL: TestFxRetryableThenApplied (0.10s)
+    fx_test.go:231: fx: held: outcome unresolvable
+--- FAIL: TestFxRetryableExhausted (0.10s)
+    fx_test.go:249: err = fx: held: outcome unresolvable (want FailedError after exhaustion)
+--- FAIL: TestFxUnknownReconcileApplied (0.10s)
+    fx_test.go:272: out={Msg:reconciled} calls=0 recon=1
+--- FAIL: TestFxUnknownHeldNoResend (0.10s)
+    fx_test.go:292: calls = 0 (blind resend FORBIDDEN)
+--- FAIL: TestFxRestoreResumesSameEffectID (0.10s)
+    fx_test.go:375: fx: held: outcome unresolvable
+--- FAIL: TestFxRestoreAfterDeniedJournal (5.22s)
+    fx_test.go:424: restore err = fx: held: outcome unresolvable (want lease-hold then success)
+--- FAIL: TestFxClassifyTrustedDocumented (0.10s)
+    fx_test.go:501: err = fx: held: outcome unresolvable (want terminal Failed per adapter verdict)
+--- FAIL: TestGrantAttemptTenantBinding (0.04s)
+    grant_tenant_test.go:99: same-tenant attempt: ERROR: column "request_digest" does not exist (SQLSTATE 42703)
+--- FAIL: TestFxKeylessAdoptReentryHolds (0.18s)
+    --- FAIL: TestFxKeylessAdoptReentryHolds/fresh-claim (0.09s)
+        keyless_test.go:156: pre-send authorize: ERROR: column "request_digest" does not exist (SQLSTATE 42703)
+    --- FAIL: TestFxKeylessAdoptReentryHolds/stale-claim (0.09s)
+        keyless_test.go:156: pre-send authorize: ERROR: column "request_digest" does not exist (SQLSTATE 42703)
+--- FAIL: TestFxKeylessNotAppliedVerdictRetries (0.10s)
+    keyless_test.go:207: execute: fx: held: outcome unresolvable
+--- FAIL: TestFxKeylessReconcileNotAppliedRetries (0.12s)
+    keyless_test.go:246: redelivery: fx: held: reconciled-safe; awaiting redelivery past lease
+--- FAIL: TestFxKeylessReconcileAppliedReturnsExisting (0.10s)
+    keyless_test.go:274: out={Msg:existing} calls=0 applied=0 (want existing, 1, 1)
+--- FAIL: TestFxKeylessReconcileUnknownHolds (0.10s)
+    keyless_test.go:301: calls=0 applied=0 (want 1, 1 — no blind resend)
+--- FAIL: TestFxFiniteWindowExpiredAdoptHolds (0.09s)
+    keyless_test.go:351: pre-send authorize: ERROR: column "request_digest" does not exist (SQLSTATE 42703)
+--- FAIL: TestFxFiniteWindowUnexpiredAdoptProceeds (0.09s)
+    keyless_test.go:383: pre-send authorize: ERROR: column "request_digest" does not exist (SQLSTATE 42703)
+--- FAIL: TestFxKeylessKillAdoptHolds (60.13s)
+    keyless_test.go:544: child never reached crashed-OPEN (applied=0 state="UNKNOWN" authz=0 out==== RUN   TestFxKeylessChildMain
+        keyless-child: unexpected return: fx: held: outcome unresolvable
+        )
+--- FAIL: TestFxRetentionFiniteHoldsPastWindow (0.11s)
+    limits_test.go:56: execute#1 err = fx: held: outcome unresolvable (want FailedError)
+--- FAIL: TestFxRetentionUnexpiredResends (0.11s)
+    limits_test.go:130: doretry: kernel: cannot retry from UNKNOWN
+--- FAIL: TestFxRateLimit (0.10s)
+    limits_test.go:217: first: fx: held: outcome unresolvable
+--- FAIL: TestFxConcurrencyLimit (0.11s)
+    limits_test.go:272: post-release: fx: held: outcome unresolvable
+FAIL
+FAIL	github.com/PithomLabs/miniapp-studio/runtime/fx	69.146s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/ingress	1.531s
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/agglock	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/internal/ids	1.017s
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/mtest	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/pgxadapt	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/migrate	1.509s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/operator	2.936s
+FAIL
+task: Failed to run task "runtime:test:db": exit status 1
+runtime-db-exit=201

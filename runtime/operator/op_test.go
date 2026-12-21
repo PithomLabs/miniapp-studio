@@ -37,6 +37,8 @@ type opWorld struct {
 func opGrants() authz.Policy {
 	return authz.NewStaticPolicy([]authz.Grant{
 		{Subject: "op-alice", Object: "operator", Operation: "explain"},
+		{Subject: "op-alice", Object: "operator", Operation: "evidence"},
+		{Subject: "op-alice", Object: "operator", Operation: "verifyreceipts"},
 		{Subject: "op-alice", Object: "operator", Operation: "listheld"},
 		{Subject: "op-alice", Object: "operator", Operation: "resolve"},
 		{Subject: "op-alice", Object: "operator", Operation: "redrive"},
