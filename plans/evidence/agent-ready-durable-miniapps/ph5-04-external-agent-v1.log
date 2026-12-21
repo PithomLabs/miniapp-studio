@@ -1,0 +1,45 @@
+# PH5-04 independent external-agent demonstration
+# UTC: 2026-12-21T13:44:23Z  HEAD: 9982291c4b6b52a1414b9ebd7ea5f29c41f4e494  Branch: integration/agent-ready-phase5
+# Agent: fresh subagent session with no prior conversation context (same harness/vendor).
+#   This is NOT verification by an independent third-party model vendor.
+# Inputs supplied: Standard v1, interoperability doc, emitted contract, skills catalog, SDK, pass-v3 fixture shape.
+# No implementation hints from the integrating agent were supplied.
+# Scratch output: /tmp/opencode/ph5-external-miniapp (repository untouched by the agent).
+
+## Files created by the independent agent
+app.go
+app_test.go
+capability.go
+domain.go
+go.mod
+handlers.go
+miniapp.json
+README.md
+sdk
+
+## Independent verification (run by the integrating agent)
+$ cd /tmp/opencode/ph5-external-miniapp && go vet ./... && go test -count=1 ./...
+ok  	example.local/ph5-external-miniapp	0.002s
+
+$ go run ./cmd/studio contract check /tmp/opencode/ph5-external-miniapp
+contract: MATCH sha256:2a76a1919e1e317802463023ed65976a701e7473b3a521e58790379ac632ef6f
+
+$ cd /tmp/opencode/ph5-admit-runner && go run . /tmp/opencode/ph5-external-miniapp <repo>
+runtime profile: sdk/policy/profile.json (226 bytes)
+ADMITTED
+
+## Verdict
+PASS for a reproducible fresh-subagent demonstration: API v3 Query+Command,
+logical-key idempotency, no identity in inputs, closed response projection,
+finite limits/retention, UNKNOWN-safe provider adapter, 8 passing tests,
+contract MATCH and admission ADMITTED.
+Coverage limit: the built Miniapp is a Role 2b Class A Core exercising a provider
+capability; it does not demonstrate a Role 2a agent loop.
+
+## Friction reported by the independent agent (verbatim summary)
+- No published capability example; declaration must be a static call argument.
+- No CLI to run full admission; admit.CheckEx is a Go API.
+- Provenance (FrameworkRoot vs ReleaseLock) undocumented.
+- Contract bootstrap and same-file LogicalKey constraint undocumented.
+- Closed-response mechanics only explainable from source.
+- Templates target go 1.24 with a placeholder; no admitted end-to-end example.

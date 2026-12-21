@@ -159,8 +159,8 @@ Only the independent reviewer can move a finding to `VERIFIED`. A code change al
 |---|---|---|
 | PH5-01 | Framework interoperability exposure (re-anchored: contract artifact + API v3; MCP server retired) | FIXED-PENDING-REVIEW (`docs/architecture/framework-interoperability-v1.md`; contract emit/verify/check tests in `cmd/studio`) |
 | PH5-02 | Publish the Standard document | FIXED-PENDING-REVIEW (`docs/architecture/agent-ready-durable-miniapp-standard-v1.md`, ARD-1..13 re-anchored to the current architecture) |
-| PH5-03 | AGENTS and skills updates | FIXED-PENDING-REVIEW (`AGENTS.md` §8 points at the Standard and interop docs; implement.command/query Skills carry the same pointer and were regenerated with `task skills:gen`; the retired MCP catalog reader is not restored) |
-| PH5-04 | Final gate, evidence pack, Owner report | FIXED-PENDING-REVIEW (hermetic gate ALL GREEN at `9b44b90`; runtime + root PG18 lanes PASS; consolidated review NEEDS-REWORK remediated; residuals recorded in §17 and the integration report) |
+| PH5-03 | AGENTS and skills updates | FIXED-PENDING-REVIEW (`policy.NewSkillCatalog` re-homes the catalog reader, stdlib only; the contract now emits 14 skills from the real catalog; AGENTS.md §8 and the implement.command/query Skills point at the Standard; commit `9982291`) |
+| PH5-04 | Final gate, evidence pack, Owner report | FIXED-PENDING-REVIEW (fresh-subagent external build: 8 tests PASS, `contract check` MATCH, admission ADMITTED; log `plans/evidence/agent-ready-durable-miniapps/ph5-04-external-agent-v1.log`. Caveat: same harness/vendor, not a third-party model vendor, and the demo is Role 2b Class A, not a Role 2a loop. Final hermetic gate rerun recorded below) |
 
 ## 9. Critical path
 

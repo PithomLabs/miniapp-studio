@@ -149,3 +149,42 @@ outside the reservation contract (no spend is recorded for it).
 Verification lanes for Phase 5: `task dev:conformance:agent`,
 `task release:gates:hermetic`, `task runtime:test:db`,
 `task release:gates:db`.
+
+## 9. PH5-03 skills metadata
+
+- `policy.NewSkillCatalog` (stdlib only) is the one loader; `studio contract
+  emit --skills` reads it and emits 14 installed skills deterministically.
+- Skill manifests referenced only retired MCP tool names
+  (`project_state`, `intent_submit`, `plan_submit`, `plan_summary`,
+  `skill_list`, `skill_get`). Those references were cleared so the contract
+  describes the current framework; the names are recorded here rather than
+  silently dropped.
+- Tests: `policy` loader (shipped catalog, absent catalog, malformed/unknown
+  field/name mismatch/bad semver/duplicate capability/bad class/missing body/
+  oversize/traversal), contract determinism incl. the skills section.
+- `task dev:admit:check` PASS; contract golden and framework manifest
+  regenerated deliberately.
+
+## 10. PH5-04 independent external-agent demonstration
+
+A fresh subagent session (no prior conversation context) received only the
+Standard, interoperability doc, emitted contract, skills catalog, SDK and the
+`pass-v3` fixture shape, with no implementation hints. It built
+`/tmp/opencode/ph5-external-miniapp` (repository untouched): API v3 Query +
+Command, logical-key idempotency, no identity in inputs, closed response
+projection, finite limits/retention, UNKNOWN-safe provider adapter, 8 tests.
+
+Independent verification by the integrating agent: `go vet` clean,
+`go test` PASS (8 tests), `contract check` MATCH
+(`sha256:2a76a191…`), admission `ADMITTED` (`admit.CheckEx` with a dev-checkout
+framework root and the workspace runtime profile). Evidence:
+`plans/evidence/agent-ready-durable-miniapps/ph5-04-external-agent-v1.log`.
+
+Honest scope: this is a reproducible fresh-subagent demonstration, not
+verification by an independent third-party model vendor, and the Miniapp is a
+Role 2b Class A Core with a provider capability, not a Role 2a agent loop.
+
+Friction reported (candidate PH5 follow-ups): no published capability example;
+no CLI for full admission; provenance options undocumented; contract bootstrap
+and the same-file LogicalKey constraint undocumented; templates still target
+`go 1.24` with a checkout placeholder.
