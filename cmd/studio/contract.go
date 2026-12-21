@@ -172,7 +172,7 @@ const agentContractUsageText = `usage: studio contract emit [dir] [--out FILE] [
 
 The contract is DESCRIPTIVE: it is generated from existing declarations and
 is never consulted for authorization. [dir] adds a Miniapp's derived v3
-operations and provider capabilities; --skills adds catalog metadata.`
+operations and provider capabilities; --skills is reserved (the catalog reader was retired; see PH5-03).`
 
 // runContractEmitTo emits the agent-ready capability contract. It
 // composes existing authorities only: the frozen MCP tool registry,

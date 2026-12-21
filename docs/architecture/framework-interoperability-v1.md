@@ -11,7 +11,7 @@ v3**, not MCP tool generation.
 | Authoring boundary | `sdk/` | API v3 Query/Command/Job/Batch/Flow types, capability declarations, policy profile |
 | Machine-readable contract | `studio contract emit --format json` | Canonical capability document: Miniapp operations, provider capabilities, validators, digest |
 | Contract verification | `studio contract verify <file> [--digest D] [--against DIR]` | Digest and freshness checks; a stale or tampered artifact is refused |
-| Contract check | `studio contract check <json> [dir]` | Declared vs derived comparison |
+| Contract check | `studio contract check <dir> [--manifest ...]` | Declared vs derived comparison |
 | Connection metadata | `connector/` descriptors | What a capability needs, never a credential |
 | Execution | `runtime/` (`execa`, `execb`, `ingress`) | The operation runs under the resolved tenant/principal and is authorized |
 | Explanation | `runtime/operator` (`report`, `verify-receipts`) | Sanitized operation evidence and receipt integrity |
@@ -19,7 +19,9 @@ v3**, not MCP tool generation.
 ## Consumer workflow
 
 1. Emit the contract and record its digest:
-   `go run ./cmd/studio contract emit --skills skills/catalog --format json --out capabilities.json`
+   `go run ./cmd/studio contract emit --format json --out capabilities.json`
+   (`--skills` is reserved; the catalog reader was retired with the control
+   plane and re-homes under PH5-03.)
 2. Verify before trusting it:
    `go run ./cmd/studio contract verify capabilities.json`.
 3. Read capability metadata (class, effect, approval, idempotency, revision,

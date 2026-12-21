@@ -42,8 +42,8 @@ database boundary. **ENFORCED** at ingress and each executor entry.
 ## ARD-4 · Core authorization
 
 `kernel/authz` is default-deny; `grants/` and `broker/` are the authorization
-records; `fx.AuthorizeAttempt` commits one authorization per effect attempt
-inside the effect transaction. Peer/origin policy and schema validation are
+records; `fx.AuthorizeAttempt` commits one authorization per effect attempt in its
+own authorization transaction (ADR-0021), before the provider call. Peer/origin policy and schema validation are
 not treated as authorization. **ENFORCED.**
 
 ## ARD-5 · Separate read and write authority

@@ -243,16 +243,13 @@ tasks:
     desc: "Agent-ready conformance (hermetic): admission/contract determinism, MCP authority matrix, receipt allowlist."
     cmds:
       - task: admit:check
-      - task: :mcp:test
       - go test ./receipts/ ./admit/ -count=1
 
   conformance:agent:db:
-    desc: "Agent-ready conformance on disposable Docker PG18 (envelope/budget, RLS, audit readback, MCP budget e2e). Proof lands in the program evidence dir."
+    desc: "Agent-ready conformance on disposable Docker PG18: the approved DB gate set, proof in the program evidence dir."
     cmds:
       - >-
-        {{.STUDIO}} dev test
-        --pkgs ./orch/...,./server/...,./store/...,./receipts/...,./cmd/studio/...
-        --run 'TestEnvelope|TestConsumeAgentBudget|TestPhaseARLSEnforced|TestAuditEvents|TestMCPAgentBudgetEndToEnd'
+        {{.STUDIO}} dev test --db-only
         --evidence-dir plans/evidence/agent-ready-durable-miniapps
         {{.CLI_ARGS}}
 

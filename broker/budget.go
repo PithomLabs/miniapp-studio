@@ -14,6 +14,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -169,10 +171,13 @@ func Reserve(ctx context.Context, pool *pgxpool.Pool, tenant, scope, reservation
 	var out BudgetReservation
 	err := pgutil.InTenantTx(ctx, pool, tenant, func(tx pgx.Tx) error {
 		var priorAmount int64
-		var priorState string
-		err := tx.QueryRow(ctx, `SELECT amount_minor, state FROM studio.broker_budget_reservations
-WHERE tenant_id = $1 AND reservation_id = $2 FOR UPDATE`, tenant, reservationID).Scan(&priorAmount, &priorState)
+		var priorState, priorScope string
+		err := tx.QueryRow(ctx, `SELECT amount_minor, state, scope FROM studio.broker_budget_reservations
+WHERE tenant_id = $1 AND reservation_id = $2 FOR UPDATE`, tenant, reservationID).Scan(&priorAmount, &priorState, &priorScope)
 		if err == nil {
+			if priorScope != scope {
+				return fmt.Errorf("broker: reservation %q is bound to scope %q, not %q", reservationID, priorScope, scope)
+			}
 			if priorState != ReservationReserved {
 				return fmt.Errorf("broker: reservation %q is already %s", reservationID, priorState)
 			}
@@ -203,6 +208,22 @@ WHERE tenant_id = $1 AND scope = $2 FOR UPDATE`, tenant, scope).Scan(&capMinor, 
 		if _, err := tx.Exec(ctx, `INSERT INTO studio.broker_budget_reservations
 (tenant_id, reservation_id, scope, amount_minor, state) VALUES ($1, $2, $3, $4, 'reserved')`,
 			tenant, reservationID, scope, amount); err != nil {
+			// Concurrent duplicate: converge on the winner's row instead of
+			// surfacing a raw unique violation.
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+				var ra int64
+				var rs, rscope string
+				if rerr := tx.QueryRow(ctx, `SELECT amount_minor, state, scope FROM studio.broker_budget_reservations
+WHERE tenant_id = $1 AND reservation_id = $2`, tenant, reservationID).Scan(&ra, &rs, &rscope); rerr != nil {
+					return rerr
+				}
+				if rscope != scope || rs != ReservationReserved {
+					return fmt.Errorf("broker: reservation %q concurrently %s under scope %q", reservationID, rs, rscope)
+				}
+				out = BudgetReservation{ID: reservationID, Scope: scope, AmountMinor: ra}
+				return nil
+			}
 			return fmt.Errorf("broker: insert reservation: %w", err)
 		}
 		if _, err := tx.Exec(ctx, `UPDATE studio.broker_budgets

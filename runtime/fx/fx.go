@@ -118,7 +118,7 @@ type Driver struct {
 	// Budget, when non-nil, is charged once per provider attempt
 	// BEFORE authorization and the provider call (PH3-07 per-attempt
 	// half). The host supplies a closure over the tenant's existing
-	// budget authority (orch_budgets); fx owns no budget state and is
+	// budget authority (studio.broker_budgets); fx owns no budget state and is
 	// not a second ledger. ErrBudgetExhausted is a terminal refusal;
 	// any other error is an infrastructure hold.
 	Budget func(ctx context.Context, tenant string) error
@@ -594,7 +594,6 @@ func (d *Driver) runAttemptLoop[Req, Resp any](ctx context.Context, conn *Conn, 
 		}
 	}
 	_, loopErr := retry.Runner(ctx, d.Retry, d.Clock, d.Sleep, func(try int) (retry.Class, time.Duration, error) {
-		_ = try
 		// Retention gate (v3 §11.1): finite windows forbid
 		// blind resends past expiry (reconcile-or-hold
 		// instead — Ambiguous reuses that exact path).
@@ -602,7 +601,7 @@ func (d *Driver) runAttemptLoop[Req, Resp any](ctx context.Context, conn *Conn, 
 			finalOutcome, finalEvidence = journal.StateUnknown, why
 			return retry.Ambiguous, 0, fmt.Errorf("fx: retention window elapsed")
 		}
-		r, o, e := d.oneProviderTry(ctx, conn, call, op)
+		r, o, e := d.oneProviderTry(ctx, conn, call, op, try)
 		finalResp = r
 		if !hasNoSendMarker(e) {
 			sentThisLoop = true
@@ -737,7 +736,7 @@ const (
 // would poison-redeliver; held-with-evidence is strictly safer).
 // Infra failures (authz store down) map to tryUnknown (held +
 // redelivered — never terminal-failed on infrastructure).
-func (d *Driver) oneProviderTry[Req, Resp any](ctx context.Context, conn *Conn, call Call[Req, Resp], op minirun.Key) (resp []byte, outcome tryOutcome, evidence string) {
+func (d *Driver) oneProviderTry[Req, Resp any](ctx context.Context, conn *Conn, call Call[Req, Resp], op minirun.Key, try int) (resp []byte, outcome tryOutcome, evidence string) {
 	defer func() {
 		if r := recover(); r != nil {
 			resp, outcome, evidence = nil, tryUnknown, fmt.Sprintf("adapter panic: %v", r)
@@ -827,7 +826,10 @@ func (d *Driver) oneProviderTry[Req, Resp any](ctx context.Context, conn *Conn, 
 		if !ok {
 			return nil, tryUnknown, fmt.Sprintf("budget authority cannot reserve; %s", noSendMarker)
 		}
-		reservationID = fmt.Sprintf("%s/%s/%s/attempt-%d", op.Tenant, op.Namespace, op.Key, seq)
+		// One reservation per provider TRY: the FX attempt identity plus the
+		// K7 try number. A retryable no-send try releases its hold and the next
+		// try reserves under a fresh id (never re-uses a released hold).
+		reservationID = fmt.Sprintf("%s/%s/%s/attempt-%d/try-%d", op.Tenant, op.Namespace, op.Key, seq, try)
 		amount := ReserveAll
 		if credBinding != nil && credBinding.Metered {
 			amount = credBinding.SpendMinor

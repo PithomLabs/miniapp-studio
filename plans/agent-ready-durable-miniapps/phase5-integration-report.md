@@ -94,7 +94,8 @@ New contract (`broker/budget.go`, migration `000003_budget_reservations`):
 Residuals: a crash between reserve and send leaves a hold until an operator
 reconciles (no settle/release CLI yet); reconciliation does not yet settle
 retained holds; the provider cost for unmetered sends is not observable, the
-same limit main had.
+same limit main had. Credentialed reconcile traffic is read-only and stays
+outside the reservation contract (no spend is recorded for it).
 
 ## 6. Verification
 
@@ -108,8 +109,10 @@ same limit main had.
   admit-check, catalogue-lock, frozen-diff, deploy) at
   `plans/evidence/agent-ready-durable-miniapps/gates-20261221T112041Z.log`.
 - Docker PG18 runtime suite: **PASS** (`ph5-integration-runtime-db-v1.log`).
-- Root PG18 database lane (`task release:gates:db`): **PASS** 281/1→0 after the broker
-  version re-pin; final proof under `plans/evidence/agent-ready-durable-miniapps/`.
+- Root PG18 database lane (`task release:gates:db`): **PASS** 282 pass / 0 fail /
+  3 owner-only T2 skips after the broker version re-pin. The earlier proofs were
+  taken on the uncommitted worktree; the post-remediation rerun on the committed
+  tree is the binding evidence.
 
 ## 7. Capabilities not carried (semantics changed)
 

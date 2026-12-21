@@ -14,6 +14,7 @@ import (
 	"github.com/PithomLabs/miniapp-studio/broker"
 	"github.com/PithomLabs/miniapp-studio/dbenv"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/mtest"
+	sdk "github.com/PithomLabs/miniapp-studio/sdk"
 )
 
 type fakeBudgets struct {
@@ -227,5 +228,90 @@ WHERE tenant_id = 'ten1' AND scope = 'fx.res'`).Scan(&spent, &reserved); err != 
 	}
 	if spent != 40 || reserved != 0 {
 		t.Fatalf("spent=%d reserved=%d, want 40/0 (exactly once)", spent, reserved)
+	}
+	// A reservation id is bound to its scope: reuse under another scope refuses.
+	if _, err := broker.Reserve(ctx, w.pool, "ten1", "fx.other", "r2", 10); err == nil {
+		t.Fatal("reservation id reused across scopes")
+	}
+	// Concurrent duplicates converge: exactly one Reserve wins.
+	if err := broker.SetBudget(ctx, w.pool, "ten1", "fx.res2", 50); err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	errs := make(chan error, 2)
+	for _, scope := range []string{"fx.res", "fx.res2"} {
+		go func(scope string) {
+			<-start
+			_, err := broker.Reserve(ctx, w.pool, "ten1", scope, "rc", 10)
+			errs <- err
+		}(scope)
+	}
+	close(start)
+	won, lost := 0, 0
+	for i := 0; i < 2; i++ {
+		if err := <-errs; err == nil {
+			won++
+		} else {
+			lost++
+		}
+	}
+	if won != 1 || lost != 1 {
+		t.Fatalf("concurrent reserve won=%d lost=%d, want 1/1", won, lost)
+	}
+}
+
+// fakeAuthority is an in-memory BudgetChecker + BudgetAuthority.
+type fakeAuthority struct {
+	reserved, settled, released int
+}
+
+func (f *fakeAuthority) CheckBudget(context.Context, string, string) error { return nil }
+func (f *fakeAuthority) Reserve(context.Context, string, string, string, int64) (int64, error) {
+	f.reserved++
+	return 7, nil
+}
+func (f *fakeAuthority) Settle(context.Context, string, string, int64) error {
+	f.settled++
+	return nil
+}
+func (f *fakeAuthority) Release(context.Context, string) error {
+	f.released++
+	return nil
+}
+
+// TestBudgetRetryableAttemptReservesAgain: a retryable no-send try releases its
+// hold, and the NEXT try reserves under a fresh per-try identity (a released
+// hold is never re-used).
+func TestBudgetRetryableAttemptReservesAgain(t *testing.T) {
+	w := newDrvWorld(t)
+	w.grant(t)
+	ctx := context.Background()
+	fa := &fakeAuthority{}
+	w.driver.Budgets = fa
+	tries := 0
+	cap := &scriptCap{id: "fx.test",
+		callFn: func(fxReq) (fxResp, error) {
+			tries++
+			if tries == 1 {
+				return fxResp{}, &RetryableError{Err: errors.New("provider 503")}
+			}
+			return fxResp{Msg: "ok:hello"}, nil
+		},
+		classify: func(err error) sdk.Outcome {
+			if err != nil {
+				return sdk.OutcomeNotApplied
+			}
+			return sdk.OutcomeApplied
+		},
+	}
+	out, err := Execute(ctx, w.driver, w.conn, w.call(cap, testEffectID(t, "budget-retry")))
+	if err != nil {
+		t.Fatalf("retry after a no-send failure was poisoned: %v", err)
+	}
+	if out.Msg != "ok:hello" || cap.calls != 2 {
+		t.Fatalf("out=%+v calls=%d", out, cap.calls)
+	}
+	if fa.reserved != 2 || fa.released != 1 || fa.settled != 1 {
+		t.Fatalf("reserved=%d released=%d settled=%d, want 2/1/1", fa.reserved, fa.released, fa.settled)
 	}
 }

@@ -1,4 +1,13 @@
-# Budget Enforcement (PH3-08)
+# Budget Enforcement (PH3-08) — HISTORICAL RECORD
+
+> **Superseded 2026-12-21 for the current architecture.** This document records
+> the `studio.orch_budgets` envelope implemented on the pre-v0.2 control plane,
+> which was retired (`9755163`). The current authority is
+> `studio.broker_budgets` with the pre-send reservation contract
+> (`broker.Reserve/Settle/Release`); see
+> `plans/agent-ready-durable-miniapps/phase5-integration-report.md` §5 and
+> `docs/architecture/agent-ready-durable-miniapp-standard-v1.md` ARD-11.
+> The table below is retained as history and is not a current enforcement claim.
 
 Status: implemented state as of 2026-12-21. This document records what the
 code actually enforces, not what the envelope is intended to enforce later.

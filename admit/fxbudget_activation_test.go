@@ -48,15 +48,20 @@ func fxFacts(t *testing.T, path string) (calls, binds bool) {
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.CallExpr:
-			if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "NewDriver" {
-				if id, ok := sel.X.(*ast.Ident); ok && aliases[id.Name] {
-					calls = true
+			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
+				if sel.Sel.Name == "BindBudgets" {
+					binds = true
+				}
+				if sel.Sel.Name == "NewDriver" {
+					if id, ok := sel.X.(*ast.Ident); ok && aliases[id.Name] {
+						calls = true
+					}
 				}
 			}
 		case *ast.AssignStmt:
 			for _, lhs := range x.Lhs {
 				sel, ok := lhs.(*ast.SelectorExpr)
-				if !ok || sel.Sel.Name != "Budget" {
+				if !ok || sel.Sel.Name != "Budgets" {
 					continue
 				}
 				for _, rhs := range x.Rhs {
@@ -67,7 +72,7 @@ func fxFacts(t *testing.T, path string) (calls, binds bool) {
 			}
 		case *ast.KeyValueExpr:
 			id, ok := x.Key.(*ast.Ident)
-			if !ok || id.Name != "Budget" {
+			if !ok || id.Name != "Budgets" {
 				break
 			}
 			if v, ok := x.Value.(*ast.Ident); !ok || v.Name != "nil" {
@@ -105,15 +110,17 @@ func f() { d, _ := fx.NewDriver(nil, nil, nil, policy.Profile{}, retry.Policy{})
 		{"aliased call", `package p
 import f "` + fxImportPath + `"
 func g() { d, _ := f.NewDriver(nil, nil, nil, policy.Profile{}, retry.Policy{}); _ = d }`, true, false},
-		{"budget assignment", `package p
+		{"reservation assignment", `package p
 import "` + fxImportPath + `"
-func h(hook func()) { d, _ := fx.NewDriver(nil, nil, nil, policy.Profile{}, retry.Policy{}); d.Budget = hook }`, true, true},
-		{"nil budget assignment", `package p
+func h(auth any) { d, _ := fx.NewDriver(nil, nil, nil, policy.Profile{}, retry.Policy{}); d.Budgets = auth.(BudgetChecker) }`, true, true},
+		{"legacy hook alone does not arm", `package p
 import "` + fxImportPath + `"
-func i() { d, _ := fx.NewDriver(nil, nil, nil, policy.Profile{}, retry.Policy{}); d.Budget = nil }`, true, false},
-		{"struct literal budget", `package p
+func i(hook func()) { d, _ := fx.NewDriver(nil, nil, nil, policy.Profile{}, retry.Policy{}); d.Budget = hook }`, true, false},
+		{"host binding call", `package p
+func j(h any, pool any) { h.BindBudgets(pool) }`, false, true},
+		{"struct literal reservation", `package p
 import "` + fxImportPath + `"
-func j(hook func()) { _ = fx.Driver{Budget: hook} }`, false, true},
+func j(hook func()) { _ = fx.Driver{Budgets: hook} }`, false, true},
 		{"unrelated selector", `package p
 type budget struct{ Budget func() }
 func k(b budget) { b.Budget = nil }`, false, false},
