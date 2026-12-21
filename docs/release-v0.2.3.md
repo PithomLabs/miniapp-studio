@@ -76,8 +76,16 @@ and verified (`task release:modules-lock:verify -- --release v0.2.3`).
 - **`modules.lock` and the framework manifest** move to v0.2.3; regenerate
   them rather than editing by hand.
 - **Behavior change**: an effect send with no broker budget row now fails
-  closed (previously the scope was unbounded). Adopt cap rows for any host
-  that sends provider effects.
+  closed when the reservation authority is bound (previously the scope was
+  unbounded). Adopt cap rows for any host that sends provider effects. A nil
+  `fx.Budgets` remains unchecked and is a documented activation prerequisite.
+- **Runtime source compatibility**: `fx.AuthorizeAttempt` gained a required
+  `requestDigest string` parameter (ADR-0023 payload binding). External hosts
+  calling it directly must pass the canonical request digest; the driver
+  callers inside the runtime need no change.
+- **Admission contract version**: `admit.AdmitVersion` moved from `1.0.0` to
+  `1.1.0` (schema drift guard and strict runtime-profile policy). Re-run
+  admission after upgrading.
 
 ## Known limitations (honest)
 
@@ -99,11 +107,17 @@ and verified (`task release:modules-lock:verify -- --release v0.2.3`).
 - The external-agent demonstration used a fresh subagent of the same vendor
   and a Role 2b Class A Miniapp; third-party vendor compatibility and a
   Role 2a agent loop are not demonstrated.
+- Carried from the frozen contract manifest (not new to this release): DBOS
+  runtime, a PG19 lane, EX-05 provider egress enforcement, EX-11 rolling
+  update/rollback mechanics, and Layer-2 provider Capability operations
+  remain deferred; see `framework-contract/v0.2.3.json` `deferred`.
 
 ## Verification
 
-The release evidence records the hermetic 15-gate suite, the root and runtime
-PG18 database lanes, the framework manifest check and the module lock
-verification under
-`plans/evidence/agent-ready-durable-miniapps/`. A check that was not executed
-is reported as NOT RUN or SKIP, never as PASS.
+The release evidence under `plans/evidence/agent-ready-durable-miniapps/`
+records the final runs against the release commit: `task framework:check`
+(the composed framework gate, including both Docker PG18 database legs), the
+hermetic release gate umbrella, the framework manifest check and
+`task release:modules-lock:verify -- --release v0.2.3`. A check that was not
+executed is reported as NOT RUN or SKIP, never as PASS; owner-only Neon/Fly
+hosted acceptance is NOT RUN for this release.

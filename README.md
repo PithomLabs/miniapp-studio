@@ -103,8 +103,9 @@ runtime/kernel core:
   ([evidence](plans/evidence/v0-impl/)). Reference Miniapps now
   live in `PithomLabs/miniapps` (pinned).
 
-v0.2.0 direction: framework + toolchain + conformance (see the
-[v0.2.0 tracker](plans/miniapp-studio-v0.2.0/todo.md)).
+v0.2.3 direction: framework + toolchain + conformance; the v0.2.0
+tracker remains the historical record of that construction
+([v0.2.0 tracker](plans/miniapp-studio-v0.2.0/todo.md)).
 
 ## Limitations
 
