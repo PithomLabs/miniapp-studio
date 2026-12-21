@@ -13,9 +13,12 @@ The intended value is verifiable applications: every Miniapp is
 admitted against canonical policy, executes through the durable
 runtime with reconciled outcomes, and produces evidence its owner
 can inspect — without surrendering control to an opaque agent or
-hosted product. v0.2.0 status: G0–G4 complete and independently
-reviewed; G5 (PG18/docs/freeze guidance) in progress; hosted
-acceptance and final freeze are G6 owner actions.
+hosted product. v0.2.3 status: Phases 0–5 of the Agent-Ready and
+Durable Miniapps program are complete and integrated; the framework
+contract is frozen at v0.2.3. Production activation items (bound
+`fx.Budgets` host, reservation reconciliation, Class A host
+activation, broker integration, RG-1) remain deferred and are listed
+in [docs/release-v0.2.3.md](docs/release-v0.2.3.md).
 
 ## Binding application invariant
 
@@ -77,7 +80,7 @@ Studio is domain-agnostic: it owns generic development
 infrastructure, while each Miniapp owns its business
 domain (see [ADR-0017](docs/adr/0017-domain-agnostic-studio.md)).
 
-## v0.1.0 baseline (accepted history — not the v0.2.0 surface)
+## v0.1.0 baseline (accepted history — not the v0.2.3 surface)
 
 Per accepted trackers and evidence (see `plans/`); v0.2.0 G0
 retired the hosted product surface below while keeping the
@@ -100,8 +103,9 @@ runtime/kernel core:
   ([evidence](plans/evidence/v0-impl/)). Reference Miniapps now
   live in `PithomLabs/miniapps` (pinned).
 
-v0.2.0 direction: framework + toolchain + conformance (see the
-[v0.2.0 tracker](plans/miniapp-studio-v0.2.0/todo.md)).
+v0.2.3 direction: framework + toolchain + conformance; the v0.2.0
+tracker remains the historical record of that construction
+([v0.2.0 tracker](plans/miniapp-studio-v0.2.0/todo.md)).
 
 ## Limitations
 
@@ -192,8 +196,9 @@ were retired in v0.2.0 G0.
 - [docs/architecture/api-v3-authoring.md](docs/architecture/api-v3-authoring.md) — API v3 authoring/admission contract + responsibility table
 - [docs/architecture/ex-traceability.md](docs/architecture/ex-traceability.md) — generated LC×EX and Twelve-Factor×EX matrices
 - [docs/architecture/growth-gate-template.md](docs/architecture/growth-gate-template.md) — Framework Growth Gate proposal template
-- [framework-contract/v0.2.0.json](framework-contract/v0.2.0.json) — generated release-contract candidate manifest (freeze is G6)
-- [docs/release-v0.2.0.md](docs/release-v0.2.0.md) — v0.2.0 release notes, ops pointers, v1→v0.2.0 migration guide
+- [framework-contract/v0.2.3.json](framework-contract/v0.2.3.json) — frozen release-contract manifest (v0.2.3); [v0.2.0.json](framework-contract/v0.2.0.json) is preserved history
+- [docs/release-v0.2.3.md](docs/release-v0.2.3.md) — v0.2.3 release notes, ops pointers, migration guide and limitation disclosure
+- [docs/release-v0.2.0.md](docs/release-v0.2.0.md) — v0.2.0 release notes (historical)
 - [docs/architecture/freeze-guidance.md](docs/architecture/freeze-guidance.md) — freeze policy, change classes, agent workflow
 - [docs/dev-contract.md](docs/dev-contract.md) — database-backed development contract
 - [docs/adr/](docs/adr/) — architecture decision records (incl. `kernel/0001-txpolicy-cancel-authz.md`)

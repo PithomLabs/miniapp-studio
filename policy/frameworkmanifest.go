@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -72,9 +73,16 @@ type FrameworkManifest struct {
 // (git identity, cross-package constants, role/target matrix).
 type FrameworkManifestInputs struct {
 	SourceCommit string
-	APIVersions  map[string]string
-	RoleTargets  []RoleTargetPair
+	// Release is the release family this contract describes (e.g. v0.2.3).
+	Release string
+	// Frozen records the Owner-approved freeze (release-contract) instead of
+	// a candidate.
+	Frozen      bool
+	APIVersions map[string]string
+	RoleTargets []RoleTargetPair
 }
+
+var rxManifestRelease = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 
 // fileSHA256 returns "sha256:<hex>" of a file's bytes.
 func fileSHA256(path string) (string, error) {
@@ -118,10 +126,18 @@ func BuildFrameworkManifest(root string, in FrameworkManifestInputs) (FrameworkM
 	if err != nil {
 		return FrameworkManifest{}, err
 	}
+	kind := "release-contract-candidate"
+	if in.Frozen {
+		kind = "release-contract"
+	}
+	release := in.Release
+	if release == "" {
+		release = "v0.2.0-candidate"
+	}
 	m := FrameworkManifest{
 		Schema:       1,
-		Kind:         "release-contract-candidate",
-		Release:      "v0.2.0-candidate",
+		Kind:         kind,
+		Release:      release,
 		SourceCommit: in.SourceCommit,
 		Modules:      modules,
 		APIVersions:  in.APIVersions,
@@ -137,9 +153,9 @@ func BuildFrameworkManifest(root string, in FrameworkManifestInputs) (FrameworkM
 			"fly":          "exclusive PaaS/compute target",
 			"neon":         "deployed PostgreSQL (hosted PG18)",
 			"local_db":     "Docker PostgreSQL 18, digest-pinned canonical lane",
-			"pg19":         "deferred post-v0.2.0 (no lane, no requirement)",
+			"pg19":         "deferred (no lane, no requirement)",
 			"tls":          "sslmode=verify-full on all Neon connections",
-			"dbos_runtime": "deferred (no class needs it in v0.2.0)",
+			"dbos_runtime": "deferred (no class needs it)",
 		},
 		Deferred: []string{
 			"DBOS runtime (deferred; gates stay)",
@@ -147,8 +163,8 @@ func BuildFrameworkManifest(root string, in FrameworkManifestInputs) (FrameworkM
 			"EX-05 provider egress enforcement (G4-07)",
 			"EX-11 rolling update/rollback mechanics (G4-05)",
 			"Layer-2 provider Capability operations (G6 representative Miniapp)",
-			"hosted Neon/Fly acceptance (G6, owner-terminal)",
-			"final v0.2.0 freeze (G6, owner-approved)",
+			"hosted Neon/Fly acceptance (owner-terminal; NOT RUN in this release)",
+			"production activation: fx.Budgets host binding, reservation reconciliation, Class A host activation, broker integration, RG-1, kernel audit chaining",
 		},
 		Provenance: map[string]string{
 			"admission_record": "admit.AdmissionRecord (G3-05)",
@@ -245,8 +261,17 @@ func ValidateFrameworkManifest(m FrameworkManifest, root string) []string {
 	if m.Schema != 1 {
 		errf("framework manifest schema = %d, want 1", m.Schema)
 	}
-	if m.Kind != "release-contract-candidate" {
-		errf("framework manifest kind = %q, want release-contract-candidate (final freeze is G6 owner-approved)", m.Kind)
+	switch m.Kind {
+	case "release-contract-candidate":
+	case "release-contract":
+		if !rxManifestRelease.MatchString(m.Release) {
+			errf("framework manifest frozen release = %q, want vMAJOR.MINOR.PATCH", m.Release)
+		}
+	default:
+		errf("framework manifest kind = %q, want release-contract-candidate or release-contract", m.Kind)
+	}
+	if m.Release == "" {
+		errf("framework manifest release is empty")
 	}
 	if len(m.SourceCommit) != 40 {
 		errf("framework manifest source_commit %q is not a 40-hex commit", m.SourceCommit)

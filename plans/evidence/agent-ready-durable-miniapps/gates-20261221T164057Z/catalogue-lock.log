@@ -1,0 +1,2 @@
+task: [release:catalogue-lock] ./scripts/release/catalogue-lock.sh
+catalogue lock: 15/15 intact

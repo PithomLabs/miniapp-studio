@@ -183,6 +183,16 @@ func TxAs[T any](ctx any, site string, fn func(Writer) (T, error)) (T, error)
 func Unkeyed() any
     Unkeyed marks a read-only Query with no identity needs.
 
+func ValidateCapabilityDeclaration(d CapabilityDeclaration) error
+    ValidateCapabilityDeclaration enforces the v3 §11.1–11.3 declaration rules:
+    kind required, limits coherent, idempotency/retention matched to the kind,
+    and scope present when the provider honors the effect ID.
+
+func ValidateLimits(lim Limits) error
+    ValidateLimits enforces §11.3 declaration rules: a finite bound needs a
+    non-empty, separator-free scope and positive values; unspecified limits
+    claim nothing.
+
 func Wait(ctx any, site string, signal any) (any, error)
     Wait blocks durably for a declared signal (runtime dispatch; the P3 stub in
     sites.go now forwards here — signatures identical, frozen shapes kept).

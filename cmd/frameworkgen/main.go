@@ -27,7 +27,7 @@ func headSHA(root string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-func inputs(root string) (policy.FrameworkManifestInputs, error) {
+func inputs(root, release string, frozen bool) (policy.FrameworkManifestInputs, error) {
 	sha, err := headSHA(root)
 	if err != nil {
 		return policy.FrameworkManifestInputs{}, fmt.Errorf("frameworkgen: git HEAD: %w", err)
@@ -44,6 +44,8 @@ func inputs(root string) (policy.FrameworkManifestInputs, error) {
 	}
 	return policy.FrameworkManifestInputs{
 		SourceCommit: sha,
+		Release:      release,
+		Frozen:       frozen,
 		APIVersions: map[string]string{
 			"admit":               admit.AdmitVersion,
 			"capability_contract": strconv.Itoa(connector.CapabilityContractVersion),
@@ -56,15 +58,18 @@ func inputs(root string) (policy.FrameworkManifestInputs, error) {
 
 func main() {
 	root := flag.String("root", ".", "repository root")
-	write := flag.Bool("write", false, "write framework-contract/v0.2.0.json")
+	write := flag.Bool("write", false, "write the manifest artifact")
 	_ = flag.Bool("check", false, "validate the committed manifest (default mode)")
+	release := flag.String("release", "v0.2.3", "release family the contract describes")
+	out := flag.String("out", filepath.Join("framework-contract", "v0.2.3.json"), "manifest artifact path")
+	freeze := flag.Bool("freeze", true, "emit a frozen release-contract (Owner-approved) instead of a candidate")
 	flag.Parse()
 	abs, err := filepath.Abs(*root)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
-	in, err := inputs(abs)
+	in, err := inputs(abs, *release, *freeze)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
@@ -74,7 +79,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
-	path := filepath.Join(abs, "framework-contract", "v0.2.0.json")
+	path := *out
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(abs, path)
+	}
 	if *write {
 		raw, err := policy.MarshalFrameworkManifest(manifest)
 		if err != nil {
@@ -89,7 +97,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(2)
 		}
-		fmt.Fprintf(os.Stderr, "wrote %s (candidate; final freeze is G6 owner-approved)\n", path)
+		fmt.Fprintf(os.Stderr, "wrote %s (kind=%s release=%s)\n", path, manifest.Kind, manifest.Release)
 		return
 	}
 	// Check mode: regenerated candidate must validate, and the
@@ -120,5 +128,5 @@ func main() {
 	if len(errs) > 0 {
 		os.Exit(1)
 	}
-	fmt.Println("framework:manifest OK (candidate manifest matches canonical sources)")
+	fmt.Println("framework:manifest OK (" + manifest.Kind + " " + manifest.Release + " matches canonical sources)")
 }
