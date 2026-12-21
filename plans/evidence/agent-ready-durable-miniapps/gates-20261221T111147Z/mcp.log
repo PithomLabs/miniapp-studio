@@ -1,0 +1,83 @@
+task: Available tasks for this project:
+* dev:admit:check:                   Admission rules, runtime-policy profile and agent-contract determinism (no database; always safe).
+* dev:admit:consistency:             F01 AST<->runtime capability consistency on a disposable database (requires TEST_MINIAPP_DATABASE_URL; SKIP is non-green).
+* dev:bind:                          Bind the Neon branch by name (writes binding + DSN files; zero transcription; DSN never overwritten)
+* dev:bootstrap:                     Full clean setup chain for a fresh environment: setup preflight, doctor, tests
+* dev:broker-enroll:                 Enroll a tenant/provider refresh token (sealed at rest; REFRESH_FILE must be 0600; TENANT/PROVIDER/REFRESH_FILE/KEK_FILE overridable)
+* dev:broker-init-kek:               Generate the broker KEK file (0600, refuses overwrite; KEK_FILE overridable)
+* dev:broker-leases:                 List lease metadata for a tenant (scope only; tokens are never stored or shown; TENANT overridable; filter via -- --provider P)
+* dev:broker-revoke:                 Revoke a tenant/provider credential (future mints fail; TENANT/PROVIDER overridable)
+* dev:check:                         Fast static gate — gofmt, vet, build (no database; always safe)
+* dev:conformance:agent:             Agent-ready conformance (hermetic): admission/contract determinism, MCP authority matrix, receipt allowlist.
+* dev:conformance:agent:db:          Agent-ready conformance on disposable Docker PG18 (envelope/budget, RLS, audit readback, MCP budget e2e). Proof lands in the program evidence dir.
+* dev:conformance:runtime:db:        Runtime-module conformance on disposable Docker PG18 (-race): fx, execb, execa, ingress, operator, acc.
+* dev:diag-roles:                    Record studio_lookup capability booleans to ~/.config/miniapp-studio/dev-diag-roles.json (secret-free diagnostic)
+* dev:doctor:                        Diagnose toolchain, endpoint, database, and migrations (fails loudly on any violated invariant)
+* dev:fingerprint:                   Print the machine-readable environment record (JSON, no credentials)
+* dev:fly-bind:                      One-time Fly credential bind (mints Fly org + Sprites tokens via flyctl under your login -> two 0600 files + identity JSON; FORCE=1 rotates)
+* dev:miniapps:sync:                 Fetch the pinned Miniapps commit into the content-addressed cache (the only network step; idempotent; verifies before trusting).
+* dev:parity-capture:                Capture the fingerprint to ~/.config/miniapp-studio/dev-parity.local.json for cross-environment comparison
+* dev:reset:                         Drop stale run databases. Preview: task dev:reset -- --dry-run. Execute: task dev:reset -- --yes
+* dev:secrets-activate:              Activate staged secrets on a Fly app via fly secrets deploy (restarts machines; owner terminal; APP has no default)
+* dev:secrets-plan:                  Show the sync plan (key names in scope) for an environment from a dotenv file; local only, no Fly calls (ENV_FILE=./dev.env ENV=dev overridable)
+* dev:secrets-sync:                  Sync registry secrets to a Fly app (default dry-run; --apply stages via stdin import, never activates; APP has no default)
+* dev:secrets-validate:              Validate a dotenv file against the secrets registry (names only; ENV_FILE overridable; extras via --)
+* dev:setup:                         Neon preflight for the dev branch (metadata, endpoint binding, TLS, live version; provisions nothing)
+* dev:sprite-smoke:                  Live Sprite hello-world smoke test (owner terminal only; provisions and destroys one uniquely-named Sprite; token from fly-bind file)
+* dev:test:                          Complete LOCAL gate on Docker PG18 (no Neon; self-capturing proof). Flags pass through: -- --db-only, -- --pkgs ./grants/..., -- -run NAME. MINIAPPS_DIR auto-resolved (explicit env wins, else verified cache, else honest skip).
+* dev:test:focused:                  Fast feedback on selected packages (local Docker; PKGS='./grants/...' or -- --pkgs ...; empty selects the full gate). MINIAPPS_DIR auto-resolved (see test).
+* dev:test:hermetic:                 Bare root-module hermetic lane with skip-allowlist enforcement (scripts/ci/hermetic-gate.sh; CI parity)
+* dev:test:neon:                     Narrow hosted proof (preflight + Docker-proof gate + T2 suite; needs bind files; PROOF=path pins a proof) — OWNER TERMINAL ONLY
+* dev:test:prune:                    Remove dead-owner local-gate containers (safe default; -- --force also removes live ones)
+* dev:test:release:                  Explicit release acceptance sequence (local gate, then hosted legs) — OWNER TERMINAL ONLY
+* dev:test:scripts:                  Repository script/meta-test suite (CI parity, countcheck, instruction drift) — hermetic, no database
+* framework:check:                   composed framework contract gate (static + admission + policy + conformance + PG18 lanes)
+* g6:acceptance-closure:             G6 acceptance closure (owner terminal): restore drill + Fly proofs sequentially with independent tally
+* g6:fly-proofs:                     G6 Fly proofs (owner terminal): od5prove + sprite-smoke from dev:fly-bind files; independent leg tally
+* g6:hosted-neon:                    G6 hosted Neon acceptance (owner terminal): attested stamp locally + T2/decision1 on same-region Fly iad (G6_HOSTED_LOCAL=1 for direct-local fallback); self-capturing secret-scanned transcripts
+* g6:restore-drill:                  G6 Neon restore drill (owner terminal): picker-attested branch-tip restore, stamp+db:check on restored copy, drill branch always deleted; self-capturing secret-scanned transcripts
+* kernel:check:                      Static gate (format + vet + module boundary)
+* kernel:db:check:                   Verify Neon test-branch binding for kernel T2 legs (fail-closed; PG18 only)
+* kernel:env:                        Check Kernel prerequisites
+* kernel:hosted:audit:               Single-launch invariant + syntax gate for the hosted runner (regresses the v7 double-launch collision)
+* kernel:hosted:probe:               H1 RTT comparison probe (owner terminal vs iad micro-machine; timings only, never the DSN)
+* kernel:hosted:tally-test:          Shard-guard + neon-lib fixture regressions for the hosted runner (no Fly/Docker/Neon; replaces missing mompop tally stub)
+* kernel:hosted:wait-test:           Stub-PATH regression for the runner wait loop (regresses the v11 blip-kill; no Fly access)
+* kernel:neon:bind:                  One-time S5 handoff — prompt (hidden) for the kernel PG18 Neon DSN into a 0600 file (TARGET=k18; FORCE=1 overwrites)
+* kernel:neon:stamp:                 One-time owner step — stamp the k18 branch as kernel-test scratch (marker handshake for the destructive-test endpoint guard; KERNEL_SCRATCH_STAMP must equal the branch host) — OWNER TERMINAL ONLY
+* kernel:test:                       T1 unit + conformance on memory implementations (no DB)
+* kernel:test:db:                    T2 adapter conformance on Neon PG18 branch (race-enabled per WU-BC M5)
+* kernel:test:db:neon:               R10-LIVE kernel PG18 leg on the same-region Fly runner (default; DSN from neon:bind file; versioned transcript) — OWNER TERMINAL ONLY. LOCAL=1 runs locally instead (stamped LOCAL-ONLY, never VA-HOST-qualifying). VM=performance-2x MEM=4096 selects a larger ephemeral machine (default shared-cpu-1x/1024MB; billed per-second to the owner org)
+* live:decision1:                    Run RT5 (river live) + RTD5 (durable live) Neon suites sharded -v with tally (TEST_DATABASE_URL + NEON_* required)
+* live:od5:prove:                    OD-5 live Machines contract proof on an isolated self-cleaning throwaway app (writes live-proof.json on total success only; never prints token/values) — OWNER TERMINAL ONLY (needs FLY_API_TOKEN + FLY_ORG)
+* op:build:                          Build the studio-op CLI binary
+* op:cancel:                         Cancel eligible execution (attested reason required)
+* op:contract-check:                 Admission check over a Miniapp dir (read-only)
+* op:contract-diff:                  Classify contract changes + affected work (tenant-scoped)
+* op:explain:                        Explain one execution (read-only, shapes only)
+* op:list-held:                      List held/unresolved work (read-only, no mutation)
+* op:redrive:                        Re-enter eligible work (identity reused, no bypass)
+* op:report:                         Operator explanation report for one execution (read-only, sanitized)
+* op:resolve:                        Resolve an UNKNOWN effect with evidence (attested)
+* op:verify-receipts:                Verify K8 receipts against digest, K4 cross-link and journal (read-only)
+* policy:check:                      Run all Technology Boundary gates against the repo root
+* release:catalogue-lock:            Assert the T1 catalogue matches the locked set (freeze gate)
+* release:frozen-diff:               Fail on any unapproved diff under kernel/, t1/ or the v3 contract text (ADR-0010)
+* release:gates:ci-parity:           Assert CI jobs mirror Taskfile gates (static check)
+* release:gates:db:                  Explicit Studio database suites on the approved local PG18 gate (dbTestPackages set only; NOT hermetic; NOT for CI)
+* release:gates:hermetic:            Run all hermetic §12 gates with evidence pack (DB suites excluded; skips allowlisted)
+* release:modules-lock:              Generate modules.lock from the actual root and nested module content
+* release:modules-lock:verify:       Verify modules.lock is current (deterministic regeneration + compare)
+* runtime:migrate:check:             deterministic drift/consistency gate via studio-migrate (exit nonzero on drift, staleness, or unknown state)
+* runtime:migrate:status:            read-only migration status via studio-migrate
+* runtime:migrate:up:                release migration apply via studio-migrate (DSN from MIGRATE_DSN env; Miniapp DBs only, never shared)
+* runtime:test:                      runtime hermetic gates - gofmt clean, vet, unit suites (DB legs skip w/o DSN)
+* runtime:test:db:                   runtime full suite incl. -race on disposable Docker PG18 (reaped after)
+* sdk:offline:                       SDK offline proof (empty module cache + GOPROXY=off — stdlib-only enforced)
+* sdk:test:                          SDK unit tests + template compile proof (stdlib only, no DB)
+* skills:check:                      fail if skills/catalog generated bindings drift from canonical sources
+* skills:gen:                        regenerate skills/catalog framework bindings from canonical EX registry + Capability catalog
+* t1:test:                           T1 hermetic suite - race, vet, gofmt (DB legs skip without DSN)
+* t1:test:db:                        T1 live legs (via testdb; TEST_DATABASE_URL + NEON policy, else skip)
+* t1:test:db:neon:                   R3-NEON T1 live leg (policy derived from task dev:bind files; versioned transcript) — OWNER TERMINAL ONLY
+task: Task "mcp:test" does not exist

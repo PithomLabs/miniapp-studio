@@ -23,6 +23,10 @@ func TestAdmissionRecordBinding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	profile, err := os.ReadFile("../sdk/policy/profile.json")
+	if err != nil {
+		t.Fatal(err)
+	}
 	v, err := Verify(VerifyRequest{
 		SnapshotDigest:  td.Digest,
 		Class:           "A",
@@ -30,6 +34,7 @@ func TestAdmissionRecordBinding(t *testing.T) {
 		Manifest:        raw,
 		SrcDir:          "testdata/pass-v3",
 		Scenarios:       []string{"g3-05"},
+		RuntimeProfile:  profile,
 	})
 	if err != nil {
 		t.Fatal(err)

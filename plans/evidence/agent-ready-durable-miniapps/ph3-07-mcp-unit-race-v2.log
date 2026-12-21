@@ -1,0 +1,6 @@
+# PH3-07 MCP adapter T1 gate (Taskfile), final tree
+# Command: task mcp:test  (go test ./mcp/ -race -count=1)
+# UTC: 2026-12-21T03:36:33Z  HEAD: 87aa301ff2df49338a4fdb3648992487bd4919f5  Worktree: dirty (implementation in progress)
+task: [mcp:test] go test ./mcp/ -race -count=1
+ok  	github.com/PithomLabs/miniapp-studio/mcp	5.008s
+exit=0

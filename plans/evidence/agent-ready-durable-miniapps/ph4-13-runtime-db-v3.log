@@ -1,0 +1,20 @@
+# Phase 4 runtime-module gate, final tree (Docker PG18, -race, -p 1)
+# Command: task runtime:test:db  (scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL)
+# UTC: 2026-12-21T08:21:09Z  HEAD: 87aa301ff2df49338a4fdb3648992487bd4919f5  Worktree: dirty (Phase 4 uncommitted)
+# exit=0
+# --- full output ---
+task: [runtime:test:db] ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL
+ok  	github.com/PithomLabs/miniapp-studio/runtime/acc	4.073s
+?   	github.com/PithomLabs/miniapp-studio/runtime/cmd/studio-migrate	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/runtime/cmd/studio-op	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execa	3.930s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execb	176.332s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/fx	12.082s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/ingress	1.591s
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/agglock	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/internal/ids	1.013s
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/mtest	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/pgxadapt	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx	1.013s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/migrate	1.533s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/operator	5.964s

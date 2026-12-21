@@ -42,6 +42,7 @@ package operator
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -170,13 +171,20 @@ func (o *Operator) authorize(ctx context.Context, actor, action string) error {
 }
 
 // audit appends the immutable action record (kernel_audit_events
-// is append-only — no UPDATE path exists, structurally).
+// is append-only — no UPDATE path exists, structurally). At is
+// required by the K4 sink: an unset timestamp makes Append fail
+// validation, which would silently drop the record.
 func (o *Operator) audit(ctx context.Context, tenant, actor, action, outcome, object string, details map[string]string) {
 	if details == nil {
 		details = map[string]string{}
 	}
-	_ = o.ks.Sink().Append(ctx, audit.Event{Tenant: tenant, Actor: actor,
-		Action: "op." + action, Outcome: outcome, Object: object, Details: details})
+	if err := o.ks.Sink().Append(ctx, audit.Event{Tenant: tenant, Actor: actor,
+		Action: "op." + action, Outcome: outcome, Object: object, Details: details,
+		At: time.Now().UTC()}); err != nil {
+		// Never silent: an operator action must remain visible even when
+		// its only durable record cannot be written.
+		fmt.Fprintf(os.Stderr, "operator: audit append failed for op.%s: %v\n", action, err)
+	}
 }
 
 // target resolves an execution locator to (op, key): exec refs

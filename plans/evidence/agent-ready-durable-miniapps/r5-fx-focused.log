@@ -1,0 +1,5 @@
+--- FAIL: TestLiveRaceAuthorizeHoldsLock (0.07s)
+    authorize_test.go:332: authz insert: ERROR: new row for relation "miniapp_effect_attempt_authz" violates check constraint "request_digest_binding" (SQLSTATE 23514)
+FAIL
+FAIL	github.com/PithomLabs/miniapp-studio/runtime/fx	9.915s
+FAIL

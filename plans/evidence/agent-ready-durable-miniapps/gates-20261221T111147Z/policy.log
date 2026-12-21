@@ -1,0 +1,9 @@
+task: [policy:check] go test ./policy/... -count=1
+ok  	github.com/PithomLabs/miniapp-studio/policy	3.192s
+ok  	github.com/PithomLabs/miniapp-studio/policy/cmd/check	0.310s
+?   	github.com/PithomLabs/miniapp-studio/policy/cmd/exregistry	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/policy/cmd/skillsgen	[no test files]
+task: [policy:check] go run ./policy/cmd/check --root .
+deps/stale-replace-allow t1/go.mod:github.com/PithomLabs/miniapp-studio/sdk: Technology Boundary violation: replace allow entry "github.com/PithomLabs/miniapp-studio/sdk" matches no replace directive; remove stale exceptions (see docs/architecture/technology-boundary-policy-v2.md)
+exit status 1
+task: Failed to run task "policy:check": exit status 1

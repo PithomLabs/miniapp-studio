@@ -48,14 +48,17 @@ var schema000006 string
 //go:embed migrations/000007_rls.sql
 var schema000007 string
 
+//go:embed migrations/000008_approval_records.sql
+var schema000008 string
+
 // Schema returns the embedded DDL text (release tooling copies it).
 func Schema() string {
-	return schema000001 + "\n" + schema000002 + "\n" + schema000003 + "\n" + schema000004 + "\n" + schema000005 + "\n" + schema000006 + "\n" + schema000007
+	return schema000001 + "\n" + schema000002 + "\n" + schema000003 + "\n" + schema000004 + "\n" + schema000005 + "\n" + schema000006 + "\n" + schema000007 + "\n" + schema000008
 }
 
 // MigrateTestDB applies the embedded DDL idempotently. TEST-ONLY.
 func MigrateTestDB(ctx context.Context, pool *pgxpool.Pool) error {
-	for i, ddl := range []string{schema000001, schema000002, schema000003, schema000004, schema000005, schema000006, schema000007} {
+	for i, ddl := range []string{schema000001, schema000002, schema000003, schema000004, schema000005, schema000006, schema000007, schema000008} {
 		if _, err := pool.Exec(ctx, ddl); err != nil {
 			return fmt.Errorf("execa: migrate test db (%d): %w", i+1, err)
 		}

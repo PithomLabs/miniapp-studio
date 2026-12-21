@@ -37,9 +37,11 @@ import (
 )
 
 // AdmitVersion pins the authority implementation behind
-// every V1 verdict. Any rule change bumps it (the version
+// Rule/contract changes bump it: 1.1.0 adds type-aware capability
+// extraction, the shared declaration validator, agent admission rules and
+// the capability digest. Any rule change bumps it (the version
 // is part of what acceptance means).
-const AdmitVersion = "1.0.0"
+const AdmitVersion = "1.1.0"
 
 var rxDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
@@ -60,6 +62,18 @@ type VerifyRequest struct {
 	// Scenarios names the applicable acceptance scenarios
 	// (recorded on the verdict for traceability).
 	Scenarios []string
+	// RuntimeProfile is the effective deployment policy profile
+	// (sdk/policy.Profile document). Class A work requires it:
+	// absent/empty fails closed (v3/tx-policy).
+	RuntimeProfile []byte
+	// RuntimeProfileSource names where the profile came from
+	// (workspace path or deployment-default), recorded on the verdict.
+	RuntimeProfileSource string
+	// Tags is the deployment's build tag set. In-scope files excluded by
+	// the active build context are rejected by the capability loader
+	// (v3/capability-unresolved), so an empty Tags is fail-closed rather
+	// than silently incomplete.
+	Tags string
 }
 
 // ValidatorResult is one versioned gate outcome.
@@ -83,18 +97,24 @@ type Verdict struct {
 	// verdict (snapshot + registry/catalog identities). Nil on
 	// early input-gate failures that never reach evaluation.
 	Admission *AdmissionRecord `json:"admission_record,omitempty"`
+	// Runtime profile provenance (R-9): recorded so a verdict can
+	// never be explained by an unknown policy source.
+	RuntimeProfileSource string `json:"runtime_profile_source,omitempty"`
+	RuntimeProfileDigest string `json:"runtime_profile_digest,omitempty"`
 }
 
 // Verify evaluates one request. A non-nil error means the
 // evaluation itself could not run (blocking, like any FAIL).
 func Verify(req VerifyRequest) (Verdict, error) {
 	out := Verdict{
-		Verdict:         "pass",
-		SnapshotDigest:  req.SnapshotDigest,
-		Class:           req.Class,
-		ContractVersion: req.ContractVersion,
-		AdmitVersion:    AdmitVersion,
-		Scenarios:       append([]string{}, req.Scenarios...),
+		Verdict:              "pass",
+		SnapshotDigest:       req.SnapshotDigest,
+		Class:                req.Class,
+		ContractVersion:      req.ContractVersion,
+		AdmitVersion:         AdmitVersion,
+		Scenarios:            append([]string{}, req.Scenarios...),
+		RuntimeProfileSource: req.RuntimeProfileSource,
+		RuntimeProfileDigest: RuntimeProfileDigest(req.RuntimeProfile),
 	}
 	fail := func(format string, args ...any) (Verdict, error) {
 		out.Verdict = "fail"
@@ -118,13 +138,30 @@ func Verify(req VerifyRequest) (Verdict, error) {
 	if err != nil {
 		return fail("admit: verify: manifest: %v", err)
 	}
+	// R12 runtime policy (R-9): Class A work requires a finite, valid
+	// profile from an explicit source. A presented profile is always
+	// validated; absence is fatal only where Class A requires it.
+	classA := req.Class == "A"
+	for _, w := range m.Workflows {
+		if w.Class == "A" {
+			classA = true
+		}
+	}
+	if classA && len(req.RuntimeProfile) == 0 {
+		return fail("admit: verify: Class A deployment requires a finite runtime policy profile (no Miniapp profile and no configured deployment default)")
+	}
+	if len(req.RuntimeProfile) > 0 {
+		if fs := CheckRuntimePolicy(req.RuntimeProfile); len(fs) > 0 {
+			return fail("admit: verify: runtime policy: %s", fs[0].Message)
+		}
+	}
 	files, err := goFiles(req.SrcDir)
 	if err != nil {
 		return fail("admit: verify: source: %v", err)
 	}
 	// Single shared parse; outputs split by gate so each
 	// validator attributes exactly its own findings.
-	parsed, declared, parseFindings := parseV3Files(req.SrcDir, files)
+	parsed, declared, parseFindings := parseV3Files(req.SrcDir, files, req.Tags)
 	// Validator 1: v3 admission rails.
 	var admitRules []Finding
 	admitRules = append(admitRules, parseFindings...)

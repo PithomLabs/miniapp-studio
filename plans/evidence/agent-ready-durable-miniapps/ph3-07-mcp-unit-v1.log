@@ -1,0 +1,5 @@
+# PH3-07 MCP adapter unit suite
+# Command: go test ./mcp/ -count=1
+# UTC: 2026-12-21T03:29:53Z  HEAD: 87aa301ff2df49338a4fdb3648992487bd4919f5  Worktree: dirty (implementation in progress)
+ok  	github.com/PithomLabs/miniapp-studio/mcp	0.624s
+exit=0

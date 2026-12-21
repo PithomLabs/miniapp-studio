@@ -6,11 +6,7 @@
   ],
   "api_v3": "v3",
   "budget_minor": 0,
-  "capabilities": [
-    "project_state",
-    "plan_submit",
-    "plan_summary"
-  ],
+  "capabilities": [],
   "classes": [],
   "description": "Propose the smallest sufficient design: class, capability set, budget ask, and implementation plan, then submit it.",
   "framework_min": "mcp-framework/1",

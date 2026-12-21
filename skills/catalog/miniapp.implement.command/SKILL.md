@@ -35,6 +35,11 @@ Miniapp; Studio governance approvals stay Studio/T0.
 - STOP if the plan is not approved at the referenced
    version.
 
+
+Interoperability: the digest-verified contract artifact is the external
+surface (`docs/architecture/framework-interoperability-v1.md`); the normative
+invariants are in `docs/architecture/agent-ready-durable-miniapp-standard-v1.md`.
+
 <!-- generated:framework-bindings:start -->
 ## Generated framework bindings (do not edit — regenerate with `task skills:gen`)
 

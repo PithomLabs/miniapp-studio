@@ -43,7 +43,7 @@ func run(args []string) int {
 	rest := fs.Args()
 	if len(rest) == 0 || *actor == "" || *dsn == "" || *authPath == "" {
 		fmt.Fprintln(os.Stderr, "usage: studio-op -dsn DSN -auth GRANTS.json -actor NAME [-release-lock LOCK.json | -dev-studio-root DIR] <verb> [flags]")
-		fmt.Fprintln(os.Stderr, "verbs: explain list-held resolve redrive cancel contract-check contract-diff")
+		fmt.Fprintln(os.Stderr, "verbs: explain report verify-receipts list-held resolve redrive cancel contract-check contract-diff")
 		return 2
 	}
 	raw, err := os.ReadFile(*authPath)
@@ -84,6 +84,11 @@ func run(args []string) int {
 	if err != nil {
 		return fail("%v", err)
 	}
+	// Text reports print as text; everything else stays machine-readable JSON.
+	if text, ok := out.(fmt.Stringer); ok {
+		fmt.Println(secretspan.RedactSpans(text.String()))
+		return 0
+	}
 	printed, err := json.MarshalIndent(out, "", "  ")
 	if err != nil {
 		return fail("encode: %v", err)
@@ -111,6 +116,7 @@ func dispatch(ctx context.Context, op *operator.Operator, actor, verb string, ar
 	dir := fs.String("dir", "", "miniapp dir (contract-check)")
 	oldDir := fs.String("old", "", "old dir (contract-diff)")
 	newDir := fs.String("new", "", "new dir (contract-diff)")
+	jsonOut := fs.Bool("json", false, "machine-readable evidence instead of the text report (report)")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
@@ -120,6 +126,23 @@ func dispatch(ctx context.Context, op *operator.Operator, actor, verb string, ar
 			return nil, fmt.Errorf("explain needs -tenant and -ref")
 		}
 		return op.Explain(ctx, *tenant, actor, *ref)
+	case "report":
+		if *tenant == "" || *ref == "" {
+			return nil, fmt.Errorf("report needs -tenant and -ref")
+		}
+		ev, err := op.Evidence(ctx, actor, *tenant, *ref)
+		if err != nil {
+			return nil, err
+		}
+		if *jsonOut {
+			return ev, nil
+		}
+		return operator.Report(ev), nil
+	case "verify-receipts":
+		if *tenant == "" {
+			return nil, fmt.Errorf("verify-receipts needs -tenant")
+		}
+		return op.VerifyReceipts(ctx, *tenant, actor)
 	case "list-held":
 		if *tenant == "" {
 			return nil, fmt.Errorf("list-held needs -tenant")

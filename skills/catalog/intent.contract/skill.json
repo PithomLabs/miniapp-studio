@@ -6,10 +6,7 @@
   ],
   "api_v3": "v3",
   "budget_minor": 0,
-  "capabilities": [
-    "project_state",
-    "intent_submit"
-  ],
+  "capabilities": [],
   "classes": [],
   "description": "Draft outcomes, assumptions, acceptance scenarios, and non-goals, then freeze them as the Intent Contract via intent_submit.",
   "framework_min": "mcp-framework/1",

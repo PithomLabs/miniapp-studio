@@ -13,10 +13,16 @@ func verifyFixture(t *testing.T, name, digest string) Verdict {
 	if err != nil {
 		t.Fatal(err)
 	}
+	profile, err := os.ReadFile(filepath.Join("..", "sdk", "policy", "profile.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	v, err := Verify(VerifyRequest{
 		SnapshotDigest: digest, Class: "A", ContractVersion: "v3",
 		Manifest: raw, SrcDir: filepath.Join("testdata", name),
-		Scenarios: []string{"acceptance/smoke"},
+		Scenarios:            []string{"acceptance/smoke"},
+		RuntimeProfile:       profile,
+		RuntimeProfileSource: "test",
 	})
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
@@ -105,6 +111,11 @@ func TestVerifyInputGates(t *testing.T) {
 	}
 	base := VerifyRequest{SnapshotDigest: verifyDigest, Class: "A", ContractVersion: "v3",
 		Manifest: raw, SrcDir: "testdata/pass-v3"}
+	profile, err := os.ReadFile(filepath.Join("..", "sdk", "policy", "profile.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base.RuntimeProfile, base.RuntimeProfileSource = profile, "test"
 	for name, mut := range map[string]func(*VerifyRequest){
 		"bad digest":   func(r *VerifyRequest) { r.SnapshotDigest = "nope" },
 		"empty digest": func(r *VerifyRequest) { r.SnapshotDigest = "" },
@@ -112,6 +123,7 @@ func TestVerifyInputGates(t *testing.T) {
 		"bad contract": func(r *VerifyRequest) { r.ContractVersion = "v2" },
 		"no manifest":  func(r *VerifyRequest) { r.Manifest = nil },
 		"no srcdir":    func(r *VerifyRequest) { r.SrcDir = "" },
+		"no profile":   func(r *VerifyRequest) { r.RuntimeProfile = nil },
 	} {
 		r := base
 		mut(&r)
@@ -158,5 +170,37 @@ func TestVerifyDigestBinding(t *testing.T) {
 	v := verifyFixture(t, "pass-v3", other)
 	if v.SnapshotDigest != other {
 		t.Fatalf("digest = %q, want %q", v.SnapshotDigest, other)
+	}
+}
+
+// TestVerifyRequiresProfileForClassA is the F02 negative: a Class A
+// deployment without a runtime profile must fail, not skip.
+func TestVerifyRequiresProfileForClassA(t *testing.T) {
+	raw, err := os.ReadFile("testdata/pass-v3/miniapp.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	good, err := os.ReadFile(filepath.Join("..", "sdk", "policy", "profile.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := VerifyRequest{SnapshotDigest: verifyDigest, Class: "A", ContractVersion: "v3",
+		Manifest: raw, SrcDir: "testdata/pass-v3"}
+	if v, err := Verify(base); err == nil || v.Verdict != "fail" {
+		t.Fatalf("Class A without a profile accepted: %+v %v", v, err)
+	}
+	bad := base
+	bad.RuntimeProfile, bad.RuntimeProfileSource = []byte(`{}`), "test"
+	if v, err := Verify(bad); err == nil || v.Verdict != "fail" {
+		t.Fatalf("invalid profile accepted: %+v %v", v, err)
+	}
+	ok := base
+	ok.RuntimeProfile, ok.RuntimeProfileSource = good, "test"
+	v, err := Verify(ok)
+	if err != nil || v.Verdict != "pass" {
+		t.Fatalf("valid profile rejected: %+v %v", v, err)
+	}
+	if v.RuntimeProfileDigest == "" || v.RuntimeProfileSource != "test" {
+		t.Fatalf("profile provenance not recorded: %+v", v)
 	}
 }

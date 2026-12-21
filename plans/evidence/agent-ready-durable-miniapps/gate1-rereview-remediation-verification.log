@@ -1,0 +1,26 @@
+# Gate 1 Re-Review Remediation — Verification Record
+
+- **Tree:** `/home/chaschel/Documents/go/worktrees/studio-agent-ready-planning`
+- **Branch:** `planning/agent-ready-durable-miniapps`
+- **Base/HEAD:** `87aa301ff2df49338a4fdb3648992487bd4919f5` (uncommitted remediation)
+- **Date:** 2026-12-20
+- **Prior verdict:** BLOCKED (`studio-agent-ready-rereview/plans/evidence/agent-ready-durable-miniapps/gate1-remediation-rereview.md`)
+
+Labels: PASS / FAIL / SKIP / INCONCLUSIVE. A skip is never a pass.
+
+| Check | Command | Result |
+|---|---|---|
+| Static gate | `task dev:check` | PASS |
+| Admission gate | `task dev:admit:check` | PASS (`scripts/admit/check.sh`: determinism diff, golden digest, negative profile, affected packages) |
+| Dependency policy | `task policy:check` | PASS (`policy: deps+boundary+endpoint gates passed`) |
+| Root suites | `go test ./admit/ ./cmd/studio/ ./mcp/ -count=1` | PASS |
+| Server (non-Docker) | `go test ./server/ -skip 'TestSandbox|TestDockerSandboxReal' -count=1` | PASS |
+| Deploy | `go test ./deploy/ -count=1` | PASS (includes N03 refusal) |
+| Runtime | `go -C runtime test ./execb/ ./fx/ -count=1` | PASS |
+| F01 real-Host comparison | disposable PG18 (`postgres@sha256:0115267a…`) + `scripts/admit/consistency.sh` | PASS (`AST-derived declarations match the runtime DeclaredCapabilities() dump.`) |
+| N01 real nested module | `go run ./cmd/studio contract emit miniapps/mom-n-pop --skills ''` | PASS as fail-closed: `host/jobs.go [v3/capability-unresolved] … nested Go module "host" … not loaded` |
+| N05 skip honesty | `scripts/admit/consistency.sh` without DSN | PASS as designed: exit 3; `ADMIT_CONSISTENCY_ALLOW_SKIP=1` → exit 0 |
+| Live Neon lane | not run | SKIP (owner-held) |
+| Other DB-backed suites | not run | SKIP |
+
+No finding is marked VERIFIED by the implementation agent; the independent re-review decides.

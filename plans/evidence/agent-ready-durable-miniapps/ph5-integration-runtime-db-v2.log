@@ -1,0 +1,7 @@
+# Phase 5 integration: runtime module on disposable Docker PG18 (-race, -p 1), final commit
+# Command: task runtime:test:db  (scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL)
+# UTC: 2026-12-21T12:25:05Z  HEAD: 9b44b903f3a848c01db49e8c31cfbb84c14bbed1  Worktree: clean
+# exit=0
+# --- full output ---
+task: [runtime:test:db] ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL
+ok  	github.com/PithomLabs/miniapp-studio/runtime	2.995s

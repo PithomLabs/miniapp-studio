@@ -2,7 +2,7 @@
   "schema": 1,
   "kind": "release-contract-candidate",
   "release": "v0.2.0-candidate",
-  "source_commit": "b5b612741dd5933e15dab9193fafdccf07d43881",
+  "source_commit": "290bdcf8102cb2063b58347000539fb6edd976c8",
   "modules": [
     {
       "path": "github.com/PithomLabs/miniapp-studio",
@@ -26,7 +26,7 @@
     }
   ],
   "api_versions": {
-    "admit": "1.0.0",
+    "admit": "1.1.0",
     "capability_contract": "1",
     "contract": "v3",
     "spec": "v4"
@@ -110,8 +110,8 @@
     "intent.clarify": "30dda4472255a7810b59b441c7d236309f96c222ce7f1664fc6a879ad88c6403",
     "intent.contract": "c41656fffb01f7771087249f9c27233a02fb071621ab8159907d21b89dc7de39",
     "intent.extract": "b5c4fc1939469b61366b846310e098e5daa17d291a21469568da88af3a1b33fe",
-    "miniapp.implement.command": "fc43a47d7fcbdcb36761930ea5ae37c5ac4ba4c9822daf208efd2b04be75c866",
-    "miniapp.implement.query": "121f08e658a43579efc4393a713250aed5ab9bef2275c2ad3fce2ed4a683f18c",
+    "miniapp.implement.command": "01dd8c8f59eab7c7f7478343fc62309ce63c9fc71ac80efb3d5abea04a294839",
+    "miniapp.implement.query": "91b4d6ff6ff75df9449438cc555cce884b4b9a21850ae842baebfe0ebccfc6ba",
     "miniapp.scaffold": "af712d9fabe75a1fa3b5325df9ee6165b8837a7bfc53bca4aa5f8b90ae32145a",
     "miniapp.security.prepare": "bd331de689492c7128e847ed3829aed1a2087352718500e4f321bf81be097d02",
     "miniapp.test.author": "34e5d750049b586cc425f93722350c76a9a8597750bad0b67d658d9d5f5c264b",
@@ -160,5 +160,5 @@
     "build_record": "admit.BuildRecord (G3-05)",
     "tightening": "admit.ClassifyTightening (G3-05)"
   },
-  "digest": "sha256:ffc2e485c3d0ccb86339348a35f8831045d627acd51a58b4bcf486a80c60446c"
+  "digest": "sha256:32e3c497a9c3caedd8b8c1d66f68ba51e8b4e52e5f8d137e2496a222627279db"
 }

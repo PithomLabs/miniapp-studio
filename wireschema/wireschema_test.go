@@ -356,3 +356,36 @@ func TestCanonicalStable(t *testing.T) {
 		t.Fatal("empty schema PARSED")
 	}
 }
+
+type closedProjection struct {
+	A string
+	B []int
+}
+
+type openProjection struct {
+	A any
+}
+
+func TestHasOpenNode(t *testing.T) {
+	closed, err := OfValue(closedProjection{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if HasOpenNode(closed) {
+		t.Fatal("closed struct reported open")
+	}
+	open, err := OfValue(openProjection{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !HasOpenNode(open) {
+		t.Fatal("any field not reported open")
+	}
+	m, err := OfValue(map[string]int{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !HasOpenNode(m) {
+		t.Fatal("open map reported closed")
+	}
+}

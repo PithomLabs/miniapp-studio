@@ -14,6 +14,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -130,4 +132,196 @@ func CheckBudget(ctx context.Context, pool *pgxpool.Pool, tenant, scope string) 
 func IsBudgetExhausted(err error) bool {
 	var be *BudgetExhaustedError
 	return errors.As(err, &be)
+}
+
+// ErrBudgetUnconfigured reports a scope with no cap row. The reservation
+// contract fails closed: absence is never implicit unlimited spending.
+var ErrBudgetUnconfigured = errors.New("broker: no budget configured for scope")
+
+// Reservation states.
+const (
+	ReservationReserved = "reserved"
+	ReservationSettled  = "settled"
+	ReservationReleased = "released"
+)
+
+// ReserveAll asks Reserve to hold the scope's whole remaining cap
+// (conservative when the provider cost is not known before the send).
+const ReserveAll = int64(-1)
+
+// BudgetReservation is the durable pre-send hold.
+type BudgetReservation struct {
+	ID          string
+	Scope       string
+	AmountMinor int64
+}
+
+// Reserve atomically holds cap room before a provider send. amountMinor < 0
+// (ReserveAll) holds all remaining room. Idempotent per reservationID: a
+// repeated Reserve of a live reservation returns the original amount; a
+// settled/released one refuses (never silently re-holds). One transaction,
+// budget row locked: concurrent reserves serialize and cannot oversubscribe.
+func Reserve(ctx context.Context, pool *pgxpool.Pool, tenant, scope, reservationID string, amountMinor int64) (BudgetReservation, error) {
+	if scope == "" || reservationID == "" {
+		return BudgetReservation{}, fmt.Errorf("broker: reservation needs scope and id")
+	}
+	if amountMinor < ReserveAll {
+		return BudgetReservation{}, fmt.Errorf("broker: invalid reservation amount %d", amountMinor)
+	}
+	var out BudgetReservation
+	err := pgutil.InTenantTx(ctx, pool, tenant, func(tx pgx.Tx) error {
+		var priorAmount int64
+		var priorState, priorScope string
+		err := tx.QueryRow(ctx, `SELECT amount_minor, state, scope FROM studio.broker_budget_reservations
+WHERE tenant_id = $1 AND reservation_id = $2 FOR UPDATE`, tenant, reservationID).Scan(&priorAmount, &priorState, &priorScope)
+		if err == nil {
+			if priorScope != scope {
+				return fmt.Errorf("broker: reservation %q is bound to scope %q, not %q", reservationID, priorScope, scope)
+			}
+			if priorState != ReservationReserved {
+				return fmt.Errorf("broker: reservation %q is already %s", reservationID, priorState)
+			}
+			out = BudgetReservation{ID: reservationID, Scope: scope, AmountMinor: priorAmount}
+			return nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		var capMinor, spentMinor, reservedMinor int64
+		err = tx.QueryRow(ctx, `SELECT cap_minor, spent_minor, reserved_minor FROM studio.broker_budgets
+WHERE tenant_id = $1 AND scope = $2 FOR UPDATE`, tenant, scope).Scan(&capMinor, &spentMinor, &reservedMinor)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("%w: %s/%s", ErrBudgetUnconfigured, tenant, scope)
+		}
+		if err != nil {
+			return err
+		}
+		remaining := capMinor - spentMinor - reservedMinor
+		amount := amountMinor
+		if amount == ReserveAll {
+			amount = remaining
+		}
+		if amount < 0 || remaining <= 0 || amount > remaining {
+			return &BudgetExhaustedError{Tenant: tenant, Scope: scope,
+				Spent: spentMinor + reservedMinor, Cap: capMinor}
+		}
+		// Savepoint: a duplicate INSERT aborts the transaction, so the
+		// convergence read is only possible after rolling back to here.
+		if _, err := tx.Exec(ctx, `SAVEPOINT reserve_insert`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO studio.broker_budget_reservations
+(tenant_id, reservation_id, scope, amount_minor, state) VALUES ($1, $2, $3, $4, 'reserved')`,
+			tenant, reservationID, scope, amount); err != nil {
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
+				return fmt.Errorf("broker: insert reservation: %w", err)
+			}
+			// Concurrent duplicate: converge on the winner's row instead of
+			// surfacing a raw unique violation.
+			if _, rerr := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT reserve_insert`); rerr != nil {
+				return rerr
+			}
+			var ra int64
+			var rs, rscope string
+			if rerr := tx.QueryRow(ctx, `SELECT amount_minor, state, scope FROM studio.broker_budget_reservations
+WHERE tenant_id = $1 AND reservation_id = $2`, tenant, reservationID).Scan(&ra, &rs, &rscope); rerr != nil {
+				return rerr
+			}
+			if rscope != scope || rs != ReservationReserved {
+				return fmt.Errorf("broker: reservation %q concurrently %s under scope %q", reservationID, rs, rscope)
+			}
+			out = BudgetReservation{ID: reservationID, Scope: scope, AmountMinor: ra}
+			return nil
+		}
+		if _, err := tx.Exec(ctx, `RELEASE SAVEPOINT reserve_insert`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE studio.broker_budgets
+SET reserved_minor = reserved_minor + $3, updated_at = now()
+WHERE tenant_id = $1 AND scope = $2`, tenant, scope, amount); err != nil {
+			return fmt.Errorf("broker: hold reservation: %w", err)
+		}
+		out = BudgetReservation{ID: reservationID, Scope: scope, AmountMinor: amount}
+		return nil
+	})
+	return out, err
+}
+
+// Settle converts a live reservation into spend exactly once. actualMinor
+// must not exceed the held amount. Re-settling is a no-op (idempotent);
+// settling a released reservation refuses.
+func Settle(ctx context.Context, pool *pgxpool.Pool, tenant, reservationID string, actualMinor int64) error {
+	if actualMinor < 0 {
+		return fmt.Errorf("broker: negative settlement refused")
+	}
+	return pgutil.InTenantTx(ctx, pool, tenant, func(tx pgx.Tx) error {
+		var scope, state string
+		var amount int64
+		err := tx.QueryRow(ctx, `SELECT scope, amount_minor, state FROM studio.broker_budget_reservations
+WHERE tenant_id = $1 AND reservation_id = $2 FOR UPDATE`, tenant, reservationID).Scan(&scope, &amount, &state)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("broker: unknown reservation %q", reservationID)
+		}
+		if err != nil {
+			return err
+		}
+		switch state {
+		case ReservationSettled:
+			return nil
+		case ReservationReleased:
+			return fmt.Errorf("broker: reservation %q was released", reservationID)
+		}
+		if actualMinor > amount {
+			return fmt.Errorf("broker: settlement %d exceeds held %d", actualMinor, amount)
+		}
+		tag, err := tx.Exec(ctx, `UPDATE studio.broker_budgets
+SET reserved_minor = reserved_minor - $3, spent_minor = spent_minor + $4, updated_at = now()
+WHERE tenant_id = $1 AND scope = $2`, tenant, scope, amount, actualMinor)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return fmt.Errorf("broker: budget row %s/%s missing at settlement", tenant, scope)
+		}
+		_, err = tx.Exec(ctx, `UPDATE studio.broker_budget_reservations
+SET state = 'settled', updated_at = now() WHERE tenant_id = $1 AND reservation_id = $2`, tenant, reservationID)
+		return err
+	})
+}
+
+// Release returns a live reservation's room without recording spend. It is
+// the confirmed-no-send path. Re-release is a no-op; releasing a settled
+// reservation refuses.
+func Release(ctx context.Context, pool *pgxpool.Pool, tenant, reservationID string) error {
+	return pgutil.InTenantTx(ctx, pool, tenant, func(tx pgx.Tx) error {
+		var scope, state string
+		var amount int64
+		err := tx.QueryRow(ctx, `SELECT scope, amount_minor, state FROM studio.broker_budget_reservations
+WHERE tenant_id = $1 AND reservation_id = $2 FOR UPDATE`, tenant, reservationID).Scan(&scope, &amount, &state)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("broker: unknown reservation %q", reservationID)
+		}
+		if err != nil {
+			return err
+		}
+		switch state {
+		case ReservationReleased:
+			return nil
+		case ReservationSettled:
+			return fmt.Errorf("broker: reservation %q was settled", reservationID)
+		}
+		tag, err := tx.Exec(ctx, `UPDATE studio.broker_budgets
+SET reserved_minor = reserved_minor - $3, updated_at = now()
+WHERE tenant_id = $1 AND scope = $2`, tenant, scope, amount)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return fmt.Errorf("broker: budget row %s/%s missing at release", tenant, scope)
+		}
+		_, err = tx.Exec(ctx, `UPDATE studio.broker_budget_reservations
+SET state = 'released', updated_at = now() WHERE tenant_id = $1 AND reservation_id = $2`, tenant, reservationID)
+		return err
+	})
 }

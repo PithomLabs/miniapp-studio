@@ -6,15 +6,13 @@
   ],
   "api_v3": "v3",
   "budget_minor": 0,
-  "capabilities": [
-    "project_state"
-  ],
+  "capabilities": [],
   "classes": [],
   "description": "Implement synchronous Query behavior: read-only logic over the provided reader, no provider access, no writes.",
   "framework_min": "mcp-framework/1",
   "generated": {
     "catalog_digest": "0736ae8730acc5ff289f6701769900cf60ff6ac06745764049675077e56992a3",
-    "content_sha256": "121f08e658a43579efc4393a713250aed5ab9bef2275c2ad3fce2ed4a683f18c",
+    "content_sha256": "91b4d6ff6ff75df9449438cc555cce884b4b9a21850ae842baebfe0ebccfc6ba",
     "policy_ids": [],
     "registry_digest": "70925527926ebb1b601dabf63ce0f5db359b5f9e486575bf9a3d42e08bffc4b2"
   },

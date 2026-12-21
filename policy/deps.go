@@ -86,6 +86,10 @@ func DefaultDepConfig() DepConfig {
 			// it for versioned releases is out-of-scope follow-up,
 			// not this gate). Stale detection guards removal.
 			{Module: "github.com/PithomLabs/miniapp-studio/kernel", Reason: "RT2 reviewed: same-repo pre-publish kernel; see rt2-v1.log"},
+			// R-7 Owner-approved 2026-12-20: the SDK is a lower-level
+			// same-repository module; runtime and admission share its
+			// declaration validator.
+			{Module: "github.com/PithomLabs/miniapp-studio/sdk", Reason: "R-7 approved: same-repo authoring module (no cycle)"},
 		},
 	}
 }
@@ -288,6 +292,34 @@ func CheckDrift(current []Module, inv Inventory) []Finding {
 			out = append(out, Finding{Rule: "deps/drift-removed", Module: m.Path,
 				Message: fmt.Sprintf("Technology Boundary notice: inventoried module %q absent; update inventory "+
 					"(see %s)", m.Path, policyDoc)})
+		}
+	}
+	return out
+}
+
+// CheckStaleReplace flags AllowReplace entries that match no replace
+// directive in the supplied go.mod files (stale exceptions weaken the gate
+// silently until reviewed).
+func CheckStaleReplace(goMods [][]byte, cfg DepConfig) []Finding {
+	used := map[string]bool{}
+	for _, raw := range goMods {
+		f, err := modfile.Parse("go.mod", raw, nil)
+		if err != nil {
+			continue
+		}
+		for _, r := range f.Replace {
+			used[r.Old.Path] = true
+		}
+	}
+	var out []Finding
+	for _, a := range cfg.AllowReplace {
+		if !used[a.Module] {
+			out = append(out, Finding{
+				Rule:   "deps/stale-replace-allow",
+				Module: a.Module,
+				Message: fmt.Sprintf("Technology Boundary violation: replace allow entry %q matches no replace "+
+					"directive; remove stale exceptions (see %s)", a.Module, policyDoc),
+			})
 		}
 	}
 	return out

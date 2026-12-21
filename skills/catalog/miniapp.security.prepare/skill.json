@@ -6,9 +6,7 @@
   ],
   "api_v3": "v3",
   "budget_minor": 0,
-  "capabilities": [
-    "project_state"
-  ],
+  "capabilities": [],
   "classes": [],
   "description": "Prepare the Miniapp security posture for validation: capability inventory, permission audit, secret hygiene, transport review.",
   "framework_min": "mcp-framework/1",

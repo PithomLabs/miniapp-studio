@@ -1,0 +1,80 @@
+{
+  "at_utc": "2026-12-21T06:44:51Z",
+  "git_head": "87aa301ff2df49338a4fdb3648992487bd4919f5",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "d14b122a3f719eabacd68edb7db1ccb71f83535da9eb1f2c9c37aceb063714b7",
+  "pg_image": "postgres@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71",
+  "pg_image_id": "sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "template_db": "studio_test_run_834217_1797835486_e0c46bb2",
+  "template_fp": "65087840f6151d7143107aa5424c29a555f3172d3ee3c5aaeabe8dddc6b0ff53",
+  "template_extensions": [
+    "pgcrypto",
+    "plpgsql"
+  ],
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "46013",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 -run TestEnvelope|TestConsumeAgentBudget|TestPhaseARLSEnforced|TestEvidence|TestReport|TestMCPAgentBudgetEndToEnd ./orch/... ./server/... ./store/... ./receipts/... ./cmd/studio/..."
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/orch",
+      "pass": true,
+      "duration_s": 0.291,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "pass": true,
+      "duration_s": 0.552,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/store",
+      "pass": true,
+      "duration_s": 0.245,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/receipts",
+      "pass": true,
+      "duration_s": 0.003,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "pass": true,
+      "duration_s": 0.295,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 12,
+    "fail": 0,
+    "skip": 0
+  },
+  "skips": null,
+  "slowest_tests": null,
+  "first_error": "",
+  "exit_code": 0,
+  "started_utc": "2026-12-21T06:44:44Z",
+  "ended_utc": "2026-12-21T06:44:51Z",
+  "duration_s": 7.51567162
+}

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"flag"
 	"fmt"
+	"golang.org/x/mod/modfile"
 	"io"
 	"os"
 	"os/exec"
@@ -133,6 +134,10 @@ func run(root string, out io.Writer) int {
 	cfg := policy.DefaultDepConfig()
 	findings := policy.CheckDirect(mods, cfg)
 	findings = append(findings, policy.CheckReplace(raw, cfg)...)
+	// Stale review entries are a repository-wide property: the root go.mod is
+	// the canonical replace record, so an entry missing there is stale even if
+	// another module never uses it.
+	findings = append(findings, policy.CheckStaleReplace([][]byte{raw}, cfg)...)
 	// Nested kernel module (I7): same denylist, attributed findings.
 	if kraw, kerr := os.ReadFile(filepath.Join(root, "kernel", "go.mod")); kerr == nil {
 		kmods, kerr := policy.ParseRequires(kraw)
@@ -158,7 +163,24 @@ func run(root string, out io.Writer) int {
 			f.Module = "t1/go.mod:" + f.Module
 			findings = append(findings, f)
 		}
-		for _, f := range policy.CheckReplace(traw, cfg) {
+		// AllowReplace is the ROOT module's reviewed exception record.
+		// Hand a nested module only the entries for replaces it actually
+		// declares: its absent ones are not stale there (the root is the
+		// canonical record, validated by CheckStaleReplace below).
+		nestedCfg := cfg
+		nestedCfg.AllowReplace = nil
+		if tf, terr := modfile.Parse("t1/go.mod", traw, nil); terr == nil {
+			present := map[string]bool{}
+			for _, r := range tf.Replace {
+				present[r.Old.Path] = true
+			}
+			for _, a := range cfg.AllowReplace {
+				if present[a.Module] {
+					nestedCfg.AllowReplace = append(nestedCfg.AllowReplace, a)
+				}
+			}
+		}
+		for _, f := range policy.CheckReplace(traw, nestedCfg) {
 			f.Module = "t1/go.mod:" + f.Module
 			findings = append(findings, f)
 		}

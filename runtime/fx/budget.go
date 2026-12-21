@@ -59,3 +59,36 @@ type SpendRecorder interface {
 func (b *brokerBudgets) RecordSpend(ctx context.Context, tenant, scope string, amountMinor int64) error {
 	return broker.RecordSpend(ctx, b.pool, tenant, scope, amountMinor)
 }
+
+// BudgetAuthority is the MANDATORY pre-send reservation contract. A
+// provider attempt reserves atomically against the tenant cap before the
+// send, settles exactly once when applied, releases on a confirmed no-send,
+// and retains its hold on an unknown outcome. Implementations must be
+// idempotent per reservationID and must fail closed when no cap exists.
+type BudgetAuthority interface {
+	// Reserve holds room for one attempt. amountMinor < 0 (ReserveAll)
+	// holds all remaining room. Returns the held amount.
+	Reserve(ctx context.Context, tenant, scope, reservationID string, amountMinor int64) (int64, error)
+	// Settle converts the hold into spend exactly once (actual <= held).
+	Settle(ctx context.Context, tenant, reservationID string, actualMinor int64) error
+	// Release returns the hold without spend (confirmed no-send only).
+	Release(ctx context.Context, tenant, reservationID string) error
+}
+
+// ReserveAll asks the authority to hold the scope's whole remaining cap.
+const ReserveAll = int64(-1)
+
+var _ BudgetAuthority = (*brokerBudgets)(nil)
+
+func (b *brokerBudgets) Reserve(ctx context.Context, tenant, scope, reservationID string, amountMinor int64) (int64, error) {
+	r, err := broker.Reserve(ctx, b.pool, tenant, scope, reservationID, amountMinor)
+	return r.AmountMinor, err
+}
+
+func (b *brokerBudgets) Settle(ctx context.Context, tenant, reservationID string, actualMinor int64) error {
+	return broker.Settle(ctx, b.pool, tenant, reservationID, actualMinor)
+}
+
+func (b *brokerBudgets) Release(ctx context.Context, tenant, reservationID string) error {
+	return broker.Release(ctx, b.pool, tenant, reservationID)
+}

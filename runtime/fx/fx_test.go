@@ -204,16 +204,26 @@ func TestFxCollisionConverges(t *testing.T) {
 	if out.Msg != "ok:hello" || cap.calls != 1 {
 		t.Fatalf("out=%+v calls=%d", out, cap.calls)
 	}
-	// Same key, DIFFERENT request bytes: must replay the first
-	// response, never fire the provider again.
+	// Same key, DIFFERENT request bytes: ADR-0023 payload binding makes this
+	// an explicit conflict, never a silent replay of another request's
+	// response. The provider is not fired again and the first outcome stands.
 	second := w.call(cap, key)
 	second.Req = fxReq{Msg: "different-intent"}
-	out2, err := Execute(ctx, w.driver, w.conn, second)
-	if err != nil {
+	if _, err := Execute(ctx, w.driver, w.conn, second); err == nil {
+		t.Fatal("same identity with different payload accepted")
+	} else if !strings.Contains(err.Error(), "payload conflict") {
+		t.Fatalf("conflict err = %v", err)
+	}
+	if cap.calls != 1 {
+		t.Fatalf("collision fired the provider: calls=%d", cap.calls)
+	}
+	var state string
+	if err := w.pool.QueryRow(ctx, `SELECT state FROM kernel_effects
+WHERE tenant = 'ten1' AND namespace = 'fx.job' AND op = $1`, key).Scan(&state); err != nil {
 		t.Fatal(err)
 	}
-	if out2.Msg != "ok:hello" || cap.calls != 1 {
-		t.Fatalf("collision: out=%+v calls=%d (want first-wins, single send)", out2, cap.calls)
+	if state != "CONFIRMED" {
+		t.Fatalf("journal state = %q after conflict, want CONFIRMED", state)
 	}
 }
 
@@ -479,10 +489,14 @@ func TestFxUsesAndKindRefused(t *testing.T) {
 	if cap.calls != 0 {
 		t.Fatal("undeclared capability reached the provider")
 	}
-	c2 := w.call(&scriptCap{id: "fx.test"}, testEffectID(t, "s1"))
+	readCap := &scriptCap{id: "fx.test"}
+	c2 := w.call(readCap, testEffectID(t, "s1"))
 	c2.Decl = sdk.CapabilityDeclaration{Name: "fx.test", Kind: sdk.CapabilityReadOnly}
 	if _, err := Execute(ctx, w.driver, w.conn, c2); err == nil || !strings.Contains(err.Error(), "not mutating") {
 		t.Fatalf("wrong-kind err = %v", err)
+	}
+	if readCap.calls != 0 {
+		t.Fatal("read-only declaration reached the provider")
 	}
 	// No journal rows for refused calls.
 	var n int

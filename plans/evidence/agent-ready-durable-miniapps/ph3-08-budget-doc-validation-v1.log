@@ -1,0 +1,58 @@
+# PH3-08 budget documentation grounded against the implementation
+# Command: symbol/absence checks over the tree (commands shown with each block)
+# UTC: 2026-12-21T03:34:33Z  HEAD: 87aa301ff2df49338a4fdb3648992487bd4919f5  Worktree: dirty (implementation in progress)
+
+$ grep -n "func (d EnvelopeDimension) Scope" orch/budgets.go
+136:func (d EnvelopeDimension) Scope() string { return envelopeScopePrefix + string(d) }
+
+$ grep -rn "DimTurns\|DimToolCalls\|DimPeerCalls\|DimFanout\|DimConcurrency\|DimRetries\|DimRecursion\|DimWallClock\|DimTokens\|DimSpend" orch/budgets.go
+10
+(count of EnvelopeDimension constants; EnvelopeDimensions() returns all ten)
+
+$ for symbol in chargeAgentBudget budgetDimsFor; do grep -n "$symbol" mcp/framework.go; done
+209:// budgetDimsFor maps one dispatched tool of the given kind to the
+214:func budgetDimsFor(kind ToolKind) []BudgetDimension {
+222:// chargeAgentBudget is the ONE adapter-side enforcement point for the agent
+228:func (a *Adapter) chargeAgentBudget(ctx context.Context, name string, kind ToolKind) *mcp.CallToolResult {
+235:	if err := a.budgetGate.Consume(ctx, a.princ.Tenant, budgetDimsFor(kind)...); err != nil {
+
+$ grep -n "addTool" mcp/server.go | head -4
+130:	// addTool is the single registration path: every tool is wrapped by the
+133:	addTool := func(tool *mcp.Tool, kind ToolKind, h func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error)) {
+147:		addTool(&mcp.Tool{Name: def.mcpName, Description: def.description + " (read-only)", InputSchema: schema},
+159:		addTool(&mcp.Tool{Name: def.mcpName, Description: def.description + " (agent-worker only)", InputSchema: schema},
+
+$ grep -n "ConsumeAgentBudget\|envelopeDimension" server/budget_gate.go
+22:// ConsumeAgentBudget implements mcp.BudgetGate. A missing or exhausted
+25:func (s *Server) ConsumeAgentBudget(ctx context.Context, tenant string, dims ...mcp.BudgetDimension) error {
+31:			dim, err := envelopeDimension(d)
+43:// envelopeDimension maps the adapter vocabulary to the one envelope
+
+$ grep -n "Budget func\|ErrBudgetExhausted" runtime/fx/fx.go
+97:	// not a second ledger. ErrBudgetExhausted is a terminal refusal;
+99:	Budget func(ctx context.Context, tenant string) error
+102:// ErrBudgetExhausted marks a per-attempt budget refusal (PH3-07): the
+106:var ErrBudgetExhausted = errors.New("fx: budget exhausted")
+576:			if errors.Is(berr, ErrBudgetExhausted) {
+
+$ grep -n "DefaultMaxAttempts = \|DefaultClientMaxAttempts = " t1/durable/runtime.go t1/river/adapter.go
+19:	DefaultMaxAttempts = 25
+49:const DefaultClientMaxAttempts = 2 * durable.DefaultMaxAttempts
+
+# Absence claims (empty output = claim holds):
+$ grep -rn "RequireEnvelope(" --include=*.go . | grep -v _test.go | grep -v "func RequireEnvelope"
+$ grep -rn "driver.Budget\|Driver.Budget\|\\.Budget = " --include=*.go . | grep -v _test.go
+./server/projectstate.go:84:		out.Budget = map[string]any{"envelope": len(scopes) > 0, "scopes": scopes}
+$ grep -rn "max_execution_seconds" --include=*.go .
+
+# Document covers all ten dimensions (each scope name appears in the doc):
+  turns: present
+  tool_calls: present
+  peer_calls: present
+  fanout: present
+  concurrency: present
+  retries: present
+  recursion: present
+  wall_clock: present
+  tokens: present
+  spend: present
