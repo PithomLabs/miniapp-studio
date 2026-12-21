@@ -39,11 +39,34 @@ func liveDeployBinding(workspace string, s *spec.MiniappSpec, target, bundleDige
 		return approve.Binding{}, fmt.Errorf("deploy: %w", err)
 	}
 	appID := filepath.Base(workspace)
+	// N03: the deploy path is a production admission path. Resolve the same
+	// effective runtime profile as validation (workspace wins, explicit
+	// deployment default otherwise) and refuse a Class A workspace without one.
+	profile, _, err := admit.ResolveRuntimeProfile(workspace, nil)
+	if err != nil {
+		return approve.Binding{}, fmt.Errorf("deploy: %w", err)
+	}
+	m, err := admit.DecodeManifest(raw)
+	if err != nil {
+		return approve.Binding{}, fmt.Errorf("deploy: %w", err)
+	}
+	classA := false
+	for _, w := range m.Workflows {
+		if w.Class == "A" {
+			classA = true
+		}
+	}
+	if classA && len(profile) == 0 {
+		return approve.Binding{}, fmt.Errorf("deploy: Class A workspace requires a finite runtime policy profile (no Miniapp profile and no deployment default)")
+	}
 	opts := admit.CheckOptions{
 		AppID: appID, Tags: rec.Config.Tags,
 		Crash:        loadCrashEvidence(workspace, appID),
 		RequireCrash: true,
 		EnforceGrade: true,
+		// A presented profile is always validated by CheckEx; Class A presence
+		// is enforced above because CheckEx treats nil as skipped.
+		RuntimeProfile: profile,
 	}
 	findings, err := admit.CheckEx(raw, workspace, opts)
 	if err != nil {

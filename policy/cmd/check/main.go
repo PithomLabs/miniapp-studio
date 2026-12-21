@@ -133,6 +133,10 @@ func run(root string, out io.Writer) int {
 	cfg := policy.DefaultDepConfig()
 	findings := policy.CheckDirect(mods, cfg)
 	findings = append(findings, policy.CheckReplace(raw, cfg)...)
+	// Stale review entries are a repository-wide property: the root go.mod is
+	// the canonical replace record, so an entry missing there is stale even if
+	// another module never uses it.
+	findings = append(findings, policy.CheckStaleReplace([][]byte{raw}, cfg)...)
 	// Nested kernel module (I7): same denylist, attributed findings.
 	if kraw, kerr := os.ReadFile(filepath.Join(root, "kernel", "go.mod")); kerr == nil {
 		kmods, kerr := policy.ParseRequires(kraw)

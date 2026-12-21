@@ -13,7 +13,7 @@ set -u
 cd "$(dirname "$0")/../.." || exit 1
 
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
-EVDIR="plans/evidence/v0-impl"
+EVDIR="${EVIDENCE_DIR:-plans/evidence/v0-impl}"
 GATES_OUT="$EVDIR/gates-$TS.log"
 GATES_TRDIR="$EVDIR/gates-$TS"
 mkdir -p "$GATES_TRDIR"
@@ -36,9 +36,14 @@ gate_run race-kernel sh -c 'task kernel:test'
 gate_run race-t1 sh -c 'task t1:test'
 gate_run race-mompop sh -c 'task mompop:test'
 gate_run mcp sh -c 'task mcp:test'
+gate_run runtime-unit sh -c 'task runtime:test'
+gate_run receipts sh -c 'go test ./receipts/ -count=1'
 gate_run policy sh -c 'task policy:check'
 gate_run scripts sh -c 'go test ./scripts/ -count=1'
 gate_run admit sh -c 'go test ./admit/ -count=1'
+gate_run admit-check sh -c 'task dev:admit:check'
+gate_run catalogue-lock sh -c 'task release:catalogue-lock'
+gate_run frozen-diff sh -c './scripts/release/frozen-diff.sh'
 gate_run deploy sh -c 'go test ./deploy/ -count=1'
 
 {

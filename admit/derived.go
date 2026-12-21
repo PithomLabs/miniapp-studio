@@ -48,7 +48,11 @@ type DerivedOp struct {
 	HasLogicalKey bool     `json:"logical_key"`
 	KeyPrint      string   `json:"key_fingerprint,omitempty"`
 	Uses          []string `json:"uses"`
-	Version       int64    `json:"version"`
+	// UsesIDs are the capability IDs resolved from same-file CapabilityRef
+	// variables. Mapping input only (json:"-"): never part of the attested
+	// fingerprint, so existing declarations stay valid.
+	UsesIDs []string `json:"-"`
+	Version int64    `json:"version"`
 	// InputType/ResultType are the canonical registration
 	// type-argument texts (F-04: a same-version type swap
 	// flips the fingerprint; same-name field edits are the
@@ -79,12 +83,23 @@ type DerivedSignal struct {
 	Auth      bool   `json:"auth"`
 	Expiry    bool   `json:"expiry"`
 	AuthPrint string `json:"auth_print,omitempty"`
+	// Approval marks an Approval[...] declaration (vs a plain NewSignal).
+	// Excluded from JSON on purpose: it is mapping input for the agent
+	// contract, not part of the attested operations/signals fingerprint,
+	// so adding it never invalidates existing declarations.
+	Approval bool `json:"-"`
 }
 
 // DerivedContract is the canonical derived form.
 type DerivedContract struct {
 	Operations []DerivedOp     `json:"operations"`
 	Signals    []DerivedSignal `json:"signals"`
+	// Capabilities are statically extracted provider declarations
+	// (PH1-02). Deliberately NOT part of Fingerprint(): the fingerprint
+	// stays operations+signals byte-for-byte so existing declarations
+	// remain valid; capability comparison is additive and tolerant of
+	// absence.
+	Capabilities []DerivedCapability `json:"capabilities,omitempty"`
 	// Serialization pins the wire scheme every shapeprint
 	// assumes (F-04: a scheme change fails comparisons
 	// loudly — never silently reinterprets across schemes).
@@ -97,10 +112,31 @@ const SerializationVersion = "json/v1"
 
 // DeclaredContract mirrors the miniapp.json "contract" section.
 type DeclaredContract struct {
-	Operations    []DerivedOp     `json:"operations"`
-	Signals       []DerivedSignal `json:"signals"`
-	Fingerprint   string          `json:"fingerprint"`
-	Serialization string          `json:"serialization,omitempty"`
+	Operations       []DerivedOp         `json:"operations"`
+	Signals          []DerivedSignal     `json:"signals"`
+	Capabilities     []DerivedCapability `json:"capabilities,omitempty"`
+	CapabilityDigest string              `json:"capability_digest,omitempty"`
+	Fingerprint      string              `json:"fingerprint"`
+	Serialization    string              `json:"serialization,omitempty"`
+}
+
+// CapabilityDigestV1 names the capability-attestation scheme. A change
+// to the capability record shape bumps it (never silently reinterprets).
+const CapabilityDigestV1 = "cap/v1"
+
+// CapabilityDigest attests the FULL capability content (sorted, resolved
+// values including the semantic print). Operations/signals keep their
+// existing Fingerprint; together the two digests cover the whole
+// serialized contract.
+func (d DerivedContract) CapabilityDigest() string {
+	caps := append([]DerivedCapability{}, d.Capabilities...)
+	sort.Slice(caps, func(i, j int) bool { return caps[i].Name < caps[j].Name })
+	raw, _ := json.Marshal(struct {
+		Scheme string              `json:"scheme"`
+		Caps   []DerivedCapability `json:"capabilities"`
+	}{CapabilityDigestV1, caps})
+	sum := sha256.Sum256(raw)
+	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // Fingerprint renders canonical bytes (operations sorted by
@@ -167,7 +203,7 @@ func sourceFingerprint(expr string) string {
 // the derivation (no contract from unparseable registrations).
 func DeriveContract(srcDir string, files []string) (DerivedContract, []Finding, error) {
 	out := DerivedContract{Operations: []DerivedOp{}, Signals: []DerivedSignal{}}
-	parsed, _, findings := parseV3Files(srcDir, files)
+	parsed, _, findings := parseV3Files(srcDir, files, "")
 	if len(findings) > 0 {
 		return out, findings, nil
 	}
@@ -177,7 +213,7 @@ func DeriveContract(srcDir string, files []string) (DerivedContract, []Finding, 
 			out.Signals = append(out.Signals, DerivedSignal{
 				Name: vs.Name, TypeArgs: vs.TypeArgs, Mode: vs.Mode,
 				Bind: vs.HasBind, Auth: vs.HasAuth, Expiry: vs.HasExp,
-				AuthPrint: authorizePrint(p.file, vs),
+				AuthPrint: authorizePrint(p.file, vs), Approval: vs.IsApproval,
 			})
 		}
 	}
@@ -187,7 +223,8 @@ func DeriveContract(srcDir string, files []string) (DerivedContract, []Finding, 
 			op := DerivedOp{
 				Name: r.OpName, Class: r.Kind.V3Class(), Permission: r.Permission,
 				HasLogicalKey: r.HasLogicalKey, KeyPrint: keyFingerprint(r.LogicalKeyBody),
-				Uses: append([]string{}, r.Uses...), Version: r.Version, Sites: []DerivedSite{},
+				Uses: append([]string{}, r.Uses...), UsesIDs: append([]string{}, r.UsesIDs...),
+				Version: r.Version, Sites: []DerivedSite{},
 				SourcePrint: sourceFingerprint(r.BatchSourceExpr),
 			}
 			applyTypePrints(&op, r)
@@ -196,6 +233,15 @@ func DeriveContract(srcDir string, files []string) (DerivedContract, []Finding, 
 			}
 			out.Operations = append(out.Operations, op)
 		}
+	}
+	for _, p := range parsed {
+		out.Capabilities = append(out.Capabilities, p.caps...)
+	}
+	var capFindings []Finding
+	out.Capabilities, capFindings = normalizeCapabilities(out.Capabilities)
+	findings = append(findings, capFindings...)
+	if len(findings) > 0 {
+		return out, findings, nil
 	}
 	out.Serialization = SerializationVersion
 	return out, nil, nil
@@ -328,6 +374,20 @@ func CompareContract(declared *DeclaredContract, derived DerivedContract) []Find
 		emit(fmt.Sprintf("serialization declared %q, derived %q", declared.Serialization, derived.Serialization),
 			"scheme changes are contract changes: re-declare deliberately")
 	}
+	out = append(out, compareCapabilityDecls(declared, derived)...)
+	// Capability attestation (R-8): the capability content has its own
+	// versioned digest. A declaration that carries capabilities without a
+	// digest is rejected with an actionable migration message, never
+	// silently trusted on the strength of the old fingerprint.
+	if len(derived.Capabilities) > 0 || len(declared.Capabilities) > 0 {
+		if declared.CapabilityDigest == "" {
+			emit("capability declarations are not attested (missing capability_digest)",
+				"re-record with `studio contract check <dir> --emit-derived`")
+		} else if declared.CapabilityDigest != derived.CapabilityDigest() {
+			emit("capability digest mismatch (capability content changed)",
+				"capability changes are contract changes: re-declare deliberately")
+		}
+	}
 	if derived.Fingerprint() != declared.Fingerprint && len(out) == 0 {
 		emit("fingerprint mismatch with no located difference (internal error; refusing)",
 			"report this as an admission bug")
@@ -384,7 +444,8 @@ func compareDerivedParsed(m Manifest, parsed []v3ParsedFile) []Finding {
 			op := DerivedOp{
 				Name: r.OpName, Class: r.Kind.V3Class(), Permission: r.Permission,
 				HasLogicalKey: r.HasLogicalKey, KeyPrint: keyFingerprint(r.LogicalKeyBody),
-				Uses: append([]string{}, r.Uses...), Version: r.Version, Sites: []DerivedSite{},
+				Uses: append([]string{}, r.Uses...), UsesIDs: append([]string{}, r.UsesIDs...),
+				Version: r.Version, Sites: []DerivedSite{},
 				SourcePrint: sourceFingerprint(r.BatchSourceExpr),
 			}
 			applyTypePrints(&op, r)
@@ -398,19 +459,25 @@ func compareDerivedParsed(m Manifest, parsed []v3ParsedFile) []Finding {
 			derived.Signals = append(derived.Signals, DerivedSignal{
 				Name: vs.Name, TypeArgs: vs.TypeArgs, Mode: vs.Mode,
 				Bind: vs.HasBind, Auth: vs.HasAuth, Expiry: vs.HasExp,
-				AuthPrint: authorizePrint(p.file, vs),
+				AuthPrint: authorizePrint(p.file, vs), Approval: vs.IsApproval,
 			})
 		}
 	}
+	var rawCaps []DerivedCapability
+	for _, p := range parsed {
+		rawCaps = append(rawCaps, p.caps...)
+	}
+	var capFindings []Finding
+	derived.Capabilities, capFindings = normalizeCapabilities(rawCaps)
 	// No v3 registrations or signals anywhere: nothing to
 	// compare (v3 is opt-in per Miniapp; non-v3 code admits
 	// through the other rails until V2P2-06 templates make v3
 	// universal).
 	if len(derived.Operations) == 0 && len(derived.Signals) == 0 {
-		return nil
+		return capFindings
 	}
 	derived.Serialization = SerializationVersion
-	return CompareContract(m.Contract, derived)
+	return append(capFindings, CompareContract(m.Contract, derived)...)
 }
 
 // DeriveContractFiles derives over all workspace Go files (the

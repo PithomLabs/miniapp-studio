@@ -21,6 +21,7 @@ import (
 	"github.com/PithomLabs/miniapp-kernel/journal"
 	"github.com/PithomLabs/miniapp-kernel/minirun"
 	"github.com/PithomLabs/miniapp-kernel/retry"
+	"github.com/PithomLabs/miniapp-studio/runtime/internal/ids"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
 	"github.com/PithomLabs/miniapp-studio/sdk/policy"
@@ -89,7 +90,20 @@ type Driver struct {
 	// (F-04: bind-time truth for erased replay comparisons;
 	// wire-up only — reads are turn-concurrent, writes never).
 	capResp map[string]wireschema.Schema
+	// Budget, when non-nil, is charged once per provider attempt
+	// BEFORE authorization and the provider call (PH3-07 per-attempt
+	// half). The host supplies a closure over the tenant's existing
+	// budget authority (orch_budgets); fx owns no budget state and is
+	// not a second ledger. ErrBudgetExhausted is a terminal refusal;
+	// any other error is an infrastructure hold.
+	Budget func(ctx context.Context, tenant string) error
 }
+
+// ErrBudgetExhausted marks a per-attempt budget refusal (PH3-07): the
+// host's closure wraps its budget authority's exhausted error with this
+// so fx distinguishes a bounded refusal (terminal, never retried) from
+// an infrastructure failure (held and redelivered).
+var ErrBudgetExhausted = errors.New("fx: budget exhausted")
 
 // BindCapResp records one capability's deployed Resp shape
 // (called by the host's BindCapability — the bind-time truth
@@ -210,6 +224,11 @@ func Execute[Req, Resp any](ctx context.Context, d *Driver, conn *Conn, call Cal
 	}
 	switch derr := minirun.DoEffect(ctx, d.Stores, spec, attempt); {
 	case derr == nil:
+		// ADR-0023 on the replay path: a confirmed identity must replay the
+		// SAME request, never silently serve another payload's response.
+		if cerr := d.checkReplayPayload(ctx, op, call.Req); cerr != nil {
+			return zero, cerr
+		}
 		return d.recordedResponse[Resp](ctx, op) // fresh confirm or replay, uniform
 	default:
 		var unknown *minirun.EffectUnknownError
@@ -221,10 +240,26 @@ func Execute[Req, Resp any](ctx context.Context, d *Driver, conn *Conn, call Cal
 			if rerr := d.reconcileOnce(ctx, conn, call, op, spec, unknown.Evidence); rerr != nil {
 				return zero, rerr
 			}
+			if cerr := d.checkReplayPayload(ctx, op, call.Req); cerr != nil {
+				return zero, cerr
+			}
 			return d.recordedResponse[Resp](ctx, op)
 		}
 		return zero, d.mapDoEffectError(derr)
 	}
+}
+
+// checkReplayPayload binds a replay to the request that created the identity.
+// A conflict is terminal: retrying the same identity cannot fix it.
+func (d *Driver) checkReplayPayload(ctx context.Context, op minirun.Key, req any) error {
+	digest, err := ids.RequestDigest(req)
+	if err != nil {
+		return err
+	}
+	if err := CheckReplayPayload(ctx, d.Pool, op.Tenant, op.Namespace, op.Key, digest); err != nil {
+		return &FailedError{Evidence: err.Error()}
+	}
+	return nil
 }
 
 // mapDoEffectError classifies non-unknown DoEffect outcomes:
@@ -553,7 +588,25 @@ func (d *Driver) oneProviderTry[Req, Resp any](ctx context.Context, conn *Conn, 
 		// attribute evidence).
 		return nil, tryUnknown, fmt.Sprintf("attempt identity unreadable: %v; %s", serr, noSendMarker)
 	}
-	if _, aerr := AuthorizeAttempt(ctx, d.Pool, d.Grants, call.Perm, op.Tenant, op.Namespace, op.Key, seq); aerr != nil {
+	// Per-attempt budget (PH3-07): charged before authorization, so a
+	// refusal writes no authorization row and never reaches the provider.
+	// A denial still charges the attempt (the work was attempted); the
+	// alternative would leave a possibly-sent authorization row behind.
+	if d.Budget != nil {
+		if berr := d.Budget(ctx, op.Tenant); berr != nil {
+			if errors.Is(berr, ErrBudgetExhausted) {
+				return nil, tryTerminal, fmt.Sprintf("budget exhausted: %v; %s", berr, noSendMarker)
+			}
+			return nil, tryUnknown, fmt.Sprintf("budget unavailable: %v; %s", berr, noSendMarker)
+		}
+	}
+	// Payload identity (ADR-0023): the digest is bound to the authorization.
+	// An unencodable request is held, never sent.
+	rdig, derr := ids.RequestDigest(call.Req)
+	if derr != nil {
+		return nil, tryUnknown, fmt.Sprintf("request digest: %v; %s", derr, noSendMarker)
+	}
+	if _, aerr := AuthorizeAttempt(ctx, d.Pool, d.Grants, call.Perm, op.Tenant, op.Namespace, op.Key, seq, rdig); aerr != nil {
 		if errors.Is(aerr, ErrAttemptDenied) {
 			return nil, tryTerminal, fmt.Sprintf("denied: %v; %s", aerr, noSendMarker)
 		}

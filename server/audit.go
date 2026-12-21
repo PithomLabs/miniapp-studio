@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/PithomLabs/miniapp-studio/mcp"
+	"github.com/PithomLabs/miniapp-studio/secretspan"
 	"github.com/PithomLabs/miniapp-studio/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -95,7 +96,11 @@ func (s *Server) AuditEvents(ctx context.Context, tenant, projectID string, limi
 			}
 			out.Events = append(out.Events, mcp.AuditEvent{
 				Seq: r.id, At: r.at.UTC().Format(time.RFC3339),
-				Tool: r.tool, Action: r.action, Outcome: r.outcome, Detail: r.detail,
+				Tool: r.tool, Action: r.action, Outcome: r.outcome,
+				// Details are agent-facing text: credential-shaped spans are
+				// redacted at this boundary (defense in depth; never a raw
+				// stored value).
+				Detail: secretspan.RedactSpans(r.detail),
 			})
 		}
 		if len(got) > limit {

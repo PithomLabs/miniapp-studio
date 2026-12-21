@@ -110,6 +110,9 @@ func runMCP(args []string) error {
 	adapter.SetPlanService(srv)
 	adapter.SetApprovalService(srv)
 	adapter.SetBudgetService(srv)
+	// PH3-07: agent-worker tool calls charge the execution envelope before
+	// dispatch; the server binding is the existing orch_budgets authority.
+	adapter.SetBudgetGate(mcpBudgetGate{srv})
 	adapter.SetCodeService(srv)
 	adapter.SetValidateService(srv)
 	adapter.SetAuditService(srv)
@@ -198,4 +201,12 @@ func skillsDir() string {
 		return dir
 	}
 	return "skills/catalog"
+}
+
+// mcpBudgetGate adapts the server's envelope consumption to the MCP
+// adapter's BudgetGate without putting a generic Consume method on Server.
+type mcpBudgetGate struct{ s *server.Server }
+
+func (g mcpBudgetGate) Consume(ctx context.Context, tenant string, dims ...mcp.BudgetDimension) error {
+	return g.s.ConsumeAgentBudget(ctx, tenant, dims...)
 }

@@ -36,6 +36,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -450,9 +451,18 @@ func (s *Server) executeRun(ctx context.Context, tenant, projectID, snapshot str
 			Verdict:  "fail",
 			Evidence: "snapshot has no miniapp.json: cannot admit without a manifest"}}, nil
 	}
+	class, classes := manifestClasses(manifestRaw)
+	profile, profileSource, err := admit.ResolveRuntimeProfile(dir, nil)
+	if err != nil {
+		return []CheckOutput{{Name: "v3-admission", Version: admit.AdmitVersion,
+			Verdict: "fail", Evidence: err.Error()}}, nil
+	}
 	verdict, err := admit.Verify(admit.VerifyRequest{
-		SnapshotDigest: snapshot, Class: "A", ContractVersion: "v3",
+		SnapshotDigest: snapshot, Class: class, ContractVersion: "v3",
 		Manifest: manifestRaw, SrcDir: dir,
+		Scenarios:            []string{"manifest-classes:" + strings.Join(classes, ",")},
+		RuntimeProfile:       profile,
+		RuntimeProfileSource: profileSource,
 	})
 	if err != nil {
 		return []CheckOutput{{Name: "verify", Version: admit.AdmitVersion,
@@ -704,4 +714,35 @@ func validateAuditEvent(tenant string, sub mcp.ValidateSubmission, runID, outcom
 		Action: "invoke", Outcome: outcome,
 		Details: []byte(`{"run_id":"` + runID + `"}`),
 	}
+}
+
+// manifestClasses derives Verify's class claim from the manifest
+// instead of hardcoding A. Verify V1 carries one class; when a
+// snapshot declares several, the most demanding one is claimed and
+// the full set is recorded in Scenarios for traceability. No class
+// yields "" (Verify fails closed on it).
+func manifestClasses(raw []byte) (string, []string) {
+	var m struct {
+		Workflows []struct {
+			Class string `json:"class"`
+		} `json:"workflows"`
+	}
+	_ = json.Unmarshal(raw, &m)
+	seen := map[string]bool{}
+	var classes []string
+	for _, w := range m.Workflows {
+		if w.Class != "" && !seen[w.Class] {
+			seen[w.Class] = true
+			classes = append(classes, w.Class)
+		}
+	}
+	sort.Strings(classes)
+	rank := map[string]int{"A": 1, "B": 2, "C": 3, "D": 4}
+	best := ""
+	for _, c := range classes {
+		if rank[c] > rank[best] {
+			best = c
+		}
+	}
+	return best, classes
 }

@@ -93,6 +93,21 @@ func installToolkit(dir string) (string, error) {
 			return "", err
 		}
 	}
+	// Agent-ready capability contract (descriptive). Generated from the
+	// framework authorities already installed in the bundle; its digest
+	// is covered by the manifest file map, so verifyToolkit detects
+	// tampering without a second verification mechanism.
+	c, err := buildAgentContract("", filepath.Join(root, "skills", "catalog"))
+	if err != nil {
+		return "", fmt.Errorf("toolkit: agent contract: %w", err)
+	}
+	craw, err := c.MarshalCanonical()
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(root, "capabilities.json"), craw, 0o644); err != nil {
+		return "", err
+	}
 	man, err := buildManifest(root)
 	if err != nil {
 		return "", err

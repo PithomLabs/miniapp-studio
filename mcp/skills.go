@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strings"
 )
 
 // Skill frontmatter lives beside SKILL.md as strict JSON (no YAML
@@ -104,6 +105,9 @@ func (c *Catalog) List() ([]Skill, error) {
 		if err != nil {
 			return nil, err
 		}
+		if s.Meta.Name != e.Name() {
+			return nil, fmt.Errorf("mcp: skills: manifest name %q does not match directory %q", s.Meta.Name, e.Name())
+		}
 		out = append(out, *s)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Meta.Name < out[j].Meta.Name })
@@ -145,6 +149,39 @@ func (c *Catalog) load(name string) (*Skill, error) {
 	}
 	if meta.FrameworkMin != "" && !rxFrameworkMin.MatchString(meta.FrameworkMin) {
 		return nil, fmt.Errorf("mcp: skills: framework_min incompatible with %s", FrameworkContractVersion)
+	}
+	// v3 contract metadata is optional, but when present it must be
+	// truthful: an agent reads these fields to choose capabilities.
+	if meta.APIV3 != "" && meta.APIV3 != "v3" {
+		return nil, fmt.Errorf("mcp: skills: api_v3 %q is not the v3 line", meta.APIV3)
+	}
+	for _, c := range meta.Classes {
+		switch c {
+		case "A", "B", "C", "D":
+		default:
+			return nil, fmt.Errorf("mcp: skills: unknown class %q", c)
+		}
+	}
+	for _, list := range []struct {
+		what string
+		vals []string
+	}{{"capability", meta.Capabilities}, {"validator", meta.Validators}} {
+		seen := map[string]bool{}
+		for _, v := range list.vals {
+			if v == "" || seen[v] {
+				return nil, fmt.Errorf("mcp: skills: %s entry %q is empty or duplicated", list.what, v)
+			}
+			seen[v] = true
+		}
+	}
+	if meta.BudgetMinor < 0 || meta.TimeLimitS < 0 {
+		return nil, fmt.Errorf("mcp: skills: negative budget or time limit")
+	}
+	if meta.Placement != "" && strings.ContainsAny(meta.Placement, " \t\n") {
+		return nil, fmt.Errorf("mcp: skills: malformed placement")
+	}
+	if meta.Trust != "" && strings.ContainsAny(meta.Trust, " \t\n") {
+		return nil, fmt.Errorf("mcp: skills: malformed trust")
 	}
 	body, err := readBounded(filepath.Join(dir, "SKILL.md"))
 	if err != nil {

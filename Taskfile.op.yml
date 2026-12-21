@@ -7,6 +7,8 @@
 #   STUDIO_OP_AUTH  operator grants JSON path ([{subject,object,operation}])
 # Examples:
 #   task op:explain TENANT=ten1 ACTOR=op-alice REF=v1:abc123
+#   task op:report TENANT=ten1 ACTOR=op-alice REF=v1:abc123
+#   task op:verify-receipts TENANT=ten1 ACTOR=op-alice
 #   task op:list-held TENANT=ten1 ACTOR=op-alice
 #   task op:resolve TENANT=ten1 ACTOR=op-alice NS=ns KEY=eff1 OUTCOME=CONFIRMED EVIDENCE="receipt R-1"
 #   task op:redrive TENANT=ten1 ACTOR=op-alice REF=o.flow/k1
@@ -28,6 +30,20 @@ tasks:
       vars: [TENANT, ACTOR, REF]
     cmds:
       - go run ./cmd/studio-op -actor '{{.ACTOR}}' explain -tenant '{{.TENANT}}' -ref '{{.REF}}'
+  report:
+    desc: Operator explanation report for one execution (read-only, sanitized)
+    dir: runtime
+    requires:
+      vars: [TENANT, ACTOR, REF]
+    cmds:
+      - go run ./cmd/studio-op -actor '{{.ACTOR}}' report -tenant '{{.TENANT}}' -ref '{{.REF}}'
+  verify-receipts:
+    desc: Verify K8 receipts against digest, K4 cross-link and journal (read-only)
+    dir: runtime
+    requires:
+      vars: [TENANT, ACTOR]
+    cmds:
+      - go run ./cmd/studio-op -actor '{{.ACTOR}}' verify-receipts -tenant '{{.TENANT}}'
   list-held:
     desc: List held/unresolved work (read-only, no mutation)
     dir: runtime

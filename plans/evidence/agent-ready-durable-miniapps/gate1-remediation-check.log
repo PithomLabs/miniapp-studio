@@ -1,0 +1,10 @@
+== determinism ==
+== golden digest ==
+== negative runtime profile ==
+ok  	github.com/PithomLabs/miniapp-studio/admit	0.133s
+== affected packages ==
+ok  	github.com/PithomLabs/miniapp-studio/admit	16.189s
+ok  	github.com/PithomLabs/miniapp-studio/cmd/studio	22.128s
+ok  	github.com/PithomLabs/miniapp-studio/mcp	0.819s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execb	0.030s
+PASS: admit:check (deterministic, golden, profile fail-closed, affected packages)

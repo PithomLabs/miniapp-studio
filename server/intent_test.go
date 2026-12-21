@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 
@@ -91,16 +92,23 @@ func TestSubmitIntent(t *testing.T) {
 		t.Fatalf("state intent = %v, want %s", st.Intent, res.ID)
 	}
 
-	// Redelivery with the same key converges (no duplicate row).
+	// Redelivery with the same key AND the same payload converges
+	// (no duplicate row).
 	in2 := testSubmit(project)
 	in2.IdemKey = in.IdemKey
-	in2.Title = "DIFFERENT TITLE"
 	res2, err := s.SubmitIntent(ctx, tenant, in2)
 	if err != nil {
 		t.Fatalf("redeliver: %v", err)
 	}
 	if !res2.Duplicate || res2.ID != res.ID || res2.Digest != res.Digest {
 		t.Fatalf("redeliver = %+v, want duplicate of %+v", res2, res)
+	}
+	// A reused key with a different payload is a conflict, never a replay.
+	in3 := testSubmit(project)
+	in3.IdemKey = in.IdemKey
+	in3.Title = "DIFFERENT TITLE"
+	if _, err := s.SubmitIntent(ctx, tenant, in3); err == nil {
+		t.Fatal("same key with a different payload was accepted")
 	}
 	var n int
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM studio.intents
@@ -164,5 +172,41 @@ func TestSubmitIntentConcurrentSameKey(t *testing.T) {
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM studio.intents
 		WHERE tenant_id = $1 AND project_id = $2`, tenant, project).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("intent rows = %d, want exactly 1", n)
+	}
+}
+
+// TestSubmitIntentCrossProjectSameKey is the R7-F01 proof: a tenant-unique
+// idempotency key must never resolve to another project's intent.
+func TestSubmitIntentCrossProjectSameKey(t *testing.T) {
+	s := workspaceTestServer(t)
+	ctx := context.Background()
+	tenant := "t-intent-xproj"
+	p1, p2 := "p-one", "p-two"
+	seedBudgetAndProject(t, s, tenant, p1)
+	if _, err := s.pool.Exec(ctx, `INSERT INTO studio.projects (tenant_id, id, name, workspace)
+		VALUES ($1, $2, $3, $4)`, tenant, p2, "P2", "/tmp/ws2"); err != nil {
+		t.Fatal(err)
+	}
+	in := testSubmit(p1)
+	in.IdemKey = testUUID(t)
+	first, err := s.SubmitIntent(ctx, tenant, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign := testSubmit(p2)
+	foreign.IdemKey = in.IdemKey
+	res, err := s.SubmitIntent(ctx, tenant, foreign)
+	if err == nil || !strings.Contains(err.Error(), "different project") {
+		t.Fatalf("cross-project reuse: res=%+v err=%v (must reject explicitly)", res, err)
+	}
+	if res.ID == first.ID {
+		t.Fatal("foreign project's intent was returned")
+	}
+	var n int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM studio.intents WHERE tenant_id = $1`, tenant).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("intent rows = %d, want 1 (no extra intent)", n)
 	}
 }

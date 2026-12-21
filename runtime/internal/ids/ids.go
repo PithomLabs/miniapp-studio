@@ -58,6 +58,7 @@ const (
 	DomainStart            = "miniapp.start.v1"
 	DomainSignalDelivery   = "miniapp.signal-delivery.v1"
 	DomainInputFingerprint = "miniapp.input.v1"
+	DomainEffectRequest    = "miniapp.effect-request.v1"
 	DomainSite             = "miniapp.site.v1"
 )
 
@@ -188,6 +189,20 @@ func SiteFor(prefix, key string) (string, error) {
 // CanonicalJSON form; schemaID names the input schema version.
 func InputFingerprint(schemaID string, canonical []byte) string {
 	return H(DomainInputFingerprint, Str(schemaID), Bytes(canonical))
+}
+
+// RequestDigest binds one effect request to its idempotency identity
+// (ADR-0023). It hashes the JSON encoding of v under a versioned domain:
+// encoding/json is deterministic for Go values (struct field order,
+// byte-sorted map keys, shortest round-trip numbers), so equal business
+// requests digest equal and any semantic field change digests different.
+// A value JSON cannot represent fails closed (no digest, no provider call).
+func RequestDigest(v any) (string, error) {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return "", fmt.Errorf("ids: request digest: %w", err)
+	}
+	return H(DomainEffectRequest, Bytes(raw)), nil
 }
 
 // CanonicalJSON renders v as canonical JSON: object keys sorted

@@ -94,7 +94,7 @@ func TestGrantAttemptTenantBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Same-tenant attempt succeeds with version attribution.
-	a, err := AuthorizeAttempt(bare, pool, g, perm, "tenA", "ns", "k1", 1)
+	a, err := AuthorizeAttempt(bare, pool, g, perm, "tenA", "ns", "k1", 1, "sha256:reqA")
 	if err != nil {
 		t.Fatalf("same-tenant attempt: %v", err)
 	}
@@ -102,17 +102,17 @@ func TestGrantAttemptTenantBinding(t *testing.T) {
 		t.Fatalf("authz = %+v", a)
 	}
 	// Cross-tenant attempt denies; no row written.
-	if _, err := AuthorizeAttempt(bare, pool, g, perm, "tenB", "ns", "k1", 1); !errors.Is(err, ErrAttemptDenied) {
+	if _, err := AuthorizeAttempt(bare, pool, g, perm, "tenB", "ns", "k1", 1, "sha256:reqA"); !errors.Is(err, ErrAttemptDenied) {
 		t.Fatalf("cross-tenant attempt err = %v (must deny)", err)
 	}
 	// Confused deputy: ambient tenB contradicts explicit tenA.
 	ctxB := tenantctx.Install(bare, "tenB", "u1")
-	if _, err := AuthorizeAttempt(ctxB, pool, g, perm, "tenA", "ns", "k2", 1); !errors.Is(err, ErrAttemptDenied) {
+	if _, err := AuthorizeAttempt(ctxB, pool, g, perm, "tenA", "ns", "k2", 1, "sha256:reqA"); !errors.Is(err, ErrAttemptDenied) {
 		t.Fatalf("mismatched-context attempt err = %v (must deny)", err)
 	}
 	// Matching ambient context is accepted (worker path).
 	ctxA := tenantctx.Install(bare, "tenA", "u1")
-	if _, err := AuthorizeAttempt(ctxA, pool, g, perm, "tenA", "ns", "k3", 1); err != nil {
+	if _, err := AuthorizeAttempt(ctxA, pool, g, perm, "tenA", "ns", "k3", 1, "sha256:reqA"); err != nil {
 		t.Fatalf("matching-context attempt: %v", err)
 	}
 	var n int

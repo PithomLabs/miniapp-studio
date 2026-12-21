@@ -14,7 +14,7 @@ tasks:
   gates:db:
     desc: Explicit Studio database suites on the approved local PG18 gate (dbTestPackages set only; NOT hermetic; NOT for CI)
     cmds:
-      - go run ./cmd/studio dev test --db-only
+      - go run ./cmd/studio dev test --db-only {{.CLI_ARGS}}
 
   gates:ci-parity:
     desc: Assert CI jobs mirror Taskfile gates (static check)
@@ -25,3 +25,8 @@ tasks:
     desc: Assert the T1 catalogue matches the locked set (freeze gate)
     cmds:
       - ./scripts/release/catalogue-lock.sh
+
+  frozen-diff:
+    desc: Fail on any unapproved diff under kernel/, t1/ or the v3 contract text (ADR-0010)
+    cmds:
+      - ./scripts/release/frozen-diff.sh

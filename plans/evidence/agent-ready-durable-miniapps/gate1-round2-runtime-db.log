@@ -1,0 +1,16 @@
+task: [runtime:test:db] ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL
+ok  	github.com/PithomLabs/miniapp-studio/runtime/acc	3.780s
+?   	github.com/PithomLabs/miniapp-studio/runtime/cmd/studio-migrate	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/runtime/cmd/studio-op	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execa	3.721s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execb	178.703s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/fx	10.468s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/ingress	1.535s
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/agglock	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/internal/ids	1.015s
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/mtest	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/pgxadapt	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/migrate	1.506s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/operator	2.770s
+runtime-db-exit=0

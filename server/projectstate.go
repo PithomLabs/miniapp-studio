@@ -46,7 +46,7 @@ func (s *Server) ProjectState(ctx context.Context, tenant, projectID string) (mc
 		out.Framework = map[string]any{
 			"contract": mcp.FrameworkContractVersion,
 			"api":      "v3",
-			"classes":  []string{"A", "B"},
+			"classes":  mcp.SupportedClasses(),
 		}
 		out.GrantedCaps = []any{}
 		caps, err := grants.ListTenantCapabilities(ctx, tx, tenant)

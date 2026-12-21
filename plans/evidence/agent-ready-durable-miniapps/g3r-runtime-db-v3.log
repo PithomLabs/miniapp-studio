@@ -1,0 +1,20 @@
+# command: task runtime:test:db
+# utc_start: 2026-12-21T04:49:01Z
+# HEAD: 87aa301ff2df49338a4fdb3648992487bd4919f5
+task: [runtime:test:db] ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL
+ok  	github.com/PithomLabs/miniapp-studio/runtime/acc	4.279s
+?   	github.com/PithomLabs/miniapp-studio/runtime/cmd/studio-migrate	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/runtime/cmd/studio-op	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execa	3.915s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execb	177.544s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/fx	11.289s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/ingress	1.532s
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/agglock	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/internal/ids	1.015s
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/mtest	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/pgxadapt	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx	1.013s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/migrate	1.506s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/operator	2.990s
+# Exit status: 0
+# Result: PASS

@@ -1,0 +1,28 @@
+# PH3-07 server envelope binding on Docker PG18
+# Command: task dev:test:focused -- --pkgs ./server/... --run 'TestConsumeAgentBudgetDB|TestEnvelopeDimensionMapping' -v
+# UTC: 2026-12-21T03:30:24Z  HEAD: 87aa301ff2df49338a4fdb3648992487bd4919f5  Worktree: dirty (implementation in progress)
+# exit=0
+local gate: pass=2 fail=0 skip=0 pkgs=1 duration=7s
+transcript: /home/chaschel/Documents/go/worktrees/studio-agent-ready-planning/plans/evidence/test-overhaul/localgate-20261221T033024Z-p636769/go-test.jsonl
+proof: /home/chaschel/Documents/go/worktrees/studio-agent-ready-planning/plans/evidence/test-overhaul/localgate-20261221T033024Z-p636769/proof.json (exit 0)
+# --- proof.json (tests) ---
+{
+  "git_head": "87aa301ff2df49338a4fdb3648992487bd4919f5",
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 -run TestConsumeAgentBudgetDB|TestEnvelopeDimensionMapping -v ./server/..."
+  ],
+  "tests": {
+    "pass": 2,
+    "fail": 0,
+    "skip": 0
+  },
+  "exit_code": 0,
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/server",
+      "pass": true,
+      "duration_s": 0.271,
+      "cached": false
+    }
+  ]
+}

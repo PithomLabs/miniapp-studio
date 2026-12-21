@@ -26,6 +26,8 @@ go 1.27.3
 require github.com/jackc/pgx/v5 v5.13.0
 
 replace github.com/PithomLabs/miniapp-kernel => ./kernel
+
+replace github.com/PithomLabs/miniapp-studio/sdk => ./sdk
 `
 
 const gateInventory = `{"modules":[{"path":"github.com/jackc/pgx/v5","version":"v5.13.0"}]}`

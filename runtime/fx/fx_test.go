@@ -449,10 +449,14 @@ func TestFxUsesAndKindRefused(t *testing.T) {
 	if cap.calls != 0 {
 		t.Fatal("undeclared capability reached the provider")
 	}
-	c2 := w.call(&scriptCap{id: "fx.test"}, testEffectID(t, "s1"))
+	readCap := &scriptCap{id: "fx.test"}
+	c2 := w.call(readCap, testEffectID(t, "s1"))
 	c2.Decl = sdk.CapabilityDeclaration{Name: "fx.test", Kind: sdk.CapabilityReadOnly}
 	if _, err := Execute(ctx, w.driver, w.conn, c2); err == nil || !strings.Contains(err.Error(), "not mutating") {
 		t.Fatalf("wrong-kind err = %v", err)
+	}
+	if readCap.calls != 0 {
+		t.Fatal("read-only declaration reached the provider")
 	}
 	// No journal rows for refused calls.
 	var n int

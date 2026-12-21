@@ -24,6 +24,18 @@
     "sha256": "80470cd76894db53febdadfafc64bf9857fbcb537953f3e63d64b0349b989a4e"
   },
   {
+    "module": "fx",
+    "version": 5,
+    "name": "request_digest",
+    "sha256": "d284cf306713dcc308a00b4abc28ce53bd4ce51c73247cdf0de7e39f680a1f4e"
+  },
+  {
+    "module": "fx",
+    "version": 6,
+    "name": "legacy_digest_marker",
+    "sha256": "2b041dae2980c73ea97a1e4ffb2290f80a7e57b807b54cdc36d14876a4610898"
+  },
+  {
     "module": "execa",
     "version": 1,
     "name": "command_results",
@@ -58,6 +70,12 @@
     "version": 6,
     "name": "drop_intake_status",
     "sha256": "fc8abb60368bda981b2e308910e65ae9fd4c7875e598457a85f21a0bbe891cad"
+  },
+  {
+    "module": "execa",
+    "version": 7,
+    "name": "approval_records",
+    "sha256": "4e238b2ae940468de8b87c7c0c1d72430f006b302fedf42e29a97a4fbc2b0269"
   },
   {
     "module": "execb",

@@ -67,6 +67,9 @@ type Adapter struct {
 	approvals ApprovalService
 	// budget serves v2.2 budget_status reads.
 	budget BudgetService
+	// budgetGate charges the agent execution envelope before dispatch
+	// (PH3-07). Nil binds no gate; the production MCP serve always sets one.
+	budgetGate BudgetGate
 	// code serves v2.2 code_register commands.
 	code CodeService
 	// validate serves v2.2 validate_run commands and
@@ -124,13 +127,25 @@ func NewAdapter(inv Invoker, princ Principal, skills *Catalog) (*Adapter, error)
 // Fly tools exist here.
 func (a *Adapter) Server() (*mcp.Server, error) {
 	s := mcp.NewServer(&mcp.Implementation{Name: "miniapp-studio", Version: "1.0.0"}, nil)
+	// addTool is the single registration path: every tool is wrapped by the
+	// agent execution-envelope gate exactly once, so no tool (present or
+	// future) can be dispatched outside the budget policy.
+	addTool := func(tool *mcp.Tool, kind ToolKind, h func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error)) {
+		s.AddTool(tool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			if res := a.chargeAgentBudget(ctx, tool.Name, kind); res != nil {
+				return res, nil
+			}
+			return h(ctx, req)
+		})
+	}
 	for _, def := range readTools {
 		schema, err := canonicalSchema(def.canonical)
 		if err != nil {
 			return nil, err
 		}
 		canonical := def.canonical
-		s.AddTool(&mcp.Tool{Name: def.mcpName, Description: def.description + " (read-only)", InputSchema: schema},
+		addTool(&mcp.Tool{Name: def.mcpName, Description: def.description + " (read-only)", InputSchema: schema},
+			KindRead,
 			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 				return a.callRead(ctx, canonical, req)
 			})
@@ -141,7 +156,8 @@ func (a *Adapter) Server() (*mcp.Server, error) {
 			return nil, err
 		}
 		canonical := def.canonical
-		s.AddTool(&mcp.Tool{Name: def.mcpName, Description: def.description + " (agent-worker only)", InputSchema: schema},
+		addTool(&mcp.Tool{Name: def.mcpName, Description: def.description + " (agent-worker only)", InputSchema: schema},
+			KindCommand,
 			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 				return a.callAgent(ctx, canonical, req)
 			})
@@ -156,35 +172,40 @@ func (a *Adapter) Server() (*mcp.Server, error) {
 		// it knowingly. The handler strips it before canonical check.
 		schema = withEnvelopeKey(schema)
 		canonical := def.canonical
-		s.AddTool(&mcp.Tool{Name: def.mcpName, Description: def.description + " (owner-control only)", InputSchema: schema},
+		addTool(&mcp.Tool{Name: def.mcpName, Description: def.description + " (owner-control only)", InputSchema: schema},
+			KindCommand,
 			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 				return a.callOwner(ctx, canonical, req)
 			})
 	}
-	s.AddTool(&mcp.Tool{Name: "skills_list", Description: "List approved skill metadata (read-only).",
+	addTool(&mcp.Tool{Name: "skills_list", Description: "List approved skill metadata (read-only).",
 		InputSchema: map[string]any{"type": "object", "properties": map[string]any{}}},
+		KindRead,
 		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return a.callSkillsList(ctx, req)
 		})
-	s.AddTool(&mcp.Tool{Name: "skills_get", Description: "Read one approved skill with content (read-only).",
+	addTool(&mcp.Tool{Name: "skills_get", Description: "Read one approved skill with content (read-only).",
 		InputSchema: map[string]any{"type": "object",
 			"properties": map[string]any{"name": map[string]any{"type": "string", "maxLength": 64}},
 			"required":   []string{"name"}}},
+		KindRead,
 		func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			return a.callSkillsGet(ctx, req)
 		})
 	for _, def := range frameworkTools {
 		name := def.name
-		s.AddTool(&mcp.Tool{Name: def.name, Description: def.description + " (framework read-only).",
+		addTool(&mcp.Tool{Name: def.name, Description: def.description + " (framework read-only).",
 			InputSchema: def.schema},
+			ToolKinds[def.name],
 			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 				return a.callFramework(ctx, name, req)
 			})
 	}
 	for _, def := range frameworkCommands {
 		name := def.name
-		s.AddTool(&mcp.Tool{Name: def.name, Description: def.description + " (framework command).",
+		addTool(&mcp.Tool{Name: def.name, Description: def.description + " (framework command).",
 			InputSchema: def.schema},
+			ToolKinds[def.name],
 			func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 				return a.callFramework(ctx, name, req)
 			})

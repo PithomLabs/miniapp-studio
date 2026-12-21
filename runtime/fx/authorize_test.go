@@ -81,7 +81,7 @@ func TestAuthorizeAllowDenyConverge(t *testing.T) {
 	pool, g := fxWorld(t)
 	ctx := context.Background()
 	// Denied without a grant; no row written.
-	if _, err := AuthorizeAttempt(ctx, pool, g, fxPerm, "t", "ns", "k1", 1); !errors.Is(err, ErrAttemptDenied) {
+	if _, err := AuthorizeAttempt(ctx, pool, g, fxPerm, "t", "ns", "k1", 1, "sha256:reqA"); !errors.Is(err, ErrAttemptDenied) {
 		t.Fatalf("ungranted err = %v", err)
 	}
 	var n int
@@ -92,7 +92,7 @@ func TestAuthorizeAllowDenyConverge(t *testing.T) {
 	if err := g.Grant(ctx, "t", "u1", "op:fx", "effect.execute"); err != nil {
 		t.Fatal(err)
 	}
-	a1, err := AuthorizeAttempt(ctx, pool, g, fxPerm, "t", "ns", "k1", 1)
+	a1, err := AuthorizeAttempt(ctx, pool, g, fxPerm, "t", "ns", "k1", 1, "sha256:reqA")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestAuthorizeAllowDenyConverge(t *testing.T) {
 		t.Fatalf("authz = %+v", a1)
 	}
 	// Idempotent re-authorization converges on the same row.
-	a2, err := AuthorizeAttempt(ctx, pool, g, fxPerm, "t", "ns", "k1", 1)
+	a2, err := AuthorizeAttempt(ctx, pool, g, fxPerm, "t", "ns", "k1", 1, "sha256:reqA")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestAuthorizeAllowDenyConverge(t *testing.T) {
 	if err := g.Grant(ctx, "t", "u2", "op:fx", "effect.execute"); err != nil {
 		t.Fatal(err)
 	}
-	a3, err := AuthorizeAttempt(ctx, pool, g, other, "t", "ns", "k1", 1)
+	a3, err := AuthorizeAttempt(ctx, pool, g, other, "t", "ns", "k1", 1, "sha256:reqA")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestRevokeWinsCommittedOrder(t *testing.T) {
 	if err := g.Revoke(ctx, "t", "u1", "op:fx", "effect.execute"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := AuthorizeAttempt(ctx, pool, g, fxPerm, "t", "ns", "k1", 1); !errors.Is(err, ErrAttemptDenied) {
+	if _, err := AuthorizeAttempt(ctx, pool, g, fxPerm, "t", "ns", "k1", 1, "sha256:reqA"); !errors.Is(err, ErrAttemptDenied) {
 		t.Fatalf("post-revoke authorize err = %v", err)
 	}
 }
@@ -184,7 +184,7 @@ func TestAuthorizeWinsCommittedOrder(t *testing.T) {
 	if err := g.Grant(ctx, "t", "u1", "op:fx", "effect.execute"); err != nil {
 		t.Fatal(err)
 	}
-	a, err := AuthorizeAttempt(ctx, pool, g, fxPerm, "t", "ns", "k1", 1)
+	a, err := AuthorizeAttempt(ctx, pool, g, fxPerm, "t", "ns", "k1", 1, "sha256:reqA")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +328,8 @@ WHERE tenant='t' AND subject='u1' AND object='op:fx' AND operation='effect.execu
 	waitBlocked(t, pool, pidB) // barrier: revoke DEFINITELY waits on A
 	// A authorizes + commits (wins the order).
 	if _, err := txA.Exec(ctx, `INSERT INTO miniapp_effect_attempt_authz
-(tenant, namespace, op_key, attempt, principal, version) VALUES ('t','ns','k1',1,'u1',$1)`, v); err != nil {
+(tenant, namespace, op_key, attempt, principal, version, request_digest)
+VALUES ('t','ns','k1',1,'u1',$1,'sha256:reqA')`, v); err != nil {
 		t.Fatalf("authz insert: %v", err)
 	}
 	if err := txA.Commit(ctx); err != nil {
@@ -341,5 +342,40 @@ WHERE tenant='t' AND subject='u1' AND object='op:fx' AND operation='effect.execu
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM miniapp_effect_attempt_authz`).Scan(&n)
 	if n != 1 {
 		t.Fatalf("authz rows = %d, want 1 (authorized-first stands)", n)
+	}
+}
+
+func TestAuthorizeAttemptPayloadConflict(t *testing.T) {
+	pool, g := fxWorld(t)
+	ctx := context.Background()
+	if err := g.Grant(ctx, "t", "u1", "op:fx", "effect.execute"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AuthorizeAttempt(ctx, pool, g, fxPerm, "t", "ns", "k1", 1, "sha256:payloadA"); err != nil {
+		t.Fatal(err)
+	}
+	// Same identity, new attempt, same payload: converges.
+	if _, err := AuthorizeAttempt(ctx, pool, g, fxPerm, "t", "ns", "k1", 2, "sha256:payloadA"); err != nil {
+		t.Fatalf("same payload denied: %v", err)
+	}
+	// Same identity, different payload: denied before any provider call.
+	if _, err := AuthorizeAttempt(ctx, pool, g, fxPerm, "t", "ns", "k1", 3, "sha256:payloadB"); !errors.Is(err, ErrAttemptDenied) {
+		t.Fatalf("conflicting payload err = %v", err)
+	}
+	var n int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM miniapp_effect_attempt_authz WHERE attempt = 3`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("conflicting payload wrote %d rows", n)
+	}
+	// Legacy rows predating the digest ('' ) never conflict.
+	if _, err := pool.Exec(ctx, `INSERT INTO miniapp_effect_attempt_authz
+(tenant, namespace, op_key, attempt, principal, version, request_digest, legacy)
+VALUES ('t','ns','k2',1,'u1',1,'',true)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AuthorizeAttempt(ctx, pool, g, fxPerm, "t", "ns", "k2", 2, "sha256:payloadA"); err != nil {
+		t.Fatalf("legacy row conflicted: %v", err)
 	}
 }

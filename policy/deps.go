@@ -85,6 +85,9 @@ func DefaultDepConfig() DepConfig {
 			// when the kernel publishes versioned releases (then the plain
 			// require carries no replace). Stale detection guards removal.
 			{Module: "github.com/PithomLabs/miniapp-kernel", Reason: "RT2 reviewed: same-repo pre-publish kernel; see rt2-v1.log"},
+			// R-7 owner-approved: the SDK is a lower-level module of this repository
+			// (no cycle; it imports neither root, admission, runtime nor kernel).
+			{Module: "github.com/PithomLabs/miniapp-studio/sdk", Reason: "R-7 approved 2026-12-20: internal authoring module for the shared declaration validator"},
 		},
 	}
 }
@@ -230,8 +233,27 @@ func CheckReplace(goMod []byte, cfg DepConfig) []Finding {
 				"review (see %s)", r.Old.Path, r.New.Path, policyDoc),
 		})
 	}
+	return out
+}
+
+// CheckStaleReplace reports reviewed replace entries that match no replace
+// directive in the given go.mod documents. It is separate from CheckReplace
+// because the review record is repository-wide while replace directives are
+// per module: an entry is stale only when NO module uses it.
+func CheckStaleReplace(goMods [][]byte, cfg DepConfig) []Finding {
+	used := map[string]bool{}
+	for _, raw := range goMods {
+		f, err := modfile.Parse("go.mod", raw, nil)
+		if err != nil {
+			continue
+		}
+		for _, r := range f.Replace {
+			used[r.Old.Path] = true
+		}
+	}
+	var out []Finding
 	for _, a := range cfg.AllowReplace {
-		if !allowed[a.Module] {
+		if !used[a.Module] {
 			out = append(out, Finding{
 				Rule:   "deps/stale-replace-allow",
 				Module: a.Module,

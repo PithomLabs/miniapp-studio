@@ -38,7 +38,8 @@ package admit
 //     evidence per §17.1 and are NOT fabricated here.
 //
 // Rule IDs: v3/permission, v3/logicalkey, v3/unkeyed,
-// v3/version, v3/capability-ref, v3/site-uses,
+// v3/version, v3/capability-ref, v3/capability-decl,
+// v3/declared-budget, v3/response-projection, v3/site-uses,
 // v3/classa-provider, v3/batch-source, v3/signal,
 // v3/flow-handler, v3/class-manifest, v3/registration.
 
@@ -64,11 +65,12 @@ type v3ParsedFile struct {
 	rel  string
 	file *ast.File
 	regs []V3Registration
+	caps []DerivedCapability
 }
 
 // parseV3Files parses + extracts every file once, also
 // collecting top-level value names for capability resolution.
-func parseV3Files(srcDir string, files []string) ([]v3ParsedFile, map[string]bool, []Finding) {
+func parseV3Files(srcDir string, files []string, tags string) ([]v3ParsedFile, map[string]bool, []Finding) {
 	var parsed []v3ParsedFile
 	declared := map[string]bool{}
 	var out []Finding
@@ -103,17 +105,31 @@ func parseV3Files(srcDir string, files []string) ([]v3ParsedFile, map[string]boo
 			}
 		}
 	}
+	// Type-aware declaration extraction runs once over the workspace
+	// (build tags honored). Unresolvable shapes are blocking findings.
+	caps, capFindings := loadCapabilityDecls(srcDir, tags, files)
+	caps, dupFindings := normalizeCapabilities(caps)
+	out = append(out, capFindings...)
+	out = append(out, dupFindings...)
+	byFile := map[string][]DerivedCapability{}
+	for _, c := range caps {
+		byFile[c.File] = append(byFile[c.File], c)
+	}
+	for i := range parsed {
+		parsed[i].caps = byFile[parsed[i].rel]
+	}
 	return parsed, declared, out
 }
 
 // checkV3Suite runs rules + derived comparison over ONE shared
 // parse (separate calls would duplicate extraction findings).
-func checkV3Suite(m Manifest, srcDir string, files []string) []Finding {
-	parsed, declared, out := parseV3Files(srcDir, files)
+func checkV3Suite(m Manifest, srcDir string, files []string, tags string) []Finding {
+	parsed, declared, out := parseV3Files(srcDir, files, tags)
 	for _, p := range parsed {
 		for i := range p.regs {
 			out = append(out, checkV3Registration(m, &p.regs[i], declared)...)
 		}
+		out = append(out, checkCapabilityDecls(p, usedCaps(parsed))...)
 		out = append(out, checkV3Approvals(p.rel, p.file)...)
 	}
 	out = append(out, compareDerivedParsed(m, parsed)...)
@@ -219,6 +235,43 @@ func checkV3Registration(m Manifest, r *V3Registration, declared map[string]bool
 		emit("v3/class-manifest", fmt.Sprintf("class %s code in a file no workflow binds to %s", r.Kind.V3Class(), r.Kind.V3Class()), "align manifest workflow files/classes with the code")
 	}
 	return out
+}
+
+// checkCapabilityDecls enforces declaration metadata an agent
+// relies on: a mutating capability must declare its Limits so
+// the runtime can bound provider calls (v3 §11.3).
+func checkCapabilityDecls(p v3ParsedFile, used map[string]bool) []Finding {
+	var out []Finding
+	for _, c := range p.caps {
+		out = append(out, validateResolved(c)...)
+		// PH3-03 (ARD-5): a capability actually invoked by an operation must
+		// name its response projection. Without a schema ID there is no
+		// declared data-visibility contract to enforce.
+		if used[c.Name] && c.ResponseType == "" {
+			out = append(out, Finding{File: p.rel, Rule: "v3/response-projection",
+				Message: fmt.Sprintf("capability %q is used by an operation but declares no ResponseType", c.Name),
+				Fix:     "set ResponseType (the typed projection returned to callers)"})
+		}
+	}
+	return out
+}
+
+// usedCaps is the set of capability identities referenced by any operation's
+// Uses: Go identifier names (for R5 declaration resolution) AND the resolved
+// capability IDs (for name-keyed metadata rules like response projection).
+func usedCaps(parsed []v3ParsedFile) map[string]bool {
+	used := map[string]bool{}
+	for _, p := range parsed {
+		for _, r := range p.regs {
+			for _, u := range r.Uses {
+				used[u] = true
+			}
+			for _, u := range r.UsesIDs {
+				used[u] = true
+			}
+		}
+	}
+	return used
 }
 
 // scanNondeterministic reports §18.3-style impurity markers in

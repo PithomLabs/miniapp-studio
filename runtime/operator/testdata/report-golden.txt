@@ -1,0 +1,28 @@
+operation t1/fx.order/k1 class=async(job/flow) verdict=completed
+  exec-ref v1:abc pinned-version=2 initiated-by=u1
+  input-fingerprint sha256:in definition-fingerprint sha256:def
+flow k1 status=completed pointer=3 attempts=2 fence=7 wait=sig.approve correlation=t1/fx.order/k1
+  step s1 status=completed attempts=1 result-bytes=12
+  signal sig.x unconsumed=2
+  expiry sig.timer
+  adoption v1→v2 by op at 2026-12-20T10:01:00Z
+decisions 1
+  decision effect=e1 attempt=1 principal=u1 grant-version=3 request-digest=sha256:req
+approvals flow=1 class-a=1 studio=0 (studio-reachable=false)
+  approval.flow signal=sig.approve subject=subj@4 digest=sha256:v requested-by=u1 accepted=2026-12-20T10:05:00Z
+  approval.class-a id=ap1 principal=u1 subject=fx.order:k1@2 permission=fx.execute consumed=no expires=2026-12-20T10:05:00Z
+  delivery signal=sig.approve event=ev1 decision=accepted
+effects 1
+  effect e1 state=CONFIRMED version=3 correlation=namespace-only
+    attempt 1 state=CONFIRMED close-evidence-bytes=80 sha=sha256:abc
+    receipt 1 outcome=CONFIRMED actor=u1 evidence-bytes=90 sha=sha256:def capability=fx.order.charge
+revision operation=2 durable-pointer=3 durable-attempts=2
+  revision.effect e1 version=3 state=CONFIRMED
+  revision.approval flow sig.approve revision=4 consumed=true
+retries kernel-attempts=1 durable-attempts=2 river-jobs=1
+  river job=9 kind=miniapp.flow state=completed attempts=1
+readback 1 (payloads never rendered)
+  readback kernel_receipt fx.order/e1/attempt-1 bytes=90 sha=sha256:def capability=fx.order.charge correlation=namespace-only
+gaps 2
+  gap effects: correlated by (tenant, operation namespace); effect ids are one-way hashes, so the logical-key link requires the deployed definition source
+  gap approvals.studio: studio.approval_requests not reachable from this database handle

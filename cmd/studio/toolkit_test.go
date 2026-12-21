@@ -145,12 +145,18 @@ func TestToolkitValidatorCatalogueParity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	profile, err := os.ReadFile("../../sdk/policy/profile.json")
+	if err != nil {
+		t.Fatal(err)
+	}
 	out, err := admit.Verify(admit.VerifyRequest{
-		SnapshotDigest:  "sha256:" + strings.Repeat("0", 64),
-		Class:           "A",
-		ContractVersion: "v3",
-		Manifest:        raw,
-		SrcDir:          "../../admit/testdata/pass-v3",
+		SnapshotDigest:       "sha256:" + strings.Repeat("0", 64),
+		Class:                "A",
+		ContractVersion:      "v3",
+		Manifest:             raw,
+		SrcDir:               "../../admit/testdata/pass-v3",
+		RuntimeProfile:       profile,
+		RuntimeProfileSource: "test",
 	})
 	if err != nil {
 		t.Fatalf("fixture verify errored (not a verdict): %v", err)

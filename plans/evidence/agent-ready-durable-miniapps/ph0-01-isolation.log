@@ -1,0 +1,21 @@
+2026-12-20T12:37:58Z
+/home/chaschel/Documents/go/worktrees/studio-agent-ready-planning
+planning/agent-ready-durable-miniapps
+87aa301ff2df49338a4fdb3648992487bd4919f5
+?? plans/agent-ready-durable-miniapps/
+?? plans/evidence/agent-ready-durable-miniapps/
+/home/chaschel/Documents/go/miniapp-studio                             87aa301 [distance/a29-miniapps-pin]
+/home/chaschel/Documents/go/worktrees/miniapp-studio-a10-integration   6faa196 [a10-admission-provenance]
+/home/chaschel/Documents/go/worktrees/miniapp-studio-v021-forwardport  430ab28 [a10-v022-corrective]
+/home/chaschel/Documents/go/worktrees/studio-agent-ready-planning      87aa301 [planning/agent-ready-durable-miniapps]
+/home/chaschel/Documents/go/worktrees/studio-flybind-fix               247a1bc [fix/fly-bind-contract]
+/home/chaschel/Documents/go/worktrees/studio-g7-followup               2b1b3c7 (detached HEAD)
+/home/chaschel/Documents/go/worktrees/studio-main-verify               b50ae16 (detached HEAD)
+/home/chaschel/Documents/go/worktrees/studio-p1-rewire                 8ec49b0 [distance/p1-rewire]
+/home/chaschel/Documents/go/worktrees/studio-proof-main                dbebb7f (detached HEAD)
+/home/chaschel/Documents/go/worktrees/studio-release-audit             4c15d67 [docs/v0.2.0-release-audit]
+/home/chaschel/Documents/go/worktrees/studio-release-freeze            cf942cc [release/v0.2.0-freeze]
+/home/chaschel/Documents/go/worktrees/studio-v02-impl                  bbb9c66 [vision/v02-impl]
+/tmp/g7impl                                                            2b1b3c7 [g7-module-rename] prunable
+/tmp/g7neon                                                            601ea2a (detached HEAD) prunable
+/tmp/p1studio                                                          08ccb9c (detached HEAD) prunable

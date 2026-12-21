@@ -203,6 +203,10 @@ type CheckOptions struct {
 	// the check (existing callers unaffected); set, the spec must
 	// validate or the check itself errors (blocking).
 	SpecRaw []byte
+	// RuntimeProfile is the deployment's versioned runtime policy
+	// document (mirrors sdk/policy.Profile). Nil skips; present but
+	// empty fails closed (v3/tx-policy).
+	RuntimeProfile []byte
 }
 
 // CheckEx is Check plus identity cross-check and M14 crash proof.
@@ -237,12 +241,19 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 		}
 	}
 	out = append(out, checkCredentials(m)...)
+	// R12 runtime policy: enforced when the caller presents the
+	// deployment profile document (the document sdk/policy also
+	// validates). Nil stays skipped so existing callers keep their
+	// behavior; a present-but-empty profile fails closed.
+	if o.RuntimeProfile != nil {
+		out = append(out, CheckRuntimePolicy(o.RuntimeProfile)...)
+	}
 	files, err := goFiles(srcDir)
 	if err != nil {
 		return nil, err
 	}
 	out = append(out, checkGlobs(m, files)...)
-	out = append(out, checkV3Suite(m, srcDir, files)...)
+	out = append(out, checkV3Suite(m, srcDir, files, o.Tags)...)
 	out = append(out, checkImports(m, srcDir, files)...)
 	out = append(out, checkDeterminism(m, srcDir, files)...)
 	out = append(out, checkTransport(m, srcDir, files)...)

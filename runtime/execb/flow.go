@@ -211,6 +211,18 @@ func BindFlow[I, O any](h *Host, app *sdk.App, op FlowBinding[I, O]) error {
 			return fmt.Errorf("execb: Flow %q version %d re-bound with a changed manifest (versions are immutable — bump the version)", name, ver)
 		}
 	}
+	// PH2-07 (F-1 option B): durable step records are keyed by step name, so
+	// a duplicate name inside one version could overwrite an earlier step's
+	// history at persistence. Reject before registration: no execution, no
+	// business mutation, and t1/durable stays frozen. "return" is the
+	// facade's synthetic postlude step, so it is reserved.
+	seenStep := map[string]int{"return": -1}
+	for i, s := range sites {
+		if prev, dup := seenStep[s.Name]; dup {
+			return fmt.Errorf("execb: Flow %q v%d has duplicate durable step name %q (indexes %d and %d; durable history is keyed by name)", name, ver, s.Name, prev, i)
+		}
+		seenStep[s.Name] = i
+	}
 	// Site-name positional lineage (§20.7 structural rule): site
 	// names at each index must be IDENTICAL across all bound
 	// versions of one op (records align by name; renames/

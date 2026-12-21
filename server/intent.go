@@ -96,6 +96,9 @@ func (s *Server) SubmitIntent(ctx context.Context, tenant string, sub mcp.Intent
 		if !projExists {
 			return fmt.Errorf("server: unknown project")
 		}
+		// Defense-in-depth serialization per project (R7-F02). Convergence
+		// correctness comes from the tenant-unique key constraint plus the
+		// ownership/payload re-read below, not from this lock.
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))`, "intent-submit", sub.ProjectID); err != nil {
 			return err
 		}
@@ -111,12 +114,27 @@ func (s *Server) SubmitIntent(ctx context.Context, tenant string, sub mcp.Intent
 			return err
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
-			// Key redelivered: converge on the original row.
+			// Key redelivered: the key is tenant-unique, so it may belong
+			// to ANOTHER project. Resolve ownership first and reject
+			// explicitly: never return a foreign project's intent.
+			// Then converge only on the same user payload (the minted
+			// intent ID differs per submission, so the stored intent
+			// digest is not the request identity).
 			var r mcp.IntentReceipt
-			if err := tx.QueryRow(ctx, `SELECT id, version, digest, state FROM studio.intents
-				WHERE tenant_id = $1 AND idempotency_key = $2`,
-				tenant, sub.IdemKey).Scan(&r.ID, &r.Version, &r.Digest, &r.State); err != nil {
+			var storedProject string
+			var same bool
+			if err := tx.QueryRow(ctx, `SELECT id, version, digest, state, project_id,
+				(title = $3 AND narrative = $4 AND business_ctx = $5::jsonb AND contract_rev = $6)
+				FROM studio.intents WHERE tenant_id = $1 AND idempotency_key = $2`,
+				tenant, sub.IdemKey, title, narrative, string(biz), envelope.PlanSchemaVersion).
+				Scan(&r.ID, &r.Version, &r.Digest, &r.State, &storedProject, &same); err != nil {
 				return err
+			}
+			if storedProject != sub.ProjectID {
+				return fmt.Errorf("server: idempotency key %q is already bound to a different project (conflict)", sub.IdemKey)
+			}
+			if !same {
+				return fmt.Errorf("server: idempotency key %q reused with a different payload (conflict)", sub.IdemKey)
 			}
 			r.Duplicate = true
 			out = r

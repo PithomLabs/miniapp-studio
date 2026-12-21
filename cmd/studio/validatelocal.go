@@ -79,9 +79,15 @@ func validateLocalRun(toolkitDir, snapshot, class, target string) (string, error
 	if err != nil {
 		return "", fmt.Errorf("validate-local: %s: %w", target, err)
 	}
+	profile, profileSource, err := admit.ResolveRuntimeProfile(target, nil)
+	if err != nil {
+		return "", fmt.Errorf("validate-local: %w", err)
+	}
 	verdict, err := admit.Verify(admit.VerifyRequest{
 		SnapshotDigest: snapshot, Class: class,
 		ContractVersion: "v3", Manifest: manifest, SrcDir: target,
+		RuntimeProfile:       profile,
+		RuntimeProfileSource: profileSource,
 	})
 	if err != nil {
 		// The evaluation itself could not run: tooling error.

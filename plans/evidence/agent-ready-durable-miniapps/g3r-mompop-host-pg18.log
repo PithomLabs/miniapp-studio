@@ -1,0 +1,3 @@
+task: [mompop:host:test] ./scripts/runtime/test-db.sh miniapps/mom-n-pop/host TEST_MOM_DATABASE_URL
+ok  	example.local/mom-n-pop-host	4.388s
+mompop-exit=0

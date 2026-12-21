@@ -18,6 +18,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/PithomLabs/miniapp-kernel/authz"
+
 	"github.com/PithomLabs/miniapp-studio/runtime/fx"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/ids"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/pgxadapt"
@@ -98,10 +100,23 @@ func BindReadCapability[Req, Resp any](h *Host, cap sdk.ReadCapability[Req, Resp
 	if id == "" {
 		return fmt.Errorf("execb: read capability needs an ID")
 	}
-	if h.readCaps == nil {
-		h.readCaps = map[string]readCapability{}
+	// PH3-03: same closed-projection rule as effect capabilities. The
+	// response type is the projection; open nodes are rejected at bind.
+	rshape, serr := wireschema.Of(reflect.TypeOf((*Resp)(nil)).Elem())
+	if serr != nil {
+		return fmt.Errorf("execb: response shape for %q: %v", id, serr)
 	}
-	h.readCaps[id] = readCapability{
+	if wireschema.HasOpenNode(rshape) {
+		return fmt.Errorf("execb: response type for %q is not a closed projection (any/map/opaque node)", id)
+	}
+	// Serialize with deployment-generation changes, then apply the policy
+	// before any mutation (all-or-nothing).
+	h.bindMu.Lock()
+	defer h.bindMu.Unlock()
+	if err := h.capabilityRebind(id, decl, true); err != nil {
+		return err
+	}
+	rc := readCapability{
 		decl: decl,
 		read: func(ctx context.Context, c *fx.Conn, req any) (any, error) {
 			typed, ok := req.(Req)
@@ -111,7 +126,12 @@ func BindReadCapability[Req, Resp any](h *Host, cap sdk.ReadCapability[Req, Resp
 			return cap.Read(ctx, c, typed)
 		},
 	}
+	// Invocation stays in readCaps; declOf is the complete descriptive
+	// declaration view (read and effect capabilities alike).
+	h.readCaps[id] = rc
 	h.conns[id] = conn
+	h.declOf[id] = decl
+	h.recordBinding(id)
 	return nil
 }
 
@@ -216,6 +236,42 @@ func (h *Host) loadVerb(ctx context.Context, tenant, op, jobKey, site string, re
 	defer cancel()
 	stop, lost := renewWhile(workCtx, h.k6, key, claim.Generation, fx.DefaultLeaseTTL, workCtx, cancel)
 	defer func() { stop(); <-lost }()
+	// Owner decision 2026-12-21 (PH4-05): the Load handler runs in a READ
+	// ONLY transaction. The step marker is written afterwards in its own
+	// transaction; a crash between them re-runs the read-only load, which is
+	// safe by construction.
+	roTx, err := h.pool.BeginTx(workCtx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	roDone := false
+	defer func() {
+		if !roDone {
+			_ = roTx.Rollback(workCtx)
+		}
+	}()
+	if err := setupTaskTx(workCtx, roTx, h.pol, tenant); err != nil {
+		return nil, err
+	}
+	var now time.Time
+	if err := roTx.QueryRow(workCtx, `SELECT now()`).Scan(&now); err != nil {
+		return nil, err
+	}
+	reader := &loadReader{db: pgxadapt.New(roTx), now: now.UTC(),
+		idBase: idBase(tenant, op, jobKey, site), host: h}
+	out, err := callValidated(fv, reader, "Load")
+	if err != nil {
+		return nil, err // definite business error; nothing recorded
+	}
+	raw, err := marshalBounded(out, h.pol.MaxResultBytes)
+	if err != nil {
+		return nil, err
+	}
+	if err := roTx.Commit(workCtx); err != nil {
+		return nil, err
+	}
+	roDone = true
+	// Marker transaction (first-wins, convergent on a concurrent winner).
 	tx, err := h.pool.Begin(workCtx)
 	if err != nil {
 		return nil, err
@@ -227,20 +283,6 @@ func (h *Host) loadVerb(ctx context.Context, tenant, op, jobKey, site string, re
 		}
 	}()
 	if err := setupTaskTx(workCtx, tx, h.pol, tenant); err != nil {
-		return nil, err
-	}
-	var now time.Time
-	if err := tx.QueryRow(workCtx, `SELECT now()`).Scan(&now); err != nil {
-		return nil, err
-	}
-	reader := &loadReader{db: pgxadapt.New(tx), now: now.UTC(),
-		idBase: idBase(tenant, op, jobKey, site), host: h}
-	out, err := callValidated(fv, reader, "Load")
-	if err != nil {
-		return nil, err // definite business error; nothing recorded
-	}
-	raw, err := marshalBounded(out, h.pol.MaxResultBytes)
-	if err != nil {
 		return nil, err
 	}
 	// M-02: converge on a concurrent winner (first-wins) instead
@@ -318,7 +360,7 @@ func (h *Host) txVerb(ctx context.Context, tenant, principal, op, jobKey, site s
 	// with the check. Replay short-circuits above (recorded =
 	// checked at record time — never re-voided on replay).
 	if len(approval) > 0 && approval[0] != "" {
-		if verr := h.checkApprovalApply(workCtx, tx, tenant, op, jobKey, approval[0], now); verr != nil {
+		if verr := h.checkApprovalApply(workCtx, tx, tenant, principal, op, jobKey, approval[0], now); verr != nil {
 			return nil, verr
 		}
 	}
@@ -388,7 +430,7 @@ func (h *Host) checkMarkerReplay(ctx context.Context, stepID string, fv reflect.
 // approval — terminal, nothing applied. The lock is held
 // through commit, so the fn's own mutation commits atomically
 // with the check (accept→apply linearizes; no window).
-func (h *Host) checkApprovalApply(ctx context.Context, tx pgx.Tx, tenant, op, jobKey, signal string, now time.Time) error {
+func (h *Host) checkApprovalApply(ctx context.Context, tx pgx.Tx, tenant, principal, op, jobKey, signal string, now time.Time) error {
 	var subjectID, digest, coordTable, coordKey string
 	var revision uint64
 	err := tx.QueryRow(ctx, `SELECT subject_id, subject_revision, digest, subject_table, subject_key
@@ -405,6 +447,22 @@ WHERE tenant_id = $1 AND flow_key = $2 AND signal = $3`,
 	sig, ok := h.lookupSignal(op, signal)
 	if !ok {
 		return &ApprovalVoidError{Reason: fmt.Sprintf("signal %q not bound (cannot revalidate)", signal)}
+	}
+	// Owner decision 2026-12-21 (PH4-05): the grant that authorized the
+	// approval must still hold in the applying transaction. Reuse the one
+	// grants authority; a failed recheck applies nothing. The executing
+	// principal is the workflow's recorded initiator (accept rows do not
+	// persist the deciding principal).
+	if sig.decl.Permission != "" && h.grants != nil {
+		allowed, gerr := h.grants.CheckTx(ctx, tx, tenant, authz.Permission{
+			Subject: principal, Object: "op:" + op, Operation: sig.decl.Permission})
+		if gerr != nil {
+			return gerr
+		}
+		if !allowed {
+			return &ApprovalVoidError{Reason: fmt.Sprintf(
+				"grant for %q on %q revoked before apply", principal, sig.decl.Permission)}
+		}
 	}
 	km, derr := decodeSubjectKey(coordKey)
 	if derr != nil {

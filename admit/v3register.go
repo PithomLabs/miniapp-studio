@@ -80,6 +80,7 @@ type V3Registration struct {
 	LogicalKeyBody *ast.BlockStmt
 	KeyedBy        bool
 	Uses           []string // identifier names from Uses: [...]
+	UsesIDs        []string // capability IDs resolved from same-file CapabilityRef vars
 	UsesRaw        bool     // true when Uses is present but unparseable
 	Version        int64
 	VersionSet     bool
@@ -357,6 +358,42 @@ func sameFileSpecVar(f *ast.File, name string) (*ast.CompositeLit, bool) {
 	return nil, false
 }
 
+// sameFileCapabilityRefID resolves `var X = sdk.CapabilityRef{ID: "..."}` in
+// the SAME file (the common declaration shape). Unresolved stays "" -- callers
+// must not guess an ID from an identifier name.
+func sameFileCapabilityRefID(f *ast.File, name string) string {
+	for _, decl := range f.Decls {
+		gd, ok := decl.(*ast.GenDecl)
+		if !ok {
+			continue
+		}
+		for _, sp := range gd.Specs {
+			vs, ok := sp.(*ast.ValueSpec)
+			if !ok || len(vs.Names) != 1 || vs.Names[0].Name != name || len(vs.Values) != 1 {
+				continue
+			}
+			cl, ok := vs.Values[0].(*ast.CompositeLit)
+			if !ok {
+				continue
+			}
+			for _, elt := range cl.Elts {
+				kv, ok := elt.(*ast.KeyValueExpr)
+				if !ok {
+					continue
+				}
+				if k, ok := kv.Key.(*ast.Ident); ok && k.Name == "ID" {
+					if lit, ok := kv.Value.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+						if s, err := strconv.Unquote(lit.Value); err == nil {
+							return s
+						}
+					}
+				}
+			}
+		}
+	}
+	return ""
+}
+
 func parseV3Spec(reg *V3Registration, cl *ast.CompositeLit, file *ast.File) {
 	for _, elt := range cl.Elts {
 		kv, ok := elt.(*ast.KeyValueExpr)
@@ -396,6 +433,9 @@ func parseV3Spec(reg *V3Registration, cl *ast.CompositeLit, file *ast.File) {
 			for _, u := range uses.Elts {
 				if id, ok := u.(*ast.Ident); ok {
 					reg.Uses = append(reg.Uses, id.Name)
+					if capID := sameFileCapabilityRefID(file, id.Name); capID != "" {
+						reg.UsesIDs = append(reg.UsesIDs, capID)
+					}
 				} else {
 					reg.UsesRaw = true
 				}

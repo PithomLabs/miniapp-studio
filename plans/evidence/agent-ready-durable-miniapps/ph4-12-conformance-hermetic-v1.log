@@ -1,0 +1,20 @@
+# PH4-12 hermetic conformance lane
+# Command: task dev:conformance:agent
+# UTC: 2026-12-21T07:27:23Z  HEAD: 87aa301ff2df49338a4fdb3648992487bd4919f5  Worktree: dirty (implementation in progress)
+task: [dev:admit:check] ./scripts/admit/check.sh
+== determinism ==
+== golden digest ==
+== negative runtime profile ==
+ok  	github.com/PithomLabs/miniapp-studio/admit	0.137s
+== affected packages ==
+ok  	github.com/PithomLabs/miniapp-studio/admit	19.159s
+ok  	github.com/PithomLabs/miniapp-studio/cmd/studio	21.596s
+ok  	github.com/PithomLabs/miniapp-studio/mcp	0.827s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execb	0.028s
+PASS: admit:check (deterministic, golden, profile fail-closed, affected packages)
+task: [mcp:test] go test ./mcp/ -race -count=1
+ok  	github.com/PithomLabs/miniapp-studio/mcp	3.334s
+task: [dev:conformance:agent] go test ./receipts/ ./admit/ -count=1
+ok  	github.com/PithomLabs/miniapp-studio/receipts	0.004s
+ok  	github.com/PithomLabs/miniapp-studio/admit	16.366s
+exit=0

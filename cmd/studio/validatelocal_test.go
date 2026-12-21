@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/PithomLabs/miniapp-studio/admit"
 )
 
 func TestValidateLocalAdvisoryPass(t *testing.T) {
@@ -18,7 +20,7 @@ func TestValidateLocalAdvisoryPass(t *testing.T) {
 	if err != nil {
 		t.Fatalf("advisory run errored: %v", err)
 	}
-	for _, want := range []string{"ADVISORY", "admit 1.0.0", "mcp-framework/1", "advisory-pass"} {
+	for _, want := range []string{"ADVISORY", "admit " + admit.AdmitVersion, "mcp-framework/1", "advisory-pass"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("output lacks %q:\n%s", want, out)
 		}

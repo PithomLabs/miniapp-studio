@@ -15,6 +15,7 @@ import (
 
 	"github.com/PithomLabs/miniapp-kernel/authz"
 
+	"github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
 )
 
@@ -52,6 +53,57 @@ func bindVerbJob(t *testing.T, w *b1World, handler TaskHandler[verbIn], keyed bo
 	ref := sdk.Job[verbIn](app, "t.verb", spec, func(ctx sdk.Task, in verbIn) error { return nil })
 	if err := BindJob(w.host, app, JobBinding[verbIn]{Ref: ref, Spec: spec, Handler: handler}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestInvokeRefusesAmbientTenantMismatch: the explicit invocation identity
+// (worker: verified intake row) must agree with the ambient channel; a
+// confused deputy is refused before any handler runs.
+func TestInvokeRefusesAmbientTenantMismatch(t *testing.T) {
+	w := verbsWorld(t)
+	bindVerbJob(t, w, func(ctx sdk.Task, in verbIn) error { return nil }, false)
+	ctx := tenantctx.Install(context.Background(), "tenB", "u1")
+	err := w.host.Invoke(ctx, "t.verb", "ten1", "u1", permFor("t.verb"), verbIn{ID: "m1"})
+	if err == nil || !strings.Contains(err.Error(), "identity refused") {
+		t.Fatalf("ambient mismatch = %v, want identity refusal", err)
+	}
+}
+
+// TestLoadTxRefusesWrite: the Owner-approved read-only Load transaction is a
+// real backstop, not an interface claim. A write smuggled through the handler's
+// ReadOnlyDB fails and persists nothing.
+func TestLoadTxRefusesWrite(t *testing.T) {
+	w := verbsWorld(t)
+	ctx := context.Background()
+	handler := func(ctx sdk.Task, in verbIn) error {
+		_, err := sdk.LoadAs[int](ctx, "load-write", func(r sdk.LoadReader) (int, error) {
+			rows, err := r.DB().Query(ctx.Context(),
+				`INSERT INTO taskverb_probe (tenant, k, v) VALUES ('ten1', 'smuggled', 1)`)
+			if err != nil {
+				return 0, err
+			}
+			for rows.Next() {
+			}
+			err = rows.Err()
+			rows.Close()
+			if err != nil {
+				return 0, err
+			}
+			return 1, nil
+		})
+		return err
+	}
+	bindVerbJob(t, w, handler, false)
+	err := w.host.Invoke(ctx, "t.verb", "ten1", "u1", permFor("t.verb"), verbIn{ID: "ro1"})
+	if err == nil || !strings.Contains(err.Error(), "read-only") {
+		t.Fatalf("load write = %v, want a read-only refusal", err)
+	}
+	var n int
+	if err := w.pool.QueryRow(ctx, `SELECT count(*) FROM taskverb_probe`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("probe rows = %d, want 0 (read-only tx must persist nothing)", n)
 	}
 }
 

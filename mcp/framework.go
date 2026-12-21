@@ -181,6 +181,64 @@ type BudgetService interface {
 	BudgetStatus(ctx context.Context, tenant, projectID string) (BudgetStatusData, error)
 }
 
+// BudgetDimension is one agent execution-envelope dimension charged at the
+// MCP boundary (PH3-07). The names map to the orch envelope dimensions in the
+// server binding; mcp owns no budget state.
+type BudgetDimension string
+
+const (
+	BudgetTurn     BudgetDimension = "turn"
+	BudgetToolCall BudgetDimension = "tool_call"
+	BudgetPeerCall BudgetDimension = "peer_call"
+	BudgetFanout   BudgetDimension = "fanout"
+)
+
+// BudgetGate enforces the agent execution envelope before a tool dispatches.
+// Consume MUST be atomic and tenant-scoped; a missing or exhausted envelope
+// returns a non-nil error and the tool must not execute. It never grants.
+type BudgetGate interface {
+	Consume(ctx context.Context, tenant string, dims ...BudgetDimension) error
+}
+
+// SetBudgetGate binds the agent execution-envelope gate. Nil means no gate
+// is bound: the §4.7 class matrix still decides the call, but nothing is
+// charged. The production MCP serve always binds one; tests that are not
+// about budgets may leave it nil.
+func (a *Adapter) SetBudgetGate(g BudgetGate) { a.budgetGate = g }
+
+// budgetDimsFor maps one dispatched tool of the given kind to the
+// dimensions it charges. Every agent tool call costs one turn and one tool
+// call; command and protected tools additionally cross the peer boundary.
+// Fan-out is enforced where fan-out actually happens (batch/flow
+// execution), not here.
+func budgetDimsFor(kind ToolKind) []BudgetDimension {
+	dims := []BudgetDimension{BudgetTurn, BudgetToolCall}
+	if kind != KindRead {
+		dims = append(dims, BudgetPeerCall)
+	}
+	return dims
+}
+
+// chargeAgentBudget is the ONE adapter-side enforcement point for the agent
+// execution envelope (PH3-07): every registered tool passes through it
+// exactly once, before its handler. Agent-worker calls are charged; other
+// classes are outside this budget policy; budget_status stays read-only.
+// A nil gate means the composition bound none (the class matrix still
+// applies); the production MCP serve always binds one.
+func (a *Adapter) chargeAgentBudget(ctx context.Context, name string, kind ToolKind) *mcp.CallToolResult {
+	if a.princ.Class != ClassAgentWorker || name == ToolBudgetStatus {
+		return nil
+	}
+	if a.budgetGate == nil {
+		return nil
+	}
+	if err := a.budgetGate.Consume(ctx, a.princ.Tenant, budgetDimsFor(kind)...); err != nil {
+		a.auditDeny(name, "budget")
+		return frameworkError(ErrDenied, "budget refused")
+	}
+	return nil
+}
+
 // SetBudgetService binds the SOS budget service. Nil fails closed.
 func (a *Adapter) SetBudgetService(s BudgetService) { a.budget = s }
 
@@ -554,6 +612,8 @@ func (a *Adapter) callFramework(ctx context.Context, name string, req *mcp.CallT
 		a.auditDeny(name, "class")
 		return frameworkError(ErrDenied, "denied"), nil
 	}
+	// Agent execution envelope (PH3-07) is charged by the registration
+	// wrapper in Server() before any handler runs, exactly once per call.
 	_ = a.princ
 	switch name {
 	case ToolFrameworkGet:
@@ -706,7 +766,7 @@ func (a *Adapter) frameworkGet(ctx context.Context, req *mcp.CallToolRequest) (*
 		APIV3:           "v3",
 		T1Catalogue:     "v0.1.0-locked",
 		Kernel:          "v0.1.0", // released kernel powering K1–K8; pinned by test
-		Classes:         []string{"A", "B"},
+		Classes:         SupportedClasses(),
 		Templates:       []TemplateRef{},
 		Policies:        "deny-by-default; human approval for protected ops; budgets enforced (v2.2 §10); Studio is domain-agnostic: it governs Miniapp development and never models business domains (ADR-0017)",
 		Validators:      []ValidatorRef{},

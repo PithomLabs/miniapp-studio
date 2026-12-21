@@ -546,7 +546,20 @@ func TestSchemaEffectErasedHold(t *testing.T) {
 	if calls1.Load() != 1 {
 		t.Fatalf("calls#1 = %d", calls1.Load())
 	}
-	// Deploy 2: same capability ID, breaking Resp.
+	// Same deployment generation, conflicting duplicate: rejected with no
+	// mutation of the descriptive view.
+	conflict := decl
+	conflict.Idempotency.Scope = "different"
+	if err := BindCapability(w.host, &scEVCap[scOld, scOutV1]{id: "sc.eff", calls: &calls1}, conflict, realConn); err == nil {
+		t.Fatal("same-generation conflicting declaration accepted")
+	}
+	if got := w.host.declOf["sc.eff"]; got.Idempotency.Scope != "sc" {
+		t.Fatalf("rejected bind mutated the declaration: %+v", got)
+	}
+	// Deploy 2: the trusted deployment lifecycle establishes the boundary,
+	// then the same capability ID is bound with a breaking Resp. The
+	// schema change reaches the hold path; the provider is never re-called.
+	w.host.beginDeployment()
 	capV2 := &scEVCap[scOld, scOutV2Break]{id: "sc.eff", calls: &calls2}
 	capV2.callFn = func(req scOld) (scOutV2Break, error) { return scOutV2Break{}, nil }
 	if err := BindCapability(w.host, capV2, decl, realConn); err != nil {

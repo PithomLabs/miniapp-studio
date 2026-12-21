@@ -2,7 +2,11 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
+
+	"github.com/PithomLabs/miniapp/audit"
 
 	"github.com/PithomLabs/miniapp-studio/store"
 )
@@ -74,6 +78,49 @@ func TestAuditEventsIsolation(t *testing.T) {
 	// Bad cursor refuses.
 	if _, err := s.AuditEvents(ctx, "t-audit-b", "p-audit-b", 50, "bogus"); err == nil {
 		t.Fatal("bad cursor accepted")
+	}
+}
+
+// TestAuditEventsRedactsCredentialCanary: stored details are agent-facing
+// text; a credential-shaped value must be redacted on read, never returned raw.
+func TestAuditEventsRedactsCredentialCanary(t *testing.T) {
+	s := workspaceTestServer(t)
+	ctx := context.Background()
+	tenant, project := "t-audit-leak", "p-audit-leak"
+	seedBudgetAndProject(t, s, tenant, project)
+	in := testSubmit(project)
+	in.IdemKey = testUUID(t)
+	ires, err := s.SubmitIntent(ctx, tenant, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canary := "sk-live-abcdefghijklmnopqrstuvwx"
+	details, err := json.Marshal(map[string]string{
+		"intent_id": ires.ID, "provider_note": "upstream said " + canary})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := audit.New(s.pool, nil).Record(ctx, audit.Event{
+		TenantID: tenant, AgentID: "agent", AuthorityKind: "user", AuthorityID: "u1",
+		MiniappID: "studio", Tool: "intent.submit", Action: "note", Outcome: "ok",
+		Details: details,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.AuditEvents(ctx, tenant, project, 50, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var joined strings.Builder
+	for _, e := range out.Events {
+		joined.WriteString(e.Detail)
+		joined.WriteString("\n")
+	}
+	if strings.Contains(joined.String(), canary) {
+		t.Fatalf("audit readback leaked the canary:\n%s", joined.String())
+	}
+	if !strings.Contains(joined.String(), "[REDACTED]") {
+		t.Fatalf("no redaction marker in readback:\n%s", joined.String())
 	}
 }
 

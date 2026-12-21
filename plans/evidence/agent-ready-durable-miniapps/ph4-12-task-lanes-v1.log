@@ -1,0 +1,23 @@
+# PH4-12 lane discovery and dry runs
+# UTC: 2026-12-21T07:28:18Z  HEAD: 87aa301ff2df49338a4fdb3648992487bd4919f5  Worktree: dirty (implementation in progress)
+$ task --list | grep -E "conformance|frozen-diff"
+* dev:conformance:agent:            Agent-ready conformance (hermetic): admission/contract determinism, MCP authority matrix, receipt allowlist.
+* dev:conformance:agent:db:         Agent-ready conformance on disposable Docker PG18 (evidence, identity/authz, budget, approval, durability rows). Proof lands in the program evidence dir.
+* dev:conformance:runtime:db:       Runtime-module conformance on disposable Docker PG18 (-race): fx, execb, execa, ingress, operator, acc.
+* kernel:test:                      T1 unit + conformance on memory implementations (no DB)
+* kernel:test:db:                   T2 adapter conformance on Neon PG18 branch (race-enabled per WU-BC M5)
+* release:frozen-diff:              Fail on any unapproved diff under kernel/, t1/ or the v3 contract text (ADR-0010)
+
+$ task --dry dev:conformance:agent
+task: [dev:admit:check] ./scripts/admit/check.sh
+task: [mcp:test] go test ./mcp/ -race -count=1
+task: [dev:conformance:agent] go test ./receipts/ ./admit/ -count=1
+
+$ task --dry dev:conformance:agent:db
+task: [dev:conformance:agent:db] go run ./cmd/studio dev test --pkgs ./orch/...,./server/...,./store/...,./receipts/...,./cmd/studio/... --run 'TestEnvelope|TestConsumeAgentBudget|TestPhaseARLSEnforced|TestEvidence|TestReport|TestMCPAgentBudgetEndToEnd' --evidence-dir plans/evidence/agent-ready-durable-miniapps 
+
+$ task --dry release:frozen-diff
+task: [release:frozen-diff] ./scripts/release/frozen-diff.sh
+
+$ task --dry op:verify-receipts TENANT=ten1 ACTOR=op-alice
+task: [op:verify-receipts] go run ./cmd/studio-op -actor 'op-alice' verify-receipts -tenant 'ten1'

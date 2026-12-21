@@ -83,7 +83,7 @@ github.com/PithomLabs/miniapp-studio/testdb TestProvisionFromTemplate_RefusesMis
 # CLASS (1) [expect: needs root to prove a real uid transition]
 github.com/PithomLabs/miniapp-studio/cmd/gateway TestCheckAgentSpawnRealDrop
 
-# CLASS (409) [expect: no database binding (need local Docker gate or Neon binding)]
+# CLASS (427) [expect: no database binding (need local Docker gate or Neon binding)]
 github.com/PithomLabs/miniapp-studio/attest TestAttestEvidenceHygiene
 github.com/PithomLabs/miniapp-studio/attest TestAttestExpiryAndIsolation
 github.com/PithomLabs/miniapp-studio/attest TestAttestLifecycle
@@ -118,6 +118,8 @@ github.com/PithomLabs/miniapp-studio/capability TestCapabilityFailureRetainsSnap
 github.com/PithomLabs/miniapp-studio/capability TestCapabilityRoundTrip
 github.com/PithomLabs/miniapp-studio/capability TestCapabilityTenantIsolationAndStale
 github.com/PithomLabs/miniapp-studio/capability TestCapabilityUnconfiguredManager
+github.com/PithomLabs/miniapp-studio/cmd/studio TestMCPAgentBudgetEndToEnd
+github.com/PithomLabs/miniapp-studio/cmd/studio TestSeedUICrossDateConverges
 github.com/PithomLabs/miniapp-studio/cmd/studio TestServeHappyPath
 github.com/PithomLabs/miniapp-studio/grants TestGrantActorAuditDB
 github.com/PithomLabs/miniapp-studio/grants TestGrantAuditCleanDB
@@ -193,6 +195,11 @@ github.com/PithomLabs/miniapp-studio/orch TestClaimKindFiltersDB
 github.com/PithomLabs/miniapp-studio/orch TestCrossTenantOrchNegativeDB
 github.com/PithomLabs/miniapp-studio/orch TestDedupConcurrentDB
 github.com/PithomLabs/miniapp-studio/orch TestDedupFirstWinsDB
+github.com/PithomLabs/miniapp-studio/orch TestEnvelopeAtomicConsume
+github.com/PithomLabs/miniapp-studio/orch TestEnvelopeEveryDimensionRefusesAtLimit
+github.com/PithomLabs/miniapp-studio/orch TestEnvelopeRequiresEveryDimension
+github.com/PithomLabs/miniapp-studio/orch TestEnvelopeStatus
+github.com/PithomLabs/miniapp-studio/orch TestEnvelopeTenantIsolation
 github.com/PithomLabs/miniapp-studio/orch TestFreezeTenantDB
 github.com/PithomLabs/miniapp-studio/orch TestJournalAppendListDB
 github.com/PithomLabs/miniapp-studio/orch TestJournalObservedAppendDB
@@ -221,6 +228,7 @@ github.com/PithomLabs/miniapp-studio/server TestApprovalRequestStatus
 github.com/PithomLabs/miniapp-studio/server TestAuditEventsIsolation
 github.com/PithomLabs/miniapp-studio/server TestAuditEventsPagination
 github.com/PithomLabs/miniapp-studio/server TestAuditEventsProjectScoped
+github.com/PithomLabs/miniapp-studio/server TestAuditEventsRedactsCredentialCanary
 github.com/PithomLabs/miniapp-studio/server TestBareInvocationFailsClosed
 github.com/PithomLabs/miniapp-studio/server TestBudgetStatus
 github.com/PithomLabs/miniapp-studio/server TestCallbackConflictingQuestionIDWarns
@@ -234,6 +242,9 @@ github.com/PithomLabs/miniapp-studio/server TestCallbackViaGatewayOutbox
 github.com/PithomLabs/miniapp-studio/server TestCeremonyCompleteRoundTrip
 github.com/PithomLabs/miniapp-studio/server TestCeremonyFallbackVerify
 github.com/PithomLabs/miniapp-studio/server TestCeremonyPageAndLoopback
+github.com/PithomLabs/miniapp-studio/server TestConsumeAgentBudgetConcurrentAtomic
+github.com/PithomLabs/miniapp-studio/server TestConsumeAgentBudgetDB
+github.com/PithomLabs/miniapp-studio/server TestConsumeAgentBudgetRefusesEachMappedDimension
 github.com/PithomLabs/miniapp-studio/server TestCrossTenantStatusDenied
 github.com/PithomLabs/miniapp-studio/server TestGoldenDeterminism
 github.com/PithomLabs/miniapp-studio/server TestGoldenFullLoop
@@ -241,6 +252,12 @@ github.com/PithomLabs/miniapp-studio/server TestGoldenTenantIsolation
 github.com/PithomLabs/miniapp-studio/server TestHealthzReadyz
 github.com/PithomLabs/miniapp-studio/server TestIntakeFetchRoundTrip
 github.com/PithomLabs/miniapp-studio/server TestIntakeFetchUnconfigured
+github.com/PithomLabs/miniapp-studio/server TestIntakeSubmitAcceptsAndConverges
+github.com/PithomLabs/miniapp-studio/server TestIntakeSubmitConvergesConcurrently
+github.com/PithomLabs/miniapp-studio/server TestIntakeSubmitIsTenantScoped
+github.com/PithomLabs/miniapp-studio/server TestIntakeSubmitRefusesWithoutBudget
+github.com/PithomLabs/miniapp-studio/server TestIntakeSubmitRejectsBadToken
+github.com/PithomLabs/miniapp-studio/server TestIntakeSubmitValidatesBody
 github.com/PithomLabs/miniapp-studio/server TestKeptRoutesLive
 github.com/PithomLabs/miniapp-studio/server TestMomNPopAOnlyRefusesBCode
 github.com/PithomLabs/miniapp-studio/server TestMomNPopFullLoop
@@ -293,6 +310,7 @@ github.com/PithomLabs/miniapp-studio/server TestSlackEventsIngestAndAnswer
 github.com/PithomLabs/miniapp-studio/server TestSlackEventsRefusals
 github.com/PithomLabs/miniapp-studio/server TestSubmitIntent
 github.com/PithomLabs/miniapp-studio/server TestSubmitIntentConcurrentSameKey
+github.com/PithomLabs/miniapp-studio/server TestSubmitIntentCrossProjectSameKey
 github.com/PithomLabs/miniapp-studio/server TestSubmitPlan
 github.com/PithomLabs/miniapp-studio/server TestSubmitPlanBudgetFit
 github.com/PithomLabs/miniapp-studio/server TestSubmitPlanGrantStates
@@ -493,7 +511,6 @@ github.com/PithomLabs/miniapp-studio/w1pilot TestPilotTenantIsolation
 github.com/PithomLabs/miniapp-studio/w1pilot TestPilotThreeWaits
 github.com/PithomLabs/miniapp-studio/w1pilot TestPilotTimeoutAndCancel
 github.com/PithomLabs/miniapp-studio/w1pilot TestPilotVersionDraining
-
 # CLASS (11) [expect: toolchain image miniapp-phase-d-toolchain:local absent]
 github.com/PithomLabs/miniapp-studio/sandbox TestDaemonCanary
 github.com/PithomLabs/miniapp-studio/sandbox TestDaemonConformance
@@ -507,3 +524,6 @@ github.com/PithomLabs/miniapp-studio/sandbox TestDaemonTimeoutCleanup
 github.com/PithomLabs/miniapp-studio/sandbox TestDaemonValidRun
 github.com/PithomLabs/miniapp-studio/sandbox TestToolchainImageContent
 
+
+# CLASS (1) [expect: AGENT_CONSISTENCY_DUMP not set]: runtime comparison needs the Docker PG18 lane
+github.com/PithomLabs/miniapp-studio/admit TestAgentConsistencyAgainstRuntimeDump

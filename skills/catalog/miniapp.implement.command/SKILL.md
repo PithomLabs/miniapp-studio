@@ -26,6 +26,19 @@ Miniapp; Studio governance approvals stay Studio/T0.
 5. Run package tests plus `go vet`, then `studio
    contract check`. Reconcile drift deliberately.
 
+## Agent-ready contract
+
+- `studio contract emit <dir>` prints the descriptive
+  capability contract (digest + counts). It is metadata:
+  never authorization, never a substitute for grants.
+- Mutating capability declarations must set `Limits`
+  (scope, `MaxConcurrency`, `Rate`); admission rejects a
+  mutating declaration without limits
+  (`v3/declared-budget`).
+- Run `task dev:admit:check` before submitting: it
+  validates the runtime policy profile and proves the
+  contract is deterministic.
+
 ## Stop rules
 
 - STOP if an effect cannot be made idempotent — surface

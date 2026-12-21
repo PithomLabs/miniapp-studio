@@ -32,7 +32,7 @@ type echoOut struct {
 	Msg string `json:"msg"`
 }
 
-func world(t *testing.T) (*execa.Executor, *sdk.App, sdk.SyncOperationRef[echoIn], sdk.SyncOperationRef[echoIn]) {
+func world(t *testing.T, extra ...func(*sdk.App)) (*execa.Executor, *sdk.App, sdk.SyncOperationRef[echoIn], sdk.SyncOperationRef[echoIn]) {
 	t.Helper()
 	pool, err := pgxpool.New(context.Background(), mtest.DSN(t, "TEST_MINIAPP_DATABASE_URL"))
 	if err != nil {
@@ -58,6 +58,9 @@ func world(t *testing.T) (*execa.Executor, *sdk.App, sdk.SyncOperationRef[echoIn
 		sdk.Spec[echoIn]{Permission: "t.write",
 			LogicalKey: func(in echoIn) string { return "shout:" + in.Msg }},
 		func(ctx sdk.Writer, in echoIn) (echoOut, error) { return echoOut{}, nil })
+	for _, reg := range extra {
+		reg(app)
+	}
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
 	if err != nil {
 		t.Fatalf("river: %v", err)
@@ -66,6 +69,7 @@ func world(t *testing.T) (*execa.Executor, *sdk.App, sdk.SyncOperationRef[echoIn
 		Auth: authz.NewStaticPolicy([]authz.Grant{
 			{Subject: "u1", Object: "op:t.echo", Operation: "t.read"},
 			{Subject: "u1", Object: "op:t.shout", Operation: "t.write"},
+			{Subject: "u1", Object: "op:t.ident", Operation: "t.read"},
 		}),
 		River: client})
 	if err != nil {
@@ -108,6 +112,41 @@ func TestBusinessCanaryRedacted(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), "request_id") {
 		t.Fatalf("no correlation id: %s", rec.Body.String())
+	}
+}
+
+// TestBodyIdentityIgnored proves a body-supplied tenant/principal never
+// becomes the execution identity: the handler's transaction is scoped to the
+// resolver's tenant, not the payload's.
+type identIn struct {
+	Tenant    string `json:"tenant"`
+	Principal string `json:"principal"`
+}
+
+func TestBodyIdentityIgnored(t *testing.T) {
+	spec := sdk.Spec[identIn]{Permission: "t.read"}
+	var q sdk.SyncOperationRef[identIn]
+	e, _, _, _ := world(t, func(app *sdk.App) {
+		q = sdk.Query[identIn, echoOut](app, "t.ident", spec, sdk.Unkeyed(),
+			func(ctx sdk.Reader, in identIn) (echoOut, error) { return echoOut{}, nil })
+	})
+	var handlerTenant string
+	h := func(ctx sdk.Reader, in identIn) (echoOut, error) {
+		if err := ctx.DB().QueryRow(ctx.Context(),
+			`SELECT current_setting('app.tenant_id', true)`).Scan(&handlerTenant); err != nil {
+			return echoOut{}, err
+		}
+		return echoOut{Msg: in.Tenant + "|" + in.Principal}, nil
+	}
+	mux := http.NewServeMux()
+	HandleQuery(mux, "/ident", e, execa.QueryOp[identIn, echoOut]{Ref: q, Spec: spec, Handler: h},
+		fixedResolver("ten1", "u1", nil))
+	rec := post(t, mux, "/ident", `{"tenant":"t-evil","principal":"p-evil"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code = %d body = %s", rec.Code, rec.Body.String())
+	}
+	if handlerTenant != "ten1" {
+		t.Fatalf("handler tx tenant = %q, want the resolver's ten1 (body said t-evil)", handlerTenant)
 	}
 }
 
@@ -307,5 +346,34 @@ func TestBodyBoundary(t *testing.T) {
 		t.Errorf("trailing-whitespace = %d (want 200)", rec.Code)
 	} else if !strings.Contains(rec.Body.String(), `"ok"`) {
 		t.Errorf("echo = %s (want input value)", rec.Body.String())
+	}
+}
+
+// TestIdentityDenials: identity is resolved ONLY by the trusted resolver.
+// Empty tenant/principal and resolver errors are 401 before any executor use
+// (nil executor proves the denial happens first). A body claiming identity
+// cannot rescue a missing resolved identity.
+func TestIdentityDenials(t *testing.T) {
+	cases := []struct {
+		name     string
+		resolver IdentityResolver
+		wantCode int
+	}{
+		{"empty tenant", fixedResolver("", "u1", nil), http.StatusUnauthorized},
+		{"empty principal", fixedResolver("ten1", "", nil), http.StatusUnauthorized},
+		{"resolver error", fixedResolver("ten1", "u1", errors.New("bad token")), http.StatusUnauthorized},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			var e *execa.Executor // nil: must never be reached
+			HandleQuery(mux, "/q", e, execa.QueryOp[echoIn, echoOut]{}, tc.resolver)
+			req := httptest.NewRequest(http.MethodPost, "/q", strings.NewReader(`{"tenant":"evil","principal":"evil","msg":"x"}`))
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != tc.wantCode {
+				t.Fatalf("status = %d, want %d (%s)", rec.Code, tc.wantCode, rec.Body.String())
+			}
+		})
 	}
 }

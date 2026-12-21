@@ -60,6 +60,25 @@ func (h *Host) AdoptVersion(ctx context.Context, tenant, op, key string, fromVer
 	if !ok {
 		return fmt.Errorf("execb: adoption target %q v%d not bound here", op, toVer)
 	}
+	// PH2-08 (F-2 option B): adoption must not replay recorded history
+	// against a reordered definition. The source version must be bound so
+	// the order can be compared (fail closed otherwise), and the shared
+	// prefix must be positionally identical. A mismatch refuses adoption and
+	// leaves the workflow HELD for human review; t1/durable stays frozen.
+	oldB, ok := h.flowVersion(op, fromVer)
+	if !ok {
+		return fmt.Errorf("execb: adoption source %q v%d not bound here (cannot prove step order; bind both versions)", op, fromVer)
+	}
+	shared := len(oldB.sites)
+	if len(newB.sites) < shared {
+		shared = len(newB.sites)
+	}
+	for i := 0; i < shared; i++ {
+		if oldB.sites[i].Name != newB.sites[i].Name {
+			return fmt.Errorf("execb: adoption refused: step %d is %q in v%d but %q in v%d (reordered adoption is unsafe; workflow stays HELD)",
+				i, oldB.sites[i].Name, fromVer, newB.sites[i].Name, toVer)
+		}
+	}
 	if fromVer == toVer {
 		return fmt.Errorf("execb: adoption from v%d to v%d is a no-op (use operator redrive to unhold)", fromVer, toVer)
 	}

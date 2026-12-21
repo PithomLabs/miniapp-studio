@@ -1,0 +1,17 @@
+# PH3-08 grounding, refined (v1 remains; this supersedes only the ambiguous .Budget = check)
+# v1's match ./server/projectstate.go:84 is ProjectStateData.Budget (a response field), not fx.Driver.Budget.
+# Command: grep for any production assignment of fx.Driver.Budget
+# UTC: 2026-12-21T03:34:43Z  HEAD: 87aa301ff2df49338a4fdb3648992487bd4919f5  Worktree: dirty (implementation in progress)
+
+$ grep -rn "Driver.Budget\|driver.Budget\|\.Budget = func" --include=*.go . | grep -v _test.go
+(empty: no production host binds the fx per-attempt budget handle in this tree)
+
+$ grep -rn "RequireEnvelope(" --include=*.go . | grep -v _test.go | grep -v "func RequireEnvelope"
+(empty: RequireEnvelope has no production caller)
+
+$ grep -rn "max_execution_seconds" --include=*.go .
+(empty: the declared execution limit is never read)
+
+# Adapter consumption sites in the MCP boundary (only via the one wrapper):
+$ grep -rn "budgetGate.Consume" mcp --include=*.go
+mcp/framework.go:235:	if err := a.budgetGate.Consume(ctx, a.princ.Tenant, budgetDimsFor(kind)...); err != nil {

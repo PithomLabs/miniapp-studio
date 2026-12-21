@@ -70,6 +70,17 @@ type CommandOp[I, O any] struct {
 	Ref     sdk.SyncOperationRef[I]
 	Spec    sdk.Spec[I]
 	Handler CommandHandler[I, O]
+	// ApprovalBinding names the durable approval record and the exact
+	// business revision it must authorize. Required when the Executor has
+	// an ApprovalPolicy: the executor fails closed rather than executing an
+	// unapproved consequential write.
+	ApprovalBinding func(I) ApprovalBinding
+}
+
+// ApprovalBinding is the caller-declared approval identity for one command.
+type ApprovalBinding struct {
+	ID       string
+	Revision uint64
 }
 
 // Tenant identity rides t1/identity (K1-anchored ambient identity),
@@ -110,18 +121,25 @@ type Config struct {
 	App     *sdk.App
 	River   *river.Client[pgx.Tx]
 	Deliver func(tx pgx.Tx, tenant, principal string) sdk.DeliverHook
+	// Approval is an optional Class A approval policy. When set, every new
+	// Command must present an approval reference and the policy must
+	// validate + consume it inside the command transaction. Nil keeps the
+	// previous behavior (no Class A approval); consequential operations
+	// must then be modeled as Class D Flows.
+	Approval ApprovalPolicy
 }
 
 // Executor runs Class A operations. Fail-closed construction:
 // any missing piece refuses to boot (no half executor).
 type Executor struct {
-	pool    *pgxpool.Pool
-	pol     policy.Profile
-	auth    authz.Policy
-	ops     map[string]sdk.Registration
-	river   *river.Client[pgx.Tx]
-	deliver func(tx pgx.Tx, tenant, principal string) sdk.DeliverHook
-	callees map[string]calleeSpec
+	pool     *pgxpool.Pool
+	pol      policy.Profile
+	auth     authz.Policy
+	ops      map[string]sdk.Registration
+	river    *river.Client[pgx.Tx]
+	deliver  func(tx pgx.Tx, tenant, principal string) sdk.DeliverHook
+	callees  map[string]calleeSpec
+	approval ApprovalPolicy
 }
 
 // New validates config + policy and fails closed. R12: no valid
@@ -143,7 +161,7 @@ func New(cfg Config) (*Executor, error) {
 	for _, r := range cfg.App.Operations() {
 		ops[r.Name] = r
 	}
-	return &Executor{pool: cfg.Pool, pol: cfg.Pol, auth: cfg.Auth, ops: ops, river: cfg.River, deliver: cfg.Deliver}, nil
+	return &Executor{pool: cfg.Pool, pol: cfg.Pol, auth: cfg.Auth, ops: ops, river: cfg.River, deliver: cfg.Deliver, approval: cfg.Approval}, nil
 }
 
 // Query invokes a registered Query: RO transaction, no dedup
@@ -298,6 +316,31 @@ WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`,
 		// New key: execute.
 	default:
 		return zero, timeoutOr(ctx, err)
+	}
+	// Class A approval (optional policy): validate AND consume the durable
+	// approval inside this transaction, after the identity lock and dedup
+	// read, before the handler. A denial aborts with no consumption and no
+	// business write (the deferred rollback covers both).
+	if e.approval != nil {
+		if op.ApprovalBinding == nil {
+			return zero, fmt.Errorf("%w: approval binding required for %s", ErrDenied, op.Ref.Name())
+		}
+		binding := op.ApprovalBinding(in)
+		if binding.ID == "" {
+			return zero, fmt.Errorf("%w: approval reference required for %s", ErrDenied, op.Ref.Name())
+		}
+		// Revalidate the grant immediately before the business write: the
+		// earlier check is outside this transaction.
+		if err := authz.Check(ctx, e.auth, permission(principal, op.Ref.Name(), op.Spec.Permission)); err != nil {
+			return zero, mapAuthz(err)
+		}
+		if err := e.approval.Authorize(ctx, tx, ApprovalRequest{
+			Tenant: tenant, Principal: principal, Operation: op.Ref.Name(),
+			LogicalKey: key, InputFingerprint: fp, ApprovalRef: binding.ID,
+			Permission: op.Spec.Permission, Revision: binding.Revision,
+		}); err != nil {
+			return zero, fmt.Errorf("%w: approval: %v", ErrDenied, err)
+		}
 	}
 	w := sdk.NewWriter(ctx, pgxadapt.New(tx), now)
 	sdk.BindExecution(w, e.StartHook(tenant, principal, op.Ref.Name(), key))

@@ -18,6 +18,13 @@ import (
 // on major mismatch.
 const FrameworkContractVersion = "mcp-framework/1"
 
+// SupportedClasses is the ONE advertised API v3 class set (A–D).
+// framework_get and project_state both consume it; a test pins it, so
+// the two surfaces cannot drift into separate literals.
+func SupportedClasses() []string {
+	return []string{"A", "B", "C", "D"}
+}
+
 // Frozen framework tool names (17 — the registry test asserts
 // exactly this set, no more, no fewer).
 const (

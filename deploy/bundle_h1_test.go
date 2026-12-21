@@ -13,6 +13,12 @@ import (
 // goWorkspaceH1 extends the golden workspace with a validated Go
 // snapshot: manifest, module, sources, and a recorded validation.
 func goWorkspaceH1(t *testing.T, files map[string]string) string {
+	return goWorkspaceH1With(t, files, true)
+}
+
+// goWorkspaceH1With controls whether the Class A runtime policy profile is
+// part of the validated workspace (the negative case needs it absent).
+func goWorkspaceH1With(t *testing.T, files map[string]string, withProfile bool) string {
 	t.Helper()
 	t.Setenv("GOPROXY", "off")
 	t.Setenv("GOTOOLCHAIN", "local")
@@ -24,7 +30,19 @@ func goWorkspaceH1(t *testing.T, files map[string]string) string {
 	if _, ok := files["go.mod"]; !ok {
 		files["go.mod"] = "module fixture.local/h1bundle\n\ngo 1.24\n"
 	}
+	if withProfile {
+		if _, ok := files["sdk/policy/profile.json"]; !ok {
+			profile, err := os.ReadFile("../sdk/policy/profile.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			files["sdk/policy/profile.json"] = string(profile)
+		}
+	}
 	for name, body := range files {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -160,5 +178,33 @@ func TestLiveDeployBindingGo(t *testing.T) {
 	if _, err := liveDeployBinding(dir, s, "sprite", "bundle1"); err == nil ||
 		!strings.Contains(err.Error(), "changed since validate") {
 		t.Fatalf("drift err = %v", err)
+	}
+}
+
+// TestLiveDeployBindingRequiresClassAProfile is the N03 negative: deploy
+// admission must refuse a Class A workspace with no effective profile.
+func TestLiveDeployBindingRequiresClassAProfile(t *testing.T) {
+	dir := goWorkspaceH1With(t, map[string]string{
+		"main.go": "package main\n\nfunc main() {}\n",
+	}, false)
+	s := admitWorkspace(t, dir)
+	_, err := liveDeployBinding(dir, s, "sprite", "bundle1")
+	if err == nil || !strings.Contains(err.Error(), "runtime policy profile") {
+		t.Fatalf("Class A deploy without a profile: err = %v", err)
+	}
+}
+
+// TestLiveDeployBindingValidatesProfile is the F06 pass-through proof: a
+// resolved but INVALID profile must be consumed by CheckEx (not merely a
+// missing-profile refusal).
+func TestLiveDeployBindingValidatesProfile(t *testing.T) {
+	dir := goWorkspaceH1With(t, map[string]string{
+		"main.go":                 "package main\n\nfunc main() {}\n",
+		"sdk/policy/profile.json": "{}",
+	}, false)
+	s := admitWorkspace(t, dir)
+	_, err := liveDeployBinding(dir, s, "sprite", "bundle1")
+	if err == nil || !strings.Contains(err.Error(), "runtime policy") {
+		t.Fatalf("invalid profile not enforced on deploy: %v", err)
 	}
 }
