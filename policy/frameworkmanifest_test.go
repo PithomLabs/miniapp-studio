@@ -290,3 +290,19 @@ func TestFrameworkCompositionStringsNestingAndUnsupported(t *testing.T) {
 		t.Fatalf("flow-style complete composition rejected: %v", errs)
 	}
 }
+
+// TestFrameworkManifestV023Frozen: the Owner-approved v0.2.3 artifact is a
+// frozen release contract (the historical v0.2.0 candidate stays valid).
+func TestFrameworkManifestV023Frozen(t *testing.T) {
+	root := exRepoRoot(t)
+	m, err := LoadFrameworkManifest(filepath.Join(root, "framework-contract", "v0.2.3.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Kind != "release-contract" || m.Release != "v0.2.3" {
+		t.Fatalf("kind/release = %q/%q, want release-contract/v0.2.3", m.Kind, m.Release)
+	}
+	if errs := ValidateFrameworkManifest(m, root); len(errs) != 0 {
+		t.Fatalf("frozen manifest invalid:\n%s", strings.Join(errs, "\n"))
+	}
+}
