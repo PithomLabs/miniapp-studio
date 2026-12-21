@@ -1,1 +1,1 @@
-/home/chaschel/Documents/go/worktrees/studio-agent-ready-planning/plans/evidence/test-overhaul/localgate-20261221T161600Z-p1916807/proof.json
+/home/chaschel/Documents/go/worktrees/studio-agent-ready-planning/plans/evidence/test-overhaul/localgate-20261221T163652Z-p1953799/proof.json
