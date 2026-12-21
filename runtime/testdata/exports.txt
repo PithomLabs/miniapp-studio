@@ -1254,7 +1254,7 @@ type Driver struct {
 	// Budget, when non-nil, is charged once per provider attempt
 	// BEFORE authorization and the provider call (PH3-07 per-attempt
 	// half). The host supplies a closure over the tenant's existing
-	// budget authority (orch_budgets); fx owns no budget state and is
+	// budget authority (studio.broker_budgets); fx owns no budget state and is
 	// not a second ledger. ErrBudgetExhausted is a terminal refusal;
 	// any other error is an infrastructure hold.
 	Budget func(ctx context.Context, tenant string) error
