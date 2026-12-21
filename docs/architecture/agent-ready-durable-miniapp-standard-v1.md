@@ -19,8 +19,9 @@ successor), **DEFERRED** (Owner decision or scope).
 Every Miniapp business operation is an API v3 Query/Command/Job/Batch/Flow.
 Enforced by `sdk/` types, `admit/` admission and the `runtime/` executors
 (`execa`, `execb`, `ingress`). There is no separate agent implementation.
-**ENFORCED.** Agent exposure rules are partly deferred (RG-1: no role
-declaration exists).
+**ENFORCED.** Workflow role/target declarations are enforced
+(`admit/roletarget.go`); RG-1's package-level role declaration for
+exposed business code remains deferred.
 
 ## ARD-2 · Descriptive capability contract
 
@@ -28,8 +29,9 @@ declaration exists).
 `contract verify`/`check` validate its digest and freshness. The contract
 carries no authorization authority and no runtime path reads it for a
 decision (`admit.AgentContract`, `cmd/studio/contract.go`).
-**ENFORCED** as descriptive; the MCP tool section was retired with the MCP
-adapter.
+**ENFORCED** as descriptive: no runtime or authorization path reads it
+(reference-verified; no structural test yet). The MCP tool section was
+retired with the MCP adapter.
 
 ## ARD-3 · Trusted identity
 

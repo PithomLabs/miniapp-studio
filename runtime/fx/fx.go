@@ -420,7 +420,7 @@ func (d *Driver) reconcileOnce[Req, Resp any](ctx context.Context, conn *Conn, c
 	// is invoked — no unauthenticated reconcile traffic.
 	// Non-credentialed and unmintered (legacy) paths are
 	// unchanged. Spend is NOT recorded for reconcile reads
-	// (RecordSpend lives only on the applied-send path).
+	// (settlement lives only on the applied-send path).
 	if d.Minter != nil && call.Cap != nil {
 		if b, bound := d.credentialBinding(call.Cap.Ref().ID); bound && b.Kind == BindingCredentialed {
 			capID := call.Cap.Ref().ID

@@ -176,9 +176,9 @@ is never consulted for authorization. [dir] adds a Miniapp's derived v3
 operations and provider capabilities; --skills adds installed catalog metadata.`
 
 // runContractEmitTo emits the agent-ready capability contract. It
-// composes existing authorities only: the frozen MCP tool registry,
-// the Miniapp's AST-derived v3 contract, capability declaration
-// literals, the skills catalog and the validator catalogue.
+// composes existing authorities only: the Miniapp's AST-derived v3
+// contract, capability declaration literals, the installed skills
+// catalog and the validator catalogue.
 func runContractEmitTo(args []string, out io.Writer) error {
 	format := "text"
 	outPath, skillsDir, dir := "", "skills/catalog", ""

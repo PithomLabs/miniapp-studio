@@ -240,7 +240,7 @@ tasks:
       - '{{.STUDIO}} dev test {{if .PKGS}}--pkgs {{.PKGS}}{{end}} {{.CLI_ARGS}}'
 
   conformance:agent:
-    desc: "Agent-ready conformance (hermetic): admission/contract determinism, MCP authority matrix, receipt allowlist."
+    desc: "Agent-ready conformance (hermetic): admission/contract determinism and receipt allowlist."
     cmds:
       - task: admit:check
       - go test ./receipts/ ./admit/ -count=1

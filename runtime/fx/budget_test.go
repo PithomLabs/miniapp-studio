@@ -249,10 +249,18 @@ WHERE tenant_id = 'ten1' AND scope = 'fx.res'`).Scan(&spent, &reserved); err != 
 	close(start)
 	won, lost := 0, 0
 	for i := 0; i < 2; i++ {
-		if err := <-errs; err == nil {
+		err := <-errs
+		if err == nil {
 			won++
-		} else {
-			lost++
+			continue
+		}
+		lost++
+		// The loser must converge through the savepoint path and report the
+		// identity conflict; an aborted-transaction error (25P02) means the
+		// convergence read never ran.
+		if strings.Contains(err.Error(), "25P02") || strings.Contains(err.Error(), "aborted") ||
+			(!strings.Contains(err.Error(), "concurrently") && !strings.Contains(err.Error(), "bound to scope")) {
+			t.Fatalf("loser error = %v, want a deliberate identity refusal (not an aborted tx)", err)
 		}
 	}
 	if won != 1 || lost != 1 {

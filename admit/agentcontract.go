@@ -2,7 +2,7 @@ package admit
 
 // Agent-ready capability contract (ARD-2): a DESCRIPTIVE projection
 // of declarations that already exist elsewhere (API v3 registrations,
-// MCP framework tools, provider capabilities, skills, validators).
+// provider capabilities, skills, validators).
 //
 // This file deliberately imports no other Studio package: callers
 // (cmd/studio) extract descriptors from each authority and hand them

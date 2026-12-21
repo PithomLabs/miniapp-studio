@@ -1,6 +1,6 @@
 # Phase 5 Evidence Index and Residual Register
 
-- Branch: `integration/agent-ready-phase5` (pushed to `origin`)
+- Branch: `integration/agent-ready-phase5` (remote tip pushed: `290bdcf`; later commits are local pending owner push authorization)
 - Baseline: `origin/main` `aa4ff613`
 - Checkpoint (immutable): `backup/agent-ready-durable-miniapps` `1e7a8032`
 - Commits: `3d8ff40` integration, `a5df124` review remediation, `f2f1d27` re-pin,
@@ -12,8 +12,8 @@
 
 | Artifact | Location |
 |---|---|
-| Hermetic release gate (17 gates) | `plans/evidence/agent-ready-durable-miniapps/gates-20261221T134504Z.log` (final, all 17 gates green) |
-| Runtime module, Docker PG18, -race | `ph5-integration-runtime-db-v3.log` |
+| Hermetic release gate (15 gates) | final: `plans/evidence/agent-ready-durable-miniapps/gates-20261221T141611Z.log` (fmt, vet, build, unit-root, race-kernel, race-t1, runtime-unit, receipts, policy, scripts, admit, admit-check, catalogue-lock, frozen-diff, deploy) |
+| Runtime module, Docker PG18, -race | `ph5-integration-runtime-db-v4.log` (final tree; supersedes v3) |
 | Root database lane, Docker PG18 | `localgate-20261221T122609Z-p1678941` (282 pass / 0 fail / 3 owner-only skips) |
 | Consolidated Phase 5 review | subagent report recorded in `todo.md` §17 |
 | Focused remediation verification | subagent report recorded in `todo.md` §17 |
@@ -38,11 +38,11 @@
 | R-3 | Kernel audit has no hash chain | Medium | Coordinated multi-row rewrite is undetectable; unilateral tampering IS detected. | Frozen-layer decision |
 | R-4 | Class A approval not host-activated | Medium | Implemented and tested; no in-repo host enables it. | Deployment decision |
 | R-5 | Broker integration deferred (R-6) | Medium | Recorded in `broker-deferral.md`. | Existing decision |
-| R-6 | RG-1 role-scoped admission deferred | Medium | No role declaration exists. | Existing decision |
+| R-6 | RG-1 package-level role admission deferred | Medium | Workflow role/target declarations DO exist and are matrix-enforced (`admit/roletarget.go`); the remaining gap is a package-level Role 2a/2b declaration for agent-exposed business code. | Re-grounded; existing decision |
 | R-7 | Grant expiry is decision-layer only | Low | `fx` has no expiry column; revocation is enforced. | Recorded |
 | R-8 | Effect correlation is namespace-only without the deployed source | Low | Effect ids are one-way hashes; the record labels it. | Recorded |
 | R-9 | Unmetered provider cost unobservable | Low | Same limit as main; unmetered sends settle at 0. | Recorded |
-| R-10 | AM-34 fan-out/recursion runtime refusal deferred | Medium | Storage exhaustion proven; no production consumer. | PH4-07 conformance |
+| R-10 | AM-34 fan-out/recursion runtime refusal deferred | Medium | The `orch_budgets` envelope was retired with the control plane; no runtime envelope exists on the integrated tree, so the refusal is not enforced. | Scope decision |
 | R-11 | AM-45 reordered-signal test open | Low | Feasible at execb level without touching `t1/`. | Follow-up |
 | R-12 | AM-57 Taskfile-first evidence partial | Low | Lanes exist and run; dry-run covers discovery. | Follow-up |
 | R-13 | P4-11 operator audit best-effort for River cancel/redrive | Low | Loud stderr; job state is the mutation record; kernel/T1 audit is atomic. | Accepted residual |

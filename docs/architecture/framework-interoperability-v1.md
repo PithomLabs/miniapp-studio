@@ -9,7 +9,7 @@ v3**, not MCP tool generation.
 | Surface | Where | What an external agent gets |
 |---|---|---|
 | Authoring boundary | `sdk/` | API v3 Query/Command/Job/Batch/Flow types, capability declarations, policy profile |
-| Machine-readable contract | `studio contract emit --format json` | Canonical capability document: Miniapp operations, provider capabilities, validators, digest |
+| Machine-readable contract | `studio contract emit --format json` | Canonical capability document: Miniapp operations, provider capabilities, skills (default `--skills skills/catalog`), validators. The digest prints on stderr and is written as a `.sha256` sidecar with `--out`; it is not a field inside the JSON |
 | Contract verification | `studio contract verify <file> [--digest D] [--against DIR]` | Digest and freshness checks; a stale or tampered artifact is refused |
 | Contract check | `studio contract check <dir> [--manifest ...]` | Declared vs derived comparison |
 | Connection metadata | `connector/` descriptors | What a capability needs, never a credential |

@@ -361,8 +361,26 @@ Final gate state after remediation (commit `9b44b90`, clean tree):
 
 | Gate | Result |
 |---|---|
-| `task release:gates:hermetic` | ALL GREEN (17 gates incl. runtime-unit and receipts), log `plans/evidence/agent-ready-durable-miniapps/gates-20261221T123026Z.log` |
+| `task release:gates:hermetic` | ALL GREEN (15 gates incl. runtime-unit and receipts), final log `plans/evidence/agent-ready-durable-miniapps/gates-20261221T134504Z.log` |
 | `task runtime:test:db` (Docker PG18, -race) | PASS, log `plans/evidence/agent-ready-durable-miniapps/ph5-integration-runtime-db-v3.log` |
 | `task release:gates:db` (root PG18) | PASS 282/0/3 owner-only skips, proof `plans/evidence/agent-ready-durable-miniapps/localgate-20261221T122609Z-p1678941` |
 
 The original review verdict (NEEDS-REWORK) remains recorded; a focused verifier confirmed the remediations were accepted except the explicitly documented residuals.
+
+### Final Phase 5 review (AR5)
+
+Verdict **NEEDS-REWORK** recorded as issued; final gate after remediation: `plans/evidence/agent-ready-durable-miniapps/gates-20261221T141611Z.log` (all 15 gates green).
+
+| ID | Sev | Finding | Disposition |
+|---|---|---|---|
+| AR5-01 | Medium | No PG18 proof for the post-review DB fixes | FIXED: full runtime PG18 lane PASS on the final tree (`ph5-integration-runtime-db-v4.log`) |
+| AR5-02 | Medium | Savepoint regression could pass with an aborted-tx error | FIXED: the loser must report a deliberate identity refusal; 25P02/aborted fails the test |
+| AR5-03 | Medium | "Pushed to origin" overstated the final tip | CORRECTED: pushed tip is `290bdcf`; later commits are local pending Owner push authorization |
+| AR5-04 | Low | Gate count said 17 | CORRECTED: 15 gates (named in the index) |
+| AR5-05 | Low | Dirty-worktree wording vs proof field | CORRECTED: proof dirty flag reflects non-source churn; source fingerprint matched the clean tree |
+| AR5-06 | Low | RG-1 premise stale | RE-GROUNDED: workflow role/target declarations exist and are enforced; package-level role admission remains deferred |
+| AR5-07 | Low | R-10 cited a test removed in integration | CORRECTED: envelope retired with the control plane; no runtime envelope exists |
+| AR5-08 | Low | Conformance lane description mentioned an MCP matrix | CORRECTED |
+| AR5-09 | Low | ARD-2 claimed a structural test that does not exist | CORRECTED: reference-verified, no structural test yet |
+| AR5-10 | Low | Interop doc said the contract carries the digest | CORRECTED: digest on stderr / `.sha256` sidecar; `--skills` is the default |
+| AR5-11 | Info | Stale MCP/RecordSpend comments | CORRECTED |
