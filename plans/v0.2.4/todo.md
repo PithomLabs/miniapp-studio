@@ -22,7 +22,7 @@ Verdict: NOT STARTED
 - [x] [agent] P1-04 Broker minter wiring through fx credential path (fx.BindBrokerCredentials; commit 83ad19c)
 - [x] [agent] P1-05 Authenticated actor authority kind (RequestAs + AuthorityAuthenticated; commit 8c6248c; PG18 grants lane 22/0/0)
 - [x] [agent] P1-06 Grant-expiry discriminating test (PH4-D3 preserved unless bypass proven) — no automatic bypass found; PH4-D3 preserved; residual R-24-07 recorded (`plans/v0.2.4/grant-expiry-assessment.md`; PG18 grants lane 22 pass/0 fail/0 skip)
-- [ ] [agent] P1-07 Conformance suite + task lanes + pinned counts
+- [x] [agent] P1-07 Conformance suite + task lanes + pinned counts (8 new Taskfile lanes: dev:sprite:lifecycle, budget:activation, classa:approval, broker:integration, attribution:check, grant:revalidate, agentchannel:test, role2a:loop; export golden updated; runtime DB suite green)
 
 ## Phase 2 — Role 2a and Sprite lifecycle
 Verdict: NOT STARTED

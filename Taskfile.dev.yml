@@ -171,6 +171,41 @@ tasks:
     cmds:
       - go test ./fly/ -run 'TestCheckpoint|TestRestore|TestFork' -count=1 -v
 
+  budget:activation:
+    desc: Governed host cannot forget the fx budget gate (R-1; hermetic)
+    cmds:
+      - go -C runtime test ./execb/ -run 'TestGovernedHostCannotForgetBudgets|TestBindBudgetsArmsGate' -count=1 -v
+
+  classa:approval:
+    desc: Governed Class A executor requires a durable approval policy (R-4)
+    cmds:
+      - go -C runtime test ./execa/ -run 'TestGovernedRequiresApprovalPolicy|TestCommandApprovalEndToEnd' -count=1 -v
+
+  broker:integration:
+    desc: Broker-backed credential composition and budget gate (R-5)
+    cmds:
+      - go -C runtime test ./fx/ -run 'TestBindBrokerCredentialsRefusesMissingAuthority|TestBudgetBrokerComposed' -count=1 -v
+
+  attribution:check:
+    desc: Authenticated vs asserted actor authority (grants)
+    cmds:
+      - go test ./grants/ -run 'TestGrantRequestAsValidationDBFree|TestGrantAuthenticatedActorDB|TestGrantVerifierTenantDB' -count=1 -v
+
+  grant:revalidate:
+    desc: Grant expiry remains decision-layer unless a bypass is proven (P1-06)
+    cmds:
+      - go test ./grants/ -run 'TestGrantExpiryDB' -count=1 -v
+
+  agentchannel:test:
+    desc: Role 2a turn transport contract (P2-01/02)
+    cmds:
+      - go -C runtime test ./agentchannel/ -count=1 -v
+
+  role2a:loop:
+    desc: Reference Role 2a three-turn loop (P2-03; hermetic)
+    cmds:
+      - go -C runtime test ./agentchannel/ -run 'TestResolverIgnoresBodyAndLoop' -count=1 -v
+
   fingerprint:
     desc: Print the machine-readable environment record (JSON, no credentials)
     preconditions:
