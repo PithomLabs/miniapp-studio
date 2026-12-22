@@ -170,6 +170,10 @@ type LifecycleReceipt struct {
 	AuthRef    string
 	Provider   string
 	Latency    time.Duration
+	// Source and Checkpoint are set by fork/checkpoint transitions
+	// (GG-24-1); empty for the power/session transitions.
+	Source     string
+	Checkpoint string
 }
 
 // ReceiptRecorder sinks completed-transition receipts.
@@ -319,7 +323,23 @@ func (l *Lifecycle) do(ctx context.Context, tr Transition, sprite, key string, d
 	return l.doLocked(ctx, tr, sprite, key, d, from, to, effect)
 }
 
+// doExtra is do with a checkpoint-returning effect (GG-24-1).
+func (l *Lifecycle) doExtra(ctx context.Context, tr Transition, sprite, key string, d *AuthDecision, from, to LifecycleState, effect func(context.Context) (string, error)) (LifecycleReceipt, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.doLockedExtra(ctx, tr, sprite, key, d, from, to, effect)
+}
+
 func (l *Lifecycle) doLocked(ctx context.Context, tr Transition, sprite, key string, d *AuthDecision, from, to LifecycleState, effect func(context.Context) error) (LifecycleReceipt, error) {
+	return l.doLockedExtra(ctx, tr, sprite, key, d, from, to, func(ctx context.Context) (string, error) {
+		return "", effect(ctx)
+	})
+}
+
+// doLockedExtra is doLocked with an effect that also returns a checkpoint
+// identifier (GG-24-1). The identifier is recorded on the receipt (and thus
+// on replay) only when the effect succeeded.
+func (l *Lifecycle) doLockedExtra(ctx context.Context, tr Transition, sprite, key string, d *AuthDecision, from, to LifecycleState, effect func(context.Context) (string, error)) (LifecycleReceipt, error) {
 	if key == "" {
 		return LifecycleReceipt{}, &RefusalError{Reason: ReasonKeyMissing,
 			Detail: "every lifecycle transition needs a per-intention idempotency key"}
@@ -354,13 +374,15 @@ func (l *Lifecycle) doLocked(ctx context.Context, tr Transition, sprite, key str
 			Detail: fmt.Sprintf("%s needs %s, %q is %s", tr, from, sprite, cur)}
 	}
 	start := l.clock.Now()
-	if err := effect(ctx); err != nil {
+	checkpoint, err := effect(ctx)
+	if err != nil {
 		return LifecycleReceipt{}, fmt.Errorf("fly: lifecycle %s %q: %w", tr, sprite, err)
 	}
 	r := LifecycleReceipt{
 		Key: key, Transition: tr, Sprite: sprite, From: from, To: to,
 		At: now, Approver: d.Approver, AuthRef: d.Reference,
 		Provider: l.provider.Name(), Latency: l.clock.Now().Sub(start),
+		Checkpoint: checkpoint,
 	}
 	l.states[sprite] = to
 	l.replayed[key] = r

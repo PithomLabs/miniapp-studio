@@ -1,0 +1,178 @@
+package fly
+
+// GG-24-1 (v0.2.4): checkpoint/restore/fork capabilities on the existing
+// Sprite lifecycle controller. The lifecycle state machine, per-transition
+// authorization, idempotent replay and receipts stay unchanged; these are
+// new gated transitions behind OPTIONAL provider capabilities.
+//
+// Fail-closed rules:
+//   - A provider that cannot checkpoint/fork refuses with
+//     *UnsupportedError; it never silently succeeds.
+//   - Restore and fork require the provider to attest post-effect
+//     isolation (credentials, labels, networking, inherited permissions)
+//     BEFORE the effect runs. A provider that cannot attest is refused
+//     up front, so a restore is never performed on an unverifiable basis.
+//   - If the attestation fails after the effect, the controller does not
+//     advance its state or record a success receipt; the caller must
+//     reconcile or destroy the sprite.
+
+import (
+	"context"
+	"fmt"
+)
+
+// Checkpoint/restore/fork transitions.
+const (
+	TransitionCheckpoint Transition = "checkpoint"
+	TransitionRestore    Transition = "restore"
+	TransitionFork       Transition = "fork"
+)
+
+// ReasonIsolationUnverified names a failed post-restore/fork isolation
+// attestation.
+const ReasonIsolationUnverified = "isolation-unverified"
+
+// CheckpointProvider is the optional checkpoint capability. A checkpoint
+// captures the sprite filesystem; restore replaces it. Neither changes the
+// power/session position.
+type CheckpointProvider interface {
+	CreateCheckpoint(ctx context.Context, sprite, comment string) (string, error)
+	RestoreCheckpoint(ctx context.Context, sprite, checkpointID string) error
+}
+
+// ForkProvider is the optional fork capability: a NEW sprite is created from
+// an existing checkpoint of the source. The source is never modified.
+type ForkProvider interface {
+	ForkSprite(ctx context.Context, source, checkpointID, target string) error
+}
+
+// IsolationVerifier attests that a restored or forked sprite carries no
+// inherited credentials, stale labels, permissive network policy or
+// inherited permissions beyond its declared spec. Implementations must fail
+// closed on anything they cannot establish.
+type IsolationVerifier interface {
+	VerifyIsolation(ctx context.Context, sprite string) error
+}
+
+// Checkpoint captures one awake sprite's filesystem. The idempotency key is
+// per intention; replay returns the recorded receipt.
+func (l *Lifecycle) Checkpoint(ctx context.Context, sprite, key string, d *AuthDecision, comment string) (LifecycleReceipt, error) {
+	if _, ok := l.provider.(CheckpointProvider); !ok {
+		return LifecycleReceipt{}, &UnsupportedError{Op: string(TransitionCheckpoint), Detail: "provider has no checkpoint mechanism"}
+	}
+	return l.doExtra(ctx, TransitionCheckpoint, sprite, key, d, StateAwake, StateAwake,
+		func(ctx context.Context) (string, error) {
+			return l.provider.(CheckpointProvider).CreateCheckpoint(ctx, sprite, comment)
+		})
+}
+
+// Restore replaces one awake sprite's filesystem from a checkpoint. The
+// provider must be able to attest post-restore isolation; otherwise the
+// transition is refused before any effect.
+func (l *Lifecycle) Restore(ctx context.Context, sprite, key string, d *AuthDecision, checkpointID string) (LifecycleReceipt, error) {
+	if checkpointID == "" {
+		return LifecycleReceipt{}, &RefusalError{Reason: ReasonKeyMissing, Detail: "restore needs a checkpoint id"}
+	}
+	if _, ok := l.provider.(CheckpointProvider); !ok {
+		return LifecycleReceipt{}, &UnsupportedError{Op: string(TransitionRestore), Detail: "provider has no checkpoint mechanism"}
+	}
+	iv, ok := l.provider.(IsolationVerifier)
+	if !ok {
+		return LifecycleReceipt{}, &UnsupportedError{Op: string(TransitionRestore), Detail: "provider cannot attest post-restore isolation"}
+	}
+	var restored bool
+	r, err := l.doExtra(ctx, TransitionRestore, sprite, key, d, StateAwake, StateAwake,
+		func(ctx context.Context) (string, error) {
+			if err := l.provider.(CheckpointProvider).RestoreCheckpoint(ctx, sprite, checkpointID); err != nil {
+				return "", err
+			}
+			restored = true
+			if err := iv.VerifyIsolation(ctx, sprite); err != nil {
+				return "", &RefusalError{Reason: ReasonIsolationUnverified,
+					Detail: fmt.Sprintf("post-restore isolation attestation failed: %v", err)}
+			}
+			return checkpointID, nil
+		})
+	if err != nil {
+		if restored {
+			// The effect happened but could not be attested: never report
+			// success, and force the caller through reconcile.
+			return LifecycleReceipt{}, fmt.Errorf("%w (restore performed; reconcile or destroy %q)", err, sprite)
+		}
+		return LifecycleReceipt{}, err
+	}
+	return r, nil
+}
+
+// Fork creates target from source's checkpoint. The authorization decision
+// scopes the TARGET (the new resource); the source is read-only. The target
+// must be absent and the provider must attest the fork's isolation before
+// the effect.
+func (l *Lifecycle) Fork(ctx context.Context, source, target, key string, d *AuthDecision, checkpointID string) (LifecycleReceipt, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if key == "" {
+		return LifecycleReceipt{}, &RefusalError{Reason: ReasonKeyMissing,
+			Detail: "every lifecycle transition needs a per-intention idempotency key"}
+	}
+	if source == "" || target == "" || source == target {
+		return LifecycleReceipt{}, &RefusalError{Reason: ReasonSpriteMissing,
+			Detail: "fork needs distinct source and target sprites"}
+	}
+	if checkpointID == "" {
+		return LifecycleReceipt{}, &RefusalError{Reason: ReasonKeyMissing, Detail: "fork needs a checkpoint id"}
+	}
+	now := l.clock.Now().UTC()
+	if err := l.auth.Authorize(ctx, AuthRequest{Transition: TransitionFork, Sprite: target, Decision: d, Now: now}); err != nil {
+		if _, ok := err.(*RefusalError); ok {
+			return LifecycleReceipt{}, err
+		}
+		return LifecycleReceipt{}, &RefusalError{Reason: ReasonAuthMissing,
+			Detail: fmt.Sprintf("authorization gate malfunction: %v", err)}
+	}
+	if prev, ok := l.replayed[key]; ok {
+		if prev.Transition != TransitionFork || prev.Sprite != target {
+			return LifecycleReceipt{}, &RefusalError{Reason: ReasonReplayConflict,
+				Detail: fmt.Sprintf("key already used for %s on %q; mint a fresh key per intention", prev.Transition, prev.Sprite)}
+		}
+		if l.stateLocked(target) != prev.To {
+			return LifecycleReceipt{}, &RefusalError{Reason: ReasonReplayStale,
+				Detail: fmt.Sprintf("key recorded fork to %s but %q is now %s; mint a fresh key", prev.To, target, l.stateLocked(target))}
+		}
+		return prev, nil
+	}
+	if l.stateLocked(source) == StateAbsent {
+		return LifecycleReceipt{}, &RefusalError{Reason: ReasonIllegalTransition,
+			Detail: fmt.Sprintf("fork source %q is absent", source)}
+	}
+	if l.stateLocked(target) != StateAbsent {
+		return LifecycleReceipt{}, &RefusalError{Reason: ReasonIllegalTransition,
+			Detail: fmt.Sprintf("fork target %q already exists", target)}
+	}
+	fp, ok := l.provider.(ForkProvider)
+	if !ok {
+		return LifecycleReceipt{}, &UnsupportedError{Op: string(TransitionFork), Detail: "provider has no fork mechanism"}
+	}
+	iv, ok := l.provider.(IsolationVerifier)
+	if !ok {
+		return LifecycleReceipt{}, &UnsupportedError{Op: string(TransitionFork), Detail: "provider cannot attest post-fork isolation"}
+	}
+	start := l.clock.Now()
+	if err := fp.ForkSprite(ctx, source, checkpointID, target); err != nil {
+		return LifecycleReceipt{}, fmt.Errorf("fly: lifecycle fork %q -> %q: %w", source, target, err)
+	}
+	if err := iv.VerifyIsolation(ctx, target); err != nil {
+		return LifecycleReceipt{}, &RefusalError{Reason: ReasonIsolationUnverified,
+			Detail: fmt.Sprintf("post-fork isolation attestation failed: %v (reconcile or destroy %q)", err, target)}
+	}
+	r := LifecycleReceipt{
+		Key: key, Transition: TransitionFork, Sprite: target, Source: source,
+		Checkpoint: checkpointID, From: StateAbsent, To: StateAwake, At: now,
+		Approver: d.Approver, AuthRef: d.Reference, Provider: l.provider.Name(),
+		Latency: l.clock.Now().Sub(start),
+	}
+	l.states[target] = StateAwake
+	l.replayed[key] = r
+	l.rec.Record(r)
+	return r, nil
+}

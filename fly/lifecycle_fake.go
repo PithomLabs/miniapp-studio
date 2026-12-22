@@ -18,6 +18,8 @@ type FakeLifecycleProvider struct {
 	Calls    map[string]int
 	Opts     map[string]SpriteOptions
 	Policies map[string]NetworkPolicy
+	// Checkpoints records created checkpoint IDs per sprite (GG-24-1).
+	Checkpoints map[string][]string
 }
 
 type fakeLifecycleSprite struct {
@@ -27,7 +29,7 @@ type fakeLifecycleSprite struct {
 
 // NewFakeLifecycleProvider returns an empty fake.
 func NewFakeLifecycleProvider() *FakeLifecycleProvider {
-	return &FakeLifecycleProvider{Fail: map[string]error{}, Calls: map[string]int{}, Opts: map[string]SpriteOptions{}, Policies: map[string]NetworkPolicy{}}
+	return &FakeLifecycleProvider{Fail: map[string]error{}, Calls: map[string]int{}, Opts: map[string]SpriteOptions{}, Policies: map[string]NetworkPolicy{}, Checkpoints: map[string][]string{}}
 }
 
 // Name identifies the backend on receipts.
@@ -157,5 +159,84 @@ func (f *FakeLifecycleProvider) Detach(_ context.Context, name string) error {
 		return fmt.Errorf("fly: fake sprite %q not attached", name)
 	}
 	s.attached = false
+	return nil
+}
+
+// CreateCheckpoint records one checkpoint for an existing sprite.
+func (f *FakeLifecycleProvider) CreateCheckpoint(_ context.Context, name, _ string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Calls["CreateCheckpoint"]++
+	if err := f.fail("CreateCheckpoint"); err != nil {
+		return "", err
+	}
+	if _, ok := f.sprites()[name]; !ok {
+		return "", &NotFoundError{Resource: "sprite " + name}
+	}
+	id := fmt.Sprintf("chk_%s_%d", name, len(f.Checkpoints[name])+1)
+	f.Checkpoints[name] = append(f.Checkpoints[name], id)
+	return id, nil
+}
+
+// RestoreCheckpoint requires a recorded checkpoint of that sprite.
+func (f *FakeLifecycleProvider) RestoreCheckpoint(_ context.Context, name, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Calls["RestoreCheckpoint"]++
+	if err := f.fail("RestoreCheckpoint"); err != nil {
+		return err
+	}
+	if _, ok := f.sprites()[name]; !ok {
+		return &NotFoundError{Resource: "sprite " + name}
+	}
+	for _, cp := range f.Checkpoints[name] {
+		if cp == id {
+			return nil
+		}
+	}
+	return &NotFoundError{Resource: "checkpoint " + id}
+}
+
+// ForkSprite creates target from a recorded source checkpoint.
+func (f *FakeLifecycleProvider) ForkSprite(_ context.Context, source, checkpointID, target string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Calls["ForkSprite"]++
+	if err := f.fail("ForkSprite"); err != nil {
+		return err
+	}
+	if _, ok := f.sprites()[source]; !ok {
+		return &NotFoundError{Resource: "sprite " + source}
+	}
+	found := false
+	for _, cp := range f.Checkpoints[source] {
+		if cp == checkpointID {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return &NotFoundError{Resource: "checkpoint " + checkpointID}
+	}
+	if _, ok := f.sprites()[target]; ok {
+		return fmt.Errorf("fly: fake sprite %q already exists", target)
+	}
+	f.sprites()[target] = &fakeLifecycleSprite{awake: true}
+	return nil
+}
+
+// VerifyIsolation is the fake attestation: it fails on injected error and
+// otherwise attests an existing sprite. Real providers must do the actual
+// credential/label/network/permission checks.
+func (f *FakeLifecycleProvider) VerifyIsolation(_ context.Context, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Calls["VerifyIsolation"]++
+	if err := f.fail("VerifyIsolation"); err != nil {
+		return err
+	}
+	if _, ok := f.sprites()[name]; !ok {
+		return &NotFoundError{Resource: "sprite " + name}
+	}
 	return nil
 }

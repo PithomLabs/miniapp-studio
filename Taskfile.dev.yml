@@ -166,6 +166,11 @@ tasks:
     cmds:
       - 'STUDIO_SPRITES_TOKEN_FILE="$HOME/.config/miniapp-studio/sprites-token" {{.STUDIO}} dev sprite-smoke {{.CLI_ARGS}}' 
 
+  sprite:lifecycle:
+    desc: Sprite lifecycle checkpoint/restore/fork contract (GG-24-1; hermetic)
+    cmds:
+      - go test ./fly/ -run 'TestCheckpoint|TestRestore|TestFork' -count=1 -v
+
   fingerprint:
     desc: Print the machine-readable environment record (JSON, no credentials)
     preconditions:
