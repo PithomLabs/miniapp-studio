@@ -13,16 +13,18 @@ The intended value is verifiable applications: every Miniapp is
 admitted against canonical policy, executes through the durable
 runtime with reconciled outcomes, and produces evidence its owner
 can inspect — without surrendering control to an opaque agent or
-hosted product. v0.2.4 status: the agent-ready line is integrated and
-the framework contract is frozen at v0.2.4. v0.2.4 adds governed host/
+hosted product. v0.2.5 status: the agent-ready line is integrated and
+the framework contract is frozen at v0.2.5. v0.2.4 delivered governed host/
 executor/credential constructors, budget-reservation reconciliation,
 authenticated actor attribution, the Role 2a Sprite→Core turn
 transport, governed Sprite checkpoint/restore/fork, and a
 tamper-evident receipts chain with external signed checkpoints.
-Remaining production-activation items (deployed-host adoption of the
-governed constructors, RG-1 package-level role admission, kernel audit
-hash chaining, effect-grant projection expiry) are deferred and listed
-in [docs/release-v0.2.4.md](docs/release-v0.2.4.md).
+v0.2.5 is the corrected release carrying the post-v0.2.4 adversarial-review
+remediation (the v0.2.4 tags remain pinned to their original commit as
+historical evidence). Remaining production-activation items (deployed-host
+adoption of the governed constructors, RG-1 package-level role admission,
+kernel audit hash chaining, effect-grant projection expiry) are deferred and
+listed in [docs/release-v0.2.5.md](docs/release-v0.2.5.md).
 
 ## Binding application invariant
 
@@ -200,8 +202,9 @@ were retired in v0.2.0 G0.
 - [docs/architecture/api-v3-authoring.md](docs/architecture/api-v3-authoring.md) — API v3 authoring/admission contract + responsibility table
 - [docs/architecture/ex-traceability.md](docs/architecture/ex-traceability.md) — generated LC×EX and Twelve-Factor×EX matrices
 - [docs/architecture/growth-gate-template.md](docs/architecture/growth-gate-template.md) — Framework Growth Gate proposal template
-- [framework-contract/v0.2.4.json](framework-contract/v0.2.4.json) — frozen release-contract manifest (v0.2.4); [v0.2.3.json](framework-contract/v0.2.3.json) and [v0.2.0.json](framework-contract/v0.2.0.json) are preserved history
-- [docs/release-v0.2.4.md](docs/release-v0.2.4.md) — v0.2.4 release notes, ops pointers, migration guide and limitation disclosure
+- [framework-contract/v0.2.5.json](framework-contract/v0.2.5.json) — frozen release-contract manifest (v0.2.5); [v0.2.4.json](framework-contract/v0.2.4.json), [v0.2.3.json](framework-contract/v0.2.3.json) and [v0.2.0.json](framework-contract/v0.2.0.json) are preserved history
+- [docs/release-v0.2.5.md](docs/release-v0.2.5.md) — v0.2.5 release notes, ops pointers, migration guide and limitation disclosure
+- [docs/release-v0.2.4.md](docs/release-v0.2.4.md) — v0.2.4 release notes (historical; tags preserved)
 - [docs/release-v0.2.3.md](docs/release-v0.2.3.md) — v0.2.3 release notes (historical)
 - [docs/release-v0.2.0.md](docs/release-v0.2.0.md) — v0.2.0 release notes (historical)
 - [docs/architecture/freeze-guidance.md](docs/architecture/freeze-guidance.md) — freeze policy, change classes, agent workflow

@@ -1,35 +1,35 @@
 {
   "format": 1,
-  "release": "v0.2.4",
+  "release": "v0.2.5",
   "modules": [
     {
       "path": "github.com/PithomLabs/miniapp-studio",
-      "version": "v0.2.4",
-      "tag": "v0.2.4"
+      "version": "v0.2.5",
+      "tag": "v0.2.5"
     },
     {
       "path": "github.com/PithomLabs/miniapp-studio/kernel",
-      "version": "v0.2.4",
-      "sum": "h1:7UVJWpBxUzM4CLDb8RVBdru4LswIX+j/yQfGFbYoP74=",
-      "tag": "kernel/v0.2.4"
+      "version": "v0.2.5",
+      "sum": "h1:zDuQzG1Bbnc/8e88jdhMUVnObeo8Fyl/tsAWm9dD2Ow=",
+      "tag": "kernel/v0.2.5"
     },
     {
       "path": "github.com/PithomLabs/miniapp-studio/runtime",
-      "version": "v0.2.4",
-      "sum": "h1:r69Wnk516xDzqGnZHX+stxJ1Hbb+7DeLFRxuxbxWKVA=",
-      "tag": "runtime/v0.2.4"
+      "version": "v0.2.5",
+      "sum": "h1:qZfwfA1x7Q1pmmcklRmXi8CgRy8kGEbJ+HWjsNoJgoM=",
+      "tag": "runtime/v0.2.5"
     },
     {
       "path": "github.com/PithomLabs/miniapp-studio/sdk",
-      "version": "v0.2.4",
-      "sum": "h1:ShaZ1lUZIqLfGDdzmBQcD4ywDg4a69KE2kjdZLpsMs0=",
-      "tag": "sdk/v0.2.4"
+      "version": "v0.2.5",
+      "sum": "h1:AwF7Nd4fYeSNWSiVhHbue37yrFr9EFMeeW19Lwg+pCg=",
+      "tag": "sdk/v0.2.5"
     },
     {
       "path": "github.com/PithomLabs/miniapp-studio/t1",
-      "version": "v0.2.4",
-      "sum": "h1:bJUuPhlGe8nT0GaeUPSc5qR6dJYC6moGn94LrUzKaHM=",
-      "tag": "t1/v0.2.4"
+      "version": "v0.2.5",
+      "sum": "h1:zOzaaJ8s7DEWha0+yQYlrC/248T140/o5ZtaOp3s5Ao=",
+      "tag": "t1/v0.2.5"
     }
   ]
 }

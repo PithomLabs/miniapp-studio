@@ -1,0 +1,48 @@
+# Todo Tracker — Miniapp Studio v0.2.5
+
+- **Baseline:** v0.2.4 tag commit `248f3b6` (preserved, never retagged); corrective source tip `e34174e`
+- **Worktree:** `/home/chaschel/Documents/go/worktrees/studio-v0.2.5-impl`
+- **Branch:** `release/v0.2.5`
+- **Plan:** owner directive 2026-12-23 (v0.2.5 corrective release, Option A two-commit release)
+- **Evidence:** `plans/evidence/v0-2-5/<work-unit>/`
+
+## Owner decisions (binding)
+
+- OV-25-01 Issue v0.2.5; do not retag v0.2.4. Preserve the v0.2.4 tags at `248f3b6`.
+- OV-25-02 Release all five modules: `v0.2.5`, `kernel/v0.2.5`, `runtime/v0.2.5`, `sdk/v0.2.5`, `t1/v0.2.5`.
+- OV-25-03 Option A: `R` is the verified source/release-content commit; `E` carries evidence, final review, regenerated manifest with `source_commit: R`, and the report addendum. Tag `E`.
+- OV-25-04 Local annotated tags authorized after every mandatory gate passes. No push or publication.
+- OV-25-05 Hosted acceptance, deployed broker KEK custody and unsupported real Sprite capabilities stay NOT RUN / unavailable.
+- OV-25-06 Oz untouched; its pin bump is owner work after publication.
+
+## Phase 0 — Establish clean release base
+- [x] Fresh worktree `studio-v0.2.5-impl` under `/home/chaschel/Documents/go/worktrees`, branch `release/v0.2.5` from `e34174e`
+- [x] v0.2.4 tags re-verified at `248f3b6`; v0.2.4 worktree untouched
+
+## Phase 1 — Release content (`R`)
+- [ ] Release identity: `modules.lock` v0.2.5, `frameworkgen` defaults, `framework-contract/v0.2.5.json`
+- [ ] `docs/release-v0.2.5.md`, README/AGENTS current-release pointers
+- [ ] Tracker + release report skeleton; AR dispositions referenced
+- [ ] Commit `R`
+
+## Phase 2 — Gates at `R`
+- [ ] `task framework:check` (evidence versioned)
+- [ ] `task release:gates:hermetic` (evidence versioned)
+- [ ] `task runtime:test:db` (exact pins)
+- [ ] Root PG18 lane (exact evidence dir)
+- [ ] `task release:modules-lock:verify -- --release v0.2.5`
+- [ ] Framework manifest check
+
+## Phase 3 — Final independent adversarial review of `R`
+- [ ] Fresh reviewer on source, call paths, tests and evidence
+- [ ] Blocking findings remediated → new `R'` → all gates + review repeated
+- [ ] Final review verdict recorded in `E`
+
+## Phase 4 — Release record (`E`) and tags
+- [ ] Commit gate logs, final review, manifest regenerated at `R`, report addendum
+- [ ] Re-verify manifest + module lock at the tag tree
+- [ ] Create five annotated local tags at `E`
+- [ ] Publication handoff for the owner
+
+## Activity log
+- 2026-12-23: v0.2.5 execution opened from `e34174e`; v0.2.4 tags preserved.
