@@ -6,6 +6,26 @@
 - **Plan:** owner directive 2026-12-23 (v0.2.5 corrective release, Option A two-commit release)
 - **Evidence:** `plans/evidence/v0-2-5/<work-unit>/`
 
+## Carried to v0.2.6 — security (must fix before production hosts rely on these paths)
+
+These findings are **OPEN, not fixed**, in v0.2.5. They are documented so the
+release is honest; the affected paths must not back a production host until
+they are closed.
+
+- **R25-01 (security-correctness, Medium): concurrent/duplicate reservation
+  settlement.** `runtime/operator/budget.go` refuses a second hold only after
+  one hold is already settled, and the check is not serialized per effect;
+  two holds for one confirmed effect can be settled concurrently and
+  double-count spend, or an older settled hold can permanently leak cap.
+  Follow-up: effect-scoped serialization, hold→attempt correlation and a
+  void/abandon verb, with red-then-green concurrent tests.
+- **R25-02 (security-correctness, Low/Medium): `BindCredentials` can clear the
+  minter while keeping credentialed bindings.** `runtime/fx/credential.go`
+  replaces the minter with `nil`; `oneProviderTry` then skips the credential
+  gate for capabilities still bound as credentialed. Follow-up: refuse, or
+  keep the previous minter, when any credentialed binding survives a nil
+  minter.
+
 ## Owner decisions (binding)
 
 - OV-25-01 Issue v0.2.5; do not retag v0.2.4. Preserve the v0.2.4 tags at `248f3b6`.
@@ -20,10 +40,10 @@
 - [x] v0.2.4 tags re-verified at `248f3b6`; v0.2.4 worktree untouched
 
 ## Phase 1 — Release content (`R`)
-- [ ] Release identity: `modules.lock` v0.2.5, `frameworkgen` defaults, `framework-contract/v0.2.5.json`
-- [ ] `docs/release-v0.2.5.md`, README/AGENTS current-release pointers
-- [ ] Tracker + release report skeleton; AR dispositions referenced
-- [ ] Commit `R`
+- [x] Release identity: `modules.lock` v0.2.5, `frameworkgen` defaults, `framework-contract/v0.2.5.json`
+- [x] `docs/release-v0.2.5.md`, README/AGENTS current-release pointers
+- [x] Tracker + release report skeleton; AR dispositions referenced
+- [x] Commit `R` = `e55f28110c789cfdb0344c1c34013e0e8ceb1f7f`
 
 ## Phase 2 — Gates at `R`
 - [x] `task framework:check` → exit 0 (`plans/evidence/v0-2-5/final/framework-check-v1.log`; root PG18 325/0/3, runtime PG18 433/0/5, kernel 212/54/7, runtime 118/307/5, t1 217/22)
@@ -60,3 +80,11 @@
   `release:gates:hermetic` 15/15, module lock current, manifest check OK.
 - 2026-12-23: independent review of `R` = APPROVED WITH NON-BLOCKING FINDINGS;
   dispositions recorded; release note corrected; manifest regenerated at `R`.
+- 2026-12-23: release record `E` committed (evidence, final review, manifest
+  with `source_commit: R`, release report, publication handoff).
+- 2026-12-23: five annotated local tags created at the release record
+  (`v0.2.5`, `kernel/v0.2.5`, `runtime/v0.2.5`, `sdk/v0.2.5`, `t1/v0.2.5`);
+  nothing pushed. v0.2.4 tags remain at `248f3b6`.
+- 2026-12-23: tracker reconciliation (this entry): Phase 1/`R` and the `E`/
+  tagging steps recorded; R25-01 and R25-02 carried OPEN to v0.2.6. The local
+  v0.2.5 tags are re-pointed to the reconciled record commit.

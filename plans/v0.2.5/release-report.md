@@ -133,6 +133,25 @@ release definition. They are recorded rather than claimed fixed.
 - The v0.2.4 release report contains two `## 7` sections; v0.2.4 is preserved
   as historical evidence and is not rewritten.
 
+### v0.2.6 security carry (OPEN — not fixed)
+
+The owner accepted the v0.2.5 candidate with these two findings explicitly
+carried. They must be fixed before any production host relies on the affected
+paths, and v0.2.6 is their target:
+
+1. **R25-01** — concurrent/duplicate reservation settlement
+   (`broker/budget.go`, `runtime/operator/budget.go`). The sequential
+   at-most-one guard is real, but there is no per-effect serialization and no
+   hold→attempt correlation; two holds for one confirmed effect can
+   double-count, and an older settled hold can leak cap.
+2. **R25-02** — `BindCredentials(nil, …)` clears the minter while keeping
+   credentialed bindings (`runtime/fx/credential.go`), after which
+   `oneProviderTry` skips the credential gate for those capabilities.
+
+The v0.2.5 tag does **not** claim either finding fixed. The AR-01/AR-08
+remediation records describe what was improved, not closure of these two
+residuals.
+
 ## 8. Publication
 
 The five tags are local at `E`. They are not pushed. The owner controls
