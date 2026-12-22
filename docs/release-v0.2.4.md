@@ -26,10 +26,11 @@ Previous release: [v0.2.3](https://github.com/PithomLabs/miniapp-studio/releases
   exact audience, bounded TTL), enforces one-time replay through the canonical
   K6 store, and provides an ingress `IdentityResolver`. The Sprite holds no
   signing key, database handle, provider credential or business authority.
-- **Sprite checkpoint/restore/fork lifecycle** (GG-24-1): authorized lifecycle
-  transitions with idempotent replay and receipts; restore/fork require an
-  isolation attestation capability before the effect and never record success
-  when the post-effect attestation fails.
+- **Sprite checkpoint/restore lifecycle** (GG-24-1): authorized lifecycle
+  transitions with idempotent replay and one-shot approvals; the Sprites
+  adapter forwards checkpoint/restore and attests label hygiene plus a valid
+  network policy. **Fork has no provider mechanism** (fake-only) and restore
+  never records success when the post-effect attestation fails.
 - **Receipts-layer tamper evidence** (OD-24-02): an append-only per-tenant
   hash chain written in the same transaction as each receipt, a read-only
   verifier, and external ed25519-signed checkpoints. The frozen kernel K4
@@ -108,9 +109,10 @@ and verified (`task release:modules-lock:verify -- --release v0.2.4`).
   implied by a local green.
 - The Role 2a Sprite loop is demonstrated with a reference harness and fakes;
   a hosted Sprite turn is owner-terminal.
-- GG-24-1 isolation attestation is exercised only by the deterministic fake:
-  no real Sprite provider implements `IsolationVerifier` yet, so restore/fork
-  against a live provider refuses until one does.
+- GG-24-1 isolation attestation against a live Sprite is bounded: the
+  adapter proves label hygiene and network-policy validity, not credential-file
+  absence or permission inheritance. Fork is fake-only.
+- Hosted Sprite checkpoint/restore is **NOT RUN** (owner-terminal).
 - RG-1 package-level role admission remains deferred (OD-24-04). Workflow
   role/target declarations are enforced.
 - Grant expiry remains a decision-layer fact (PH4-D3 preserved; evidence in

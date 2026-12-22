@@ -357,3 +357,18 @@ func TestAdapterCapabilityDeclarations(t *testing.T) {
 		t.Fatal("adapter claims fork without a provider mechanism")
 	}
 }
+
+// TestVerifyIsolationFailsClosedOnUnreadableFact pins AR-05b behaviorally:
+// when a fact cannot be read (the parity double has no network-policy
+// endpoint), the attestation refuses instead of silently passing.
+func TestVerifyIsolationFailsClosedOnUnreadableFact(t *testing.T) {
+	_, srv := newParityDouble(t)
+	p := NewAdapterLifecycleProvider(NewSpriteAdapter(parityToken, srv.URL))
+	ctx := context.Background()
+	if err := p.Provision(ctx, "b1", SpriteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.VerifyIsolation(ctx, "b1"); err == nil {
+		t.Fatal("isolation attestation passed with an unreadable network policy")
+	}
+}

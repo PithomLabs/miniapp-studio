@@ -75,14 +75,16 @@ Verdict: IN PROGRESS
 - [x] [agent] AR-04 tenant-bound one-shot Sprite lifecycle authorization (AuthDecision.Tenant required, one-shot refs for checkpoint/restore/fork, NewGovernedLifecycle refuses the shape authorizer)
 - [x] [agent] AR-05 real provider checkpoint forwarding + isolation verifier (adapter forwards checkpoint/restore; VerifyIsolation attests labels+network policy only; fork narrowed to fake-only)
 - [x] [agent] AR-02 non-vacuous targeted lanes (countcheck guards on all lanes; 7 hermetic lanes verified)
-- [ ] [agent] AR-03 pinned runtime DB lane
-- [ ] [agent] AR-06 RLS no-send test with application roles
+- [x] [agent] AR-03 pinned runtime DB lane (measured 430 pass / 0 skip / 5 package skips; silent skip now fails)
+- [x] [agent] AR-06 RLS no-send test with application roles (structural AST regression: noSendProof must read inside InTenantTx, never the bare pool)
 - [x] [agent] AR-07 signed checkpoint verification (VerifySignedChainCheckpoint; old API deprecated)
 - [x] [agent] AR-08 credential binding merge semantics (per-ID merge; test)
 - [x] [agent] AR-09 exclusive budget authority (both armed refuses before send; test)
-- [ ] [agent] AR-10 reservation recovery generation
+- [x] [agent] AR-10 reservation recovery generation (released hold may be re-held after proven no-send; settled still refuses; PG18 test)
 - [x] [agent] AR-11 gate SKIP handling + runtime DB in release:gates:db (125 fails the umbrella; gates:db composes runtime:test:db)
 - [x] [agent] AR-12 per-function admission ratchets (+ Class A / broker) (per-function AND rules, execa approval and broker custody ratchets, reasoned exemptions)
-- [ ] [agent] AR-13 concurrency tests + tracker reconciliation
+- [x] [agent] AR-13 concurrency tests + tracker reconciliation (cap-race reserve, concurrent settlement, concurrent approval consume)
 - [x] [agent] AR-14 release provenance + real owner-terminal hosted task (`live:v024:acceptance` + script; provenance documented; plan/review committed)
-- [ ] [agent] Second independent adversarial review + updated release report
+- [x] [agent] Second independent adversarial review: NEEDS-REWORK on the first remediation; round-3 fixes applied:
+  AR-01 correlation by resolved effect identity + at-most-one settlement per effect; AR-04 fork one-shot/tenant and failure consume + production authorizer ratchet; AR-05 isolation contract narrowed + fail-closed test; AR-09 exclusivity before any charge; AR-13 pgutil schema golden re-pinned to broker v4 (keep-drill failure was environmental: stale kept containers; after force-prune `./cmd/studio/...` = 206/0/0); AR-14 TTY+confirmation enforced and leg labels fixed.
+- [ ] [agent] Final full gate re-run after round-3 fixes + updated release report

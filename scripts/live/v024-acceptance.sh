@@ -12,6 +12,19 @@
 set -u
 umask 077
 
+# Owner-terminal boundary is ENFORCED, not conventional: live Fly/Neon
+# operations require an interactive terminal and an explicit confirmation.
+if [ ! -t 0 ] || [ ! -t 1 ]; then
+  echo "v024-acceptance: OWNER TERMINAL ONLY (interactive TTY required; refusing non-interactive live operations)" >&2
+  exit 2
+fi
+printf 'This runs LIVE Fly/Neon operations for v0.2.4 acceptance. Type exactly "accept v0.2.4" to continue: '
+read -r CONFIRM
+if [ "$CONFIRM" != "accept v0.2.4" ]; then
+  echo "v024-acceptance: aborted (no confirmation)"
+  exit 2
+fi
+
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 BIND_DIR="${G6_BIND_DIR:-$HOME/.config/miniapp-studio}"
 EVDIR="${G6_EVIDENCE_DIR:-$ROOT/plans/evidence/v0-2-4/hosted}"
@@ -59,9 +72,9 @@ else
 fi
 
 if [ -f "$FLY_TOKEN" ] && [ -f "$SPRITES_TOKEN" ]; then
-  run_leg H02-H06 g6:acceptance-closure
+  run_leg H02+H06 g6:acceptance-closure
 else
-  leg H02-H06 NOT-RUN "missing Fly/Sprites tokens (task dev:fly-bind)"
+  leg H02+H06 NOT-RUN "missing Fly/Sprites tokens (task dev:fly-bind)"
 fi
 
 # These legs have no executable framework path in v0.2.4; they stay NOT RUN.

@@ -43,7 +43,7 @@ Public surface (all in `fly`, root module):
 - Two additive `LifecycleReceipt` fields: `Source`, `Checkpoint`.
 - `ReasonIsolationUnverified`.
 
-Explicit exclusions: no new state machine, no new authorization mechanism (the existing `AuthDecision` gates every transition), no credential copying or inheritance, no automatic rollback, no retention policy, no scheduling, no host activation, no kernel or `t1/` change. Fork is optional and refuses with `*UnsupportedError` where the provider has no mechanism.
+Explicit exclusions: no new state machine, no new authorization mechanism (the existing `AuthDecision` gates every transition), no credential copying or inheritance, no automatic rollback, no retention policy, no scheduling, no host activation, no kernel or `t1/` change. Fork is optional and refuses with `*UnsupportedError` where the provider has no mechanism; the Sprites adapter has no fork endpoint, so fork is fake-only in v0.2.4. The isolation attestation is provider-bounded (label hygiene + network policy on the adapter) and never proves credential-file absence or permission inheritance.
 
 ## Criterion 5 — Authority, enforcement and proof
 
@@ -73,7 +73,7 @@ Layer 1 (framework-managed lifecycle), owner package `fly` in the root module. K
 | Taskfile lane | `task dev:sprite:lifecycle` |
 | Docs | this proposal + `docs/release-v0.2.4.md` |
 | Manifest | regenerate `framework-contract/v0.2.4.json` deliberately |
-| Evidence | `plans/evidence/v0-2-4/gg-24-1/` |
+| Evidence | `plans/evidence/v0-2-4/gg-24-1/sprite-lifecycle-v1.log` |
 | Conformance registration | not a Capability; no `policy/conformance.json` row required |
 | Admission wiring | none: hosts are outside admitted Miniapp source (the handoff boundary denies runtime imports by design); the lifecycle API is consumed by hosts |
 

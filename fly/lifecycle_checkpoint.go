@@ -46,10 +46,13 @@ type ForkProvider interface {
 	ForkSprite(ctx context.Context, source, checkpointID, target string) error
 }
 
-// IsolationVerifier attests that a restored or forked sprite carries no
-// inherited credentials, stale labels, permissive network policy or
-// inherited permissions beyond its declared spec. Implementations must fail
-// closed on anything they cannot establish.
+// IsolationVerifier attests post-restore/fork isolation. Its reach is
+// provider-specific: an implementation MUST fail closed on any fact it
+// cannot establish and MUST document what it actually proves. The Sprites
+// adapter attests label hygiene and a readable, valid network policy only
+// (fly/lifecycle_adapter.go); the deterministic fake attests existence plus
+// injected failure. Neither proves credential-file absence or permission
+// inheritance, and callers must not read them as such.
 type IsolationVerifier interface {
 	VerifyIsolation(ctx context.Context, sprite string) error
 }
@@ -88,9 +91,11 @@ func (l *Lifecycle) Restore(ctx context.Context, sprite, key string, d *AuthDeci
 			}
 			restored = true
 			if err := iv.VerifyIsolation(ctx, sprite); err != nil {
-				// Runs under the controller lock: pin the intention so a
-				// retry cannot re-run the non-idempotent restore.
+				// Runs under the controller lock: pin the intention and
+				// consume the approval (the effect already ran), so a retry
+				// cannot re-run the non-idempotent restore.
 				l.failed[key] = failedEffect{sprite: sprite, err: err}
+				l.usedRefs[refKey(d, TransitionRestore, sprite)] = true
 				return "", &RefusalError{Reason: ReasonIsolationUnverified,
 					Detail: fmt.Sprintf("post-restore isolation attestation failed: %v", err)}
 			}
@@ -158,6 +163,10 @@ func (l *Lifecycle) Fork(ctx context.Context, source, target, key string, d *Aut
 		}
 		return prev, nil
 	}
+	if l.usedRefs[refKey(d, TransitionFork, target)] {
+		return LifecycleReceipt{}, &RefusalError{Reason: ReasonAuthAlreadyUsed,
+			Detail: fmt.Sprintf("approval reference %q was already consumed for fork on %q; one approval covers one action", d.Reference, target)}
+	}
 	if l.stateLocked(source) == StateAbsent {
 		return LifecycleReceipt{}, &RefusalError{Reason: ReasonIllegalTransition,
 			Detail: fmt.Sprintf("fork source %q is absent", source)}
@@ -190,15 +199,18 @@ func (l *Lifecycle) Fork(ctx context.Context, source, target, key string, d *Aut
 		return LifecycleReceipt{}, fmt.Errorf("fly: lifecycle fork %q -> %q: %w", source, target, err)
 	}
 	if err := iv.VerifyIsolation(ctx, target); err != nil {
-		// Pin the intention and adopt the target so the caller can destroy
-		// it; a retry must never re-run the fork.
+		// Pin the intention, consume the approval (the fork ran) and adopt
+		// the target so the caller can destroy it; a retry must never
+		// re-run the fork.
 		l.failed[key] = failedEffect{sprite: target, err: err}
+		l.usedRefs[refKey(d, TransitionFork, target)] = true
 		l.states[target] = StateAwake
 		return LifecycleReceipt{}, &RefusalError{Reason: ReasonIsolationUnverified,
 			Detail: fmt.Sprintf("post-fork isolation attestation failed: %v (reconcile then destroy %q)", err, target)}
 	}
+	l.usedRefs[refKey(d, TransitionFork, target)] = true
 	r := LifecycleReceipt{
-		Key: key, Transition: TransitionFork, Sprite: target, Source: source,
+		Key: key, Transition: TransitionFork, Tenant: d.Tenant, Sprite: target, Source: source,
 		Checkpoint: checkpointID, From: StateAbsent, To: StateAwake, At: now,
 		Approver: d.Approver, AuthRef: d.Reference, Provider: l.provider.Name(),
 		Latency: l.clock.Now().Sub(start),

@@ -130,8 +130,9 @@ func parseReservationCounter(seg, prefix string) (int, error) {
 // the operator's existing K5 store (never a second store). The id's split is
 // ambiguous, so every candidate is looked up: zero matches means no effect,
 // more than one is refused as ambiguous.
-func (o *Operator) effectOf(ctx context.Context, tenant string, ref reservationRef) (journal.Effect, bool, error) {
+func (o *Operator) effectOf(ctx context.Context, tenant string, ref reservationRef) (journal.Effect, reservationSite, bool, error) {
 	var found []journal.Effect
+	var foundSite reservationSite
 	for _, site := range ref.Candidates {
 		eff, err := o.ks.Journal().Lookup(ctx, journal.Key{Tenant: tenant,
 			Namespace: site.Namespace, Key: site.Key})
@@ -139,18 +140,50 @@ func (o *Operator) effectOf(ctx context.Context, tenant string, ref reservationR
 			continue
 		}
 		if err != nil {
-			return journal.Effect{}, false, err
+			return journal.Effect{}, reservationSite{}, false, err
 		}
 		found = append(found, eff)
+		foundSite = site
 	}
 	switch len(found) {
 	case 0:
-		return journal.Effect{}, false, nil
+		return journal.Effect{}, reservationSite{}, false, nil
 	case 1:
-		return found[0], true, nil
+		return found[0], foundSite, true, nil
 	default:
-		return journal.Effect{}, false, fmt.Errorf("operator: reservation id resolves to %d journal effects; refusing (ambiguous)", len(found))
+		return journal.Effect{}, reservationSite{}, false, fmt.Errorf("operator: reservation id resolves to %d journal effects; refusing (ambiguous)", len(found))
 	}
+}
+
+// holdsForSite counts the retained and settled holds that resolve to one
+// effect identity. It is the evidence that at most one hold per effect is
+// ever settled (AR-01: two holds for one confirmed effect must not both
+// charge).
+func (o *Operator) holdsForSite(ctx context.Context, tenant string, site reservationSite) (reserved, settled int, err error) {
+	rows, err := broker.ListReservations(ctx, o.pool, tenant, "")
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, r := range rows {
+		ref, perr := parseReservationID(tenant, r.ReservationID)
+		if perr != nil {
+			continue
+		}
+		_, s, found, lerr := o.effectOf(ctx, tenant, ref)
+		if lerr != nil {
+			return 0, 0, lerr
+		}
+		if !found || s != site {
+			continue
+		}
+		switch r.State {
+		case broker.ReservationReserved:
+			reserved++
+		case broker.ReservationSettled:
+			settled++
+		}
+	}
+	return reserved, settled, nil
 }
 
 // noSendProof reports whether no attempt was ever AUTHORIZED for the
@@ -188,16 +221,19 @@ WHERE tenant = $1 AND namespace = $2 AND op_key = $3`,
 // Absent or in-flight effects hold (never settle/release blind). A CONFIRMED
 // effect settles only the hold of the attempt that confirmed it: an older
 // retained hold for the same effect must never be settled too (AR-01).
-func recommendReservation(eff journal.Effect, found bool, ref reservationRef) (recommendation, reason string) {
+func recommendReservation(eff journal.Effect, found bool, settledSibling bool, primary bool) (recommendation, reason string) {
 	if !found {
 		return BudgetRecommendHold, "no kernel journal effect (outcome unprovable)"
 	}
 	switch eff.State {
 	case journal.StateConfirmed:
-		if ref.Attempt != eff.Attempts {
-			return BudgetRecommendHold, fmt.Sprintf("superseded: effect confirmed on attempt %d; this hold is attempt %d", eff.Attempts, ref.Attempt)
+		switch {
+		case settledSibling:
+			return BudgetRecommendHold, "another hold for this effect is already settled (one settlement per effect)"
+		case !primary:
+			return BudgetRecommendHold, "duplicate retained hold for this effect; only one may settle"
 		}
-		return BudgetRecommendSettle, "effect CONFIRMED on this attempt (applied)"
+		return BudgetRecommendSettle, "effect CONFIRMED and no other hold for it is settled"
 	case journal.StateFailed:
 		return BudgetRecommendRelease, "effect FAILED (definitively not applied)"
 	case journal.StateUnknown:
@@ -223,25 +259,62 @@ func (o *Operator) BudgetReconcile(ctx context.Context, tenant, actor string) ([
 		return nil, err
 	}
 	out := make([]BudgetReconciliation, 0, len(rows))
-	for _, r := range rows {
-		rec := BudgetReconciliation{ReservationID: r.ReservationID, Scope: r.Scope,
-			AmountMinor: r.AmountMinor, State: r.State,
-			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	// Resolve every hold, then apply the one-settlement-per-effect invariant:
+	// the highest (attempt, try) hold is the primary candidate, and any
+	// already-settled sibling blocks settlement entirely.
+	type resolved struct {
+		ref    reservationRef
+		eff    journal.Effect
+		site   reservationSite
+		found  bool
+		parsed bool
+	}
+	rs := make([]resolved, len(rows))
+	sites := map[reservationSite]int{}
+	maxRef := map[reservationSite]string{}
+	for i, r := range rows {
+		rs[i].ref, rs[i].parsed = reservationRef{}, false
 		ref, perr := parseReservationID(tenant, r.ReservationID)
 		if perr != nil {
-			rec.Recommendation, rec.Reason = BudgetRecommendUnknown, perr.Error()
-			out = append(out, rec)
 			continue
 		}
-		rec.Attempt, rec.Try = ref.Attempt, ref.Try
-		eff, found, lerr := o.effectOf(ctx, tenant, ref)
+		rs[i].ref, rs[i].parsed = ref, true
+		eff, site, found, lerr := o.effectOf(ctx, tenant, ref)
 		if lerr != nil {
 			return nil, fmt.Errorf("operator: budget reconcile %q: %w", r.ReservationID, lerr)
 		}
+		rs[i].eff, rs[i].site, rs[i].found = eff, site, found
 		if found {
-			rec.EffectState, rec.Attempts = eff.State, eff.Attempts
+			sites[site]++
+			id := fmt.Sprintf("%09d/%09d", ref.Attempt, ref.Try)
+			if id > maxRef[site] {
+				maxRef[site] = id
+			}
 		}
-		rec.Recommendation, rec.Reason = recommendReservation(eff, found, ref)
+	}
+	for i, r := range rows {
+		rec := BudgetReconciliation{ReservationID: r.ReservationID, Scope: r.Scope,
+			AmountMinor: r.AmountMinor, State: r.State,
+			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+		if !rs[i].parsed {
+			rec.Recommendation, rec.Reason = BudgetRecommendUnknown, "unparseable reservation id"
+			out = append(out, rec)
+			continue
+		}
+		rec.Attempt, rec.Try = rs[i].ref.Attempt, rs[i].ref.Try
+		if rs[i].found {
+			rec.EffectState, rec.Attempts = rs[i].eff.State, rs[i].eff.Attempts
+		}
+		settledSibling := false
+		if rs[i].found {
+			_, settled, herr := o.holdsForSite(ctx, tenant, rs[i].site)
+			if herr != nil {
+				return nil, fmt.Errorf("operator: budget reconcile %q: %w", r.ReservationID, herr)
+			}
+			settledSibling = settled > 0
+		}
+		primary := rs[i].found && fmt.Sprintf("%09d/%09d", rs[i].ref.Attempt, rs[i].ref.Try) == maxRef[rs[i].site]
+		rec.Recommendation, rec.Reason = recommendReservation(rs[i].eff, rs[i].found, settledSibling, primary)
 		out = append(out, rec)
 	}
 	o.audit(ctx, tenant, actor, "budgetreconcile", "ok", tenant,
@@ -270,7 +343,7 @@ func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationI
 		o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID, map[string]string{"error": "negative amount"})
 		return fmt.Errorf("operator: budget settlement %d negative", actualMinor)
 	}
-	eff, found, err := o.effectOf(ctx, tenant, ref)
+	eff, site, found, err := o.effectOf(ctx, tenant, ref)
 	if err != nil {
 		o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID, map[string]string{"error": err.Error()})
 		return fmt.Errorf("operator: budget settle correlation: %w", err)
@@ -284,10 +357,15 @@ func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationI
 			map[string]string{"effect": state, "evidence": evidence})
 		return fmt.Errorf("operator: budget settle refused (effect state %s, want CONFIRMED)", state)
 	}
-	if ref.Attempt != eff.Attempts {
+	// At most one hold per effect is ever settled: a second settlement would
+	// charge the same provider send twice (AR-01).
+	if _, settled, herr := o.holdsForSite(ctx, tenant, site); herr != nil {
+		o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID, map[string]string{"error": herr.Error()})
+		return fmt.Errorf("operator: budget settle correlation: %w", herr)
+	} else if settled > 0 {
 		o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID,
-			map[string]string{"effect": state, "error": fmt.Sprintf("superseded by attempt %d", eff.Attempts)})
-		return fmt.Errorf("operator: budget settle refused (hold is attempt %d, effect confirmed on attempt %d; settle the confirming attempt only)", ref.Attempt, eff.Attempts)
+			map[string]string{"effect": state, "error": "another hold for this effect is already settled"})
+		return fmt.Errorf("operator: budget settle refused (another hold for this effect is already settled; one settlement per effect)")
 	}
 	res, err := broker.SettleResult(ctx, o.pool, tenant, reservationID, actualMinor)
 	if err != nil {
@@ -324,7 +402,7 @@ func (o *Operator) BudgetRelease(ctx context.Context, tenant, actor, reservation
 		o.audit(ctx, tenant, actor, "budgetrelease", "refused", reservationID, map[string]string{"error": "evidence required"})
 		return fmt.Errorf("operator: budget release requires evidence")
 	}
-	eff, found, err := o.effectOf(ctx, tenant, ref)
+	eff, _, found, err := o.effectOf(ctx, tenant, ref)
 	if err != nil {
 		o.audit(ctx, tenant, actor, "budgetrelease", "refused", reservationID, map[string]string{"error": err.Error()})
 		return fmt.Errorf("operator: budget release correlation: %w", err)

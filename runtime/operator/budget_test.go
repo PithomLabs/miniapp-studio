@@ -521,11 +521,11 @@ func TestBudgetSettleOnlyConfirmingAttempt(t *testing.T) {
 	if got := byID[confirming].Recommendation; got != BudgetRecommendSettle {
 		t.Fatalf("confirming hold recommendation = %q, want settle", got)
 	}
-	if err := w.op.BudgetSettle(ctx, "tenA", "op-alice", older, 10, "ev"); err == nil {
-		t.Fatal("settled a superseded hold (double charge)")
-	}
 	if err := w.op.BudgetSettle(ctx, "tenA", "op-alice", confirming, 10, "ev"); err != nil {
 		t.Fatal(err)
+	}
+	if err := w.op.BudgetSettle(ctx, "tenA", "op-alice", older, 10, "ev"); err == nil {
+		t.Fatal("settled a second hold for the same effect (double charge)")
 	}
 	// Same amount again: a reported no-op, never a second "ok" audit.
 	if err := w.op.BudgetSettle(ctx, "tenA", "op-alice", confirming, 10, "ev"); err != nil {
@@ -583,8 +583,10 @@ func TestNoSendProofArmsTenantContext(t *testing.T) {
 		switch sel.Sel.Name {
 		case "InTenantTx":
 			armed = true
-		case "QueryRow":
-			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "o" {
+		case "QueryRow", "Query", "Exec":
+			// Every database call in the proof must go through the
+			// tenant transaction, never a pool (including an alias).
+			if id, ok := sel.X.(*ast.Ident); !ok || id.Name != "tx" {
 				bare = true
 			}
 		}

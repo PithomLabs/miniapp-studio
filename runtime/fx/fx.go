@@ -750,6 +750,12 @@ func (d *Driver) oneProviderTry[Req, Resp any](ctx context.Context, conn *Conn, 
 			resp, outcome, evidence = nil, tryUnknown, fmt.Sprintf("adapter panic: %v", r)
 		}
 	}()
+	// Two budget authorities must never be armed at once: the legacy
+	// per-attempt closure and the reservation authority would charge the
+	// same send twice (AR-09). Refuse before any provider work.
+	if d.Budgets != nil && d.Budget != nil {
+		return nil, tryUnknown, "both Budget and Budgets armed (mutually exclusive authorities); " + noSendMarker
+	}
 	seq, serr := d.nextAttemptSeq(ctx, op)
 	if serr != nil {
 		// M-03: attempt identity unreadable — ambiguous, never
@@ -824,12 +830,6 @@ func (d *Driver) oneProviderTry[Req, Resp any](ctx context.Context, conn *Conn, 
 			bc := b
 			credBinding = &bc
 		}
-	}
-	// Two budget authorities must never be armed at once: the legacy
-	// per-attempt closure and the reservation authority would charge the
-	// same send twice (AR-09). Refuse before any provider work.
-	if d.Budgets != nil && d.Budget != nil {
-		return nil, tryUnknown, "both Budget and Budgets armed (mutually exclusive authorities); " + noSendMarker
 	}
 	// Pre-send budget reservation (Owner 2026-12-21): the cap is enforced
 	// atomically BEFORE the provider call. The attempt identity makes the

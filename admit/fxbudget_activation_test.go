@@ -28,23 +28,33 @@ const execbImportPath = "github.com/PithomLabs/miniapp-studio/runtime/execb"
 // entries and on any new unbound host.
 var unboundFxHosts = map[string]string{}
 
-// fxFacts reports whether the file calls fx.NewDriver (through the real import
-// path, alias-resolved) and whether it binds a non-nil Budget hook.
-func fxFacts(t *testing.T, path string) (calls, binds bool) {
+// hostFacts is one file's per-function host policy facts. Each pair is an
+// AND rule over functions: a constructor call in a function must be
+// satisfied in THAT function, so two hosts in one file cannot vouch for
+// each other (AR-12).
+type hostFacts struct {
+	fxCalls, fxBound, fxSeen bool // fx.NewDriver / execb.NewHost -> BindBudgets or .Budgets
+	execaCalls, approved     bool // execa.New -> Approval in the same function
+	credCalls, brokerCred    bool // fx.BindCredentials -> BindBrokerCredentials
+}
+
+const execaImportPath = "github.com/PithomLabs/miniapp-studio/runtime/execa"
+
+// scanHost parses one file and applies the per-function AND rules.
+func scanHost(t *testing.T, path string) hostFacts {
 	t.Helper()
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, path, nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	aliases := map[string]bool{}
-	execbAliases := map[string]bool{}
+	aliases := map[string]map[string]bool{}
 	for _, imp := range f.Imports {
 		p, err := strconv.Unquote(imp.Path.Value)
 		if err != nil {
 			continue
 		}
-		name := ""
+		var name string
 		if imp.Name != nil {
 			name = imp.Name.Name
 		} else {
@@ -53,70 +63,129 @@ func fxFacts(t *testing.T, path string) (calls, binds bool) {
 				name = "fx"
 			case execbImportPath:
 				name = "execb"
+			case execaImportPath:
+				name = "execa"
 			}
 		}
-		switch p {
-		case fxImportPath:
-			aliases[name] = true
-		case execbImportPath:
-			execbAliases[name] = true
+		if name == "" {
+			continue
+		}
+		if aliases[p] == nil {
+			aliases[p] = map[string]bool{}
+		}
+		aliases[p][name] = true
+	}
+	is := func(pkg string, id *ast.Ident) bool {
+		return id != nil && aliases[pkg][id.Name]
+	}
+	out := hostFacts{fxBound: true, approved: true, brokerCred: true}
+	judge := func(n ast.Node) {
+		var c, b, ec, ap, cb, bc bool
+		ast.Inspect(n, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.CallExpr:
+				sel, ok := x.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				id, _ := sel.X.(*ast.Ident)
+				switch {
+				case sel.Sel.Name == "BindBudgets":
+					b = true
+				case sel.Sel.Name == "NewDriver" && is(fxImportPath, id):
+					c = true
+				case sel.Sel.Name == "NewHost" && is(execbImportPath, id):
+					c = true
+				case sel.Sel.Name == "NewGovernedHost" && is(execbImportPath, id):
+					c, b = true, true
+				case sel.Sel.Name == "New" && is(execaImportPath, id):
+					ec = true
+				case sel.Sel.Name == "NewGoverned" && is(execaImportPath, id):
+					ec, ap = true, true
+				case sel.Sel.Name == "BindCredentials":
+					cb = true
+				case sel.Sel.Name == "BindBrokerCredentials":
+					cb, bc = true, true
+				}
+			case *ast.AssignStmt:
+				for _, lhs := range x.Lhs {
+					sel, ok := lhs.(*ast.SelectorExpr)
+					if !ok || sel.Sel.Name != "Budgets" {
+						continue
+					}
+					for _, rhs := range x.Rhs {
+						if id, ok := rhs.(*ast.Ident); !ok || id.Name != "nil" {
+							b = true
+						}
+					}
+				}
+			case *ast.CompositeLit:
+				if sel, ok := x.Type.(*ast.SelectorExpr); ok {
+					if id, ok := sel.X.(*ast.Ident); ok && is(fxImportPath, id) && sel.Sel.Name == "Driver" {
+						c = true
+					}
+				}
+			case *ast.KeyValueExpr:
+				id, ok := x.Key.(*ast.Ident)
+				if !ok {
+					return true
+				}
+				if id.Name == "Budgets" {
+					if v, ok := x.Value.(*ast.Ident); !ok || v.Name != "nil" {
+						b = true
+					}
+				}
+				if id.Name == "Approval" {
+					if v, ok := x.Value.(*ast.Ident); !ok || v.Name != "nil" {
+						ap = true
+					}
+				}
+			}
+			return true
+		})
+		if c {
+			out.fxCalls = true
+			if !b {
+				out.fxBound = false
+			}
+		}
+		if b {
+			out.fxSeen = true
+		}
+		if ec {
+			out.execaCalls = true
+			if !ap {
+				out.approved = false
+			}
+		}
+		if cb {
+			out.credCalls = true
+			if !bc {
+				out.brokerCred = false
+			}
 		}
 	}
-	ast.Inspect(f, func(n ast.Node) bool {
-		switch x := n.(type) {
-		case *ast.CallExpr:
-			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
-				id, isIdent := sel.X.(*ast.Ident)
-				if sel.Sel.Name == "BindBudgets" {
-					binds = true
-				}
-				if isIdent && aliases[id.Name] && sel.Sel.Name == "NewDriver" {
-					calls = true
-				}
-				if isIdent && execbAliases[id.Name] {
-					switch sel.Sel.Name {
-					case "NewHost":
-						calls = true
-					case "NewGovernedHost":
-						calls, binds = true, true
-					}
-				}
+	for _, d := range f.Decls {
+		switch x := d.(type) {
+		case *ast.FuncDecl:
+			if x.Body != nil {
+				judge(x.Body)
 			}
-		case *ast.CompositeLit:
-			// A bare fx.Driver{...} literal is a host construction too.
-			if sel, ok := x.Type.(*ast.SelectorExpr); ok {
-				if id, ok := sel.X.(*ast.Ident); ok && aliases[id.Name] && sel.Sel.Name == "Driver" {
-					calls = true
-				}
-			}
-		case *ast.AssignStmt:
-			for _, lhs := range x.Lhs {
-				sel, ok := lhs.(*ast.SelectorExpr)
-				if !ok || sel.Sel.Name != "Budgets" {
-					continue
-				}
-				for _, rhs := range x.Rhs {
-					if id, ok := rhs.(*ast.Ident); !ok || id.Name != "nil" {
-						binds = true
-					}
-				}
-			}
-		case *ast.KeyValueExpr:
-			id, ok := x.Key.(*ast.Ident)
-			if !ok || id.Name != "Budgets" {
-				break
-			}
-			if v, ok := x.Value.(*ast.Ident); !ok || v.Name != "nil" {
-				binds = true
-			}
+		case *ast.GenDecl:
+			// Package-level var initializers form one pseudo-function.
+			judge(x)
 		}
-		return true
-	})
-	return calls, binds
+	}
+	return out
 }
 
-// TestProductionFxHostsBindBudgetOrAreExempt scans every non-test Go file
-// outside the frozen modules for fx.NewDriver call sites.
+// fxFacts keeps the original boolean view for the fixture cases.
+func fxFacts(t *testing.T, path string) (calls, binds bool) {
+	t.Helper()
+	h := scanHost(t, path)
+	return h.fxCalls, h.fxSeen
+}
+
 // TestFxFactsDetectsAliasAndBinding pins the scanner itself: alias-resolved
 // calls, non-nil assignments, nil assignments, struct literals and unrelated
 // selectors.
@@ -172,14 +241,23 @@ func k(b budget) { b.Budget = nil }`, false, false},
 	}
 }
 
+// credCustodyExempt is the exact, reasoned exemption list for the broker
+// credential ratchet: framework plumbing that defines or forwards the custody
+// seam, never a host that should bypass the broker. Production hosts have no
+// exemption.
+var credCustodyExempt = map[string]string{
+	"runtime/execb/execb.go":   "host seam wrapper: forwards an already-constructed minter; production hosts use fx.BindBrokerCredentials",
+	"runtime/fx/credential.go": "definition site of the custody API itself",
+}
+
 func TestProductionFxHostsBindBudgetOrAreExempt(t *testing.T) {
 	root, err := filepath.Abs("..")
 	if err != nil {
 		t.Fatal(err)
 	}
 	skip := map[string]bool{".git": true, "kernel": true, "t1": true, "node_modules": true}
-	calls := map[string]bool{}
-	binds := map[string]bool{}
+	var flagged []string
+	hosts := 0
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, werr error) error {
 		if werr != nil {
 			return werr
@@ -197,39 +275,33 @@ func TestProductionFxHostsBindBudgetOrAreExempt(t *testing.T) {
 		if rerr != nil {
 			return rerr
 		}
-		c, b := fxFacts(t, path)
-		if c {
-			calls[rel] = true
+		h := scanHost(t, path)
+		if h.fxCalls {
+			hosts++
+			if !h.fxBound {
+				flagged = append(flagged, rel+": fx host without a budget authority")
+			}
 		}
-		if b {
-			binds[rel] = true
+		if h.execaCalls && !h.approved {
+			flagged = append(flagged, rel+": execa.New without an approval policy (use NewGoverned)")
+		}
+		if h.credCalls && !h.brokerCred {
+			if _, exempt := credCustodyExempt[rel]; !exempt {
+				flagged = append(flagged, rel+": fx.BindCredentials without broker custody (use BindBrokerCredentials)")
+			}
 		}
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(calls) == 0 {
+	if hosts == 0 {
 		// Provider-calling hosts live in Miniapps now, not in this repo.
 		// The ratchet stays armed for any host added here later; the
 		// scanner itself is pinned by TestFxFactsDetectsAliasAndBinding.
-		t.Log("no in-repo production fx host; activation ratchet armed for future hosts")
+		t.Log("no in-repo production host; activation ratchets armed for future hosts")
 	}
-	for path, reason := range unboundFxHosts {
-		if !calls[path] {
-			t.Errorf("stale exemption %s (%s): no fx.NewDriver call site remains", path, reason)
-			continue
-		}
-		if binds[path] {
-			t.Errorf("%s binds the budget hook; remove its exemption (R-5)", path)
-		}
-	}
-	for path := range calls {
-		if _, exempt := unboundFxHosts[path]; exempt {
-			continue
-		}
-		if !binds[path] {
-			t.Errorf("%s builds an fx Driver without the mandatory Budget hook (R-5 activation prerequisite)", path)
-		}
+	for _, f := range flagged {
+		t.Errorf("%s", f)
 	}
 }

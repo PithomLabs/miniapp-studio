@@ -54,4 +54,11 @@ export "$DSNENV"="postgres://postgres:$PW@127.0.0.1:$PORT/testdb?sslmode=disable
 # -p 1: test packages share the ONE disposable database by design
 # (single DSN contract; per-test TRUNCATE assumes no interleave),
 # so packages run serially. Deterministic ordering, no flakes.
-(cd "$ROOT/$MODDIR" && go test -p 1 ./... -race -count=1)
+# Optional exact accounting (AR-03): a silently skipped DB test must not hide
+# behind a package "ok". Pins are required by the caller (Taskfile).
+if [ "${RUNTIME_DB_COUNT:-0}" = 1 ]; then
+  (cd "$ROOT/$MODDIR" && go test -json -p 1 ./... -race -count=1) |
+    python3 "$ROOT/scripts/ci/countcheck.py" --label runtime-db       --expect-pass "${RUNTIME_DB_EXPECT_PASS:-0}"       --expect-skip "${RUNTIME_DB_EXPECT_SKIP:-0}"       --expect-pkskip "${RUNTIME_DB_EXPECT_PKGSKIP:-0}"
+else
+  (cd "$ROOT/$MODDIR" && go test -p 1 ./... -race -count=1)
+fi

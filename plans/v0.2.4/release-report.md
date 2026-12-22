@@ -29,7 +29,7 @@ A first final-gate attempt failed only on the runtime count pins (`100/298` vs t
 |---|---|---|
 | Phase 0 hygiene / baseline | Dead Taskfile target removed, `op:*` paths fixed, policy workflow filters, `HasGoFilesErr` (N3), stale doc references | `ef62cab` |
 | W1 production activation | `execb.NewGovernedHost`, `execa.NewGoverned`, `fx.BindBrokerCredentials`; reservation reconcile/settle/release operator verbs + `op:budget-*`; authenticated actor (`RequestAs` + `AuthorityAuthenticated`); grant-expiry assessment (PH4-D3 preserved, R-24-07) | `83ad19c`, `8c6248c`, `78abf9d` |
-| W2 Role 2a / Sprite | `runtime/agentchannel` Core-minted opaque turn tokens, K6 replay, ingress resolver, reference loop; GG-24-1 checkpoint/restore/fork with pre-effect isolation attestation | `fc758f3`, `e437446` |
+| W2 Role 2a / Sprite | `runtime/agentchannel` Core-minted opaque turn tokens, K6 replay, ingress resolver, reference loop; GG-24-1 checkpoint/restore on the real adapter (fork fake-only) with pre-effect isolation attestation | `fc758f3`, `e437446` |
 | W3 integrity | Receipts-layer hash chain + external ed25519 checkpoints; kernel untouched | `53c7fd7` |
 | W4 Growth Gate | GG-24-1 proposal approved and implemented; GG-24-2 draft; channel deferred; watch/memory rejected; approval-card documented | `e437446`, plan docs |
 | W5 Oz integration | Studio–Oz dependency matrix; Oz untouched and on v0.2.3 | plan docs |
