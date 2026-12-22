@@ -237,7 +237,7 @@ At minimum, use the repository's current approved gates as applicable:
 
 - `task policy:check` for dependency/policy changes.
 - `task kernel:check` and `task kernel:test` for Kernel changes.
-- `task t1:check`/`task t1:test` or their current documented equivalents for T1 changes.
+- `task t1:test` (hermetic) and `task t1:test:db` (live legs) for T1 changes.
 - `task sdk:test` for SDK changes.
 - `task runtime:test` for runtime changes.
 - `task dev:check` for static/build checks.

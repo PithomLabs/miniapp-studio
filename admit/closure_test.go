@@ -455,3 +455,31 @@ func TestValidationRoundTrip(t *testing.T) {
 		t.Fatal("tampered extraction verified")
 	}
 }
+
+// TestHasGoFilesErrPropagatesWalkError pins N3: an unreadable directory
+// must surface as an error, never as "no Go files" (which would silently
+// skip an execution plane). HasGoFiles stays the lossy compatibility form.
+func TestHasGoFilesErrPropagatesWalkError(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions; the walk error is not reproducible")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ok.go"), []byte("package ok\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	locked := filepath.Join(dir, "locked")
+	if err := os.Mkdir(locked, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(locked, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+	if ok, err := HasGoFilesErr(dir); err == nil {
+		t.Fatalf("HasGoFilesErr = %v, nil; want a propagated walk error", ok)
+	}
+	// The clean subtree still reports honestly.
+	if ok, err := HasGoFilesErr(t.TempDir()); err != nil || ok {
+		t.Fatalf("empty dir = %v, %v; want false, nil", ok, err)
+	}
+}

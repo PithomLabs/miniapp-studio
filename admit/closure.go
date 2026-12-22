@@ -69,8 +69,21 @@ type Closure struct {
 // no-manifest tripwire: Go code without a manifest never validates
 // silently).
 func HasGoFiles(dir string) bool {
+	ok, err := HasGoFilesErr(dir)
+	return err == nil && ok
+}
+
+// HasGoFilesErr reports whether dir contains any .go source and
+// PROPAGATES walk errors: an unreadable directory must never be
+// indistinguishable from an empty one (a masked error would silently
+// skip an execution plane). New callers use this form; HasGoFiles
+// remains the deprecated error-masking compatibility form.
+func HasGoFilesErr(dir string) (bool, error) {
 	files, err := goFiles(dir)
-	return err == nil && len(files) > 0
+	if err != nil {
+		return false, err
+	}
+	return len(files) > 0, nil
 }
 
 // Digest computes the build + test closures for srcDir with the given

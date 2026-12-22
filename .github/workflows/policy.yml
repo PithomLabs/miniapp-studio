@@ -4,8 +4,6 @@ name: policy
 # network): dependency patterns, inventory drift, package boundary, endpoint
 # lint, and the policy package suite. Canonical local entry:
 # `task policy:check` (commands below mirror it; keep them in sync).
-# NOTE: the 7 admit reds (R14) were fixed in E5 (closure-scoped
-# module check + fixture completion); admit/ runs green in ci.yml.
 # Separate workflow (not a ci.yml job) so path filters + schedule stay scoped.
 
 on:
@@ -15,32 +13,56 @@ on:
       - "go.sum"
       - "kernel/go.mod"
       - "kernel/go.sum"
+      - "runtime/go.mod"
+      - "runtime/go.sum"
+      - "sdk/go.mod"
+      - "sdk/go.sum"
+      - "t1/go.mod"
+      - "t1/go.sum"
       - "policy/**"
       - "admit/**"
       - "dbenv/**"
-      - "server/**"
-      - "store/**"
-      - "cmd/studio/app*"
+      - "broker/**"
+      - "grants/**"
+      - "receipts/**"
+      - "pgutil/**"
+      - "runtime/**"
+      - "sdk/**"
+      - "t1/**"
+      - "templates/**"
+      - "cmd/studio/**"
       - "Taskfile.policy.yml"
       - "Taskfile.t1.yml"
-      - "t1/**"
-      - "miniapps/**"
+      - "modules.lock"
+      - ".github/workflows/policy.yml"
   pull_request:
     paths:
       - "go.mod"
       - "go.sum"
       - "kernel/go.mod"
       - "kernel/go.sum"
+      - "runtime/go.mod"
+      - "runtime/go.sum"
+      - "sdk/go.mod"
+      - "sdk/go.sum"
+      - "t1/go.mod"
+      - "t1/go.sum"
       - "policy/**"
       - "admit/**"
       - "dbenv/**"
-      - "server/**"
-      - "store/**"
-      - "cmd/studio/app*"
+      - "broker/**"
+      - "grants/**"
+      - "receipts/**"
+      - "pgutil/**"
+      - "runtime/**"
+      - "sdk/**"
+      - "t1/**"
+      - "templates/**"
+      - "cmd/studio/**"
       - "Taskfile.policy.yml"
       - "Taskfile.t1.yml"
-      - "t1/**"
-      - "miniapps/**"
+      - "modules.lock"
+      - ".github/workflows/policy.yml"
   schedule:
     - cron: "17 3 * * 1"
 
@@ -53,7 +75,7 @@ jobs:
         with:
           go-version: "1.27"
           cache: true
-      - run: test -z "$(gofmt -l policy/ admit/ cmd/studio/ store/)"
+      - run: test -z "$(gofmt -l policy/ admit/ cmd/studio/)"
       - run: go vet ./policy/... ./admit/
       - run: go test ./policy/... -count=1
       - run: go run ./policy/cmd/check --root .
