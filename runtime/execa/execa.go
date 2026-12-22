@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -172,10 +173,27 @@ func New(cfg Config) (*Executor, error) {
 // invariants in its command transaction must model the operation as a
 // Class D Flow (Execb approvals remain the Class D authority).
 func NewGoverned(cfg Config) (*Executor, error) {
-	if cfg.Approval == nil {
+	if isNilApproval(cfg.Approval) {
 		return nil, fmt.Errorf("%w: governed Class A executor requires an approval policy (or model the operation as a Class D Flow)", ErrInternal)
 	}
 	return New(cfg)
+}
+
+// isNilApproval reports nil AND typed-nil policies: `cfg.Approval == nil`
+// cannot see a non-nil interface holding a nil pointer, which would later
+// panic or silently no-op at the approval call. Go cannot detect typed-nil
+// without reflect; this single-purpose helper is that documented exception.
+func isNilApproval(p ApprovalPolicy) bool {
+	if p == nil {
+		return true
+	}
+	v := reflect.ValueOf(p)
+	switch v.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return v.IsNil()
+	default:
+		return false
+	}
 }
 
 // Query invokes a registered Query: RO transaction, no dedup

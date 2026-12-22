@@ -19,6 +19,10 @@ import (
 
 const fxImportPath = "github.com/PithomLabs/miniapp-studio/runtime/fx"
 
+// execbImportPath is the host constructor family: NewHost builds a host
+// (must bind budgets), NewGovernedHost binds them by construction.
+const execbImportPath = "github.com/PithomLabs/miniapp-studio/runtime/execb"
+
 // unboundFxHosts is the exact, reasoned exemption list. An entry MUST be
 // removed as soon as its host binds fx.Driver.Budget; the test fails on stale
 // entries and on any new unbound host.
@@ -34,28 +38,55 @@ func fxFacts(t *testing.T, path string) (calls, binds bool) {
 		t.Fatal(err)
 	}
 	aliases := map[string]bool{}
+	execbAliases := map[string]bool{}
 	for _, imp := range f.Imports {
 		p, err := strconv.Unquote(imp.Path.Value)
-		if err != nil || p != fxImportPath {
+		if err != nil {
 			continue
 		}
-		name := "fx"
+		name := ""
 		if imp.Name != nil {
 			name = imp.Name.Name
+		} else {
+			switch p {
+			case fxImportPath:
+				name = "fx"
+			case execbImportPath:
+				name = "execb"
+			}
 		}
-		aliases[name] = true
+		switch p {
+		case fxImportPath:
+			aliases[name] = true
+		case execbImportPath:
+			execbAliases[name] = true
+		}
 	}
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.CallExpr:
 			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
+				id, isIdent := sel.X.(*ast.Ident)
 				if sel.Sel.Name == "BindBudgets" {
 					binds = true
 				}
-				if sel.Sel.Name == "NewDriver" {
-					if id, ok := sel.X.(*ast.Ident); ok && aliases[id.Name] {
+				if isIdent && aliases[id.Name] && sel.Sel.Name == "NewDriver" {
+					calls = true
+				}
+				if isIdent && execbAliases[id.Name] {
+					switch sel.Sel.Name {
+					case "NewHost":
 						calls = true
+					case "NewGovernedHost":
+						calls, binds = true, true
 					}
+				}
+			}
+		case *ast.CompositeLit:
+			// A bare fx.Driver{...} literal is a host construction too.
+			if sel, ok := x.Type.(*ast.SelectorExpr); ok {
+				if id, ok := sel.X.(*ast.Ident); ok && aliases[id.Name] && sel.Sel.Name == "Driver" {
+					calls = true
 				}
 			}
 		case *ast.AssignStmt:
@@ -120,7 +151,13 @@ func i(hook func()) { d, _ := fx.NewDriver(nil, nil, nil, policy.Profile{}, retr
 func j(h any, pool any) { h.BindBudgets(pool) }`, false, true},
 		{"struct literal reservation", `package p
 import "` + fxImportPath + `"
-func j(hook func()) { _ = fx.Driver{Budgets: hook} }`, false, true},
+func j(hook func()) { _ = fx.Driver{Budgets: hook} }`, true, true},
+		{"execb host constructor", `package p
+import "` + execbImportPath + `"
+func f() { h, _ := execb.NewHost(nil, nil, nil, policy.Profile{}); _ = h }`, true, false},
+		{"governed host constructor", `package p
+import "` + execbImportPath + `"
+func f() { h, _ := execb.NewGovernedHost(nil, nil, nil, policy.Profile{}); _ = h }`, true, true},
 		{"unrelated selector", `package p
 type budget struct{ Budget func() }
 func k(b budget) { b.Budget = nil }`, false, false},

@@ -226,4 +226,15 @@ func TestGrantRequestAsValidationDBFree(t *testing.T) {
 	if err := request(Actor{ID: "a", Authenticated: true}); !errors.Is(err, ErrActorUnverified) {
 		t.Fatalf("cleared verifier: err = %v, want ErrActorUnverified", err)
 	}
+	// A typed-nil verifier is not a verifier.
+	var typedNil *nilVerifier
+	s.SetActorVerifier(typedNil)
+	if err := request(Actor{ID: "a", Authenticated: true}); !errors.Is(err, ErrActorUnverified) {
+		t.Fatalf("typed-nil verifier: err = %v, want ErrActorUnverified", err)
+	}
 }
+
+// nilVerifier is a nil-safe verifier used to prove typed-nil detection.
+type nilVerifier struct{}
+
+func (*nilVerifier) VerifyActor(context.Context, string, string) error { return nil }

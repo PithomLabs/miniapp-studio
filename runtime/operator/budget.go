@@ -55,17 +55,24 @@ type BudgetReconciliation struct {
 }
 
 // reservationRef is the parsed identity embedded in a reservation id.
+// The namespace/key split is NOT self-delimiting (both may contain
+// slashes), so every possible split is a candidate; correlation resolves
+// against the journal and refuses on ambiguity.
 type reservationRef struct {
+	Candidates []reservationSite
+	Attempt    int
+	Try        int
+}
+
+// reservationSite is one namespace/key interpretation of a reservation id.
+type reservationSite struct {
 	Namespace string
 	Key       string
-	Attempt   int
-	Try       int
 }
 
 // parseReservationID parses fx's tenant/namespace/key/attempt-N/try-M.
-// The tenant segment MUST equal the trusted tenant. The namespace is the
-// first middle segment; the key keeps any remaining slashes (keys are the
-// open-ended part, namespaces are workflow identifiers).
+// The tenant segment MUST equal the trusted tenant. The middle segments
+// are ambiguous by construction and are kept as every non-empty split.
 func parseReservationID(tenant, reservationID string) (reservationRef, error) {
 	var zero reservationRef
 	if strings.TrimSpace(tenant) == "" {
@@ -86,11 +93,22 @@ func parseReservationID(tenant, reservationID string) (reservationRef, error) {
 	if err != nil {
 		return zero, fmt.Errorf("operator: unparseable reservation id %q: %w", reservationID, err)
 	}
-	namespace, key, ok := strings.Cut(strings.Join(parts[1:len(parts)-2], "/"), "/")
-	if !ok || namespace == "" || key == "" {
+	middle := parts[1 : len(parts)-2]
+	if len(middle) < 2 {
 		return zero, fmt.Errorf("operator: unparseable reservation id %q (want namespace/key)", reservationID)
 	}
-	return reservationRef{Namespace: namespace, Key: key, Attempt: attempt, Try: try}, nil
+	ref := reservationRef{Attempt: attempt, Try: try}
+	for i := 1; i < len(middle); i++ {
+		ns := strings.Join(middle[:i], "/")
+		key := strings.Join(middle[i:], "/")
+		if ns != "" && key != "" {
+			ref.Candidates = append(ref.Candidates, reservationSite{Namespace: ns, Key: key})
+		}
+	}
+	if len(ref.Candidates) == 0 {
+		return zero, fmt.Errorf("operator: unparseable reservation id %q (want namespace/key)", reservationID)
+	}
+	return ref, nil
 }
 
 // parseReservationCounter parses the `<prefix>N` tail (N >= 1).
@@ -106,18 +124,50 @@ func parseReservationCounter(seg, prefix string) (int, error) {
 }
 
 // effectOf reads the reservation's correlated kernel journal effect through
-// the operator's existing K5 store (never a second store). found=false is
-// journal.ErrNoEffect (no effect row), not an error.
+// the operator's existing K5 store (never a second store). The id's split is
+// ambiguous, so every candidate is looked up: zero matches means no effect,
+// more than one is refused as ambiguous.
 func (o *Operator) effectOf(ctx context.Context, tenant string, ref reservationRef) (journal.Effect, bool, error) {
-	eff, err := o.ks.Journal().Lookup(ctx, journal.Key{Tenant: tenant,
-		Namespace: ref.Namespace, Key: ref.Key})
-	if errors.Is(err, journal.ErrNoEffect) {
+	var found []journal.Effect
+	for _, site := range ref.Candidates {
+		eff, err := o.ks.Journal().Lookup(ctx, journal.Key{Tenant: tenant,
+			Namespace: site.Namespace, Key: site.Key})
+		if errors.Is(err, journal.ErrNoEffect) {
+			continue
+		}
+		if err != nil {
+			return journal.Effect{}, false, err
+		}
+		found = append(found, eff)
+	}
+	switch len(found) {
+	case 0:
 		return journal.Effect{}, false, nil
+	case 1:
+		return found[0], true, nil
+	default:
+		return journal.Effect{}, false, fmt.Errorf("operator: reservation id resolves to %d journal effects; refusing (ambiguous)", len(found))
 	}
-	if err != nil {
-		return journal.Effect{}, false, err
+}
+
+// noSendProof reports whether no attempt was ever AUTHORIZED for the
+// reservation identity. Attempt-authorization rows are written before a
+// provider call; with none under any candidate split, no send could have
+// happened. This is the only evidence that makes releasing an effect-less
+// reservation safe.
+func (o *Operator) noSendProof(ctx context.Context, tenant string, ref reservationRef) (bool, error) {
+	for _, site := range ref.Candidates {
+		var n int
+		if err := o.pool.QueryRow(ctx, `SELECT count(*) FROM miniapp_effect_attempt_authz
+WHERE tenant = $1 AND namespace = $2 AND op_key = $3`,
+			tenant, site.Namespace, site.Key).Scan(&n); err != nil {
+			return false, fmt.Errorf("operator: attempt-authorization lookup: %w", err)
+		}
+		if n > 0 {
+			return false, nil
+		}
 	}
-	return eff, true, nil
+	return true, nil
 }
 
 // recommendReservation maps the journal effect to the operator's next move.
@@ -189,12 +239,15 @@ func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationI
 	}
 	ref, err := parseReservationID(tenant, reservationID)
 	if err != nil {
+		o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID, map[string]string{"error": err.Error()})
 		return err
 	}
 	if strings.TrimSpace(evidence) == "" {
+		o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID, map[string]string{"error": "evidence required"})
 		return fmt.Errorf("operator: budget settle requires evidence")
 	}
 	if actualMinor < 0 {
+		o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID, map[string]string{"error": "negative amount"})
 		return fmt.Errorf("operator: budget settlement %d negative", actualMinor)
 	}
 	eff, found, err := o.effectOf(ctx, tenant, ref)
@@ -221,22 +274,25 @@ func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationI
 }
 
 // BudgetRelease returns one retained hold without spend. It requires the
-// correlated effect to be FAILED (definitively not applied) or to have no
-// attempt row at all. An UNKNOWN effect is NEVER released: resolve it with
-// evidence first.
+// correlated effect to be FAILED (definitively not applied), or - when no
+// effect row exists - proof that no attempt was ever authorized. An UNKNOWN
+// effect is NEVER released: resolve it with evidence first.
 func (o *Operator) BudgetRelease(ctx context.Context, tenant, actor, reservationID, evidence string) error {
 	if err := o.authorize(ctx, actor, "budgetrelease"); err != nil {
 		return err
 	}
 	ref, err := parseReservationID(tenant, reservationID)
 	if err != nil {
+		o.audit(ctx, tenant, actor, "budgetrelease", "refused", reservationID, map[string]string{"error": err.Error()})
 		return err
 	}
 	if strings.TrimSpace(evidence) == "" {
+		o.audit(ctx, tenant, actor, "budgetrelease", "refused", reservationID, map[string]string{"error": "evidence required"})
 		return fmt.Errorf("operator: budget release requires evidence")
 	}
 	eff, found, err := o.effectOf(ctx, tenant, ref)
 	if err != nil {
+		o.audit(ctx, tenant, actor, "budgetrelease", "refused", reservationID, map[string]string{"error": err.Error()})
 		return fmt.Errorf("operator: budget release correlation: %w", err)
 	}
 	state := eff.State
@@ -249,11 +305,26 @@ func (o *Operator) BudgetRelease(ctx context.Context, tenant, actor, reservation
 		return fmt.Errorf("operator: budget release refused (effect UNKNOWN: resolve with evidence first)")
 	}
 	provableNoSend := found && eff.State == journal.StateFailed
-	noAttempt := !found || eff.Attempts == 0
-	if !provableNoSend && !noAttempt {
-		o.audit(ctx, tenant, actor, "budgetrelease", "refused", reservationID,
-			map[string]string{"effect": state, "evidence": evidence})
-		return fmt.Errorf("operator: budget release refused (effect state %s; want FAILED or no attempt)", state)
+	neverAttempted := !found || (eff.State == journal.StatePending && eff.Attempts == 0)
+	if !provableNoSend {
+		if !neverAttempted {
+			o.audit(ctx, tenant, actor, "budgetrelease", "refused", reservationID,
+				map[string]string{"effect": state, "evidence": evidence})
+			return fmt.Errorf("operator: budget release refused (effect state %s; want FAILED or never attempted)", state)
+		}
+		// Absence of an effect row (or an unstarted one) is NOT proof that
+		// nothing was sent: the reservation id is ambiguous and a send may
+		// have been authorized. Attempt-authorization rows are the proof.
+		noSend, perr := o.noSendProof(ctx, tenant, ref)
+		if perr != nil {
+			o.audit(ctx, tenant, actor, "budgetrelease", "refused", reservationID, map[string]string{"error": perr.Error()})
+			return perr
+		}
+		if !noSend {
+			o.audit(ctx, tenant, actor, "budgetrelease", "refused", reservationID,
+				map[string]string{"effect": state, "evidence": evidence, "reason": "attempt authorized but effect absent"})
+			return fmt.Errorf("operator: budget release refused (no effect row but an attempt was authorized; resolve the outcome first)")
+		}
 	}
 	if err := broker.Release(ctx, o.pool, tenant, reservationID); err != nil {
 		o.audit(ctx, tenant, actor, "budgetrelease", "refused", reservationID,

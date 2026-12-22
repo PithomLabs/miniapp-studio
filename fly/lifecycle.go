@@ -64,6 +64,7 @@ const (
 	ReasonSpriteMissing          = "sprite-missing"
 	ReasonReplayConflict         = "replay-scope-conflict"
 	ReasonReplayStale            = "replay-stale"
+	ReasonEffectUnattested       = "effect-unattested"
 )
 
 // RefusalError is a fail-closed gate denial with a named reason and a
@@ -241,6 +242,17 @@ type Lifecycle struct {
 	clock    Clock
 	states   map[string]LifecycleState
 	replayed map[string]LifecycleReceipt
+	// failed pins intentions whose provider effect ran but could not be
+	// attested afterwards (GG-24-1). A retry with the same key must not
+	// re-run a non-idempotent effect; Reconcile of the affected sprite
+	// clears it.
+	failed map[string]failedEffect
+}
+
+// failedEffect records an unattested effect under its intention key.
+type failedEffect struct {
+	sprite string
+	err    error
 }
 
 // NewLifecycle returns a controller over one provider.
@@ -252,7 +264,8 @@ func NewLifecycle(p LifecycleProvider, a Authorizer, r ReceiptRecorder, c Clock)
 		c = SystemClock{}
 	}
 	return &Lifecycle{provider: p, auth: a, rec: r, clock: c,
-		states: map[string]LifecycleState{}, replayed: map[string]LifecycleReceipt{}}
+		states: map[string]LifecycleState{}, replayed: map[string]LifecycleReceipt{},
+		failed: map[string]failedEffect{}}
 }
 
 // State returns the tracked position of one sprite, absent when unseen.
@@ -344,6 +357,10 @@ func (l *Lifecycle) doLockedExtra(ctx context.Context, tr Transition, sprite, ke
 		return LifecycleReceipt{}, &RefusalError{Reason: ReasonKeyMissing,
 			Detail: "every lifecycle transition needs a per-intention idempotency key"}
 	}
+	if fe, ok := l.failed[key]; ok {
+		return LifecycleReceipt{}, &RefusalError{Reason: ReasonEffectUnattested,
+			Detail: fmt.Sprintf("a previous %q attempt on %q ran but failed attestation (%v); reconcile the sprite first (never re-run a non-idempotent effect)", tr, fe.sprite, fe.err)}
+	}
 	if sprite == "" {
 		return LifecycleReceipt{}, &RefusalError{Reason: ReasonSpriteMissing,
 			Detail: "transition targets no sprite"}
@@ -398,9 +415,16 @@ func (l *Lifecycle) doLockedExtra(ctx context.Context, tr Transition, sprite, ke
 // fails loudly at the provider, never silently: subsequent transitions
 // still require fresh decisions and the provider enforces its own
 // consistency. Reconcile emits no receipt; it only repairs the cache.
+// Failed-attestation intentions for this sprite are cleared here: the
+// operator has re-established the position and may destroy or retry.
 func (l *Lifecycle) Reconcile(ctx context.Context, sprite string) (LifecycleState, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	for k, fe := range l.failed {
+		if fe.sprite == sprite {
+			delete(l.failed, k)
+		}
+	}
 	exists, err := l.provider.Describe(ctx, sprite)
 	if err != nil {
 		return "", fmt.Errorf("fly: lifecycle reconcile %q: %w", sprite, err)

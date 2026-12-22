@@ -596,6 +596,13 @@ func TestNoAuthzReadsOnDecidePaths(t *testing.T) {
 		if rel == filepath.Join("runtime", "fx", "authorize.go") {
 			return nil
 		}
+		// Operator reconciliation is an EVIDENCE read, not a decide path: it
+		// is gated by operator authorization + audit and only correlates a
+		// retained hold with an already-recorded attempt (no write, no
+		// authorization decision).
+		if rel == filepath.Join("runtime", "operator", "budget.go") {
+			return nil
+		}
 		if isSQL && strings.HasPrefix(rel, filepath.Join("runtime", "fx", "migrations")+string(filepath.Separator)) {
 			return nil
 		}

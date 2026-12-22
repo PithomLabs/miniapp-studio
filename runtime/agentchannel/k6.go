@@ -25,8 +25,9 @@ func (k KernelReplay) Claim(ctx context.Context, tenant, tokenID string) (bool, 
 	}
 	ttl := k.TTL
 	if ttl <= 0 {
-		// A claim must outlive ANY valid token, not just the default TTL,
-		// or a long-lived token could be replayed after its lease expires.
+		// Lease duration only. K6 Claim is first-writer-wins and rows are
+		// never deleted by this path, so replay protection does not depend
+		// on the TTL; the default still outlives any valid token.
 		ttl = MaxTTL + ClockSkew
 	}
 	held, _, err := k.Store.Claim(ctx, idempotency.Key{

@@ -173,6 +173,9 @@ func (h *Host) BindRiverClient(c *river.Client[pgx.Tx]) {
 // budget rows on pool (absent row = unbounded; spent >= cap =
 // hold, never send). Unbound Hosts skip the gate (nil checker).
 func (h *Host) BindBudgets(pool *pgxpool.Pool) {
+	if pool == nil {
+		panic("execb: BindBudgets needs a pool (a nil pool would arm a gate that cannot check)")
+	}
 	h.fx.Budgets = fx.BrokerBudgets(pool)
 }
 

@@ -11,10 +11,13 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/PithomLabs/miniapp-studio/broker"
 	"github.com/PithomLabs/miniapp-studio/dbenv"
 	"github.com/PithomLabs/miniapp-studio/kernel/authz"
 	"github.com/PithomLabs/miniapp-studio/kernel/journal"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/mtest"
 )
 
@@ -398,5 +401,66 @@ func TestBudgetRelease(t *testing.T) {
 	}
 	if err := w.op.BudgetRelease(ctx, "tenA", "nobody", id2, "ev"); err == nil {
 		t.Fatal("unroled release ACCEPTED")
+	}
+}
+
+// TestBudgetReleaseEvidenceFloor covers the adversarial findings: an
+// ambiguous reservation id resolves through the journal, an absent effect is
+// only releaseable when no attempt was ever authorized, and refusals are
+// audited.
+func TestBudgetReleaseEvidenceFloor(t *testing.T) {
+	w := budgetWorld(t)
+	ctx := context.Background()
+
+	// 1. Slashed namespace: the id's split is ambiguous, the journal decides.
+	slashID := "tenA/a/b/k/attempt-1/try-1"
+	stageEffect(t, w, "tenA", "a/b", "k", journal.StateConfirmed)
+	reserveHold(t, w, "tenA", "slash-scope", slashID, 30)
+	rows, err := w.op.BudgetReconcile(ctx, "tenA", "op-alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec *BudgetReconciliation
+	for i := range rows {
+		if rows[i].ReservationID == slashID {
+			rec = &rows[i]
+		}
+	}
+	if rec == nil || rec.EffectState != journal.StateConfirmed || rec.Recommendation != BudgetRecommendSettle {
+		t.Fatalf("slash reconciliation = %+v", rec)
+	}
+	if err := w.op.BudgetSettle(ctx, "tenA", "op-alice", slashID, 20, "ev"); err != nil {
+		t.Fatalf("slash settle: %v", err)
+	}
+
+	// 2. No effect row, but an attempt WAS authorized: release refuses.
+	authzOnly := reservationID("tenA", "ns", "authz-only")
+	reserveHold(t, w, "tenA", "release-scope", authzOnly, 20)
+	if err := pgutil.InTenantTx(ctx, w.pool, "tenA", func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO miniapp_effect_attempt_authz
+(tenant, namespace, op_key, attempt, principal, version, request_digest) VALUES ($1,$2,$3,1,'p',1,repeat('a',64))`,
+			"tenA", "ns", "authz-only")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.op.BudgetRelease(ctx, "tenA", "op-alice", authzOnly, "guess"); err == nil {
+		t.Fatal("release without proof of no-send ACCEPTED")
+	}
+	if got := reservationState(t, w, "tenA", authzOnly); got != broker.ReservationReserved {
+		t.Fatalf("refused release mutated state to %q", got)
+	}
+
+	// 3. Refusals are audited.
+	if err := w.op.BudgetRelease(ctx, "tenA", "op-alice", "garbage", "ev"); err == nil {
+		t.Fatal("malformed id ACCEPTED")
+	}
+	var n int
+	if err := w.pool.QueryRow(ctx, `SELECT count(*) FROM kernel_audit_events
+WHERE tenant = 'tenA' AND action = 'op.budgetrelease' AND outcome = 'refused'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n == 0 {
+		t.Fatal("refused release left no audit row")
 	}
 }

@@ -7,7 +7,7 @@
 - **Evidence:** `plans/evidence/v0-2-4/<work-unit>/`
 
 ## Phase 0 — Baseline and governance
-Verdict: IN PROGRESS
+Verdict: PASS (baseline gate exit 0; hygiene gates green)
 - [x] [agent] Re-verify baseline gate `task framework:check` on the unmodified v0.2.3 tree (evidence `plans/evidence/v0-2-4/baseline/framework-check-v1.log`, exit 0, sha `754ed6a`)
 - [x] [agent] Fix hygiene defects (Taskfile.t1 neon script, Taskfile.op paths, policy.yml filters, AGENTS_FRAMEWORK t1:check, docs/v0.1/gates, admit.HasGoFiles N3, Docker-vs-Neon wording) — gates: admit N3 test PASS, `policy:check` PASS, `dev:test:scripts` PASS, `op:build` PASS, `dev:check` PASS
   - Note: the README/AGENTS/dev-contract wording describes different lanes (root disposable Docker PG18 vs kernel/hosted Neon binding); no governing-doc edit was made. Recorded as a documentation clarification, not a contradiction to fix silently.
@@ -15,7 +15,7 @@ Verdict: IN PROGRESS
 - [ ] [agent] Submit GG-24-1 Growth Gate proposal; draft GG-24-2
 
 ## Phase 1 — Production activation
-Verdict: NOT STARTED
+Verdict: IN PROGRESS (cards P1-01..P1-08 committed; final release gate pending)
 - [x] [agent] P1-01 fx.Budgets host binding + exhaustion-before-send proof (execb.NewGovernedHost; commit 83ad19c)
 - [ ] [agent] P1-02 Reservation reconcile/settle/release operator verbs + Taskfile
 - [x] [agent] P1-03 Class A approval host activation + admission rule (execa.NewGoverned; commit 83ad19c)
@@ -26,7 +26,7 @@ Verdict: NOT STARTED
 - [x] [agent] P1-08 Receipts-layer hash chain + external signed checkpoints (OD-24-02; kernel untouched; PG18 receipts lane 35/0/0; hermetic gate clean; op:receipts-* lanes) (8 new Taskfile lanes: dev:sprite:lifecycle, budget:activation, classa:approval, broker:integration, attribution:check, grant:revalidate, agentchannel:test, role2a:loop; export golden updated; runtime DB suite green)
 
 ## Phase 2 — Role 2a and Sprite lifecycle
-Verdict: NOT STARTED
+Verdict: IN PROGRESS (P2-01/02/03/04 committed; adversarial review returned NEEDS-REWORK - 14 findings remediated in tree, PG18 re-verification running; hosted package pending)
 - [x] [agent] P2-01 Authenticated Sprite-to-Core turn transport contract (`runtime/agentchannel`: opaque Core-minted turn token, HMAC keyring, audience/expiry; no signing key in the Sprite)
 - [x] [agent] P2-02 Core verifier + grants mapping (`Verifier.Resolver` feeds `runtime/ingress`; K6 replay claim; grants/fx remain the authorization authority)
 - [x] [agent] P2-03 Reference Role 2a agent loop (hermetic 3-turn loop `TestResolverIgnoresBodyAndLoop`; hosted Sprite proof remains owner-terminal)
@@ -42,7 +42,7 @@ Verdict: NOT STARTED
 - [ ] [agent] P3-04 Growth Gate proposals complete (`policy:check` growth gate)
 
 ## Phase 4 — Oz integration and release
-Verdict: NOT STARTED
+Verdict: IN PROGRESS (P4-01 done; release gates and manifest pending)
 - [x] [agent] P4-01 Finalize Oz dependency matrix, no Oz modifications (`plans/v0.2.4/oz-dependency-matrix.md`)
 - [ ] [agent] P4-02 Contract-first integration check
 - [ ] [agent] P4-03 Release-candidate gates green
@@ -64,3 +64,5 @@ Verdict: NOT STARTED
 
 ## Activity log
 - 2026-12-22: worktree `studio-v0.2.4-impl` created from `v0.2.3` (`754ed6a`); branch `release/v0.2.4`; tracker created.
+- 2026-12-22: baseline PASS; hygiene ef62cab; governed constructors 83ad19c; GG-24-1 e437446; P1-05 8c6248c; P1-02 78abf9d; Role 2a transport fc758f3; lanes 29d7647; receipts chain 53c7fd7; adversarial review launched.
+- 2026-12-22: adversarial review 1 (ef62cab..53c7fd7) = NEEDS-REWORK, 14 findings; all fixed in tree (plans/v0.2.4/adv-review-remediation.md); runtime PG18 re-run v4 in progress.

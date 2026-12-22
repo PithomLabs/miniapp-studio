@@ -85,6 +85,10 @@ func TestVerifyRefusesTamper(t *testing.T) {
 
 func TestVerifyTimeAndAudienceBounds(t *testing.T) {
 	tok, _ := mint(t, testMinter(testNow))
+	// Expiry is strict: a token is invalid at exactly its exp second.
+	if _, err := testVerifier(testNow.Add(time.Minute), NewMemoryReplay()).Verify(context.Background(), tok); !errors.Is(err, ErrExpired) {
+		t.Fatalf("exact-expiry err = %v, want ErrExpired", err)
+	}
 	if _, err := testVerifier(testNow.Add(2*time.Minute), NewMemoryReplay()).Verify(context.Background(), tok); !errors.Is(err, ErrExpired) {
 		t.Fatalf("expired err = %v, want ErrExpired", err)
 	}
@@ -95,6 +99,14 @@ func TestVerifyTimeAndAudienceBounds(t *testing.T) {
 	v.Audience = "other.example"
 	if _, err := v.Verify(context.Background(), tok); !errors.Is(err, ErrAudience) {
 		t.Fatalf("audience err = %v, want ErrAudience", err)
+	}
+}
+
+func TestClaimsRequireTokenID(t *testing.T) {
+	c := Claims{Version: Version, Tenant: "t", Principal: "p", Audience: "a", Sprite: "s",
+		IssuedAt: 1, ExpiresAt: 61}
+	if err := c.Validate(time.Unix(10, 0), "a"); !errors.Is(err, ErrClaims) {
+		t.Fatalf("missing jti err = %v, want ErrClaims", err)
 	}
 }
 

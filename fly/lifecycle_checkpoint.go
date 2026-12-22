@@ -88,6 +88,9 @@ func (l *Lifecycle) Restore(ctx context.Context, sprite, key string, d *AuthDeci
 			}
 			restored = true
 			if err := iv.VerifyIsolation(ctx, sprite); err != nil {
+				// Runs under the controller lock: pin the intention so a
+				// retry cannot re-run the non-idempotent restore.
+				l.failed[key] = failedEffect{sprite: sprite, err: err}
 				return "", &RefusalError{Reason: ReasonIsolationUnverified,
 					Detail: fmt.Sprintf("post-restore isolation attestation failed: %v", err)}
 			}
@@ -100,6 +103,12 @@ func (l *Lifecycle) Restore(ctx context.Context, sprite, key string, d *AuthDeci
 			return LifecycleReceipt{}, fmt.Errorf("%w (restore performed; reconcile or destroy %q)", err, sprite)
 		}
 		return LifecycleReceipt{}, err
+	}
+	// Replay scope includes the checkpoint: the same key for a different
+	// restore intention is a conflict, never a silent old receipt.
+	if r.Checkpoint != checkpointID {
+		return LifecycleReceipt{}, &RefusalError{Reason: ReasonReplayConflict,
+			Detail: fmt.Sprintf("key %q already recorded checkpoint %q, not %q; mint a fresh key per intention", key, r.Checkpoint, checkpointID)}
 	}
 	return r, nil
 }
@@ -114,6 +123,10 @@ func (l *Lifecycle) Fork(ctx context.Context, source, target, key string, d *Aut
 	if key == "" {
 		return LifecycleReceipt{}, &RefusalError{Reason: ReasonKeyMissing,
 			Detail: "every lifecycle transition needs a per-intention idempotency key"}
+	}
+	if fe, ok := l.failed[key]; ok {
+		return LifecycleReceipt{}, &RefusalError{Reason: ReasonEffectUnattested,
+			Detail: fmt.Sprintf("a previous fork attempt on %q ran but failed attestation (%v); reconcile the sprite first (never re-run a non-idempotent effect)", fe.sprite, fe.err)}
 	}
 	if source == "" || target == "" || source == target {
 		return LifecycleReceipt{}, &RefusalError{Reason: ReasonSpriteMissing,
@@ -135,6 +148,10 @@ func (l *Lifecycle) Fork(ctx context.Context, source, target, key string, d *Aut
 			return LifecycleReceipt{}, &RefusalError{Reason: ReasonReplayConflict,
 				Detail: fmt.Sprintf("key already used for %s on %q; mint a fresh key per intention", prev.Transition, prev.Sprite)}
 		}
+		if prev.Checkpoint != checkpointID || prev.Source != source {
+			return LifecycleReceipt{}, &RefusalError{Reason: ReasonReplayConflict,
+				Detail: fmt.Sprintf("key %q already recorded fork %q from checkpoint %q, not %q from %q; mint a fresh key per intention", key, prev.Source, prev.Checkpoint, source, checkpointID)}
+		}
 		if l.stateLocked(target) != prev.To {
 			return LifecycleReceipt{}, &RefusalError{Reason: ReasonReplayStale,
 				Detail: fmt.Sprintf("key recorded fork to %s but %q is now %s; mint a fresh key", prev.To, target, l.stateLocked(target))}
@@ -149,6 +166,17 @@ func (l *Lifecycle) Fork(ctx context.Context, source, target, key string, d *Aut
 		return LifecycleReceipt{}, &RefusalError{Reason: ReasonIllegalTransition,
 			Detail: fmt.Sprintf("fork target %q already exists", target)}
 	}
+	// Process-local state is a cache: the provider is authoritative for
+	// existence (a restart or a prior unattested effect can make the target
+	// real while the cache says absent).
+	exists, err := l.provider.Describe(ctx, target)
+	if err != nil {
+		return LifecycleReceipt{}, fmt.Errorf("fly: lifecycle fork target check %q: %w", target, err)
+	}
+	if exists {
+		return LifecycleReceipt{}, &RefusalError{Reason: ReasonIllegalTransition,
+			Detail: fmt.Sprintf("fork target %q exists at the provider; reconcile or destroy it first", target)}
+	}
 	fp, ok := l.provider.(ForkProvider)
 	if !ok {
 		return LifecycleReceipt{}, &UnsupportedError{Op: string(TransitionFork), Detail: "provider has no fork mechanism"}
@@ -162,8 +190,12 @@ func (l *Lifecycle) Fork(ctx context.Context, source, target, key string, d *Aut
 		return LifecycleReceipt{}, fmt.Errorf("fly: lifecycle fork %q -> %q: %w", source, target, err)
 	}
 	if err := iv.VerifyIsolation(ctx, target); err != nil {
+		// Pin the intention and adopt the target so the caller can destroy
+		// it; a retry must never re-run the fork.
+		l.failed[key] = failedEffect{sprite: target, err: err}
+		l.states[target] = StateAwake
 		return LifecycleReceipt{}, &RefusalError{Reason: ReasonIsolationUnverified,
-			Detail: fmt.Sprintf("post-fork isolation attestation failed: %v (reconcile or destroy %q)", err, target)}
+			Detail: fmt.Sprintf("post-fork isolation attestation failed: %v (reconcile then destroy %q)", err, target)}
 	}
 	r := LifecycleReceipt{
 		Key: key, Transition: TransitionFork, Sprite: target, Source: source,

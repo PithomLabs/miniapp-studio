@@ -6,8 +6,10 @@ package execa
 // approval_test.go on the PG18 lane.
 
 import (
+	"context"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PithomLabs/miniapp-studio/sdk/policy"
@@ -27,4 +29,15 @@ func TestGovernedRequiresApprovalPolicy(t *testing.T) {
 	if e.approval == nil {
 		t.Fatal("governed executor lost its approval policy")
 	}
+	// A typed-nil policy is not a policy: it must be refused, not panic later.
+	var typedNil *nilApproval
+	cfg.Approval = typedNil
+	if _, err := NewGoverned(cfg); err == nil {
+		t.Fatal("NewGoverned accepted a typed-nil approval policy")
+	}
 }
+
+// nilApproval is a nil-safe policy used to prove typed-nil detection.
+type nilApproval struct{}
+
+func (*nilApproval) Authorize(context.Context, pgx.Tx, ApprovalRequest) error { return nil }

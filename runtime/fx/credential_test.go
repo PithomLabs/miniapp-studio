@@ -1108,4 +1108,16 @@ func TestBindBrokerCredentialsRefusesMissingAuthority(t *testing.T) {
 	if err := d.BindBrokerCredentials(b, nil, nil); err == nil {
 		t.Fatal("BindBrokerCredentials accepted a nil grant evaluator")
 	}
+	// A typed-nil evaluator is not an evaluator.
+	var typedNil *nilEvaluator
+	if err := d.BindBrokerCredentials(b, typedNil, nil); err == nil {
+		t.Fatal("BindBrokerCredentials accepted a typed-nil grant evaluator")
+	}
+}
+
+// nilEvaluator is a nil-safe evaluator used to prove typed-nil detection.
+type nilEvaluator struct{}
+
+func (*nilEvaluator) Evaluate(context.Context, string, string, string, string, string) error {
+	return nil
 }

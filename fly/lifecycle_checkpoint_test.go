@@ -248,3 +248,97 @@ func TestForkUnsupported(t *testing.T) {
 		t.Fatalf("err = %v (%T), want *UnsupportedError", err, err)
 	}
 }
+
+// TestForkAttestationFailurePinsIntention covers the review finding that a
+// post-effect attestation failure used to leave no replay record, so a retry
+// re-ran a non-idempotent fork.
+func TestForkAttestationFailurePinsIntention(t *testing.T) {
+	ctx := context.Background()
+	lc, _, p := checkpointRig(t)
+	cp, err := lc.Checkpoint(ctx, "src", "cp-1", checkpointDecision(TransitionCheckpoint, "src"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Fail["VerifyIsolation"] = errors.New("stale credential")
+	_, err = lc.Fork(ctx, "src", "dst", "fk-1", checkpointDecision(TransitionFork, "dst"), cp.Checkpoint)
+	mustRefusal(t, err, ReasonIsolationUnverified)
+	if lc.State("dst") != StateAwake {
+		t.Fatal("unattested fork did not adopt the target (destroy would be impossible)")
+	}
+	delete(p.Fail, "VerifyIsolation")
+	_, err = lc.Fork(ctx, "src", "dst", "fk-1", checkpointDecision(TransitionFork, "dst"), cp.Checkpoint)
+	mustRefusal(t, err, ReasonEffectUnattested)
+	if got := p.CallCount("ForkSprite"); got != 1 {
+		t.Fatalf("ForkSprite calls = %d, want 1 (a retry must never re-run the effect)", got)
+	}
+	// Reconcile clears the pin; the target is real, so the retry refuses on state.
+	if _, err := lc.Reconcile(ctx, "dst"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = lc.Fork(ctx, "src", "dst", "fk-1", checkpointDecision(TransitionFork, "dst"), cp.Checkpoint)
+	mustRefusal(t, err, ReasonIllegalTransition)
+}
+
+// TestRestoreAttestationFailurePinsIntention is the restore counterpart.
+func TestRestoreAttestationFailurePinsIntention(t *testing.T) {
+	ctx := context.Background()
+	lc, _, p := checkpointRig(t)
+	cp, err := lc.Checkpoint(ctx, "src", "cp-1", checkpointDecision(TransitionCheckpoint, "src"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Fail["VerifyIsolation"] = errors.New("stale credential")
+	if _, err := lc.Restore(ctx, "src", "rs-1", checkpointDecision(TransitionRestore, "src"), cp.Checkpoint); err == nil {
+		t.Fatal("unattested restore reported success")
+	}
+	delete(p.Fail, "VerifyIsolation")
+	_, err = lc.Restore(ctx, "src", "rs-1", checkpointDecision(TransitionRestore, "src"), cp.Checkpoint)
+	mustRefusal(t, err, ReasonEffectUnattested)
+	if got := p.CallCount("RestoreCheckpoint"); got != 1 {
+		t.Fatalf("RestoreCheckpoint calls = %d, want 1", got)
+	}
+}
+
+// TestReplayScopeIncludesCheckpoint covers the review finding that reusing a
+// key for a different checkpoint silently returned the old receipt.
+func TestReplayScopeIncludesCheckpoint(t *testing.T) {
+	ctx := context.Background()
+	lc, _, _ := checkpointRig(t)
+	cp1, err := lc.Checkpoint(ctx, "src", "cp-1", checkpointDecision(TransitionCheckpoint, "src"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp2, err := lc.Checkpoint(ctx, "src", "cp-2", checkpointDecision(TransitionCheckpoint, "src"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lc.Fork(ctx, "src", "dst", "fk-1", checkpointDecision(TransitionFork, "dst"), cp1.Checkpoint); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lc.Fork(ctx, "src", "dst", "fk-1", checkpointDecision(TransitionFork, "dst"), cp2.Checkpoint); err == nil {
+		t.Fatal("same key with a different checkpoint returned the old receipt")
+	}
+	if _, err := lc.Restore(ctx, "src", "rs-1", checkpointDecision(TransitionRestore, "src"), cp1.Checkpoint); err != nil {
+		t.Fatal(err)
+	}
+	_, err = lc.Restore(ctx, "src", "rs-1", checkpointDecision(TransitionRestore, "src"), cp2.Checkpoint)
+	mustRefusal(t, err, ReasonReplayConflict)
+}
+
+// TestForkChecksProviderExistence covers the review finding that the target
+// check was process-local only.
+func TestForkChecksProviderExistence(t *testing.T) {
+	ctx := context.Background()
+	lc, _, p := checkpointRig(t)
+	cp, err := lc.Checkpoint(ctx, "src", "cp-1", checkpointDecision(TransitionCheckpoint, "src"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The provider holds the target; the controller cache has never seen it.
+	p.sprites()["dst"] = &fakeLifecycleSprite{awake: true}
+	_, err = lc.Fork(ctx, "src", "dst", "fk-1", checkpointDecision(TransitionFork, "dst"), cp.Checkpoint)
+	mustRefusal(t, err, ReasonIllegalTransition)
+	if got := p.CallCount("ForkSprite"); got != 0 {
+		t.Fatalf("ForkSprite calls = %d, want 0", got)
+	}
+}

@@ -119,8 +119,10 @@ frozen kernel K4 audit ledger is unchanged.
 - `receipts.VerifyChain` is read-only (one `REPEATABLE READ` read-only
   transaction with the tenant context armed) and reports the tip
   (seq, hash), the first broken seq, break count/reasons, and head
-  agreement. `VerifyChainCheckpoint` additionally proves a signed
-  checkpoint is an intact ancestor of the tip.
+  agreement. `VerifyChainCheckpoint` additionally proves that a checkpoint
+  is an intact ancestor of the tip; it does NOT verify the signature - the
+  caller verifies it first with `VerifyCheckpoint` (as the operator CLI
+  does).
 - `SignedCheckpoint` = checkpoint JSON (version, tenant, seq, hash,
   issued_at, key_id) plus a hex ed25519 signature over
   `"studio.receipts.checkpoint.v1" 0x00 || canonical JSON`. Keys are 0600

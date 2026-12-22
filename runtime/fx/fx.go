@@ -424,12 +424,6 @@ func (d *Driver) reconcileOnce[Req, Resp any](ctx context.Context, conn *Conn, c
 	if d.Minter != nil && call.Cap != nil {
 		if b, bound := d.credentialBinding(call.Cap.Ref().ID); bound && b.Kind == BindingCredentialed {
 			capID := call.Cap.Ref().ID
-			if d.Budgets != nil {
-				if berr := d.Budgets.CheckBudget(ctx, call.Tenant, capID); berr != nil {
-					return &HeldError{Reason: "reconcile failed",
-						Evidence: "unknown: " + unknownEvidence + "; credentialed reconcile budget refused: " + berr.Error()}
-				}
-			}
 			seq, serr := d.nextAttemptSeq(ctx, op)
 			if serr != nil {
 				return &HeldError{Reason: "reconcile failed",
@@ -441,6 +435,18 @@ func (d *Driver) reconcileOnce[Req, Resp any](ctx context.Context, conn *Conn, c
 					Evidence: "unknown: " + unknownEvidence + "; credentialed reconcile refused: " + evidence}
 			}
 			ctx = cctx
+		}
+	}
+	// The reconcile read is not a NEW cost-bearing send: it resolves the
+	// attempt whose pre-send hold is retained (an UNKNOWN hold is never
+	// released). Reserving a second hold would deadlock against the
+	// retained one and double-count the same attempt, so the guard is the
+	// read-only cap check for every budget-bound path (the legacy path
+	// previously had none). A read records no spend.
+	if d.Budgets != nil && call.Cap != nil {
+		if berr := d.Budgets.CheckBudget(ctx, call.Tenant, call.Cap.Ref().ID); berr != nil {
+			return &HeldError{Reason: "reconcile failed",
+				Evidence: "unknown: " + unknownEvidence + "; reconcile budget refused: " + berr.Error()}
 		}
 	}
 	eid := sdk.EffectID(call.Key)

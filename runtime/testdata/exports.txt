@@ -92,6 +92,9 @@ type Claims struct {
 	ExpiresAt    int64  `json:"exp"`
 }
     Claims is the verified turn identity. Every field is Core-minted.
+    Sprite names the execution target the token was issued for; it is recorded
+    evidence, not a network binding (the token is bearer: whoever presents it
+    before expiry and first use is authenticated).
 
 func (c Claims) Expiry() time.Time
     Expiry returns the claim expiry as a time.
@@ -2104,9 +2107,9 @@ func (o *Operator) BudgetReconcile(ctx context.Context, tenant, actor string) ([
 
 func (o *Operator) BudgetRelease(ctx context.Context, tenant, actor, reservationID, evidence string) error
     BudgetRelease returns one retained hold without spend. It requires the
-    correlated effect to be FAILED (definitively not applied) or to have no
-    attempt row at all. An UNKNOWN effect is NEVER released: resolve it with
-    evidence first.
+    correlated effect to be FAILED (definitively not applied), or - when no
+    effect row exists - proof that no attempt was ever authorized. An UNKNOWN
+    effect is NEVER released: resolve it with evidence first.
 
 func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationID string, actualMinor int64, evidence string) error
     BudgetSettle converts one retained hold into spend with evidence.

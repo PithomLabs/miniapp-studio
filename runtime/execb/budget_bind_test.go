@@ -43,3 +43,18 @@ func TestGovernedHostCannotForgetBudgets(t *testing.T) {
 		t.Fatal("governed host budget checker lacks the reservation authority")
 	}
 }
+
+// TestBindBudgetsNilPoolPanics pins fail-closed construction: a nil pool
+// would arm a gate that cannot check anything.
+func TestBindBudgetsNilPoolPanics(t *testing.T) {
+	h, err := NewHost(&fx.Driver{}, &pgxpool.Pool{}, idempotency.NewMemory(), sdkpolicy.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("BindBudgets(nil) did not panic")
+		}
+	}()
+	h.BindBudgets(nil)
+}

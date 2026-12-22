@@ -47,16 +47,16 @@ Keyring: one current key plus previous keys for rotation; verification selects b
 | V24-T02 | Tampered payload/signature refused | hermetic |
 | V24-T03 | Expired / future-issued refused | hermetic |
 | V24-T04 | Wrong audience refused | hermetic |
-| V24-T05 | Missing identity/`jti`/sprite refused | hermetic |
-| V24-T06 | Previous key verifies during rotation; unknown kid refused | hermetic |
-| V24-T07 | Second presentation refused (replay) | hermetic memory + PG18 K6 |
-| V24-T08 | Resolver ignores body identity and requires bearer | hermetic |
-| V24-T09 | Denied by grants after valid token (authn ≠ authz) | PG18 |
-| V24-T10 | Reference loop: N turns propose→call→observe | hermetic |
+| V24-T05 | Missing identity/`jti`/sprite refused | `TestMintRefusesMissingIdentity`, `TestClaimsRequireTokenID` |
+| V24-T06 | Previous key verifies during rotation; unknown kid refused | `TestKeyRotationAndUnknownKid` |
+| V24-T07 | Second presentation refused (replay) | `TestReplayRefusedOnce` (memory) + `TestKernelReplayClaimsOnceDB` (PG18 K6) |
+| V24-T08 | Resolver ignores body identity and requires bearer | `TestResolverIgnoresBodyAndLoop`, `TestBearerTokenStrict` |
+| V24-T09 | Denied by grants after valid token (authn ≠ authz) | Existing proof: `runtime/fx` identity conformance + grants suites. The transport returns identity only and adds no authorization path, so no new row. |
+| V24-T10 | Reference loop: N turns propose→call→observe | `TestResolverIgnoresBodyAndLoop` |
 
 ## 6. Freeze and governance impact
 
-`runtime/export_freeze_test.go` lists the frozen public runtime packages. Adding `./agentchannel` is a deliberate public-surface amendment: regenerate the golden, review every hunk, record it in the v0.2.4 release notes and framework contract. If the owner prefers no public surface in v0.2.4, the package stays `runtime/internal/agentchannel` and only the internal reference loop ships.
+`runtime/export_freeze_test.go` lists the frozen public runtime packages. `./agentchannel` was added deliberately in v0.2.4 (the golden was regenerated and every hunk reviewed): it is the minimal Sprite turn transport, not the general channel contract. Any further public surface needs the same deliberate amendment, recorded in the v0.2.4 release notes and framework contract.
 
 ## 7. Residuals
 

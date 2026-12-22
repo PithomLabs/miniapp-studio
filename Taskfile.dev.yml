@@ -177,29 +177,64 @@ tasks:
       - go -C runtime test ./execb/ -run 'TestGovernedHostCannotForgetBudgets|TestBindBudgetsArmsGate' -count=1 -v
 
   classa:approval:
-    desc: Governed Class A executor requires a durable approval policy (R-4)
+    desc: Governed Class A executor requires a durable approval policy (R-4; hermetic)
     cmds:
-      - go -C runtime test ./execa/ -run 'TestGovernedRequiresApprovalPolicy|TestCommandApprovalEndToEnd' -count=1 -v
+      - go -C runtime test ./execa/ -run 'TestGovernedRequiresApprovalPolicy' -count=1 -v
+
+  classa:approval:db:
+    desc: Class A approval consumes once in-tx on Docker PG18 (never silently skipped)
+    preconditions:
+      - sh: test -n "$TEST_MINIAPP_DATABASE_URL"
+        msg: "TEST_MINIAPP_DATABASE_URL unset: DB legs would silently skip; run inside the runtime Docker gate"
+    cmds:
+      - go -C runtime test ./execa/ -run 'TestCommandApprovalEndToEnd' -count=1 -v
 
   broker:integration:
-    desc: Broker-backed credential composition and budget gate (R-5)
+    desc: Broker-backed credential composition refuses missing authority (R-5; hermetic)
     cmds:
-      - go -C runtime test ./fx/ -run 'TestBindBrokerCredentialsRefusesMissingAuthority|TestBudgetBrokerComposed' -count=1 -v
+      - go -C runtime test ./fx/ -run 'TestBindBrokerCredentialsRefusesMissingAuthority' -count=1 -v
+
+  broker:integration:db:
+    desc: Broker-backed budget gate composes on Docker PG18 (never silently skipped)
+    preconditions:
+      - sh: test -n "$TEST_MINIAPP_DATABASE_URL"
+        msg: "TEST_MINIAPP_DATABASE_URL unset: DB legs would silently skip; run inside the runtime Docker gate"
+    cmds:
+      - go -C runtime test ./fx/ -run 'TestBudgetBrokerComposed|TestReconcileSendReservesBudget' -count=1 -v
 
   attribution:check:
-    desc: Authenticated vs asserted actor authority (grants)
+    desc: Authenticated vs asserted actor authority, DB-free gates (grants)
     cmds:
-      - go test ./grants/ -run 'TestGrantRequestAsValidationDBFree|TestGrantAuthenticatedActorDB|TestGrantVerifierTenantDB' -count=1 -v
+      - go test ./grants/ -run 'TestGrantRequestAsValidationDBFree' -count=1 -v
+
+  attribution:check:db:
+    desc: Authenticated actor and verifier tenant binding on Docker PG18 (never silently skipped)
+    preconditions:
+      - sh: test -n "$TEST_DATABASE_URL"
+        msg: "TEST_DATABASE_URL unset: DB legs would silently skip; run via task dev:test:focused"
+    cmds:
+      - go test ./grants/ -run 'TestGrantAuthenticatedActorDB|TestGrantVerifierTenantDB' -count=1 -v
 
   grant:revalidate:
-    desc: Grant expiry remains decision-layer unless a bypass is proven (P1-06)
+    desc: Grant expiry remains decision-layer unless a bypass is proven (P1-06; DB required)
+    preconditions:
+      - sh: test -n "$TEST_DATABASE_URL"
+        msg: "TEST_DATABASE_URL unset: the expiry proof would silently skip; run via task dev:test:focused"
     cmds:
       - go test ./grants/ -run 'TestGrantExpiryDB' -count=1 -v
 
   agentchannel:test:
-    desc: Role 2a turn transport contract (P2-01/02)
+    desc: Role 2a turn transport contract, hermetic rows (P2-01/02)
     cmds:
-      - go -C runtime test ./agentchannel/ -count=1 -v
+      - go -C runtime test ./agentchannel/ -run 'TestMint|TestVerify|TestKey|TestReplay|TestResolver|TestBearer|TestClaims' -count=1 -v
+
+  agentchannel:test:db:
+    desc: K6-backed turn replay on Docker PG18 (never silently skipped)
+    preconditions:
+      - sh: test -n "$TEST_MINIAPP_DATABASE_URL"
+        msg: "TEST_MINIAPP_DATABASE_URL unset: the replay leg would silently skip; run inside the runtime Docker gate"
+    cmds:
+      - go -C runtime test ./agentchannel/ -run 'TestKernelReplayClaimsOnceDB' -count=1 -v
 
   role2a:loop:
     desc: Reference Role 2a three-turn loop (P2-03; hermetic)

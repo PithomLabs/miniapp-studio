@@ -32,6 +32,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -253,10 +254,27 @@ func NewBrokerMinter(b *broker.Broker, g GrantEvaluator) CredentialMinter {
 // and consumed before the send. It never accepts raw token material, so a
 // host cannot smuggle credentials past the custody boundary (R-5).
 func (d *Driver) BindBrokerCredentials(b *broker.Broker, g GrantEvaluator, bindings map[string]CredentialBinding) error {
-	if b == nil || g == nil {
+	if isNilCredentialValue(b) || isNilCredentialValue(g) {
 		return fmt.Errorf("fx: broker-backed credentials require a broker and a grant evaluator (fail-closed)")
 	}
 	return d.BindCredentials(NewBrokerMinter(b, g), bindings)
+}
+
+// isNilCredentialValue reports nil AND typed-nil inputs (a non-nil interface
+// holding a nil pointer would pass `== nil` and later panic or silently
+// no-op). Go cannot detect typed-nil without reflect; this single-purpose
+// helper is that documented exception.
+func isNilCredentialValue(v any) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return rv.IsNil()
+	default:
+		return false
+	}
 }
 
 // MintForEffect evaluates the canonical grant, then mints a

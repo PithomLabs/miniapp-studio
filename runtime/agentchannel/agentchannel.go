@@ -54,6 +54,9 @@ var (
 )
 
 // Claims is the verified turn identity. Every field is Core-minted.
+// Sprite names the execution target the token was issued for; it is
+// recorded evidence, not a network binding (the token is bearer: whoever
+// presents it before expiry and first use is authenticated).
 type Claims struct {
 	Version      int    `json:"v"`
 	TokenID      string `json:"jti"`
@@ -92,7 +95,7 @@ func (c Claims) Validate(now time.Time, audience string) error {
 	if c.ExpiresAt-c.IssuedAt > int64(MaxTTL/time.Second) {
 		return fmt.Errorf("%w: lifetime exceeds %s", ErrClaims, MaxTTL)
 	}
-	if now.After(time.Unix(c.ExpiresAt, 0)) {
+	if !now.Before(time.Unix(c.ExpiresAt, 0)) {
 		return fmt.Errorf("%w: expired at %s", ErrExpired, c.Expiry().Format(time.RFC3339))
 	}
 	if now.Add(ClockSkew).Before(time.Unix(c.IssuedAt, 0)) {
@@ -274,14 +277,14 @@ func (v Verifier) Verify(ctx context.Context, token string) (Claims, error) {
 		return Claims{}, fmt.Errorf("%w: unknown key id", ErrSignature)
 	}
 	want := sign(key.Secret, parts[0]+"."+parts[1]+"."+parts[2])
-	got, err := base64.RawURLEncoding.DecodeString(parts[3])
+	got, err := base64.RawURLEncoding.Strict().DecodeString(parts[3])
 	if err != nil {
 		return Claims{}, ErrMalformed
 	}
 	if !hmac.Equal(got, want) {
 		return Claims{}, ErrSignature
 	}
-	raw, err := base64.RawURLEncoding.DecodeString(parts[2])
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(parts[2])
 	if err != nil {
 		return Claims{}, ErrMalformed
 	}

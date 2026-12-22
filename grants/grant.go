@@ -14,7 +14,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -184,6 +186,9 @@ type Store struct {
 	pool     *pgxpool.Pool
 	emit     *receipts.Emitter
 	verifier ActorVerifier
+	// verifierMu makes the verifier binding safe to set while the store
+	// serves requests (no torn read, no TOCTOU between nil-check and call).
+	verifierMu sync.RWMutex
 }
 
 // New binds grant operations to pool (application role).
@@ -198,9 +203,27 @@ func (s *Store) WithEmitter(e *receipts.Emitter) *Store {
 
 // SetActorVerifier binds the trusted verifier consulted before an
 // authenticated actor claim is recorded. nil clears it (claims of
-// authentication are then refused, never downgraded).
+// authentication are then refused, never downgraded). Safe to call
+// while the store serves requests.
 func (s *Store) SetActorVerifier(v ActorVerifier) {
+	s.verifierMu.Lock()
 	s.verifier = v
+	s.verifierMu.Unlock()
+}
+
+// isNilActorVerifier reports nil AND typed-nil verifiers (a non-nil
+// interface holding a nil pointer would pass `== nil` and panic on call).
+func isNilActorVerifier(v ActorVerifier) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return rv.IsNil()
+	default:
+		return false
+	}
 }
 
 func checkRef(field, v string) error {
@@ -292,10 +315,13 @@ func (s *Store) RequestAs(ctx context.Context, tenant, subjectType, subjectID, o
 	}
 	authority := receipts.AuthorityAsserted
 	if actor.Authenticated {
-		if s.verifier == nil {
+		s.verifierMu.RLock()
+		verifier := s.verifier
+		s.verifierMu.RUnlock()
+		if isNilActorVerifier(verifier) {
 			return zero, fmt.Errorf("%w: no verifier bound", ErrActorUnverified)
 		}
-		if err := s.verifier.VerifyActor(ctx, tenant, actor.ID); err != nil {
+		if err := verifier.VerifyActor(ctx, tenant, actor.ID); err != nil {
 			return zero, fmt.Errorf("%w: %w", ErrActorUnverified, err)
 		}
 		authority = receipts.AuthorityAuthenticated
