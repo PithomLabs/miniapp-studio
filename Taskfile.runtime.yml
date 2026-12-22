@@ -17,7 +17,7 @@ tasks:
   test:db:
     desc: Runtime-module suites on disposable Docker PG18 (-race), with exact pass/skip pins (a silent skip fails)
     cmds:
-      - RUNTIME_DB_COUNT=1 RUNTIME_DB_EXPECT_PASS=428 RUNTIME_DB_EXPECT_SKIP=0 RUNTIME_DB_EXPECT_PKGSKIP=5 ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL
+      - RUNTIME_DB_COUNT=1 RUNTIME_DB_EXPECT_PASS=430 RUNTIME_DB_EXPECT_SKIP=0 RUNTIME_DB_EXPECT_PKGSKIP=5 ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL
 
   migrate:up:
     desc: release migration apply via studio-migrate (DSN from MIGRATE_DSN env; Miniapp DBs only, never shared)
