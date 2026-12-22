@@ -18,6 +18,10 @@
 #   task op:budget-reconcile TENANT=ten1 ACTOR=op-alice
 #   task op:budget-settle TENANT=ten1 ACTOR=op-alice ID='ten1/ns/key/attempt-1/try-1' ACTUAL=120 EVIDENCE="provider receipt R-2"
 #   task op:budget-release TENANT=ten1 ACTOR=op-alice ID='ten1/ns/key/attempt-1/try-1' EVIDENCE="provider says not applied"
+# Receipts chain checkpoints (OD-24-02; DSN via STUDIO_OP_DSN or DSN_FILE):
+#   task op:receipts-keygen
+#   task op:receipts-checkpoint TENANT=ten1
+#   task op:receipts-verify ARTIFACT=plans/evidence/v0-2-4/receipts-chain/checkpoint-ten1-....json PUBKEY_FILE=~/.config/miniapp-studio/receipts-checkpoint.key.pub
 version: "3"
 
 tasks:
@@ -111,3 +115,33 @@ tasks:
       vars: [TENANT, ACTOR, ID, EVIDENCE]
     cmds:
       - go run ./cmd/studio-op -actor '{{.ACTOR}}' budget-release -tenant '{{.TENANT}}' -id '{{.ID}}' -evidence '{{.EVIDENCE}}'
+
+  # OD-24-02 receipts hash chain + external signed checkpoints. All three
+  # legs self-capture a versioned transcript under
+  # plans/evidence/v0-2-4/receipts-chain/ and print its path last.
+  receipts-keygen:
+    desc: "Owner-terminal: generate the receipts-checkpoint ed25519 seed (0600, refuses overwrite) and public key file (SEED_FILE/PUB_FILE overridable)"
+    cmds:
+      - ./scripts/receipts/checkpoint.sh keygen
+  receipts-checkpoint:
+    desc: "Sign a receipts-chain checkpoint for TENANT (KEY_FILE 0600 seed; DSN via STUDIO_OP_DSN or DSN_FILE; OUT artifact path overridable)"
+    requires:
+      vars: [TENANT]
+    env:
+      TENANT: '{{.TENANT}}'
+      KEY_FILE: '{{.KEY_FILE}}'
+      KEY_ID: '{{.KEY_ID}}'
+      OUT: '{{.OUT}}'
+      DSN_FILE: '{{.DSN_FILE}}'
+    cmds:
+      - ./scripts/receipts/checkpoint.sh checkpoint
+  receipts-verify:
+    desc: "Verify checkpoint ARTIFACT with PUBKEY_FILE; with a DSN also prove it is an intact ancestor of the live chain tip"
+    requires:
+      vars: [ARTIFACT, PUBKEY_FILE]
+    env:
+      ARTIFACT: '{{.ARTIFACT}}'
+      PUBKEY_FILE: '{{.PUBKEY_FILE}}'
+      DSN_FILE: '{{.DSN_FILE}}'
+    cmds:
+      - ./scripts/receipts/checkpoint.sh verify

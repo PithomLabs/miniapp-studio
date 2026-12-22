@@ -92,3 +92,71 @@ unresolved locator is `absent`.
   operator's single database handle reaches that schema; otherwise the
   sections are empty and `Gaps` says so.
 - Readback is metadata only; an excerpt mode is deliberately not provided.
+
+## Receipts hash chain and external signed checkpoints (OD-24-02)
+
+Status: implemented 2026-12-22 in `receipts/` (`chain.go`, `checkpoint.go`,
+migration `receipts/migrations/000002_receipts_chain`), with the operator
+surface `scripts/receipts/checkpoint.sh` behind `task op:receipts-*`. The
+frozen kernel K4 audit ledger is unchanged.
+
+### What it is
+
+- Every receipt written through `receipts.Emitter` appends one link to
+  `studio.receipts_chain` **in the same tenant transaction** as its
+  `app.audit_events` row (`EmitTx`; `Emit` opens the tenant transaction
+  itself). A receipt and its link commit or roll back together.
+- Link hash: `sha256("studio.receipts.chain.v1" || prev_hash ||
+  length-prefixed canonical fields)` over tenant, seq, action, outcome,
+  object, details digest (SHA-256 of the details JSON — raw details are
+  never stored), authority kind/id and recorded_at. seq 1 links to 64 hex
+  zeros.
+- `studio.receipts_chain_heads` holds one row per tenant; an append takes
+  `SELECT ... FOR UPDATE` on it, so concurrent appends serialize (no fork,
+  no duplicate seq). RLS is enabled and forced on both tables. The app role
+  holds SELECT/INSERT on links (never UPDATE/DELETE) and
+  SELECT/INSERT/UPDATE on the head (never DELETE).
+- `receipts.VerifyChain` is read-only (one `REPEATABLE READ` read-only
+  transaction with the tenant context armed) and reports the tip
+  (seq, hash), the first broken seq, break count/reasons, and head
+  agreement. `VerifyChainCheckpoint` additionally proves a signed
+  checkpoint is an intact ancestor of the tip.
+- `SignedCheckpoint` = checkpoint JSON (version, tenant, seq, hash,
+  issued_at, key_id) plus a hex ed25519 signature over
+  `"studio.receipts.checkpoint.v1" 0x00 || canonical JSON`. Keys are 0600
+  files: seed = 64 hex chars (32-byte seed), public key = 64 hex chars;
+  `task op:receipts-keygen` refuses to overwrite.
+
+### What it proves
+
+- Within the receipts ledger, a post-hoc UPDATE/DELETE/INSERT/reorder of a
+  link is detected by recomputation or linkage, and the head catches a tip
+  that does not match the rows.
+- Concurrent appends for one tenant are serialized.
+- A signed checkpoint binds a tip to a key held outside the database: a
+  coordinated rewrite that recomputes the whole chain and head still
+  contradicts the checkpoint.
+
+### What it does NOT prove
+
+- It does not chain the kernel K4 audit ledger: `app.audit_events` remains
+  append-only but unchained (kernel frozen by ADR-0010). A coordinated
+  rewrite of audit rows alone is outside this chain's guarantee, exactly as
+  the `runtime/operator` receipts verifier already documents.
+- A writer who rewrites chain rows AND recomputes every hash AND the head
+  is undetectable without a checkpoint; a checkpoint covers only up to its
+  seq (later history is protected only while the chain from that seq stays
+  intact).
+- The chain is history tamper-evidence, not writer authentication: a
+  compromised application role holds INSERT on new links (never UPDATE or
+  DELETE), so it could append forged-but-consistent links going forward
+  (and matching audit rows). Only the next checkpoint bounds that.
+- Key custody is the operator's: a stolen signing key can authenticate a
+  forged checkpoint. There is no HSM, no revocation list, and `key_id` is a
+  rotation label, not a certificate.
+- The checkpoint artifact's transport and storage are operator policy; the
+  signature only binds its content.
+- Rows written before the migration are not covered: the chain starts at
+  genesis on the first post-migration append.
+- The migration's test-role grant mirror applies only to run-pattern
+  databases; it is test-harness support, not a production privilege.

@@ -78,7 +78,7 @@ github.com/PithomLabs/miniapp-studio/testdb TestClosureProbe_CatchesEscapee
 github.com/PithomLabs/miniapp-studio/testdb TestProvisionFromTemplate_RefusesMissingTemplate
 
 
-# CLASS (39) [expect: no database binding (need local Docker gate or Neon binding)]
+# CLASS (51) [expect: no database binding (need local Docker gate or Neon binding)]
 github.com/PithomLabs/miniapp-studio/broker TestBrokerConcurrentMintRevokeStaysTyped
 github.com/PithomLabs/miniapp-studio/broker TestBrokerConsumeRefusals
 github.com/PithomLabs/miniapp-studio/broker TestBrokerEmitsReceipts
@@ -118,6 +118,18 @@ github.com/PithomLabs/miniapp-studio/pgutil TestGoldenSchemaEquivalence
 github.com/PithomLabs/miniapp-studio/testdb TestGrantRefusesNonRunDB
 github.com/PithomLabs/miniapp-studio/testdb TestRunDSNRejectsUnapprovedChild
 github.com/PithomLabs/miniapp-studio/testdb TestRunDSNSingleton
+github.com/PithomLabs/miniapp-studio/broker TestBudgetListReservations
+github.com/PithomLabs/miniapp-studio/grants TestGrantAuthenticatedActorDB
+github.com/PithomLabs/miniapp-studio/grants TestGrantVerifierTenantDB
+github.com/PithomLabs/miniapp-studio/receipts TestChainAppRoleCannotRewriteDB
+github.com/PithomLabs/miniapp-studio/receipts TestChainAppendAndVerifyDB
+github.com/PithomLabs/miniapp-studio/receipts TestChainAppendAtomicWithAuditDB
+github.com/PithomLabs/miniapp-studio/receipts TestChainAppendRequiresTenantContextDB
+github.com/PithomLabs/miniapp-studio/receipts TestChainCheckpointDetectsCoordinatedRewriteDB
+github.com/PithomLabs/miniapp-studio/receipts TestChainConcurrentAppendsSerializedDB
+github.com/PithomLabs/miniapp-studio/receipts TestChainDetectsDeleteDB
+github.com/PithomLabs/miniapp-studio/receipts TestChainDetectsUpdateDB
+github.com/PithomLabs/miniapp-studio/receipts TestChainSecondTenantIndependentDB
 
 
 # CLASS (1) [expect: AGENT_CONSISTENCY_DUMP not set]: runtime comparison needs the Docker PG18 lane

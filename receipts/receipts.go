@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/secretspan"
 	"github.com/PithomLabs/miniapp/audit"
 )
@@ -88,41 +89,61 @@ type Receipt struct {
 	AuthorityKind string
 	AuthorityID   string
 	Details       map[string]string
+	// Object names the audited object (resource identity) recorded in
+	// the receipts chain. Empty falls back to Tool/Agent; it never
+	// changes the audit ledger row.
+	Object string
 }
 
-// Emitter writes receipts through the framework audit service.
+// Emitter writes receipts through the framework audit service and appends
+// one link to the receipts hash chain in the same transaction.
 type Emitter struct {
-	svc *audit.Service
+	svc  *audit.Service
+	pool *pgxpool.Pool
 }
 
 // New wires an emitter to a pool. Logging is disabled (durable
 // writes always happen); callers own terminal output.
 func New(pool *pgxpool.Pool) *Emitter {
-	return &Emitter{svc: audit.New(pool, nil)}
+	return &Emitter{svc: audit.New(pool, nil), pool: pool}
 }
 
 // EmitTx records one receipt inside the caller's transaction, so
 // the receipt commits or rolls back with the state it describes
-// (P11: no silent loss). A receipt failure fails the enclosing
-// operation — callers must only emit facts whose persistence is
-// mandatory.
+// (P11: no silent loss). The receipts-chain link is appended in the
+// SAME transaction; a chain failure fails the enclosing operation.
+// The transaction must carry the tenant context (pgutil.InTenantTx):
+// chain RLS fails closed without it. Callers must only emit facts
+// whose persistence is mandatory.
 func (e *Emitter) EmitTx(ctx context.Context, tx pgx.Tx, r Receipt) error {
 	raw, err := validatedDetails(r)
 	if err != nil {
 		return err
 	}
-	return e.svc.InsertTx(ctx, tx, toEvent(r, raw))
+	if err := e.svc.InsertTx(ctx, tx, toEvent(r, raw)); err != nil {
+		return err
+	}
+	return appendChainTx(ctx, tx, r, raw)
 }
 
-// Emit records one receipt in its own transaction (verb-level
+// Emit records one receipt in its own tenant transaction (verb-level
 // post-commit ceremonies only, e.g. offboarding — service methods
-// must prefer EmitTx). Loud failure: callers surface the error.
+// must prefer EmitTx). The audit row and the chain link commit
+// together. Loud failure: callers surface the error.
 func (e *Emitter) Emit(ctx context.Context, r Receipt) error {
 	raw, err := validatedDetails(r)
 	if err != nil {
 		return err
 	}
-	return e.svc.Record(ctx, toEvent(r, raw))
+	if e.pool == nil {
+		return fmt.Errorf("receipts: emitter has no pool")
+	}
+	return pgutil.InTenantTx(ctx, e.pool, r.Tenant, func(tx pgx.Tx) error {
+		if err := e.svc.InsertTx(ctx, tx, toEvent(r, raw)); err != nil {
+			return err
+		}
+		return appendChainTx(ctx, tx, r, raw)
+	})
 }
 
 // validatedDetails enforces the action vocabulary and its detail
