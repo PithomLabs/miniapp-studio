@@ -68,6 +68,16 @@ independent re-review. The second re-review required a third round of fixes (cor
 fork one-shot/tenant, isolation-contract narrowing, budget-authority ordering, stale schema golden,
 owner-terminal enforcement), all applied.
 
+Post-remediation verification (final state):
+
+| Gate | Result | Evidence |
+|---|---|---|
+| `task framework:check` | **PASS (exit 0)** | `plans/evidence/v0-2-4/final/framework-check-ar-v6.log` (sha `55d3212`, clean tree) |
+| `modules-lock:verify -- --release v0.2.4` | PASS ("lock is current") | regenerated after the AR changes |
+| Runtime hermetic pins | 118 pass / 307 skip / 5 package skips | `Taskfile.runtime.yml` |
+| Runtime DB pins | 433 pass / 0 skip / 5 package skips | `Taskfile.runtime.yml` |
+| Root PG18 lane | PASS (inside the final gate) | v6 log |
+
 Honest residuals after remediation: hosted acceptance V24-H01…H06 is NOT RUN; fork has no real
 provider; isolation attestation is bounded to labels + network policy on the adapter; failed-attestation
 pins are process-local; settlement is at most once per effect but the amount is operator-evidenced;
