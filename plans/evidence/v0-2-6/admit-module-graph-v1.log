@@ -1,0 +1,53 @@
+# GG-25-1 release provenance from the module graph
+
+- Worktree: `/home/chaschel/Documents/go/worktrees/studio-v0.2.6-impl` (from `v0.2.5` `517bd26`)
+- Proposal: `plans/v0.2.6/gg-release-admission-module-graph.md`
+- Owner approval: 2026-12-23 (narrowly scoped enhancement; root identity must come from the exact
+  authenticated downloaded module version with a non-empty verified checksum, no replacement
+  or local override, and `modules.lock` read only from that validated directory)
+- Toolchain: go1.27.3 linux/amd64
+
+## RED (before the fix, captured verbatim)
+
+```
+$ go test ./admit/ -run 'TestReleaseRootFromModuleGraph' -count=1
+--- FAIL: TestReleaseRootFromModuleGraph (0.00s)
+    moduleslock_test.go:300: compliant root-in-module-graph Miniapp rejected: [go.mod [framework/identity] the Studio root module is absent from the dependency graph (fix: require the root module of the pinned release)]
+FAIL
+FAIL	github.com/PithomLabs/miniapp-studio/admit	0.006s
+FAIL
+```
+
+## GREEN (after the fix)
+
+```
+$ go test ./admit/ -run 'TestReleaseRootFromModuleGraph' -count=1 -v
+=== RUN   TestReleaseRootFromModuleGraph
+--- PASS: TestReleaseRootFromModuleGraph (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/admit	0.006s
+
+$ go test ./admit/ -count=1
+ok  	github.com/PithomLabs/miniapp-studio/admit	17.977s
+
+$ task dev:check
+check-exit=0
+
+$ task policy:check
+policy: deps+boundary+endpoint gates passed
+policy-exit=0
+
+$ task dev:test:hermetic
+skipcheck: clean (69 classified skips, 0 failures)
+hermetic-exit=0
+```
+
+## What the test proves
+
+Positive: a Miniapp importing only `sdk`/`kernel` (no root package in the
+compiled closure) is admitted when the module graph carries exactly one Studio
+root at the operator-locked version and checksum, with `modules.lock` read from
+that validated directory.
+
+Negative: replaced root, missing checksum, wrong version, wrong checksum,
+absent root and an unreadable module graph all fail closed.

@@ -1,6 +1,7 @@
 package admit
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -149,16 +150,16 @@ func TestVerifySelfBinding(t *testing.T) {
 
 func TestProvenanceModesAreExclusive(t *testing.T) {
 	pkgs := []depPackage{{Module: &listModule{Path: t1Module}}}
-	if _, fs := provenanceFor(pkgs, CheckOptions{FrameworkRoot: "/studio", ReleaseLock: operatorLock()}); len(fs) == 0 ||
+	if _, fs := provenanceFor(pkgs, "", CheckOptions{FrameworkRoot: "/studio", ReleaseLock: operatorLock()}); len(fs) == 0 ||
 		!strings.Contains(fs[0].Message, "both") {
 		t.Fatalf("ambiguous identity accepted: %v", fs)
 	}
 	// Dev mode is explicit and needs no lock.
-	if prov, fs := provenanceFor(pkgs, CheckOptions{FrameworkRoot: "/studio"}); len(fs) != 0 || prov.root != "/studio" {
+	if prov, fs := provenanceFor(pkgs, "", CheckOptions{FrameworkRoot: "/studio"}); len(fs) != 0 || prov.root != "/studio" {
 		t.Fatalf("dev mode: %+v %v", prov, fs)
 	}
 	// Kernel-only graphs are authenticated too: no bypass (F-2).
-	if _, fs := provenanceFor([]depPackage{{Module: &listModule{Path: kernelModule}}}, CheckOptions{}); len(fs) == 0 {
+	if _, fs := provenanceFor([]depPackage{{Module: &listModule{Path: kernelModule}}}, "", CheckOptions{}); len(fs) == 0 {
 		t.Fatal("kernel-only graph skipped identity")
 	}
 }
@@ -193,7 +194,7 @@ func TestReleaseRootAuthenticatedBeforeShippedLock(t *testing.T) {
 	fakeRootPkg := depPackage{ImportPath: frameworkModule + "/x",
 		Module: &listModule{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:FAKE-ROOT", Dir: fakeRoot}}
 
-	prov, fs := provenanceFor([]depPackage{fakeRootPkg, attackerT1}, CheckOptions{ReleaseLock: op})
+	prov, fs := provenanceFor([]depPackage{fakeRootPkg, attackerT1}, "", CheckOptions{ReleaseLock: op})
 	if len(fs) == 0 {
 		t.Fatal("forged root lock was trusted")
 	}
@@ -203,7 +204,7 @@ func TestReleaseRootAuthenticatedBeforeShippedLock(t *testing.T) {
 
 	// A root resolved through a local replacement is rejected too.
 	fakeRootPkg.Module.Replace = &listModule{Path: "./fake", Dir: fakeRoot}
-	if _, fs := provenanceFor([]depPackage{fakeRootPkg, attackerT1}, CheckOptions{ReleaseLock: op}); len(fs) == 0 {
+	if _, fs := provenanceFor([]depPackage{fakeRootPkg, attackerT1}, "", CheckOptions{ReleaseLock: op}); len(fs) == 0 {
 		t.Fatal("replaced root accepted")
 	}
 
@@ -226,7 +227,7 @@ func TestReleaseRootAuthenticatedBeforeShippedLock(t *testing.T) {
 		Module: &listModule{Path: t1Module, Version: "v0.2.1", Sum: "h1:t1"}}
 	genuineRootPkg := depPackage{ImportPath: frameworkModule + "/x",
 		Module: &listModule{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:root", Dir: genuineRoot}}
-	prov, fs = provenanceFor([]depPackage{genuineRootPkg, genuineT1}, CheckOptions{ReleaseLock: op})
+	prov, fs = provenanceFor([]depPackage{genuineRootPkg, genuineT1}, "", CheckOptions{ReleaseLock: op})
 	if len(fs) != 0 {
 		t.Fatalf("genuine release rejected: %v", fs)
 	}
@@ -257,7 +258,68 @@ func TestReleaseMismatchedNestedModuleDenied(t *testing.T) {
 		{ImportPath: frameworkModule + "/x", Module: &listModule{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:root", Dir: root}},
 		{ImportPath: t1Module + "/x", Module: &listModule{Path: t1Module, Version: "v0.2.1", Sum: "h1:EVIL"}},
 	}
-	if _, fs := provenanceFor(pkgs, CheckOptions{ReleaseLock: op}); len(fs) == 0 {
+	if _, fs := provenanceFor(pkgs, "", CheckOptions{ReleaseLock: op}); len(fs) == 0 {
 		t.Fatal("mismatched nested module accepted")
+	}
+}
+
+// TestReleaseRootFromModuleGraph pins the compliant-Miniapp shape: the Studio
+// root is a required module but provides no compiled package (a Miniapp may
+// import only sdk/kernel under the handoff boundary, AGENTS_FRAMEWORK §11.5).
+// Release provenance must authenticate the root from the module graph without
+// weakening any existing check.
+func TestReleaseRootFromModuleGraph(t *testing.T) {
+	oldInfo := readBuildInfo
+	readBuildInfo = func() []selfModule {
+		return []selfModule{{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:root"}}
+	}
+	defer func() { readBuildInfo = oldInfo }()
+	root := t.TempDir()
+	shipped := `{"format":1,"release":"v0.2.1","modules":[
+		{"path":"github.com/PithomLabs/miniapp-studio","version":"v0.2.1"},
+		{"path":"github.com/PithomLabs/miniapp-studio/kernel","version":"v0.2.1","sum":"h1:kernel"}]}`
+	if err := os.WriteFile(filepath.Join(root, ModulesLockFile), []byte(shipped), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	op := ModulesLock{Format: 1, Modules: []FrameworkModule{
+		{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:root"}}}
+	pkgs := []depPackage{{ImportPath: kernelModule + "/x",
+		Module: &listModule{Path: kernelModule, Version: "v0.2.1", Sum: "h1:kernel"}}}
+
+	oldGraph := listModuleGraph
+	defer func() { listModuleGraph = oldGraph }()
+	graphRoot := listModule{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:root", Dir: root}
+	listModuleGraph = func(dir string) ([]listModule, error) {
+		if dir != "/app" {
+			t.Fatalf("module graph queried for %q, want the Miniapp dir", dir)
+		}
+		return []listModule{graphRoot}, nil
+	}
+	prov, fs := provenanceFor(pkgs, "/app", CheckOptions{ReleaseLock: op})
+	if len(fs) != 0 {
+		t.Fatalf("compliant root-in-module-graph Miniapp rejected: %v", fs)
+	}
+	if prov.release.modules[frameworkModule].Sum != "h1:root" {
+		t.Fatalf("root anchor not authenticated: %+v", prov.release.modules)
+	}
+
+	// Negatives: replacement, missing checksum, wrong version, wrong sum,
+	// absent root and an unreadable graph all fail closed. The shipped lock is
+	// never read from an unauthenticated directory.
+	for name, tc := range map[string]struct {
+		mods []listModule
+		err  error
+	}{
+		"replaced":      {mods: []listModule{{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:root", Dir: root, Replace: &listModule{Path: "./fake", Dir: root}}}},
+		"no checksum":   {mods: []listModule{{Path: frameworkModule, Version: "v0.2.1", Dir: root}}},
+		"wrong version": {mods: []listModule{{Path: frameworkModule, Version: "v0.2.0", Sum: "h1:root", Dir: root}}},
+		"wrong sum":     {mods: []listModule{{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:evil", Dir: root}}},
+		"absent":        {mods: []listModule{{Path: kernelModule, Version: "v0.2.1", Sum: "h1:kernel"}}},
+		"graph error":   {err: errors.New("go list failed")},
+	} {
+		listModuleGraph = func(string) ([]listModule, error) { return tc.mods, tc.err }
+		if _, fs := provenanceFor(pkgs, "/app", CheckOptions{ReleaseLock: op}); len(fs) == 0 {
+			t.Fatalf("%s: accepted", name)
+		}
 	}
 }
