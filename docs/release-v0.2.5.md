@@ -5,8 +5,11 @@ Status: release preparation. Framework contract frozen at **v0.2.5**
 release record).
 Baseline: v0.2.4 (`248f3b6`, tags preserved as historical evidence).
 
-Previous releases: [v0.2.4](https://github.com/PithomLabs/miniapp-studio/releases/tag/v0.2.4),
-[v0.2.3](https://github.com/PithomLabs/miniapp-studio/releases/tag/v0.2.3).
+Previous public release: [v0.2.3](https://github.com/PithomLabs/miniapp-studio/releases/tag/v0.2.3).
+**v0.2.4 was an unpublished internal development/release candidate**,
+superseded by v0.2.5 after post-tag remediation; its local tags and evidence
+are preserved as history and were never published. v0.2.5 is the first public
+release after v0.2.3.
 
 ## Why v0.2.5 exists
 

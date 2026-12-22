@@ -88,3 +88,7 @@ they are closed.
 - 2026-12-23: tracker reconciliation (this entry): Phase 1/`R` and the `E`/
   tagging steps recorded; R25-01 and R25-02 carried OPEN to v0.2.6. The local
   v0.2.5 tags are re-pointed to the reconciled record commit.
+- 2026-12-23: owner decision: v0.2.4 stays unpublished (internal candidate);
+  v0.2.5 is the first public release after v0.2.3. Release notes and handoff
+  updated; tags re-pointed to this documentation-only record commit
+  (`source_commit: R` unchanged).

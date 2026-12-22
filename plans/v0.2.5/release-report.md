@@ -8,7 +8,8 @@
 - **Tags (local, annotated):** `v0.2.5`, `kernel/v0.2.5`, `runtime/v0.2.5`,
   `sdk/v0.2.5`, `t1/v0.2.5` — all at `E`.
 - **Baseline:** v0.2.4 tag commit `248f3b6` (preserved unchanged as
-  historical evidence; no retag).
+  historical evidence; an unpublished internal candidate, never published);
+  the previous **public** release is v0.2.3 (`754ed6a`).
 - **Worktree:** `/home/chaschel/Documents/go/worktrees/studio-v0.2.5-impl`
 - **Date:** 2026-12-23
 - **Status:** locally verified release candidate at `R`; **hosted acceptance

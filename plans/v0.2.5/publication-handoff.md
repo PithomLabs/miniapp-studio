@@ -1,6 +1,9 @@
 # v0.2.5 publication handoff (owner-terminal)
 
 - **Status:** local annotated tags only. Nothing was pushed.
+- **Publication line:** previous public release v0.2.3; v0.2.4 was an
+  unpublished internal candidate and is intentionally not published; v0.2.5
+  is the first public release after v0.2.3.
 - **Release record:** `plans/v0.2.5/release-report.md`,
   `plans/v0.2.5/final-adversarial-review.md`,
   `plans/v0.2.4/ar-remediation.md`,
