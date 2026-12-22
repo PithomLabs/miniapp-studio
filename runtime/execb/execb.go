@@ -131,9 +131,26 @@ type Host struct {
 	flowaudit    audit.Sink
 }
 
+// isNilHostValue reports nil AND typed-nil constructor inputs (a non-nil
+// interface holding a nil pointer would pass `== nil` and panic on first use).
+// Go cannot detect typed-nil without reflect; this single-purpose helper is
+// that documented exception.
+func isNilHostValue(v any) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return rv.IsNil()
+	default:
+		return false
+	}
+}
+
 // NewHost builds the host (policy validated — R12 everywhere).
 func NewHost(driver *fx.Driver, pool *pgxpool.Pool, k6 idempotency.Store, pol policy.Profile) (*Host, error) {
-	if driver == nil || pool == nil || k6 == nil {
+	if driver == nil || pool == nil || isNilHostValue(k6) {
 		return nil, fmt.Errorf("execb: driver, pool, and k6 store required")
 	}
 	if err := pol.Validate(); err != nil {

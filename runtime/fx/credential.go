@@ -242,7 +242,7 @@ type brokerMinter struct {
 // if it never binds credentialed capabilities; a credentialed
 // binding without a minter is refused at BindCredentials).
 func NewBrokerMinter(b *broker.Broker, g GrantEvaluator) CredentialMinter {
-	if b == nil || g == nil {
+	if isNilCredentialValue(b) || isNilCredentialValue(g) {
 		return nil
 	}
 	return &brokerMinter{broker: b, grants: g}
@@ -530,6 +530,9 @@ func mintIntentHash(effectID string, seq int, tenant, principal, provider, capab
 func (d *Driver) BindCredentials(minter CredentialMinter, bindings map[string]CredentialBinding) error {
 	if d == nil {
 		return fmt.Errorf("fx: BindCredentials on nil driver")
+	}
+	if isNilCredentialValue(minter) {
+		minter = nil // a typed-nil minter is no minter; credentialed bindings below refuse
 	}
 	cp := make(map[string]CredentialBinding, len(bindings))
 	for capID, b := range bindings {

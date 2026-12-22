@@ -24,3 +24,23 @@
 Also hardened from the review checklist: `BindBudgets(nil)` panics instead of arming a gate that cannot check; the activation ratchet now recognizes `execb.NewHost`, `execb.NewGovernedHost` and bare `fx.Driver{...}` literals.
 
 **Status:** all 14 findings fixed; F-11 closed by the final evidence run. Re-review of the fixes is required by the mandatory-checkpoint rule.
+
+---
+
+## Re-review round 2 (independent) — remaining items and disposition
+
+Verdict was NEEDS-REWORK. Dispositions:
+
+| Finding | Re-review verdict | Round-2 fix |
+|---|---|---|
+| F-01 | PARTIAL (RLS-unarmed read fails open) | `noSendProof` now reads through `pgutil.InTenantTx`, arming `app.tenant_id` exactly like every other RLS read |
+| F-02 | FIXED w/ residuals | Budget guard moved BEFORE minting (no lease consumed on pause); Taskfile lane names the real `TestReconcileUsesRetainedHold` |
+| F-03 | PARTIAL (pin lost after Reconcile) | `Reconcile` no longer clears failed-attestation pins: a fresh idempotency key is required. Residual: the pin is process-local (a restart requires reconcile + a fresh key); recorded |
+| F-04 | PARTIAL (remaining constructors) | Typed-nil refusal added to `execb.NewHost` (K6), `fx.NewBrokerMinter`, `fx.BindCredentials`, `fly.NewLifecycle`; tests added |
+| F-05 | FIXED | `dev:sprite:lifecycle` regex also selects `TestReplayScopeIncludesCheckpoint` |
+| F-07 | PARTIAL | `BudgetSettle` correlation-error audit and authorize-denial audits added |
+| F-08 | PARTIAL (root lanes) | Root DB lanes now require both `TEST_DATABASE_URL` and a test-database binding |
+| F-11 | NOT FIXED | Final clean-HEAD evidence run is performed after the fixes are committed |
+| F-13 | FIXED (code-verified) | Mutex in place; a concurrent regression remains a recorded residual (no DB-free way to exercise the read path) |
+
+Still-residual (recorded, not pass-claims): memory-only pins across restart; cross-process fork target creation; aggregate-effect settlement; unmetered provider cost; the authn-actor mutex lacking a concurrency test.

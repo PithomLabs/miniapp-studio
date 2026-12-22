@@ -169,7 +169,7 @@ tasks:
   sprite:lifecycle:
     desc: Sprite lifecycle checkpoint/restore/fork contract (GG-24-1; hermetic)
     cmds:
-      - go test ./fly/ -run 'TestCheckpoint|TestRestore|TestFork' -count=1 -v
+      - go test ./fly/ -run 'TestCheckpoint|TestRestore|TestFork|TestReplayScope' -count=1 -v
 
   budget:activation:
     desc: Governed host cannot forget the fx budget gate (R-1; hermetic)
@@ -200,7 +200,7 @@ tasks:
       - sh: test -n "$TEST_MINIAPP_DATABASE_URL"
         msg: "TEST_MINIAPP_DATABASE_URL unset: DB legs would silently skip; run inside the runtime Docker gate"
     cmds:
-      - go -C runtime test ./fx/ -run 'TestBudgetBrokerComposed|TestReconcileSendReservesBudget' -count=1 -v
+      - go -C runtime test ./fx/ -run 'TestBudgetBrokerComposed|TestReconcileUsesRetainedHold' -count=1 -v
 
   attribution:check:
     desc: Authenticated vs asserted actor authority, DB-free gates (grants)
@@ -210,16 +210,16 @@ tasks:
   attribution:check:db:
     desc: Authenticated actor and verifier tenant binding on Docker PG18 (never silently skipped)
     preconditions:
-      - sh: test -n "$TEST_DATABASE_URL"
-        msg: "TEST_DATABASE_URL unset: DB legs would silently skip; run via task dev:test:focused"
+      - sh: test -n "$TEST_DATABASE_URL" && { test -n "$STUDIO_TEST_LOCAL_BINDING" || test -n "$NEON_PROJECT_ID"; }
+        msg: "no test database binding (TEST_DATABASE_URL + STUDIO_TEST_LOCAL_BINDING/Neon): DB legs would silently skip; run via task dev:test:focused"
     cmds:
       - go test ./grants/ -run 'TestGrantAuthenticatedActorDB|TestGrantVerifierTenantDB' -count=1 -v
 
   grant:revalidate:
     desc: Grant expiry remains decision-layer unless a bypass is proven (P1-06; DB required)
     preconditions:
-      - sh: test -n "$TEST_DATABASE_URL"
-        msg: "TEST_DATABASE_URL unset: the expiry proof would silently skip; run via task dev:test:focused"
+      - sh: test -n "$TEST_DATABASE_URL" && { test -n "$STUDIO_TEST_LOCAL_BINDING" || test -n "$NEON_PROJECT_ID"; }
+        msg: "no test database binding (TEST_DATABASE_URL + STUDIO_TEST_LOCAL_BINDING/Neon): the expiry proof would silently skip; run via task dev:test:focused"
     cmds:
       - go test ./grants/ -run 'TestGrantExpiryDB' -count=1 -v
 

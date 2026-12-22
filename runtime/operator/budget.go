@@ -25,8 +25,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/PithomLabs/miniapp-studio/broker"
 	"github.com/PithomLabs/miniapp-studio/kernel/journal"
+	"github.com/PithomLabs/miniapp-studio/pgutil"
 )
 
 // Budget reconciliation recommendations.
@@ -156,18 +159,29 @@ func (o *Operator) effectOf(ctx context.Context, tenant string, ref reservationR
 // happened. This is the only evidence that makes releasing an effect-less
 // reservation safe.
 func (o *Operator) noSendProof(ctx context.Context, tenant string, ref reservationRef) (bool, error) {
-	for _, site := range ref.Candidates {
-		var n int
-		if err := o.pool.QueryRow(ctx, `SELECT count(*) FROM miniapp_effect_attempt_authz
+	// The authz table has FORCED RLS: a bare-pool read sees zero rows under
+	// the NOBYPASSRLS application role and would conclude "no send" when a
+	// send row exists. Arm the tenant exactly like every other read.
+	noRows := true
+	err := pgutil.InTenantTx(ctx, o.pool, tenant, func(tx pgx.Tx) error {
+		for _, site := range ref.Candidates {
+			var n int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM miniapp_effect_attempt_authz
 WHERE tenant = $1 AND namespace = $2 AND op_key = $3`,
-			tenant, site.Namespace, site.Key).Scan(&n); err != nil {
-			return false, fmt.Errorf("operator: attempt-authorization lookup: %w", err)
+				tenant, site.Namespace, site.Key).Scan(&n); err != nil {
+				return fmt.Errorf("operator: attempt-authorization lookup: %w", err)
+			}
+			if n > 0 {
+				noRows = false
+				return nil
+			}
 		}
-		if n > 0 {
-			return false, nil
-		}
+		return nil
+	})
+	if err != nil {
+		return false, err
 	}
-	return true, nil
+	return noRows, nil
 }
 
 // recommendReservation maps the journal effect to the operator's next move.
@@ -235,6 +249,7 @@ func (o *Operator) BudgetReconcile(ctx context.Context, tenant, actor string) ([
 // actualMinor <= the held amount and exactly-once settlement.
 func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationID string, actualMinor int64, evidence string) error {
 	if err := o.authorize(ctx, actor, "budgetsettle"); err != nil {
+		o.audit(ctx, tenant, actor, "budgetsettle", "denied", reservationID, nil)
 		return err
 	}
 	ref, err := parseReservationID(tenant, reservationID)
@@ -252,6 +267,7 @@ func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationI
 	}
 	eff, found, err := o.effectOf(ctx, tenant, ref)
 	if err != nil {
+		o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID, map[string]string{"error": err.Error()})
 		return fmt.Errorf("operator: budget settle correlation: %w", err)
 	}
 	state := eff.State
@@ -279,6 +295,7 @@ func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationI
 // effect is NEVER released: resolve it with evidence first.
 func (o *Operator) BudgetRelease(ctx context.Context, tenant, actor, reservationID, evidence string) error {
 	if err := o.authorize(ctx, actor, "budgetrelease"); err != nil {
+		o.audit(ctx, tenant, actor, "budgetrelease", "denied", reservationID, nil)
 		return err
 	}
 	ref, err := parseReservationID(tenant, reservationID)

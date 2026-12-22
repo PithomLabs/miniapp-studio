@@ -3,6 +3,7 @@ package fly
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"sync"
 	"time"
 )
@@ -228,6 +229,21 @@ type SystemClock struct{}
 // Now returns the current UTC time.
 func (SystemClock) Now() time.Time { return time.Now().UTC() }
 
+// isNilFlyValue reports nil AND typed-nil interface values (a non-nil
+// interface holding a nil pointer would pass `== nil` and panic on call).
+func isNilFlyValue(v any) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return rv.IsNil()
+	default:
+		return false
+	}
+}
+
 // Lifecycle is the Studio-owned lifecycle controller: authorize, replay,
 // transition, record. One mutex serializes every transition including the
 // provider call: lifecycle operations are human-paced, and holding the
@@ -257,10 +273,10 @@ type failedEffect struct {
 
 // NewLifecycle returns a controller over one provider.
 func NewLifecycle(p LifecycleProvider, a Authorizer, r ReceiptRecorder, c Clock) *Lifecycle {
-	if p == nil || a == nil || r == nil {
+	if isNilFlyValue(p) || isNilFlyValue(a) || isNilFlyValue(r) {
 		panic("fly: lifecycle needs provider, authorizer, and recorder")
 	}
-	if c == nil {
+	if isNilFlyValue(c) {
 		c = SystemClock{}
 	}
 	return &Lifecycle{provider: p, auth: a, rec: r, clock: c,
@@ -415,16 +431,12 @@ func (l *Lifecycle) doLockedExtra(ctx context.Context, tr Transition, sprite, ke
 // fails loudly at the provider, never silently: subsequent transitions
 // still require fresh decisions and the provider enforces its own
 // consistency. Reconcile emits no receipt; it only repairs the cache.
-// Failed-attestation intentions for this sprite are cleared here: the
-// operator has re-established the position and may destroy or retry.
+// It does NOT clear failed-attestation pins: a pinned intention may have
+// changed the provider, so the caller must use a fresh key after
+// reconciling (or destroy the sprite).
 func (l *Lifecycle) Reconcile(ctx context.Context, sprite string) (LifecycleState, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	for k, fe := range l.failed {
-		if fe.sprite == sprite {
-			delete(l.failed, k)
-		}
-	}
 	exists, err := l.provider.Describe(ctx, sprite)
 	if err != nil {
 		return "", fmt.Errorf("fly: lifecycle reconcile %q: %w", sprite, err)

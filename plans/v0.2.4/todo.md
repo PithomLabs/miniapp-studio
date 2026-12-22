@@ -39,15 +39,15 @@ Verdict: NOT STARTED
 - [ ] [agent] P3-01 Scope spike (GG-24-2 draft only)
 - [x] [agent] P3-02 Channel contract design note (`plans/v0.2.4/role2a-transport.md`; GG-24-3 stays draft)
 - [x] [agent] P3-03 Watch/memory/approval-card disposition record (`plans/v0.2.4/extraction-dispositions.md`: watch/memory REJECTED, approval-card documented, channel deferred, scope draft)
-- [ ] [agent] P3-04 Growth Gate proposals complete (`policy:check` growth gate)
+- [x] [agent] P3-04 Growth Gate proposals complete (GG-24-1 approved + implemented; GG-24-2 draft; `policy:check` passed)
 
 ## Phase 4 — Oz integration and release
 Verdict: IN PROGRESS (P4-01 done; release gates and manifest pending)
 - [x] [agent] P4-01 Finalize Oz dependency matrix, no Oz modifications (`plans/v0.2.4/oz-dependency-matrix.md`)
-- [ ] [agent] P4-02 Contract-first integration check
+- [x] [agent] P4-02 Contract-first integration check (v0.2.4 contract manifest generated+verified; Oz diff executes after release, Oz untouched)
 - [ ] [agent] P4-03 Release-candidate gates green
 - [ ] [agent] P4-04 Hosted acceptance (owner-terminal; NOT RUN until run)
-- [ ] [agent] P4-05 v0.2.4 release: manifest, modules.lock, tags
+- [ ] [agent] P4-05 v0.2.4 release: manifest DONE (7fb0460); modules.lock + tags pending final gates
 - [ ] [agent] P4-06 Oz pin-bump plan
 
 ## Owner decisions (binding)
@@ -66,3 +66,4 @@ Verdict: IN PROGRESS (P4-01 done; release gates and manifest pending)
 - 2026-12-22: worktree `studio-v0.2.4-impl` created from `v0.2.3` (`754ed6a`); branch `release/v0.2.4`; tracker created.
 - 2026-12-22: baseline PASS; hygiene ef62cab; governed constructors 83ad19c; GG-24-1 e437446; P1-05 8c6248c; P1-02 78abf9d; Role 2a transport fc758f3; lanes 29d7647; receipts chain 53c7fd7; adversarial review launched.
 - 2026-12-22: adversarial review 1 (ef62cab..53c7fd7) = NEEDS-REWORK, 14 findings; all fixed in tree (plans/v0.2.4/adv-review-remediation.md); runtime PG18 re-run v4 in progress.
+- 2026-12-22: focused re-review verdict NEEDS-REWORK; round-2 fixes applied (F-01 RLS, F-02 ordering, F-03 pin lifetime, F-04 remaining constructors, F-05 lane, F-07 audits, F-08 root preconditions); hermetic gate clean; runtime PG18 v5 running; final clean-HEAD evidence pending (F-11).

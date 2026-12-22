@@ -44,6 +44,15 @@ func TestGovernedHostCannotForgetBudgets(t *testing.T) {
 	}
 }
 
+// TestNewHostRefusesTypedNilStore pins that a typed-nil K6 store cannot pass
+// the constructor's nil check and panic later.
+func TestNewHostRefusesTypedNilStore(t *testing.T) {
+	var mem *idempotency.Memory
+	if _, err := NewHost(&fx.Driver{}, &pgxpool.Pool{}, mem, sdkpolicy.Default()); err == nil {
+		t.Fatal("NewHost accepted a typed-nil idempotency store")
+	}
+}
+
 // TestBindBudgetsNilPoolPanics pins fail-closed construction: a nil pool
 // would arm a gate that cannot check anything.
 func TestBindBudgetsNilPoolPanics(t *testing.T) {

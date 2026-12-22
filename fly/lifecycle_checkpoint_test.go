@@ -271,12 +271,13 @@ func TestForkAttestationFailurePinsIntention(t *testing.T) {
 	if got := p.CallCount("ForkSprite"); got != 1 {
 		t.Fatalf("ForkSprite calls = %d, want 1 (a retry must never re-run the effect)", got)
 	}
-	// Reconcile clears the pin; the target is real, so the retry refuses on state.
+	// Reconcile repairs the cache but never clears the pin: the intention
+	// may have changed the provider, so a fresh key is required.
 	if _, err := lc.Reconcile(ctx, "dst"); err != nil {
 		t.Fatal(err)
 	}
 	_, err = lc.Fork(ctx, "src", "dst", "fk-1", checkpointDecision(TransitionFork, "dst"), cp.Checkpoint)
-	mustRefusal(t, err, ReasonIllegalTransition)
+	mustRefusal(t, err, ReasonEffectUnattested)
 }
 
 // TestRestoreAttestationFailurePinsIntention is the restore counterpart.
@@ -341,4 +342,16 @@ func TestForkChecksProviderExistence(t *testing.T) {
 	if got := p.CallCount("ForkSprite"); got != 0 {
 		t.Fatalf("ForkSprite calls = %d, want 0", got)
 	}
+}
+
+// TestLifecycleConstructorRefusesTypedNil pins that a typed-nil provider
+// cannot pass NewLifecycle's guard and panic later.
+func TestLifecycleConstructorRefusesTypedNil(t *testing.T) {
+	var p *FakeLifecycleProvider
+	defer func() {
+		if recover() == nil {
+			t.Fatal("NewLifecycle accepted a typed-nil provider")
+		}
+	}()
+	NewLifecycle(p, DecisionAuthorizer{}, &MemoryRecorder{}, nil)
 }

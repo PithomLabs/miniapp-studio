@@ -1113,6 +1113,13 @@ func TestBindBrokerCredentialsRefusesMissingAuthority(t *testing.T) {
 	if err := d.BindBrokerCredentials(b, typedNil, nil); err == nil {
 		t.Fatal("BindBrokerCredentials accepted a typed-nil grant evaluator")
 	}
+	if m := NewBrokerMinter(b, typedNil); m != nil {
+		t.Fatal("NewBrokerMinter accepted a typed-nil evaluator")
+	}
+	var nilMinter *countingMinter
+	if err := d.BindCredentials(nilMinter, nil); err != nil {
+		t.Fatalf("BindCredentials with a typed-nil minter and no bindings: %v", err)
+	}
 }
 
 // nilEvaluator is a nil-safe evaluator used to prove typed-nil detection.
