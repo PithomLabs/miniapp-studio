@@ -1,7 +1,8 @@
 # Miniapp Studio v0.2.5 — release documentation
 
 Status: release preparation. Framework contract frozen at **v0.2.5**
-(Owner-approved plan; final manifest digest recorded with the release tags).
+(Owner-approved plan; the final manifest digest is recorded in the tagged
+release record).
 Baseline: v0.2.4 (`248f3b6`, tags preserved as historical evidence).
 
 Previous releases: [v0.2.4](https://github.com/PithomLabs/miniapp-studio/releases/tag/v0.2.4),
@@ -21,9 +22,12 @@ architectural line.
 - **Budget reservation lifecycle hardening** (AR-01): settlement results are
   recorded (`settled_minor`, broker migration `000004`); a repeated settlement
   with a different amount is a conflict rather than a silent no-op; the
-  operator audits `already-settled`/`already-released` distinctly; only the
-  confirming attempt may be settled and at most one settlement is allowed per
-  effect.
+  operator audits `already-settled`/`already-released` distinctly; once one
+  hold for an effect has been settled, a second hold for the same effect is
+  refused sequentially, and the reconcile report marks the primary
+  `(attempt, try)` candidate. The settle verb does not itself require the
+  primary hold, and two holds settled concurrently can still double-count:
+  that is the carried limitation R25-01 (see the release report).
 - **Governed Sprite lifecycle authorization** (AR-04): `AuthDecision` carries
   the tenant; checkpoint/restore/fork approvals are one-shot per
   (tenant, reference, transition, sprite); `NewGovernedLifecycle` refuses the
@@ -87,9 +91,9 @@ and verified (`task release:modules-lock:verify -- --release v0.2.5`).
 
 - **No module path changes.**
 - **Broker migration `000004_reservation_settlement` is required before the
-  v0.2.5 binary settles or releases reservations.** It adds
-  `settled_minor`; the normal broker migration path converges the receipts
-  chain first. Apply migrations before deploying the new binary.
+  v0.2.5 binary settles reservations.** It adds `settled_minor`; the normal
+  broker migration path converges the receipts chain first. Apply migrations
+  before deploying the new binary. (Release does not read the new column.)
 - **Additive runtime API.** `NewGovernedLifecycle`,
   `VerifySignedChainCheckpoint` and the settlement result types are new;
   existing signatures are unchanged (the unsigned checkpoint anchor is
@@ -112,6 +116,11 @@ and verified (`task release:modules-lock:verify -- --release v0.2.5`).
   restore/fork is bounded to label and network-policy checks on the adapter;
   there is no full credential/permission isolation verifier.
 - Failed-attestation pins are process-local across a restart.
+- Sprite lifecycle approval one-shot records are process-local: a restart
+  forgets a consumed approval reference, and the tenant recorded on a decision
+  is not bound to the sprite's owner by the controller. Multi-instance
+  checkpoint creation also needs an orchestrator lease (the adapter serializes
+  only within one process; it identifies the newest checkpoint after creation).
 - Effect-grant projection expiry is host-owned (R-24-07); canonical grants
   enforce expiry, the projection does not.
 - Kernel K4 audit remains append-only and unchained. The receipts chain covers

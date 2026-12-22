@@ -26,23 +26,35 @@
 - [ ] Commit `R`
 
 ## Phase 2 — Gates at `R`
-- [ ] `task framework:check` (evidence versioned)
-- [ ] `task release:gates:hermetic` (evidence versioned)
-- [ ] `task runtime:test:db` (exact pins)
-- [ ] Root PG18 lane (exact evidence dir)
-- [ ] `task release:modules-lock:verify -- --release v0.2.5`
-- [ ] Framework manifest check
+- [x] `task framework:check` → exit 0 (`plans/evidence/v0-2-5/final/framework-check-v1.log`; root PG18 325/0/3, runtime PG18 433/0/5, kernel 212/54/7, runtime 118/307/5, t1 217/22)
+- [x] `task release:gates:hermetic` → 15/15 PASS (`plans/evidence/v0-2-5/final/release-gates-hermetic-v1.log`)
+- [x] `task runtime:test:db` → 433/0/5 exact pins (inside `framework:check`)
+- [x] Root PG18 lane → 325 pass / 0 fail / 3 hosted-only skips (inside `framework:check`; proof `plans/evidence/v0-2-5/root-db/`)
+- [x] `task release:modules-lock:verify -- --release v0.2.5` → `lock is current`
+- [x] Framework manifest check → `framework:manifest OK`
+- [x] Module lock verified against an archived `R` tree (not just the working tree)
 
 ## Phase 3 — Final independent adversarial review of `R`
-- [ ] Fresh reviewer on source, call paths, tests and evidence
-- [ ] Blocking findings remediated → new `R'` → all gates + review repeated
-- [ ] Final review verdict recorded in `E`
+- [x] Fresh reviewer on source, call paths, tests and evidence
+      → verdict **APPROVED WITH NON-BLOCKING FINDINGS** (R25-01…R25-10);
+      full report `plans/v0.2.5/final-adversarial-review.md`
+- [x] No release-blocking finding; the AR-01 release-note overclaim and the
+      multi-instance checkpoint caveat were corrected in the release record.
+      Source-level residuals are carried with explicit dispositions
+      (`plans/v0.2.5/release-report.md` §3); no source changed after `R`.
 
 ## Phase 4 — Release record (`E`) and tags
-- [ ] Commit gate logs, final review, manifest regenerated at `R`, report addendum
+- [x] Gate logs, final review and publication handoff under `plans/v0.2.5/`
+      and `plans/evidence/v0-2-5/`
+- [x] `framework-contract/v0.2.5.json` regenerated with `source_commit: R`
 - [ ] Re-verify manifest + module lock at the tag tree
 - [ ] Create five annotated local tags at `E`
 - [ ] Publication handoff for the owner
 
 ## Activity log
 - 2026-12-23: v0.2.5 execution opened from `e34174e`; v0.2.4 tags preserved.
+- 2026-12-23: `R` = `e55f281` (release content). Gates at `R`: `framework:check`
+  exit 0 (root PG18 325/0/3, runtime PG18 433/0/5, manifest v0.2.5),
+  `release:gates:hermetic` 15/15, module lock current, manifest check OK.
+- 2026-12-23: independent review of `R` = APPROVED WITH NON-BLOCKING FINDINGS;
+  dispositions recorded; release note corrected; manifest regenerated at `R`.
