@@ -169,17 +169,17 @@ tasks:
   sprite:lifecycle:
     desc: Sprite lifecycle checkpoint/restore/fork contract (GG-24-1; hermetic)
     cmds:
-      - go test ./fly/ -run 'TestCheckpoint|TestRestore|TestFork|TestReplayScope' -count=1 -v
+      - go test -json ./fly/ -run 'TestCheckpoint|TestRestore|TestFork|TestReplayScope' -count=1 | python3 scripts/ci/countcheck.py --label fly-sprite-lifecycle --expect-pass 14 --expect-skip 0 --expect-pkskip 0
 
   budget:activation:
     desc: Governed host cannot forget the fx budget gate (R-1; hermetic)
     cmds:
-      - go -C runtime test ./execb/ -run 'TestGovernedHostCannotForgetBudgets|TestBindBudgetsArmsGate' -count=1 -v
+      - go -C runtime test -json ./execb/ -run 'TestGovernedHostCannotForgetBudgets|TestBindBudgetsArmsGate' -count=1 | python3 scripts/ci/countcheck.py --label execb-governed --expect-pass 2 --expect-skip 0 --expect-pkskip 0
 
   classa:approval:
     desc: Governed Class A executor requires a durable approval policy (R-4; hermetic)
     cmds:
-      - go -C runtime test ./execa/ -run 'TestGovernedRequiresApprovalPolicy' -count=1 -v
+      - go -C runtime test -json ./execa/ -run 'TestGovernedRequiresApprovalPolicy' -count=1 | python3 scripts/ci/countcheck.py --label execa-governed --expect-pass 1 --expect-skip 0 --expect-pkskip 0
 
   classa:approval:db:
     desc: Class A approval consumes once in-tx on Docker PG18 (never silently skipped)
@@ -187,12 +187,12 @@ tasks:
       - sh: test -n "$TEST_MINIAPP_DATABASE_URL"
         msg: "TEST_MINIAPP_DATABASE_URL unset: DB legs would silently skip; run inside the runtime Docker gate"
     cmds:
-      - go -C runtime test ./execa/ -run 'TestCommandApprovalEndToEnd' -count=1 -v
+      - go -C runtime test -json ./execa/ -run 'TestCommandApprovalEndToEnd' -count=1 | python3 scripts/ci/countcheck.py --label execa-approval-db --expect-pass 1 --expect-skip 0 --expect-pkskip 0
 
   broker:integration:
     desc: Broker-backed credential composition refuses missing authority (R-5; hermetic)
     cmds:
-      - go -C runtime test ./fx/ -run 'TestBindBrokerCredentialsRefusesMissingAuthority' -count=1 -v
+      - go -C runtime test -json ./fx/ -run 'TestBindBrokerCredentialsRefusesMissingAuthority' -count=1 | python3 scripts/ci/countcheck.py --label fx-broker-creds --expect-pass 1 --expect-skip 0 --expect-pkskip 0
 
   broker:integration:db:
     desc: Broker-backed budget gate composes on Docker PG18 (never silently skipped)
@@ -200,12 +200,12 @@ tasks:
       - sh: test -n "$TEST_MINIAPP_DATABASE_URL"
         msg: "TEST_MINIAPP_DATABASE_URL unset: DB legs would silently skip; run inside the runtime Docker gate"
     cmds:
-      - go -C runtime test ./fx/ -run 'TestBudgetBrokerComposed|TestReconcileUsesRetainedHold' -count=1 -v
+      - go -C runtime test -json ./fx/ -run 'TestBudgetBrokerComposed|TestReconcileUsesRetainedHold' -count=1 | python3 scripts/ci/countcheck.py --label fx-budget-db --expect-pass 2 --expect-skip 0 --expect-pkskip 0
 
   attribution:check:
     desc: Authenticated vs asserted actor authority, DB-free gates (grants)
     cmds:
-      - go test ./grants/ -run 'TestGrantRequestAsValidationDBFree' -count=1 -v
+      - go test -json ./grants/ -run 'TestGrantRequestAsValidationDBFree' -count=1 | python3 scripts/ci/countcheck.py --label grants-actor --expect-pass 1 --expect-skip 0 --expect-pkskip 0
 
   attribution:check:db:
     desc: Authenticated actor and verifier tenant binding on Docker PG18 (never silently skipped)
@@ -213,7 +213,7 @@ tasks:
       - sh: test -n "$TEST_DATABASE_URL" && { test -n "$STUDIO_TEST_LOCAL_BINDING" || test -n "$NEON_PROJECT_ID"; }
         msg: "no test database binding (TEST_DATABASE_URL + STUDIO_TEST_LOCAL_BINDING/Neon): DB legs would silently skip; run via task dev:test:focused"
     cmds:
-      - go test ./grants/ -run 'TestGrantAuthenticatedActorDB|TestGrantVerifierTenantDB' -count=1 -v
+      - go test -json ./grants/ -run 'TestGrantAuthenticatedActorDB|TestGrantVerifierTenantDB' -count=1 | python3 scripts/ci/countcheck.py --label grants-actor-db --expect-pass 2 --expect-skip 0 --expect-pkskip 0
 
   grant:revalidate:
     desc: Grant expiry remains decision-layer unless a bypass is proven (P1-06; DB required)
@@ -221,12 +221,12 @@ tasks:
       - sh: test -n "$TEST_DATABASE_URL" && { test -n "$STUDIO_TEST_LOCAL_BINDING" || test -n "$NEON_PROJECT_ID"; }
         msg: "no test database binding (TEST_DATABASE_URL + STUDIO_TEST_LOCAL_BINDING/Neon): the expiry proof would silently skip; run via task dev:test:focused"
     cmds:
-      - go test ./grants/ -run 'TestGrantExpiryDB' -count=1 -v
+      - go test -json ./grants/ -run 'TestGrantExpiryDB' -count=1 | python3 scripts/ci/countcheck.py --label grants-expiry-db --expect-pass 1 --expect-skip 0 --expect-pkskip 0
 
   agentchannel:test:
     desc: Role 2a turn transport contract, hermetic rows (P2-01/02)
     cmds:
-      - go -C runtime test ./agentchannel/ -run 'TestMint|TestVerify|TestKey|TestReplay|TestResolver|TestBearer|TestClaims' -count=1 -v
+      - go -C runtime test -json ./agentchannel/ -run 'TestMint|TestVer|TestKey|TestReplay|TestResolver|TestBearer|TestClaims' -count=1 | python3 scripts/ci/countcheck.py --label agentchannel --expect-pass 11 --expect-skip 0 --expect-pkskip 0
 
   agentchannel:test:db:
     desc: K6-backed turn replay on Docker PG18 (never silently skipped)
@@ -234,12 +234,12 @@ tasks:
       - sh: test -n "$TEST_MINIAPP_DATABASE_URL"
         msg: "TEST_MINIAPP_DATABASE_URL unset: the replay leg would silently skip; run inside the runtime Docker gate"
     cmds:
-      - go -C runtime test ./agentchannel/ -run 'TestKernelReplayClaimsOnceDB' -count=1 -v
+      - go -C runtime test -json ./agentchannel/ -run 'TestKernelReplayClaimsOnceDB' -count=1 | python3 scripts/ci/countcheck.py --label agentchannel-db --expect-pass 1 --expect-skip 0 --expect-pkskip 0
 
   role2a:loop:
     desc: Reference Role 2a three-turn loop (P2-03; hermetic)
     cmds:
-      - go -C runtime test ./agentchannel/ -run 'TestResolverIgnoresBodyAndLoop' -count=1 -v
+      - go -C runtime test -json ./agentchannel/ -run 'TestResolverIgnoresBodyAndLoop' -count=1 | python3 scripts/ci/countcheck.py --label role2a-loop --expect-pass 1 --expect-skip 0 --expect-pkskip 0
 
   fingerprint:
     desc: Print the machine-readable environment record (JSON, no credentials)

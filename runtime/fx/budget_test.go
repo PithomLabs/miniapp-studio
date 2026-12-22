@@ -415,3 +415,27 @@ func TestReconcileUsesRetainedHold(t *testing.T) {
 		t.Fatalf("reconcile provider calls = %d, want 0 under a budget refusal", cap2.recon)
 	}
 }
+
+// TestBudgetAuthoritiesAreExclusive pins AR-09: arming both the legacy
+// per-attempt closure and the reservation authority must refuse the send, not
+// charge it twice.
+func TestBudgetAuthoritiesAreExclusive(t *testing.T) {
+	w := newDrvWorld(t)
+	w.grant(t)
+	ctx := context.Background()
+	w.driver.Budgets = &recordingAuthority{}
+	charged := 0
+	w.driver.Budget = func(context.Context, string) error { charged++; return nil }
+	cap := &scriptCap{id: "fx.test"}
+	_, err := Execute(ctx, w.driver, w.conn, w.call(cap, testEffectID(t, "budget-exclusive")))
+	var held *HeldError
+	if !errors.As(err, &held) {
+		t.Fatalf("err = %v, want held", err)
+	}
+	if !strings.Contains(held.Evidence, "mutually exclusive") {
+		t.Fatalf("evidence = %q", held.Evidence)
+	}
+	if cap.calls != 0 || charged != 0 {
+		t.Fatalf("provider calls = %d, legacy charges = %d; want 0/0", cap.calls, charged)
+	}
+}

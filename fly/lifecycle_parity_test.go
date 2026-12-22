@@ -341,3 +341,19 @@ func TestParityDesync(t *testing.T) {
 		t.Errorf("reconciled = %q, want absent", st)
 	}
 }
+
+// TestAdapterCapabilityDeclarations pins AR-05 honestly: the real adapter
+// forwards checkpoint/restore and can attest the isolation facts it is able
+// to establish, while fork stays unimplemented (no provider mechanism).
+func TestAdapterCapabilityDeclarations(t *testing.T) {
+	p := NewAdapterLifecycleProvider(NewSpriteAdapter(parityToken, "http://127.0.0.1:1"))
+	if _, ok := any(p).(CheckpointProvider); !ok {
+		t.Fatal("adapter does not forward checkpoint/restore")
+	}
+	if _, ok := any(p).(IsolationVerifier); !ok {
+		t.Fatal("adapter cannot attest post-restore isolation")
+	}
+	if _, ok := any(p).(ForkProvider); ok {
+		t.Fatal("adapter claims fork without a provider mechanism")
+	}
+}

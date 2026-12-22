@@ -6,6 +6,9 @@ package broker
 
 import (
 	"context"
+	"fmt"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -118,5 +121,127 @@ func TestBudgetNegativeRefusals(t *testing.T) {
 	}
 	if _, exists, err := GetBudget(ctx, owner, "tenant-a", "neg-zero"); err != nil || exists {
 		t.Fatalf("zero spend created a row: %v", exists)
+	}
+}
+
+// TestBudgetSettlementResults pins AR-01: a repeated settlement is a reported
+// no-op only for the same amount; a different amount conflicts, and a repeated
+// release is a reported no-op.
+func TestBudgetSettlementResults(t *testing.T) {
+	owner := budgetPool(t)
+	ctx := context.Background()
+	const tenant, scope = "tenant-settlement", "scope-settlement"
+	if err := SetBudget(ctx, owner, tenant, scope, 100); err != nil {
+		t.Fatal(err)
+	}
+	const id = "res-settle"
+	if _, err := Reserve(ctx, owner, tenant, scope, id, 40); err != nil {
+		t.Fatal(err)
+	}
+	res, err := SettleResult(ctx, owner, tenant, id, 25)
+	if err != nil || res.Already || res.ActualMinor != 25 {
+		t.Fatalf("first settle = %+v, %v", res, err)
+	}
+	res, err = SettleResult(ctx, owner, tenant, id, 25)
+	if err != nil || !res.Already || res.ActualMinor != 25 {
+		t.Fatalf("same-amount re-settle = %+v, %v (want Already)", res, err)
+	}
+	if _, err := SettleResult(ctx, owner, tenant, id, 10); err == nil {
+		t.Fatal("different-amount re-settle ACCEPTED")
+	}
+	if _, err := Reserve(ctx, owner, tenant, scope, "res-release", 10); err != nil {
+		t.Fatal(err)
+	}
+	rel, err := ReleaseResult(ctx, owner, tenant, "res-release")
+	if err != nil || rel.Already {
+		t.Fatalf("first release = %+v, %v", rel, err)
+	}
+	rel, err = ReleaseResult(ctx, owner, tenant, "res-release")
+	if err != nil || !rel.Already {
+		t.Fatalf("second release = %+v, %v (want Already)", rel, err)
+	}
+}
+
+// TestBudgetConcurrency pins AR-13: concurrent reserves never oversubscribe
+// the cap, and concurrent settlements of one reservation produce exactly one
+// real settlement (the rest are reported no-ops).
+func TestBudgetConcurrency(t *testing.T) {
+	owner := budgetPool(t)
+	ctx := context.Background()
+	const tenant, scope = "tenant-conc", "scope-conc"
+	if err := SetBudget(ctx, owner, tenant, scope, 100); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	var granted int32
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			if _, err := Reserve(ctx, owner, tenant, scope, fmt.Sprintf("res-%d", i), 20); err == nil {
+				atomic.AddInt32(&granted, 1)
+			}
+		}(i)
+	}
+	wg.Wait()
+	if granted != 5 {
+		t.Fatalf("concurrent reserves granted = %d, want 5 (cap 100 / 20)", granted)
+	}
+
+	var id string
+	if err := owner.QueryRow(ctx, `SELECT reservation_id FROM studio.broker_budget_reservations
+WHERE tenant_id = $1 AND state = 'reserved' ORDER BY reservation_id LIMIT 1`, tenant).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	var real int32
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, err := SettleResult(ctx, owner, tenant, id, 20)
+			if err == nil && !res.Already {
+				atomic.AddInt32(&real, 1)
+			}
+		}()
+	}
+	wg.Wait()
+	if real != 1 {
+		t.Fatalf("real settlements = %d, want exactly 1", real)
+	}
+}
+
+// TestBudgetReholdAfterRelease pins AR-10: a released hold is a proven
+// no-send, so a crash-adopted retry of the same try identity may hold again;
+// a settled one still refuses.
+func TestBudgetReholdAfterRelease(t *testing.T) {
+	owner := budgetPool(t)
+	ctx := context.Background()
+	const tenant, scope, id = "tenant-rehold", "scope-rehold", "res-rehold"
+	if err := SetBudget(ctx, owner, tenant, scope, 100); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Reserve(ctx, owner, tenant, scope, id, 40); err != nil {
+		t.Fatal(err)
+	}
+	if err := Release(ctx, owner, tenant, id); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Reserve(ctx, owner, tenant, scope, id, 30)
+	if err != nil || res.AmountMinor != 30 {
+		t.Fatalf("re-hold = %+v, %v; want amount 30", res, err)
+	}
+	var reserved int64
+	if err := owner.QueryRow(ctx, `SELECT reserved_minor FROM studio.broker_budgets
+WHERE tenant_id = $1 AND scope = $2`, tenant, scope).Scan(&reserved); err != nil {
+		t.Fatal(err)
+	}
+	if reserved != 30 {
+		t.Fatalf("reserved_minor = %d, want 30 after re-hold", reserved)
+	}
+	if err := Settle(ctx, owner, tenant, id, 10); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Reserve(ctx, owner, tenant, scope, id, 10); err == nil {
+		t.Fatal("re-hold of a settled reservation ACCEPTED")
 	}
 }

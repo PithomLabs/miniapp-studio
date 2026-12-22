@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Gate harness library: per-gate PASS/FAIL/SKIP reporting with
 # failure accumulation. Sourced by gates.sh and by tests.
-# Exit-code contract: 0 pass; 125 skip (neutral, listed);
-# anything else fails the gate AND the umbrella.
+# Exit-code contract: 0 pass; anything else (including 125, the common
+# test-framework skip code) fails the gate AND the umbrella. A skip is
+# never release evidence (AR-11).
 #
 #   GATES_OUT=logfile GATES_TRDIR=dir source gates_lib.sh
 #   gate_run <name> <cmd...>
@@ -20,7 +21,8 @@ gate_run() {
       echo "PASS $name" | tee -a "$GATES_OUT"
       ;;
     125)
-      echo "SKIP $name (see $log)" | tee -a "$GATES_OUT"
+      echo "FAIL $name (exit 125: silent skip is not release evidence; see $log)" | tee -a "$GATES_OUT"
+      GATES_FAIL=1
       ;;
     *)
       echo "FAIL $name (exit $code; see $log)" | tee -a "$GATES_OUT"

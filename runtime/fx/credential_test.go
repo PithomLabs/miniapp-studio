@@ -1128,3 +1128,30 @@ type nilEvaluator struct{}
 func (*nilEvaluator) Evaluate(context.Context, string, string, string, string, string) error {
 	return nil
 }
+
+// TestBindCredentialsMerges pins AR-08: incremental binding must not drop
+// earlier capability entries.
+func TestBindCredentialsMerges(t *testing.T) {
+	d := &Driver{}
+	a := CredentialBinding{Kind: BindingUncredentialed}
+	b := CredentialBinding{Kind: BindingUncredentialed}
+	if err := d.BindCredentials(nil, map[string]CredentialBinding{"cap-a": a}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.BindCredentials(nil, map[string]CredentialBinding{"cap-b": b}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := d.credBindings["cap-a"]; !ok {
+		t.Fatal("second BindCredentials dropped the earlier cap-a binding")
+	}
+	if _, ok := d.credBindings["cap-b"]; !ok {
+		t.Fatal("cap-b binding missing")
+	}
+	// Re-binding one ID replaces only that entry.
+	if err := d.BindCredentials(nil, map[string]CredentialBinding{"cap-a": b}); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.credBindings) != 2 {
+		t.Fatalf("bindings = %d, want 2", len(d.credBindings))
+	}
+}

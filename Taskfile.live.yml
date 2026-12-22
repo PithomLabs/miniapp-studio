@@ -18,3 +18,7 @@ tasks:
     dir: t1
     cmds:
       - python3 ../scripts/live/decision1.py
+  v024:acceptance:
+    desc: "v0.2.4 hosted acceptance matrix V24-H01..H06 (owner terminal; binding-driven, self-capturing transcript, never claims an unexecuted leg PASS)"
+    cmds:
+      - ./scripts/live/v024-acceptance.sh

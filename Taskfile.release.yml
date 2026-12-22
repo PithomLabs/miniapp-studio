@@ -12,9 +12,10 @@ tasks:
       - ./scripts/release/gates.sh
 
   gates:db:
-    desc: Explicit Studio database suites on the approved local PG18 gate (dbTestPackages set only; NOT hermetic; NOT for CI)
+    desc: Complete database verdict (root dbTestPackages + runtime module) on disposable Docker PG18 (NOT hermetic; NOT for CI)
     cmds:
       - go run ./cmd/studio dev test --db-only {{.CLI_ARGS}}
+      - task: runtime:test:db
 
   gates:ci-parity:
     desc: Assert CI jobs mirror Taskfile gates (static check)

@@ -534,7 +534,14 @@ func (d *Driver) BindCredentials(minter CredentialMinter, bindings map[string]Cr
 	if isNilCredentialValue(minter) {
 		minter = nil // a typed-nil minter is no minter; credentialed bindings below refuse
 	}
-	cp := make(map[string]CredentialBinding, len(bindings))
+	// MERGE semantics (AR-08): each call binds or replaces only the IDs it
+	// names, so incremental host wiring never drops earlier bindings. The
+	// minter is part of the same registry: a nil minter leaves existing
+	// credentialed bindings fail-closed at send time rather than silently
+	// authorizing.
+	if d.credBindings == nil {
+		d.credBindings = map[string]CredentialBinding{}
+	}
 	for capID, b := range bindings {
 		if capID == "" {
 			return fmt.Errorf("fx: credential binding with empty capability ID")
@@ -545,10 +552,9 @@ func (d *Driver) BindCredentials(minter CredentialMinter, bindings map[string]Cr
 		if b.Kind == BindingCredentialed && minter == nil {
 			return fmt.Errorf("fx: credentialed binding for %q requires a CredentialMinter (fail-closed)", capID)
 		}
-		cp[capID] = b
+		d.credBindings[capID] = b
 	}
 	d.Minter = minter
-	d.credBindings = cp
 	return nil
 }
 

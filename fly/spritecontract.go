@@ -91,11 +91,12 @@ type TurnAuth struct {
 	ExpiresAt time.Time
 }
 
-func (a TurnAuth) decision(tr Transition, sprite string) *AuthDecision {
+func (a TurnAuth) decision(tr Transition, tenant, sprite string) *AuthDecision {
 	return &AuthDecision{
 		Approver:   a.Approver,
 		Reference:  a.Reference,
 		Transition: tr,
+		Tenant:     tenant,
 		Sprite:     sprite,
 		ExpiresAt:  a.ExpiresAt,
 	}
@@ -284,7 +285,7 @@ func (r *SpriteRuntime) ensureAwake(ctx context.Context, spec SpriteSpec, auth T
 			opts.Labels = append(opts.Labels, k+"="+v)
 		}
 		sort.Strings(opts.Labels)
-		if _, err := r.lc.Provision(ctx, sprite, r.nextKey(key, "provision"), auth.decision(TransitionProvision, sprite), opts); err != nil {
+		if _, err := r.lc.Provision(ctx, sprite, r.nextKey(key, "provision"), auth.decision(TransitionProvision, spec.Tenant, sprite), opts); err != nil {
 			return "", 0, err
 		}
 		if err := r.applyEgressPolicy(ctx, spec, sprite); err != nil {
@@ -292,7 +293,7 @@ func (r *SpriteRuntime) ensureAwake(ctx context.Context, spec SpriteSpec, auth T
 		}
 		r.bumpGeneration(key)
 	case StateAsleep:
-		if _, err := r.lc.Wake(ctx, sprite, r.nextKey(key, "wake"), auth.decision(TransitionWake, sprite)); err != nil {
+		if _, err := r.lc.Wake(ctx, sprite, r.nextKey(key, "wake"), auth.decision(TransitionWake, spec.Tenant, sprite)); err != nil {
 			return "", 0, err
 		}
 	case StateAwake, StateConnected:
@@ -333,14 +334,14 @@ func (r *SpriteRuntime) RunTurn(ctx context.Context, spec SpriteSpec, auth TurnA
 		return err
 	}
 	key := spec.App + "/" + spec.Tenant
-	if _, err := r.lc.Connect(ctx, sprite, r.nextKey(key, "connect"), auth.decision(TransitionConnect, sprite)); err != nil {
+	if _, err := r.lc.Connect(ctx, sprite, r.nextKey(key, "connect"), auth.decision(TransitionConnect, spec.Tenant, sprite)); err != nil {
 		return err
 	}
 	var before map[string]bool
 	if r.lister != nil {
 		files, err := r.lister(ctx, sprite)
 		if err != nil {
-			r.disconnectQuiet(ctx, sprite, key, auth)
+			r.disconnectQuiet(ctx, spec.Tenant, sprite, key, auth)
 			return fmt.Errorf("sprite contract: pre-turn listing: %w", err)
 		}
 		before = stringSet(files)
@@ -356,7 +357,7 @@ func (r *SpriteRuntime) RunTurn(ctx context.Context, spec SpriteSpec, auth TurnA
 	// Fencing: replacement during the turn invalidates its result.
 	if r.generation(key) != gen {
 		errs = append(errs, fmt.Errorf("sprite contract: turn fenced by replacement (stale generation %d)", gen))
-		r.disconnectQuiet(ictx, sprite, key, auth)
+		r.disconnectQuiet(ictx, spec.Tenant, sprite, key, auth)
 		return errors.Join(errs...)
 	}
 	if r.lister != nil {
@@ -390,7 +391,7 @@ func (r *SpriteRuntime) RunTurn(ctx context.Context, spec SpriteSpec, auth TurnA
 			}
 			if len(residue) > 0 {
 				sort.Strings(residue)
-				r.disconnectQuiet(ictx, sprite, key, auth)
+				r.disconnectQuiet(ictx, spec.Tenant, sprite, key, auth)
 				errs = append(errs, fmt.Errorf("sprite contract: turn left residue outside cache dir: %v (turn FAILED, sprite replaced)", residue))
 				if rerr := r.replaceLocked(ictx, spec, auth); rerr != nil {
 					errs = append(errs, fmt.Errorf("sprite contract: replacement after residue failed: %w", rerr))
@@ -402,7 +403,7 @@ func (r *SpriteRuntime) RunTurn(ctx context.Context, spec SpriteSpec, auth TurnA
 			}
 		}
 	}
-	if derr := r.disconnect(ictx, sprite, key, auth); derr != nil {
+	if derr := r.disconnect(ictx, spec.Tenant, sprite, key, auth); derr != nil {
 		errs = append(errs, derr)
 	}
 	r.mu.Lock()
@@ -411,13 +412,13 @@ func (r *SpriteRuntime) RunTurn(ctx context.Context, spec SpriteSpec, auth TurnA
 	return errors.Join(errs...)
 }
 
-func (r *SpriteRuntime) disconnect(ctx context.Context, sprite, key string, auth TurnAuth) error {
-	_, err := r.lc.Disconnect(ctx, sprite, r.nextKey(key, "disconnect"), auth.decision(TransitionDisconnect, sprite))
+func (r *SpriteRuntime) disconnect(ctx context.Context, tenant, sprite, key string, auth TurnAuth) error {
+	_, err := r.lc.Disconnect(ctx, sprite, r.nextKey(key, "disconnect"), auth.decision(TransitionDisconnect, tenant, sprite))
 	return err
 }
 
-func (r *SpriteRuntime) disconnectQuiet(ctx context.Context, sprite, key string, auth TurnAuth) {
-	_ = r.disconnect(ctx, sprite, key, auth)
+func (r *SpriteRuntime) disconnectQuiet(ctx context.Context, tenant, sprite, key string, auth TurnAuth) {
+	_ = r.disconnect(ctx, tenant, sprite, key, auth)
 }
 
 // Replace destroys and re-provisions the sprite (controlled
@@ -433,7 +434,7 @@ func (r *SpriteRuntime) replaceLocked(ctx context.Context, spec SpriteSpec, auth
 	sprite := spec.SpriteName()
 	key := spec.App + "/" + spec.Tenant
 	if r.lc.State(sprite) != StateAbsent {
-		if _, err := r.lc.Destroy(ctx, sprite, r.nextKey(key, "destroy"), auth.decision(TransitionDestroy, sprite)); err != nil {
+		if _, err := r.lc.Destroy(ctx, sprite, r.nextKey(key, "destroy"), auth.decision(TransitionDestroy, spec.Tenant, sprite)); err != nil {
 			return err
 		}
 	}
@@ -442,7 +443,7 @@ func (r *SpriteRuntime) replaceLocked(ctx context.Context, spec SpriteSpec, auth
 		opts.Labels = append(opts.Labels, k+"="+v)
 	}
 	sort.Strings(opts.Labels)
-	if _, err := r.lc.Provision(ctx, sprite, r.nextKey(key, "provision"), auth.decision(TransitionProvision, sprite), opts); err != nil {
+	if _, err := r.lc.Provision(ctx, sprite, r.nextKey(key, "provision"), auth.decision(TransitionProvision, spec.Tenant, sprite), opts); err != nil {
 		return err
 	}
 	if err := r.applyEgressPolicy(ctx, spec, sprite); err != nil {
@@ -479,7 +480,7 @@ func (r *SpriteRuntime) SweepIdle(ctx context.Context, specs []SpriteSpec, auth 
 		if r.lc.State(sprite) != StateAwake {
 			continue
 		}
-		if _, err := r.lc.Sleep(ctx, sprite, r.nextKey(key, "sleep"), auth.decision(TransitionSleep, sprite)); err != nil {
+		if _, err := r.lc.Sleep(ctx, sprite, r.nextKey(key, "sleep"), auth.decision(TransitionSleep, spec.Tenant, sprite)); err != nil {
 			return fmt.Errorf("sprite contract: idle sweep %s: %w", sprite, err)
 		}
 	}

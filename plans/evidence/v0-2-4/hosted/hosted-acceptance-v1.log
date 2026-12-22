@@ -1,0 +1,33 @@
+# command: task live:v024:acceptance
+# sha: e7d3131ca8a3e1a16413da35183d3b969be65433
+# date: 2026-12-22T14:56:13Z
+# legs: H01 neon | H02/H06 fly+restore | H03 role2a | H04 broker KEK | H05 Oz
+H01 NOT-RUN missing Neon binding (task dev:bind)
+== H02-H06: task g6:acceptance-closure
+task: [g6:acceptance-closure] ./scripts/g6/acceptance-closure.sh
+== acceptance-closure: Neon restore drill ==
+== Source branch (acceptance branch to restore FROM) (choose by number) ==
+project: miniapp-studio-dev (shiny-morning-29404035)
+Select scratch branch:
+  1. miniapps (br-shiny-cherry-bbfhed06) protected=false PG 18
+  2. dev (br-wild-poetry-bbfv9zg0) protected=false PG 18
+  3. production (br-gentle-credit-bbxtmhg8) protected=false PG 18 [INELIGIBLE: production-denylisted]
+Branch number: studio: hosted-neon: selection aborted (EOF/interrupt; nothing fetched)
+exit status 1
+restore-drill: picker aborted (Source branch (acceptance branch to restore FROM)); nothing run
+== acceptance-closure: Fly proofs (od5 + sprite-smoke) ==
+fly-proofs: binds loaded (org=isagani-mendoza, token values not shown)
+leg live:od5:prove: exit=0 transcript=/home/chaschel/Documents/go/worktrees/studio-v0.2.4-impl/plans/evidence/v0-2-0-impl/hosted/fly-01-od5prove-v1.log
+sprite-smoke: when prompted, type the exact phrase shown (provision live sprite <name>):
+studio: dev sprite-smoke: live provisioning requires an interactive terminal
+exit status 1
+leg dev:sprite-smoke: exit=1 transcript=/home/chaschel/Documents/go/worktrees/studio-v0.2.4-impl/plans/evidence/v0-2-0-impl/hosted/fly-02-spritesmoke-v1.log
+fly-proofs: completed with 1 failing leg(s)
+acceptance-closure: completed with 2 failing part(s) — see transcripts above
+task: Failed to run task "g6:acceptance-closure": exit status 1
+H02-H06 FAIL task g6:acceptance-closure (see transcript)
+H03 NOT-RUN hosted Role 2a loop: only the local reference loop exists (no hosted agent loop was built)
+H04 NOT-RUN broker KEK custody: owner credential operation (OD-24-09); never automated
+H05 NOT-RUN Oz on v0.2.4: Oz stays on v0.2.3 until Studio v0.2.4 is published; Oz is untouched
+v0.2.4 hosted acceptance: FAILED (see legs above)
+transcript: /home/chaschel/Documents/go/worktrees/studio-v0.2.4-impl/plans/evidence/v0-2-4/hosted/hosted-acceptance-v1.log

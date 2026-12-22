@@ -8,6 +8,7 @@ package fly
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -18,9 +19,12 @@ type checkpointClock struct{ at time.Time }
 
 func (c checkpointClock) Now() time.Time { return c.at }
 
+var checkpointRefSeq int
+
 func checkpointDecision(tr Transition, sprite string) *AuthDecision {
-	return &AuthDecision{Approver: "owner", Reference: "apr-cp", Transition: tr,
-		Sprite: sprite, ExpiresAt: checkpointTime.Add(time.Hour)}
+	checkpointRefSeq++
+	return &AuthDecision{Approver: "owner", Reference: fmt.Sprintf("apr-cp-%d", checkpointRefSeq),
+		Transition: tr, Tenant: "ten-cp", Sprite: sprite, ExpiresAt: checkpointTime.Add(time.Hour)}
 }
 
 func checkpointRig(t *testing.T) (*Lifecycle, *MemoryRecorder, *FakeLifecycleProvider) {
@@ -355,3 +359,43 @@ func TestLifecycleConstructorRefusesTypedNil(t *testing.T) {
 	}()
 	NewLifecycle(p, DecisionAuthorizer{}, &MemoryRecorder{}, nil)
 }
+
+// TestDecisionTenantRequired pins AR-04: an approval with no tenant cannot
+// authorize a lifecycle action.
+func TestDecisionTenantRequired(t *testing.T) {
+	ctx := context.Background()
+	lc, _, _ := checkpointRig(t)
+	d := checkpointDecision(TransitionCheckpoint, "src")
+	d.Tenant = ""
+	_, err := lc.Checkpoint(ctx, "src", "cp-1", d, "")
+	mustRefusal(t, err, ReasonAuthTenantMissing)
+}
+
+// TestCheckpointApprovalIsOneShot pins AR-04: one approval covers one
+// checkpoint intention, never two.
+func TestCheckpointApprovalIsOneShot(t *testing.T) {
+	ctx := context.Background()
+	lc, _, _ := checkpointRig(t)
+	d := checkpointDecision(TransitionCheckpoint, "src")
+	if _, err := lc.Checkpoint(ctx, "src", "cp-1", d, ""); err != nil {
+		t.Fatal(err)
+	}
+	_, err := lc.Checkpoint(ctx, "src", "cp-2", d, "")
+	mustRefusal(t, err, ReasonAuthAlreadyUsed)
+}
+
+// TestGovernedLifecycleRefusesShapeAuthorizer pins AR-04: the dev/test shape
+// validator cannot be the production authorization gate.
+func TestGovernedLifecycleRefusesShapeAuthorizer(t *testing.T) {
+	p := NewFakeLifecycleProvider()
+	if _, err := NewGovernedLifecycle(p, DecisionAuthorizer{}, &MemoryRecorder{}, nil); err == nil {
+		t.Fatal("governed lifecycle accepted the shape-only DecisionAuthorizer")
+	}
+	if _, err := NewGovernedLifecycle(p, recordingAuthorizer{}, &MemoryRecorder{}, nil); err != nil {
+		t.Fatalf("governed lifecycle with a real authorizer: %v", err)
+	}
+}
+
+type recordingAuthorizer struct{}
+
+func (recordingAuthorizer) Authorize(context.Context, AuthRequest) error { return nil }

@@ -214,7 +214,7 @@ func verify(args []string) int {
 		return fail("verify: cannot open the database pool (check DSN)")
 	}
 	defer pool.Close()
-	rep, err := receipts.VerifyChainCheckpoint(ctx, pool, cp)
+	rep, err := receipts.VerifySignedChainCheckpoint(ctx, pool, sc, pub)
 	if err != nil {
 		return fail("verify: chain: %v", err)
 	}

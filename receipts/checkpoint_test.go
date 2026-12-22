@@ -1,6 +1,7 @@
 package receipts
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
@@ -160,5 +161,24 @@ func TestCheckpointKeyFileFormats(t *testing.T) {
 		if _, err := ParsePublicKey([]byte(bad)); err == nil {
 			t.Errorf("public key %q accepted", bad)
 		}
+	}
+}
+
+// TestVerifySignedChainCheckpointRefusesBadSignature pins AR-07: the anchor
+// proof verifies the signature itself, so a well-formed but unsigned (or
+// wrongly signed) checkpoint is refused before any database read.
+func TestVerifySignedChainCheckpointRefusesBadSignature(t *testing.T) {
+	pub, priv := testCheckpointKey(t)
+	sc, err := SignCheckpoint(testCheckpoint(), priv, "k1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherPub, _ := testCheckpointKey(t)
+	if _, err := VerifySignedChainCheckpoint(context.Background(), nil, sc, otherPub); err == nil {
+		t.Fatal("anchor proof accepted a checkpoint signed by another key")
+	}
+	sc.Signature = strings.Repeat("00", ed25519.SignatureSize)
+	if _, err := VerifySignedChainCheckpoint(context.Background(), nil, sc, pub); err == nil {
+		t.Fatal("anchor proof accepted a tampered signature")
 	}
 }

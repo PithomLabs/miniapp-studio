@@ -32,6 +32,7 @@ package receipts
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -252,11 +253,25 @@ func VerifyChain(ctx context.Context, pool *pgxpool.Pool, tenant string) (ChainR
 // tip, or the tip itself). This is what makes a checkpoint useful after
 // legitimate appends: the tip may have moved on, but the anchored history
 // cannot be rewritten without detection.
+// Deprecated: VerifyChainCheckpoint anchors a checkpoint WITHOUT verifying
+// its signature; a caller-supplied checkpoint therefore carries no trust.
+// Use VerifySignedChainCheckpoint.
 func VerifyChainCheckpoint(ctx context.Context, pool *pgxpool.Pool, cp Checkpoint) (ChainReport, error) {
 	if err := validateCheckpoint(cp); err != nil {
 		return ChainReport{}, err
 	}
 	return verifyChain(ctx, pool, cp.Tenant, &cp)
+}
+
+// VerifySignedChainCheckpoint is the trustworthy anchor proof: it verifies the
+// ed25519 signature over the checkpoint, then proves the anchored (seq, hash)
+// is an intact ancestor of the tenant's chain. A checkpoint whose signature
+// does not verify is refused before any database read.
+func VerifySignedChainCheckpoint(ctx context.Context, pool *pgxpool.Pool, sc SignedCheckpoint, pub ed25519.PublicKey) (ChainReport, error) {
+	if err := VerifyCheckpoint(sc, pub); err != nil {
+		return ChainReport{}, err
+	}
+	return verifyChain(ctx, pool, sc.Checkpoint.Tenant, &sc.Checkpoint)
 }
 
 func verifyChain(ctx context.Context, pool *pgxpool.Pool, tenant string, anchor *Checkpoint) (ChainReport, error) {

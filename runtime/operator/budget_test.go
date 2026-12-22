@@ -8,6 +8,9 @@ package operator
 import (
 	"context"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"path/filepath"
 	"testing"
 
@@ -112,6 +115,33 @@ func stageEffect(t *testing.T, w *opWorld, tenant, ns, key, state string) journa
 // reservationID renders fx's reservation identity for one effect attempt.
 func reservationID(tenant, ns, key string) string {
 	return fmt.Sprintf("%s/%s/%s/attempt-1/try-1", tenant, ns, key)
+}
+
+// reservationIDAttempt renders one attempt's reservation identity.
+func reservationIDAttempt(tenant, ns, key string, attempt int) string {
+	return fmt.Sprintf("%s/%s/%s/attempt-%d/try-1", tenant, ns, key, attempt)
+}
+
+// stageEffectAttempts walks attemptCount attempts and decides the last one.
+func stageEffectAttempts(t *testing.T, w *opWorld, tenant, ns, key string, attemptCount int, state string) {
+	t.Helper()
+	ctx := context.Background()
+	k := journal.Key{Tenant: tenant, Namespace: ns, Key: key}
+	js := w.ks.Journal()
+	if _, err := js.Open(ctx, k); err != nil {
+		t.Fatal(err)
+	}
+	last := 0
+	for i := 0; i < attemptCount; i++ {
+		a, err := js.BeginAttempt(ctx, k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		last = a.Number
+	}
+	if err := js.Decide(ctx, k, last, state, "test decision"); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // reservationSnapshot records every reservation state (all tenants) so
@@ -462,5 +492,105 @@ WHERE tenant = 'tenA' AND action = 'op.budgetrelease' AND outcome = 'refused'`).
 	}
 	if n == 0 {
 		t.Fatal("refused release left no audit row")
+	}
+}
+
+// TestBudgetSettleOnlyConfirmingAttempt pins AR-01: with two retained holds for
+// one effect, only the confirming attempt may be settled, and no-op settlements
+// are audited distinctly from real ones.
+func TestBudgetSettleOnlyConfirmingAttempt(t *testing.T) {
+	w := budgetWorld(t)
+	ctx := context.Background()
+	stageEffectAttempts(t, w, "tenA", "ns", "multi", 2, journal.StateConfirmed)
+	older := reservationIDAttempt("tenA", "ns", "multi", 1)
+	confirming := reservationIDAttempt("tenA", "ns", "multi", 2)
+	reserveHold(t, w, "tenA", "multi-scope", older, 10)
+	reserveHold(t, w, "tenA", "multi-scope", confirming, 10)
+
+	rows, err := w.op.BudgetReconcile(ctx, "tenA", "op-alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]BudgetReconciliation{}
+	for _, r := range rows {
+		byID[r.ReservationID] = r
+	}
+	if got := byID[older].Recommendation; got != BudgetRecommendHold {
+		t.Fatalf("older hold recommendation = %q, want hold (superseded)", got)
+	}
+	if got := byID[confirming].Recommendation; got != BudgetRecommendSettle {
+		t.Fatalf("confirming hold recommendation = %q, want settle", got)
+	}
+	if err := w.op.BudgetSettle(ctx, "tenA", "op-alice", older, 10, "ev"); err == nil {
+		t.Fatal("settled a superseded hold (double charge)")
+	}
+	if err := w.op.BudgetSettle(ctx, "tenA", "op-alice", confirming, 10, "ev"); err != nil {
+		t.Fatal(err)
+	}
+	// Same amount again: a reported no-op, never a second "ok" audit.
+	if err := w.op.BudgetSettle(ctx, "tenA", "op-alice", confirming, 10, "ev"); err != nil {
+		t.Fatal(err)
+	}
+	count := func(outcome string) int {
+		t.Helper()
+		var n int
+		if err := w.pool.QueryRow(ctx, `SELECT count(*) FROM kernel_audit_events
+WHERE action = 'op.budgetsettle' AND outcome = $1`, outcome).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if got := count("ok"); got != 1 {
+		t.Fatalf("ok settlements = %d, want 1", got)
+	}
+	if got := count("already-settled"); got != 1 {
+		t.Fatalf("already-settled audits = %d, want 1", got)
+	}
+	// A different amount is a conflict, not a silent success.
+	if err := w.op.BudgetSettle(ctx, "tenA", "op-alice", confirming, 5, "ev"); err == nil {
+		t.Fatal("different-amount re-settle accepted")
+	}
+}
+
+// TestNoSendProofArmsTenantContext is the structural regression for AR-06:
+// the attempt-authorization read must run inside InTenantTx, never on the bare
+// pool (forced RLS would hide rows and the proof would fail open).
+func TestNoSendProofArmsTenantContext(t *testing.T) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "budget.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fn *ast.FuncDecl
+	for _, d := range f.Decls {
+		if fd, ok := d.(*ast.FuncDecl); ok && fd.Name.Name == "noSendProof" {
+			fn = fd
+		}
+	}
+	if fn == nil {
+		t.Fatal("noSendProof not found")
+	}
+	armed, bare := false, false
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		switch sel.Sel.Name {
+		case "InTenantTx":
+			armed = true
+		case "QueryRow":
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "o" {
+				bare = true
+			}
+		}
+		return true
+	})
+	if !armed || bare {
+		t.Fatalf("noSendProof must read inside InTenantTx (armed=%v barePoolRead=%v)", armed, bare)
 	}
 }

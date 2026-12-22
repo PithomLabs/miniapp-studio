@@ -77,13 +77,13 @@ func TestGatesLib_MultipleFailuresAllReported(t *testing.T) {
 	}
 }
 
-func TestGatesLib_SkipIsNeutral(t *testing.T) {
+func TestGatesLib_SkipIsNotGreen(t *testing.T) {
 	code, out := runGateScenario(t, "gate_run ok-a true\ngate_run skip-b sh -c 'exit 125'\n")
-	if code != 0 {
-		t.Fatalf("exit = %d, want 0 (skip is neutral)\n%s", code, out)
+	if code == 0 {
+		t.Fatalf("exit = 0 with a skipped gate (a skip is not evidence)\n%s", out)
 	}
-	if !strings.Contains(out, "SKIP skip-b") {
-		t.Fatalf("missing SKIP line\n%s", out)
+	if !strings.Contains(out, "FAIL skip-b (exit 125") {
+		t.Fatalf("missing FAIL line for 125\n%s", out)
 	}
 }
 

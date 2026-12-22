@@ -185,14 +185,19 @@ WHERE tenant = $1 AND namespace = $2 AND op_key = $3`,
 }
 
 // recommendReservation maps the journal effect to the operator's next move.
-// Absent or in-flight effects hold (never settle/release blind).
-func recommendReservation(eff journal.Effect, found bool) (recommendation, reason string) {
+// Absent or in-flight effects hold (never settle/release blind). A CONFIRMED
+// effect settles only the hold of the attempt that confirmed it: an older
+// retained hold for the same effect must never be settled too (AR-01).
+func recommendReservation(eff journal.Effect, found bool, ref reservationRef) (recommendation, reason string) {
 	if !found {
 		return BudgetRecommendHold, "no kernel journal effect (outcome unprovable)"
 	}
 	switch eff.State {
 	case journal.StateConfirmed:
-		return BudgetRecommendSettle, "effect CONFIRMED (applied)"
+		if ref.Attempt != eff.Attempts {
+			return BudgetRecommendHold, fmt.Sprintf("superseded: effect confirmed on attempt %d; this hold is attempt %d", eff.Attempts, ref.Attempt)
+		}
+		return BudgetRecommendSettle, "effect CONFIRMED on this attempt (applied)"
 	case journal.StateFailed:
 		return BudgetRecommendRelease, "effect FAILED (definitively not applied)"
 	case journal.StateUnknown:
@@ -236,7 +241,7 @@ func (o *Operator) BudgetReconcile(ctx context.Context, tenant, actor string) ([
 		if found {
 			rec.EffectState, rec.Attempts = eff.State, eff.Attempts
 		}
-		rec.Recommendation, rec.Reason = recommendReservation(eff, found)
+		rec.Recommendation, rec.Reason = recommendReservation(eff, found, ref)
 		out = append(out, rec)
 	}
 	o.audit(ctx, tenant, actor, "budgetreconcile", "ok", tenant,
@@ -279,10 +284,22 @@ func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationI
 			map[string]string{"effect": state, "evidence": evidence})
 		return fmt.Errorf("operator: budget settle refused (effect state %s, want CONFIRMED)", state)
 	}
-	if err := broker.Settle(ctx, o.pool, tenant, reservationID, actualMinor); err != nil {
+	if ref.Attempt != eff.Attempts {
+		o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID,
+			map[string]string{"effect": state, "error": fmt.Sprintf("superseded by attempt %d", eff.Attempts)})
+		return fmt.Errorf("operator: budget settle refused (hold is attempt %d, effect confirmed on attempt %d; settle the confirming attempt only)", ref.Attempt, eff.Attempts)
+	}
+	res, err := broker.SettleResult(ctx, o.pool, tenant, reservationID, actualMinor)
+	if err != nil {
 		o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID,
 			map[string]string{"effect": state, "error": err.Error()})
 		return fmt.Errorf("operator: budget settle: %w", err)
+	}
+	if res.Already {
+		// Idempotent no-op: never claim a settlement that did not happen.
+		o.audit(ctx, tenant, actor, "budgetsettle", "already-settled", reservationID,
+			map[string]string{"effect": state, "actual": strconv.FormatInt(res.ActualMinor, 10), "evidence": evidence})
+		return nil
 	}
 	o.audit(ctx, tenant, actor, "budgetsettle", "ok", reservationID,
 		map[string]string{"effect": state, "actual": strconv.FormatInt(actualMinor, 10), "evidence": evidence})
@@ -343,10 +360,16 @@ func (o *Operator) BudgetRelease(ctx context.Context, tenant, actor, reservation
 			return fmt.Errorf("operator: budget release refused (no effect row but an attempt was authorized; resolve the outcome first)")
 		}
 	}
-	if err := broker.Release(ctx, o.pool, tenant, reservationID); err != nil {
+	res, err := broker.ReleaseResult(ctx, o.pool, tenant, reservationID)
+	if err != nil {
 		o.audit(ctx, tenant, actor, "budgetrelease", "refused", reservationID,
 			map[string]string{"effect": state, "error": err.Error()})
 		return fmt.Errorf("operator: budget release: %w", err)
+	}
+	if res.Already {
+		o.audit(ctx, tenant, actor, "budgetrelease", "already-released", reservationID,
+			map[string]string{"effect": state, "evidence": evidence})
+		return nil
 	}
 	o.audit(ctx, tenant, actor, "budgetrelease", "ok", reservationID,
 		map[string]string{"effect": state, "evidence": evidence})

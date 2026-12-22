@@ -6,6 +6,7 @@ package execa
 import (
 	"context"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -181,5 +182,56 @@ func TestCommandApprovalEndToEnd(t *testing.T) {
 	}
 	if runs.Load() != 1 {
 		t.Fatalf("handler re-ran on replay: %d", runs.Load())
+	}
+}
+
+// TestConcurrentApprovalConsume pins AR-13: two concurrent commands presenting
+// the same durable approval cannot both execute it.
+func TestConcurrentApprovalConsume(t *testing.T) {
+	pool := testPool(t)
+	app, _, c := testApp(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `TRUNCATE miniapp_approval_records`); err != nil {
+		t.Fatal(err)
+	}
+	e, err := New(Config{Pool: pool, Pol: policy.Default(), Auth: allowAll(t, "t.put"), App: app,
+		Approval: ReferenceApprovalPolicy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var runs atomic.Int32
+	op := CommandOp[testIn, testOut]{Ref: c,
+		Spec: sdk.Spec[testIn]{Permission: "t.write",
+			LogicalKey: func(in testIn) string { return "k:" + in.ID }},
+		ApprovalBinding: func(in testIn) ApprovalBinding { return ApprovalBinding{ID: "ap-conc", Revision: 1} },
+		Handler: func(ctx sdk.Writer, in testIn) (testOut, error) {
+			runs.Add(1)
+			return testOut{Key: in.ID}, nil
+		}}
+	in := testIn{ID: "ap-conc", Value: 1}
+	fp, err := fingerprint(c.Name(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	insertApprovalFor(t, pool, "ten1", "ap-conc", "u1", c.Name()+":k:ap-conc", "t.write", fp, 1, false, time.Now().Add(time.Hour))
+	var wg sync.WaitGroup
+	var ok, denied int32
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := InvokeCommand(ctx, e, op, "ten1", "u1", in); err == nil {
+				atomic.AddInt32(&ok, 1)
+			} else {
+				atomic.AddInt32(&denied, 1)
+			}
+		}()
+	}
+	wg.Wait()
+	if ok != 1 || denied != 1 {
+		t.Fatalf("ok=%d denied=%d, want exactly 1/1", ok, denied)
+	}
+	if runs.Load() != 1 {
+		t.Fatalf("handler runs = %d, want 1", runs.Load())
 	}
 }

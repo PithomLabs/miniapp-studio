@@ -68,3 +68,21 @@ Verdict: PASS for local release (framework:check + hermetic umbrella green at 24
 - 2026-12-22: adversarial review 1 (ef62cab..53c7fd7) = NEEDS-REWORK, 14 findings; all fixed in tree (plans/v0.2.4/adv-review-remediation.md); runtime PG18 re-run v4 in progress.
 - 2026-12-22: focused re-review verdict NEEDS-REWORK; round-2 fixes applied (F-01 RLS, F-02 ordering, F-03 pin lifetime, F-04 remaining constructors, F-05 lane, F-07 audits, F-08 root preconditions); hermetic gate clean; runtime PG18 v5 running; final clean-HEAD evidence pending (F-11).
 - 2026-12-22: FINAL - framework:check exit 0 and release:gates:hermetic exit 0 at 248f3b6 (clean); modules.lock verified; tags v0.2.4 + four module tags created locally; hosted acceptance NOT RUN; publication owner-terminal. See plans/v0.2.4/release-report.md.
+
+## AR remediation (adversarial release review, 2026-12-22)
+Verdict: IN PROGRESS
+- [x] [agent] AR-01 reservation correlation / double settle / no-op audit (SettleResult/ReleaseResult, attempt correlation, distinct audits; PG18 pending)
+- [x] [agent] AR-04 tenant-bound one-shot Sprite lifecycle authorization (AuthDecision.Tenant required, one-shot refs for checkpoint/restore/fork, NewGovernedLifecycle refuses the shape authorizer)
+- [x] [agent] AR-05 real provider checkpoint forwarding + isolation verifier (adapter forwards checkpoint/restore; VerifyIsolation attests labels+network policy only; fork narrowed to fake-only)
+- [x] [agent] AR-02 non-vacuous targeted lanes (countcheck guards on all lanes; 7 hermetic lanes verified)
+- [ ] [agent] AR-03 pinned runtime DB lane
+- [ ] [agent] AR-06 RLS no-send test with application roles
+- [x] [agent] AR-07 signed checkpoint verification (VerifySignedChainCheckpoint; old API deprecated)
+- [x] [agent] AR-08 credential binding merge semantics (per-ID merge; test)
+- [x] [agent] AR-09 exclusive budget authority (both armed refuses before send; test)
+- [ ] [agent] AR-10 reservation recovery generation
+- [x] [agent] AR-11 gate SKIP handling + runtime DB in release:gates:db (125 fails the umbrella; gates:db composes runtime:test:db)
+- [x] [agent] AR-12 per-function admission ratchets (+ Class A / broker) (per-function AND rules, execa approval and broker custody ratchets, reasoned exemptions)
+- [ ] [agent] AR-13 concurrency tests + tracker reconciliation
+- [x] [agent] AR-14 release provenance + real owner-terminal hosted task (`live:v024:acceptance` + script; provenance documented; plan/review committed)
+- [ ] [agent] Second independent adversarial review + updated release report
