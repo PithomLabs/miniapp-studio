@@ -209,6 +209,14 @@ func New(cfg Config) (*Executor, error)
     New validates config + policy and fails closed. R12: no valid finite policy
     ⇒ no executor (this IS the startup refusal).
 
+func NewGoverned(cfg Config) (*Executor, error)
+    NewGoverned is the production Class A composition (R-4/ARD-7): it requires a
+    durable ApprovalPolicy, so a consequential Command cannot execute unapproved
+    by omission. Executors without consequential Commands keep New; a Miniapp
+    that cannot satisfy the approval invariants in its command transaction must
+    model the operation as a Class D Flow (Execb approvals remain the Class D
+    authority).
+
 func (e *Executor) StartDetached(ctx context.Context, tenant, targetName string, in any, src TriggerSource) (string, error)
     StartDetached starts a Job without a caller Writer (trigger fires).
     The trigger principal ("trigger:"+id) is authorized EXACTLY like a user
@@ -572,6 +580,12 @@ type Host struct {
     direct invocation for tests). pol is the validated runtime profile (verb
     bounds/timeouts); k6 fences steps; commander (optional) enables same-tx
     Start from Task transactions (nil ⇒ Start panics loudly — no delivery).
+
+func NewGovernedHost(driver *fx.Driver, pool *pgxpool.Pool, k6 idempotency.Store, pol policy.Profile) (*Host, error)
+    NewGovernedHost is the production composition path (R-1/ARD-11):
+    NewHost with the broker-backed budget authority bound by construction, so a
+    provider-calling host cannot forget the mandatory pre-send reservation gate.
+    Tests and deliberately budget-less tooling keep using NewHost.
 
 func NewHost(driver *fx.Driver, pool *pgxpool.Pool, k6 idempotency.Store, pol policy.Profile) (*Host, error)
     NewHost builds the host (policy validated — R12 everywhere).
@@ -1269,6 +1283,13 @@ type Driver struct {
 func NewDriver(stores *minirun.Stores, pool *pgxpool.Pool, grants *GrantStore, prof policy.Profile, rpol retry.Policy) (*Driver, error)
     NewDriver validates wiring (fail-closed; no half driver).
 
+func (d *Driver) BindBrokerCredentials(b *broker.Broker, g GrantEvaluator, bindings map[string]CredentialBinding) error
+    BindBrokerCredentials composes the broker-backed minter with explicit
+    per-capability bindings: custody stays in the broker (KEK-sealed refresh
+    tokens), leases are minted per attempt after canonical grant evaluation,
+    and consumed before the send. It never accepts raw token material, so a host
+    cannot smuggle credentials past the custody boundary (R-5).
+
 func (d *Driver) BindCapResp(id string, shape wireschema.Schema)
     BindCapResp records one capability's deployed Resp shape (called by the
     host's BindCapability — the bind-time truth erased Execute calls compare
@@ -1613,6 +1634,14 @@ carry them are never selected.
 CONSTANTS
 
 const (
+	BudgetRecommendSettle  = "settle"
+	BudgetRecommendRelease = "release"
+	BudgetRecommendHold    = "hold"
+	BudgetRecommendUnknown = "unknown"
+)
+    Budget reconciliation recommendations.
+
+const (
 	EvidenceCompleted  = "completed"
 	EvidenceFailed     = "failed"
 	EvidenceDenied     = "denied"
@@ -1664,6 +1693,23 @@ type AttemptEvidence struct {
 	CreatedAt          time.Time `json:"created_at"`
 }
     AttemptEvidence is one K5 attempt record, evidence summarized.
+
+type BudgetReconciliation struct {
+	ReservationID  string    `json:"reservation_id"`
+	Scope          string    `json:"scope"`
+	AmountMinor    int64     `json:"amount_minor"`
+	State          string    `json:"state"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+	EffectState    string    `json:"effect_state,omitempty"`
+	Attempts       int       `json:"attempts"`
+	Attempt        int       `json:"attempt,omitempty"`
+	Try            int       `json:"try,omitempty"`
+	Recommendation string    `json:"recommendation"`
+	Reason         string    `json:"reason,omitempty"`
+}
+    BudgetReconciliation is one retained reservation correlated with its kernel
+    journal effect. It is a report only: reconcile never mutates.
 
 type ClassAApprovalEvidence struct {
 	ApprovalID string     `json:"approval_id"`
@@ -1905,6 +1951,22 @@ type Operator struct {
 func New(ctx context.Context, cfg Config) (*Operator, error)
     New validates + wires (fail-closed construction — any missing piece refuses
     to boot, like the executors).
+
+func (o *Operator) BudgetReconcile(ctx context.Context, tenant, actor string) ([]BudgetReconciliation, error)
+    BudgetReconcile reports every retained ("reserved") reservation for the
+    tenant with its journal effect state and recommendation. Read-only: no hold,
+    budget row or journal entry is touched.
+
+func (o *Operator) BudgetRelease(ctx context.Context, tenant, actor, reservationID, evidence string) error
+    BudgetRelease returns one retained hold without spend. It requires the
+    correlated effect to be FAILED (definitively not applied) or to have no
+    attempt row at all. An UNKNOWN effect is NEVER released: resolve it with
+    evidence first.
+
+func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationID string, actualMinor int64, evidence string) error
+    BudgetSettle converts one retained hold into spend with evidence.
+    It requires the correlated effect to be CONFIRMED; the broker enforces
+    actualMinor <= the held amount and exactly-once settlement.
 
 func (o *Operator) Cancel(ctx context.Context, tenant, actor, locator, reason string) error
     Cancel cancels one execution (tenant-scoped via target()). Terminal

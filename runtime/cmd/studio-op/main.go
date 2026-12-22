@@ -1,6 +1,7 @@
 // Command studio-op is the T-150 operator CLI (v3 §15):
 // explain, list-held, resolve, redrive, cancel,
-// contract-check, contract-diff. Thin over runtime/operator
+// contract-check, contract-diff, budget-reconcile,
+// budget-settle, budget-release. Thin over runtime/operator
 // (all authority + audit lives there); human operators run it
 // directly or via Taskfile op:* tasks (zero-CLI: exact commands
 // documented per task).
@@ -43,7 +44,7 @@ func run(args []string) int {
 	rest := fs.Args()
 	if len(rest) == 0 || *actor == "" || *dsn == "" || *authPath == "" {
 		fmt.Fprintln(os.Stderr, "usage: studio-op -dsn DSN -auth GRANTS.json -actor NAME [-release-lock LOCK.json | -dev-studio-root DIR] <verb> [flags]")
-		fmt.Fprintln(os.Stderr, "verbs: explain report verify-receipts list-held resolve redrive cancel contract-check contract-diff")
+		fmt.Fprintln(os.Stderr, "verbs: explain report verify-receipts list-held resolve redrive cancel contract-check contract-diff budget-reconcile budget-settle budget-release")
 		return 2
 	}
 	raw, err := os.ReadFile(*authPath)
@@ -111,11 +112,13 @@ func dispatch(ctx context.Context, op *operator.Operator, actor, verb string, ar
 	ns := fs.String("ns", "", "effect namespace (resolve)")
 	key := fs.String("key", "", "effect key (resolve)")
 	outcome := fs.String("outcome", "", "CONFIRMED|FAILED (resolve)")
-	evidence := fs.String("evidence", "", "evidence reference (resolve)")
+	evidence := fs.String("evidence", "", "evidence reference (resolve, budget-settle, budget-release)")
 	reason := fs.String("reason", "", "reason (cancel)")
 	dir := fs.String("dir", "", "miniapp dir (contract-check)")
 	oldDir := fs.String("old", "", "old dir (contract-diff)")
 	newDir := fs.String("new", "", "new dir (contract-diff)")
+	id := fs.String("id", "", "reservation id (budget-settle, budget-release)")
+	actual := fs.Int64("actual", -1, "settled amount in minor units, >= 0 (budget-settle)")
 	jsonOut := fs.Bool("json", false, "machine-readable evidence instead of the text report (report)")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
@@ -175,6 +178,21 @@ func dispatch(ctx context.Context, op *operator.Operator, actor, verb string, ar
 			return nil, fmt.Errorf("contract-diff needs -old -new -tenant")
 		}
 		return op.ContractDiff(ctx, actor, *oldDir, *newDir, *tenant)
+	case "budget-reconcile":
+		if *tenant == "" {
+			return nil, fmt.Errorf("budget-reconcile needs -tenant")
+		}
+		return op.BudgetReconcile(ctx, *tenant, actor)
+	case "budget-settle":
+		if *tenant == "" || *id == "" || *evidence == "" || *actual < 0 {
+			return nil, fmt.Errorf("budget-settle needs -tenant -id -actual(>=0) -evidence")
+		}
+		return nil, op.BudgetSettle(ctx, *tenant, actor, *id, *actual, *evidence)
+	case "budget-release":
+		if *tenant == "" || *id == "" || *evidence == "" {
+			return nil, fmt.Errorf("budget-release needs -tenant -id -evidence")
+		}
+		return nil, op.BudgetRelease(ctx, *tenant, actor, *id, *evidence)
 	default:
 		return nil, fmt.Errorf("unknown verb %q", verb)
 	}

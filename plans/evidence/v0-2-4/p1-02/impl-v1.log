@@ -1,0 +1,143 @@
+# P1-02 — retained budget reservation reconcile / settle / release (R-2)
+
+- Card: P1-02 (V24-P1-02, report §1 gap 7 / §3.1 / §6.2 / §7.2 V24-I02, §7.3 V24-A02)
+- Worktree: /home/chaschel/Documents/go/worktrees/studio-v0.2.4-impl
+- Branch: release/v0.2.4
+- Base SHA: 8c6248c8292a686b65b1b14cb3ecccb2ef275775 (no commit made by this card)
+- Toolchain: go1.27.3 linux/amd64
+- Date: 2026-12-22
+- Evidence version: impl-v1 (first free N)
+
+## Scope
+
+A crash or an UNKNOWN outcome can retain a pre-send budget hold with no
+settle/release path. This card adds an evidence-driven operator surface over
+the ONE broker budget authority and the ONE kernel journal store the operator
+already holds:
+
+- `broker.ListReservations(ctx, pool, tenant, state)` — read-only,
+  tenant-scoped (`pgutil.InTenantTx` + explicit tenant predicate), state
+  filter (`""` = all; unknown state refuses). Row: reservation id, scope,
+  amount, state, created/updated timestamps. No mutation.
+- `operator.BudgetReconcile(ctx, tenant, actor)` — read-only; lists retained
+  (`reserved`) reservations, parses fx's
+  `tenant/namespace/key/attempt-N/try-M`, correlates the K5 effect, and
+  reports effect state + recommendation: settle (CONFIRMED), release
+  (FAILED), hold (UNKNOWN / in-flight / absent), unknown (unparseable id or
+  unrecognized state). Never mutates a hold.
+- `operator.BudgetSettle(ctx, tenant, actor, id, actualMinor, evidence)` —
+  authorize + audit; non-empty evidence; `actualMinor >= 0`; correlated
+  effect must be CONFIRMED; `broker.Settle` enforces `actual <= held` and
+  exactly-once state.
+- `operator.BudgetRelease(ctx, tenant, actor, id, evidence)` — authorize +
+  audit; non-empty evidence; correlated effect FAILED, or no attempt row at
+  all; UNKNOWN is ALWAYS refused (resolve first).
+- `studio-op` verbs `budget-reconcile`, `budget-settle`, `budget-release`
+  (`-tenant`, `-id`, `-actual`, `-evidence`) with the existing output
+  redaction (`secretspan.RedactSpans`).
+- `task op:budget-reconcile|budget-settle|budget-release` using
+  `STUDIO_OP_DSN` / `STUDIO_OP_AUTH` and required vars, same task style as
+  the existing `op:*` targets.
+
+Tenant discipline: the reservation id's tenant segment MUST equal the
+trusted tenant; a mismatch refuses before any read or mutation. The target
+tenant is never taken from the reservation id.
+
+## Files changed
+
+- `broker/budget.go` (BudgetReservationRow + ListReservations)
+- `broker/budget_reconcile_test.go` (new: tenant isolation, state filter)
+- `runtime/operator/budget.go` (new: reconcile/settle/release)
+- `runtime/operator/budget_test.go` (new: DB battery)
+- `runtime/cmd/studio-op/main.go` (three verbs + flags)
+- `Taskfile.op.yml` (three op tasks + examples)
+- `plans/evidence/v0-2-4/p1-02/impl-v1.log` (this file)
+
+No migration, no new store, no kernel/t1/fx change, no new dependency.
+
+## Commands and exit codes
+
+Environment: no TEST_DATABASE_URL / TEST_MINIAPP_DATABASE_URL /
+STUDIO_TEST_LOCAL_BINDING in this session, so DB-backed tests skip (the
+coordinator runs the Docker PG18 lane). `-v` was added only to surface
+per-test PASS/SKIP counts; the test selection is the required one. `runtime/`
+is a separate Go module, so its vet/build/test run from `runtime/` (the root
+`./runtime/...` pattern does not resolve across the module boundary).
+
+| # | Command | Exit |
+|---|---------|------|
+| 1 | `gofmt -l broker/budget.go broker/budget_reconcile_test.go runtime/operator/budget.go runtime/operator/budget_test.go runtime/cmd/studio-op/main.go` | 0 (no output = formatted) |
+| 2 | `go vet ./broker/` | 0 |
+| 3 | `go build ./...` (root module) | 0 |
+| 4 | `go vet ./...` (runtime module) | 0 |
+| 5 | `go build ./...` (runtime module) | 0 |
+| 6 | `go test ./broker/ -run 'TestBudget' -count=1 -v` | 0 |
+| 7 | `go test ./runtime/operator/ -count=1 -v` (run in `runtime/` as `go test ./operator/`) | 0 |
+| 8 | `go test -race ./broker/ -run 'TestBudget' -count=1` | 0 |
+| 9 | `go test -race ./operator/ -run 'TestBudget' -count=1` (runtime module) | 0 |
+| 10 | `task policy:check` (dependency/boundary gate; no dependency added) | 0 |
+| 11 | `task --list` (new op tasks parse and register) | 0 |
+
+After the final test-data edit (unique tenants in the broker test), commands
+1, 2 and 6 were re-run: exit 0, same skip profile.
+
+## Test results
+
+`go test ./broker/ -run 'TestBudget' -count=1 -v`: PASS (0 passed, 5
+skipped, 0 failed). SKIP (DB leg, no database binding):
+TestBudgetListReservations (new), TestBudgetAbsentIsUnbounded,
+TestBudgetCapPauses, TestBudgetTenantsSeparate,
+TestBudgetNegativeRefusals.
+
+`go test ./operator/ -count=1 -v` (runtime module): PASS (0 failed; 19
+top-level SKIPs, all DB legs with no TEST_MINIAPP_DATABASE_URL, plus their
+subtests). New tests are among the skips: TestBudgetReconcile,
+TestBudgetSettle, TestBudgetRelease. The hermetic operator tests
+(report/verify unit legs) pass unchanged.
+
+`go test -race`: ok for both packages (DB legs skip; race build and
+detector clean on the hermetic set).
+
+## DB legs still needing the PG18 lane
+
+The coordinator must run on Docker PG18:
+
+- `broker`: `task`-pinned broker suite, in particular
+  `TestBudgetListReservations` (tenant isolation, state filter, timestamps,
+  tenantless refusal, unknown-state refusal).
+- `runtime/operator`: `go test ./operator/` under
+  `scripts/runtime/test-db.sh` (`TEST_MINIAPP_DATABASE_URL`), in particular
+  - `TestBudgetReconcile` (recommendation per effect state, zero mutation,
+    cross-tenant invisibility, malformed id = unknown, role gate);
+  - `TestBudgetSettle` (CONFIRMED happy path + budget arithmetic,
+    idempotent replay, evidence/negative/over-held refusals, FAILED /
+    UNKNOWN / ATTEMPTING / absent refusals, cross-tenant, malformed,
+    role gate);
+  - `TestBudgetRelease` (FAILED and zero-attempt happy paths, UNKNOWN
+    refused with no mutation, CONFIRMED/in-flight refused, evidence,
+    cross-tenant, malformed, role gate).
+
+The operator DB tests apply the broker chain on the disposable database the
+same way `runtime/fx`'s composed budget test does (framework baseline + live
+role + `broker.Migrate`).
+
+## Residual risks / deferred
+
+- Correlation is aggregate-effect based per the card: `settle` is
+  recommended/required on effect CONFIRMED even if the reservation belongs
+  to an older attempt than the one that confirmed. In that (rare) shape a
+  second reservation could also be settled. The operator supplies evidence
+  and the actual amount, both are audited, and broker settlement is
+  exactly-once per reservation id; attempt-level correlation would need a
+  per-attempt read the card does not require.
+- Reservation ids embed `namespace/key` with `/` separators: the parser
+  assumes the namespace has no slash and lets the key keep the rest (keys
+  are the open-ended part). An exotic namespace containing `/` correlates
+  as absent and therefore holds/refuses, never settles or releases.
+- Release on "no attempt row" trusts the card's definition (absent effect
+  or zero attempts). If the journal were lost while a send had happened,
+  that evidence no longer exists; the operator still supplies evidence and
+  the action is audited.
+- Release refuses when an older reservation's attempt resolved FAILED but a
+  later attempt is in flight (aggregate state ATTEMPTING). Conservative: the
+  hold stays until the aggregate is terminal.

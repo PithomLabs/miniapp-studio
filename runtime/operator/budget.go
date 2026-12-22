@@ -1,0 +1,266 @@
+package operator
+
+// Budget reservation reconciliation (R-2): a crash or an UNKNOWN outcome
+// can retain a pre-send hold with no settle/release path. These verbs are
+// evidence-driven: they read the retained reservation plus its correlated
+// kernel journal effect (the SAME K5 store the operator already holds) and
+// mutate ONLY on proof.
+//
+//   - settle  needs effect CONFIRMED (the send applied)
+//   - release needs effect FAILED (definitively not applied) or no attempt
+//     row at all (nothing could have been sent)
+//   - UNKNOWN always holds: quarantine is resolved first (Resolve with
+//     evidence), never released blind
+//
+// Reservation ids are fx's `tenant/namespace/key/attempt-N/try-M`. The id's
+// tenant MUST equal the trusted tenant (never a cross-tenant lookup). An
+// unparseable id refuses every mutating verb and is reported as unknown by
+// reconcile.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/PithomLabs/miniapp-studio/broker"
+	"github.com/PithomLabs/miniapp-studio/kernel/journal"
+)
+
+// Budget reconciliation recommendations.
+const (
+	BudgetRecommendSettle  = "settle"
+	BudgetRecommendRelease = "release"
+	BudgetRecommendHold    = "hold"
+	BudgetRecommendUnknown = "unknown"
+)
+
+// BudgetReconciliation is one retained reservation correlated with its
+// kernel journal effect. It is a report only: reconcile never mutates.
+type BudgetReconciliation struct {
+	ReservationID  string    `json:"reservation_id"`
+	Scope          string    `json:"scope"`
+	AmountMinor    int64     `json:"amount_minor"`
+	State          string    `json:"state"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+	EffectState    string    `json:"effect_state,omitempty"`
+	Attempts       int       `json:"attempts"`
+	Attempt        int       `json:"attempt,omitempty"`
+	Try            int       `json:"try,omitempty"`
+	Recommendation string    `json:"recommendation"`
+	Reason         string    `json:"reason,omitempty"`
+}
+
+// reservationRef is the parsed identity embedded in a reservation id.
+type reservationRef struct {
+	Namespace string
+	Key       string
+	Attempt   int
+	Try       int
+}
+
+// parseReservationID parses fx's tenant/namespace/key/attempt-N/try-M.
+// The tenant segment MUST equal the trusted tenant. The namespace is the
+// first middle segment; the key keeps any remaining slashes (keys are the
+// open-ended part, namespaces are workflow identifiers).
+func parseReservationID(tenant, reservationID string) (reservationRef, error) {
+	var zero reservationRef
+	if strings.TrimSpace(tenant) == "" {
+		return zero, fmt.Errorf("operator: tenant required")
+	}
+	parts := strings.Split(reservationID, "/")
+	if len(parts) < 5 {
+		return zero, fmt.Errorf("operator: unparseable reservation id %q (want tenant/namespace/key/attempt-N/try-M)", reservationID)
+	}
+	if parts[0] != tenant {
+		return zero, fmt.Errorf("operator: denied (reservation belongs to another tenant)")
+	}
+	try, err := parseReservationCounter(parts[len(parts)-1], "try-")
+	if err != nil {
+		return zero, fmt.Errorf("operator: unparseable reservation id %q: %w", reservationID, err)
+	}
+	attempt, err := parseReservationCounter(parts[len(parts)-2], "attempt-")
+	if err != nil {
+		return zero, fmt.Errorf("operator: unparseable reservation id %q: %w", reservationID, err)
+	}
+	namespace, key, ok := strings.Cut(strings.Join(parts[1:len(parts)-2], "/"), "/")
+	if !ok || namespace == "" || key == "" {
+		return zero, fmt.Errorf("operator: unparseable reservation id %q (want namespace/key)", reservationID)
+	}
+	return reservationRef{Namespace: namespace, Key: key, Attempt: attempt, Try: try}, nil
+}
+
+// parseReservationCounter parses the `<prefix>N` tail (N >= 1).
+func parseReservationCounter(seg, prefix string) (int, error) {
+	if !strings.HasPrefix(seg, prefix) {
+		return 0, fmt.Errorf("segment %q lacks prefix %q", seg, prefix)
+	}
+	n, err := strconv.Atoi(strings.TrimPrefix(seg, prefix))
+	if err != nil || n < 1 {
+		return 0, fmt.Errorf("segment %q is not a positive number", seg)
+	}
+	return n, nil
+}
+
+// effectOf reads the reservation's correlated kernel journal effect through
+// the operator's existing K5 store (never a second store). found=false is
+// journal.ErrNoEffect (no effect row), not an error.
+func (o *Operator) effectOf(ctx context.Context, tenant string, ref reservationRef) (journal.Effect, bool, error) {
+	eff, err := o.ks.Journal().Lookup(ctx, journal.Key{Tenant: tenant,
+		Namespace: ref.Namespace, Key: ref.Key})
+	if errors.Is(err, journal.ErrNoEffect) {
+		return journal.Effect{}, false, nil
+	}
+	if err != nil {
+		return journal.Effect{}, false, err
+	}
+	return eff, true, nil
+}
+
+// recommendReservation maps the journal effect to the operator's next move.
+// Absent or in-flight effects hold (never settle/release blind).
+func recommendReservation(eff journal.Effect, found bool) (recommendation, reason string) {
+	if !found {
+		return BudgetRecommendHold, "no kernel journal effect (outcome unprovable)"
+	}
+	switch eff.State {
+	case journal.StateConfirmed:
+		return BudgetRecommendSettle, "effect CONFIRMED (applied)"
+	case journal.StateFailed:
+		return BudgetRecommendRelease, "effect FAILED (definitively not applied)"
+	case journal.StateUnknown:
+		return BudgetRecommendHold, "effect UNKNOWN (resolve with evidence first)"
+	case journal.StateAttempting:
+		return BudgetRecommendHold, "attempt in flight"
+	case journal.StatePending:
+		return BudgetRecommendHold, "effect not yet attempted"
+	default:
+		return BudgetRecommendUnknown, "unrecognized effect state " + eff.State
+	}
+}
+
+// BudgetReconcile reports every retained ("reserved") reservation for the
+// tenant with its journal effect state and recommendation. Read-only: no
+// hold, budget row or journal entry is touched.
+func (o *Operator) BudgetReconcile(ctx context.Context, tenant, actor string) ([]BudgetReconciliation, error) {
+	if err := o.authorize(ctx, actor, "budgetreconcile"); err != nil {
+		return nil, err
+	}
+	rows, err := broker.ListReservations(ctx, o.pool, tenant, broker.ReservationReserved)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]BudgetReconciliation, 0, len(rows))
+	for _, r := range rows {
+		rec := BudgetReconciliation{ReservationID: r.ReservationID, Scope: r.Scope,
+			AmountMinor: r.AmountMinor, State: r.State,
+			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+		ref, perr := parseReservationID(tenant, r.ReservationID)
+		if perr != nil {
+			rec.Recommendation, rec.Reason = BudgetRecommendUnknown, perr.Error()
+			out = append(out, rec)
+			continue
+		}
+		rec.Attempt, rec.Try = ref.Attempt, ref.Try
+		eff, found, lerr := o.effectOf(ctx, tenant, ref)
+		if lerr != nil {
+			return nil, fmt.Errorf("operator: budget reconcile %q: %w", r.ReservationID, lerr)
+		}
+		if found {
+			rec.EffectState, rec.Attempts = eff.State, eff.Attempts
+		}
+		rec.Recommendation, rec.Reason = recommendReservation(eff, found)
+		out = append(out, rec)
+	}
+	o.audit(ctx, tenant, actor, "budgetreconcile", "ok", tenant,
+		map[string]string{"retained": strconv.Itoa(len(out))})
+	return out, nil
+}
+
+// BudgetSettle converts one retained hold into spend with evidence. It
+// requires the correlated effect to be CONFIRMED; the broker enforces
+// actualMinor <= the held amount and exactly-once settlement.
+func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationID string, actualMinor int64, evidence string) error {
+	if err := o.authorize(ctx, actor, "budgetsettle"); err != nil {
+		return err
+	}
+	ref, err := parseReservationID(tenant, reservationID)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(evidence) == "" {
+		return fmt.Errorf("operator: budget settle requires evidence")
+	}
+	if actualMinor < 0 {
+		return fmt.Errorf("operator: budget settlement %d negative", actualMinor)
+	}
+	eff, found, err := o.effectOf(ctx, tenant, ref)
+	if err != nil {
+		return fmt.Errorf("operator: budget settle correlation: %w", err)
+	}
+	state := eff.State
+	if !found {
+		state = "absent"
+	}
+	if !found || eff.State != journal.StateConfirmed {
+		o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID,
+			map[string]string{"effect": state, "evidence": evidence})
+		return fmt.Errorf("operator: budget settle refused (effect state %s, want CONFIRMED)", state)
+	}
+	if err := broker.Settle(ctx, o.pool, tenant, reservationID, actualMinor); err != nil {
+		o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID,
+			map[string]string{"effect": state, "error": err.Error()})
+		return fmt.Errorf("operator: budget settle: %w", err)
+	}
+	o.audit(ctx, tenant, actor, "budgetsettle", "ok", reservationID,
+		map[string]string{"effect": state, "actual": strconv.FormatInt(actualMinor, 10), "evidence": evidence})
+	return nil
+}
+
+// BudgetRelease returns one retained hold without spend. It requires the
+// correlated effect to be FAILED (definitively not applied) or to have no
+// attempt row at all. An UNKNOWN effect is NEVER released: resolve it with
+// evidence first.
+func (o *Operator) BudgetRelease(ctx context.Context, tenant, actor, reservationID, evidence string) error {
+	if err := o.authorize(ctx, actor, "budgetrelease"); err != nil {
+		return err
+	}
+	ref, err := parseReservationID(tenant, reservationID)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(evidence) == "" {
+		return fmt.Errorf("operator: budget release requires evidence")
+	}
+	eff, found, err := o.effectOf(ctx, tenant, ref)
+	if err != nil {
+		return fmt.Errorf("operator: budget release correlation: %w", err)
+	}
+	state := eff.State
+	if !found {
+		state = "absent"
+	}
+	if found && eff.State == journal.StateUnknown {
+		o.audit(ctx, tenant, actor, "budgetrelease", "refused", reservationID,
+			map[string]string{"effect": state, "evidence": evidence})
+		return fmt.Errorf("operator: budget release refused (effect UNKNOWN: resolve with evidence first)")
+	}
+	provableNoSend := found && eff.State == journal.StateFailed
+	noAttempt := !found || eff.Attempts == 0
+	if !provableNoSend && !noAttempt {
+		o.audit(ctx, tenant, actor, "budgetrelease", "refused", reservationID,
+			map[string]string{"effect": state, "evidence": evidence})
+		return fmt.Errorf("operator: budget release refused (effect state %s; want FAILED or no attempt)", state)
+	}
+	if err := broker.Release(ctx, o.pool, tenant, reservationID); err != nil {
+		o.audit(ctx, tenant, actor, "budgetrelease", "refused", reservationID,
+			map[string]string{"effect": state, "error": err.Error()})
+		return fmt.Errorf("operator: budget release: %w", err)
+	}
+	o.audit(ctx, tenant, actor, "budgetrelease", "ok", reservationID,
+		map[string]string{"effect": state, "evidence": evidence})
+	return nil
+}

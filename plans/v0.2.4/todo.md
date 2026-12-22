@@ -1,0 +1,65 @@
+# Todo Tracker — Miniapp Studio v0.2.4
+
+- **Baseline:** `v0.2.3` tag commit `754ed6a` (release branch head `5cd9365`)
+- **Worktree:** `/home/chaschel/Documents/go/worktrees/studio-v0.2.4-impl`
+- **Branch:** `release/v0.2.4`
+- **Plan:** `plans/v0.2.4/report.md` (owner-approved; OD-24-01..10 dispositioned)
+- **Evidence:** `plans/evidence/v0-2-4/<work-unit>/`
+
+## Phase 0 — Baseline and governance
+Verdict: IN PROGRESS
+- [x] [agent] Re-verify baseline gate `task framework:check` on the unmodified v0.2.3 tree (evidence `plans/evidence/v0-2-4/baseline/framework-check-v1.log`, exit 0, sha `754ed6a`)
+- [x] [agent] Fix hygiene defects (Taskfile.t1 neon script, Taskfile.op paths, policy.yml filters, AGENTS_FRAMEWORK t1:check, docs/v0.1/gates, admit.HasGoFiles N3, Docker-vs-Neon wording) — gates: admit N3 test PASS, `policy:check` PASS, `dev:test:scripts` PASS, `op:build` PASS, `dev:check` PASS
+  - Note: the README/AGENTS/dev-contract wording describes different lanes (root disposable Docker PG18 vs kernel/hosted Neon binding); no governing-doc edit was made. Recorded as a documentation clarification, not a contradiction to fix silently.
+- [ ] [agent] Record owner decision register OD-24-01..10 in the tracker
+- [ ] [agent] Submit GG-24-1 Growth Gate proposal; draft GG-24-2
+
+## Phase 1 — Production activation
+Verdict: NOT STARTED
+- [x] [agent] P1-01 fx.Budgets host binding + exhaustion-before-send proof (execb.NewGovernedHost; commit 83ad19c)
+- [ ] [agent] P1-02 Reservation reconcile/settle/release operator verbs + Taskfile
+- [x] [agent] P1-03 Class A approval host activation + admission rule (execa.NewGoverned; commit 83ad19c)
+- [x] [agent] P1-04 Broker minter wiring through fx credential path (fx.BindBrokerCredentials; commit 83ad19c)
+- [x] [agent] P1-05 Authenticated actor authority kind (RequestAs + AuthorityAuthenticated; commit 8c6248c; PG18 grants lane 22/0/0)
+- [x] [agent] P1-06 Grant-expiry discriminating test (PH4-D3 preserved unless bypass proven) — no automatic bypass found; PH4-D3 preserved; residual R-24-07 recorded (`plans/v0.2.4/grant-expiry-assessment.md`; PG18 grants lane 22 pass/0 fail/0 skip)
+- [ ] [agent] P1-07 Conformance suite + task lanes + pinned counts
+
+## Phase 2 — Role 2a and Sprite lifecycle
+Verdict: NOT STARTED
+- [ ] [agent] P2-01 Authenticated Sprite-to-Core turn transport contract
+- [ ] [agent] P2-02 Core verifier + grants mapping
+- [ ] [agent] P2-03 Reference Role 2a agent loop
+- [x] [agent] P2-04 GG-24-1 checkpoint/restore/fork + isolation verification (commit e437446; 9 tests; proposal plans/v0.2.4/gg-24-1-sprite-lifecycle.md)
+- [ ] [agent] P2-05 Adversarial + concurrency rows
+- [ ] [agent] P2-06 Hosted proof package (owner-terminal)
+
+## Phase 3 — Growth Gate candidates
+Verdict: NOT STARTED
+- [ ] [agent] P3-01 Scope spike (GG-24-2 draft only)
+- [ ] [agent] P3-02 Channel contract design note
+- [x] [agent] P3-03 Watch/memory/approval-card disposition record (`plans/v0.2.4/extraction-dispositions.md`: watch/memory REJECTED, approval-card documented, channel deferred, scope draft)
+- [ ] [agent] P3-04 Growth Gate proposals complete (`policy:check` growth gate)
+
+## Phase 4 — Oz integration and release
+Verdict: NOT STARTED
+- [ ] [agent] P4-01 Finalize Oz dependency matrix (no Oz modifications)
+- [ ] [agent] P4-02 Contract-first integration check
+- [ ] [agent] P4-03 Release-candidate gates green
+- [ ] [agent] P4-04 Hosted acceptance (owner-terminal; NOT RUN until run)
+- [ ] [agent] P4-05 v0.2.4 release: manifest, modules.lock, tags
+- [ ] [agent] P4-06 Oz pin-bump plan
+
+## Owner decisions (binding)
+- OD-24-01 approve scope W1-W6
+- OD-24-02 receipts-layer chain + external signed checkpoints; no kernel change
+- OD-24-03 preserve PH4-D3 unless executable bypass evidence
+- OD-24-04 RG-1 deferred
+- OD-24-05 GG-24-1 approved; GG-24-2 draft only
+- OD-24-06 channel/watch/memory/approval-card not approved
+- OD-24-07 hosted acceptance via documented Taskfile on genuine infrastructure only
+- OD-24-08 Oz stays on v0.2.3 until release
+- OD-24-09 broker KEK custody owner operation
+- OD-24-10 final tagging/publication authorized once all mandatory gates pass
+
+## Activity log
+- 2026-12-22: worktree `studio-v0.2.4-impl` created from `v0.2.3` (`754ed6a`); branch `release/v0.2.4`; tracker created.

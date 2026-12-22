@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -324,4 +325,57 @@ WHERE tenant_id = $1 AND scope = $2`, tenant, scope, amount)
 SET state = 'released', updated_at = now() WHERE tenant_id = $1 AND reservation_id = $2`, tenant, reservationID)
 		return err
 	})
+}
+
+// BudgetReservationRow is one durable reservation record (read-only view;
+// the reservation table stays the single hold authority).
+type BudgetReservationRow struct {
+	ReservationID string    `json:"reservation_id"`
+	Scope         string    `json:"scope"`
+	AmountMinor   int64     `json:"amount_minor"`
+	State         string    `json:"state"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+// ListReservations lists one tenant's reservations, optionally filtered to
+// one state ("" = every state), oldest first. Read-only: it never mutates a
+// hold or a budget row. Tenant-scoped by InTenantTx plus the explicit tenant
+// predicate (the RLS policy is the second line, never the only one). An
+// unknown state refuses loudly instead of silently returning zero rows.
+func ListReservations(ctx context.Context, pool *pgxpool.Pool, tenant, state string) ([]BudgetReservationRow, error) {
+	switch state {
+	case "", ReservationReserved, ReservationSettled, ReservationReleased:
+	default:
+		return nil, fmt.Errorf("broker: unknown reservation state %q", state)
+	}
+	var out []BudgetReservationRow
+	err := pgutil.InTenantTx(ctx, pool, tenant, func(tx pgx.Tx) error {
+		q := `SELECT reservation_id, scope, amount_minor, state, created_at, updated_at
+FROM studio.broker_budget_reservations WHERE tenant_id = $1`
+		args := []any{tenant}
+		if state != "" {
+			q += ` AND state = $2`
+			args = append(args, state)
+		}
+		q += ` ORDER BY created_at, reservation_id`
+		rows, err := tx.Query(ctx, q, args...)
+		if err != nil {
+			return fmt.Errorf("broker: list reservations: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var r BudgetReservationRow
+			if err := rows.Scan(&r.ReservationID, &r.Scope, &r.AmountMinor,
+				&r.State, &r.CreatedAt, &r.UpdatedAt); err != nil {
+				return fmt.Errorf("broker: scan reservation: %w", err)
+			}
+			out = append(out, r)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }

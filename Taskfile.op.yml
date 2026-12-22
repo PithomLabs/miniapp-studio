@@ -15,6 +15,9 @@
 #   task op:cancel TENANT=ten1 ACTOR=op-alice REF=v1:abc123 REASON="operator halt"
 #   task op:contract-check ACTOR=op-alice DIR=<miniapps-checkout>/mom-n-pop
 #   task op:contract-diff ACTOR=op-alice OLD=v1dir NEW=v2dir TENANT=ten1
+#   task op:budget-reconcile TENANT=ten1 ACTOR=op-alice
+#   task op:budget-settle TENANT=ten1 ACTOR=op-alice ID='ten1/ns/key/attempt-1/try-1' ACTUAL=120 EVIDENCE="provider receipt R-2"
+#   task op:budget-release TENANT=ten1 ACTOR=op-alice ID='ten1/ns/key/attempt-1/try-1' EVIDENCE="provider says not applied"
 version: "3"
 
 tasks:
@@ -87,3 +90,24 @@ tasks:
       vars: [ACTOR, OLD, NEW, TENANT]
     cmds:
       - go run ./cmd/studio-op -actor '{{.ACTOR}}' contract-diff -old '{{.OLD}}' -new '{{.NEW}}' -tenant '{{.TENANT}}'
+  budget-reconcile:
+    desc: Retained budget reservations with effect correlation (read-only)
+    dir: runtime
+    requires:
+      vars: [TENANT, ACTOR]
+    cmds:
+      - go run ./cmd/studio-op -actor '{{.ACTOR}}' budget-reconcile -tenant '{{.TENANT}}'
+  budget-settle:
+    desc: Settle a retained reservation with evidence (effect CONFIRMED only)
+    dir: runtime
+    requires:
+      vars: [TENANT, ACTOR, ID, ACTUAL, EVIDENCE]
+    cmds:
+      - go run ./cmd/studio-op -actor '{{.ACTOR}}' budget-settle -tenant '{{.TENANT}}' -id '{{.ID}}' -actual '{{.ACTUAL}}' -evidence '{{.EVIDENCE}}'
+  budget-release:
+    desc: Release a retained reservation with evidence (effect FAILED or no attempt; UNKNOWN refused)
+    dir: runtime
+    requires:
+      vars: [TENANT, ACTOR, ID, EVIDENCE]
+    cmds:
+      - go run ./cmd/studio-op -actor '{{.ACTOR}}' budget-release -tenant '{{.TENANT}}' -id '{{.ID}}' -evidence '{{.EVIDENCE}}'
