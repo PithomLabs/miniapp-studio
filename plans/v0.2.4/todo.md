@@ -42,13 +42,13 @@ Verdict: NOT STARTED
 - [x] [agent] P3-04 Growth Gate proposals complete (GG-24-1 approved + implemented; GG-24-2 draft; `policy:check` passed)
 
 ## Phase 4 — Oz integration and release
-Verdict: IN PROGRESS (P4-01 done; release gates and manifest pending)
+Verdict: PASS for local release (framework:check + hermetic umbrella green at 248f3b6; tags local); hosted acceptance NOT RUN (owner-terminal)
 - [x] [agent] P4-01 Finalize Oz dependency matrix, no Oz modifications (`plans/v0.2.4/oz-dependency-matrix.md`)
 - [x] [agent] P4-02 Contract-first integration check (v0.2.4 contract manifest generated+verified; Oz diff executes after release, Oz untouched)
-- [ ] [agent] P4-03 Release-candidate gates green
-- [ ] [agent] P4-04 Hosted acceptance (owner-terminal; NOT RUN until run)
-- [ ] [agent] P4-05 v0.2.4 release: manifest DONE (7fb0460); modules.lock + tags pending final gates
-- [ ] [agent] P4-06 Oz pin-bump plan
+- [x] [agent] P4-03 Release-candidate gates green (`framework:check` exit 0 and `release:gates:hermetic` exit 0 at 248f3b6, clean tree)
+- [ ] [owner] P4-04 Hosted acceptance (owner-terminal; **NOT RUN**)
+- [x] [agent] P4-05 v0.2.4 release: manifest 7fb0460, modules.lock 47b363b, five tags at 248f3b6 (local)
+- [x] [agent] P4-06 Oz pin-bump plan (documented in plans/v0.2.4/oz-dependency-matrix.md; Oz untouched)
 
 ## Owner decisions (binding)
 - OD-24-01 approve scope W1-W6
@@ -67,3 +67,4 @@ Verdict: IN PROGRESS (P4-01 done; release gates and manifest pending)
 - 2026-12-22: baseline PASS; hygiene ef62cab; governed constructors 83ad19c; GG-24-1 e437446; P1-05 8c6248c; P1-02 78abf9d; Role 2a transport fc758f3; lanes 29d7647; receipts chain 53c7fd7; adversarial review launched.
 - 2026-12-22: adversarial review 1 (ef62cab..53c7fd7) = NEEDS-REWORK, 14 findings; all fixed in tree (plans/v0.2.4/adv-review-remediation.md); runtime PG18 re-run v4 in progress.
 - 2026-12-22: focused re-review verdict NEEDS-REWORK; round-2 fixes applied (F-01 RLS, F-02 ordering, F-03 pin lifetime, F-04 remaining constructors, F-05 lane, F-07 audits, F-08 root preconditions); hermetic gate clean; runtime PG18 v5 running; final clean-HEAD evidence pending (F-11).
+- 2026-12-22: FINAL - framework:check exit 0 and release:gates:hermetic exit 0 at 248f3b6 (clean); modules.lock verified; tags v0.2.4 + four module tags created locally; hosted acceptance NOT RUN; publication owner-terminal. See plans/v0.2.4/release-report.md.
