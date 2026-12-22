@@ -59,6 +59,17 @@ OD-24-01 scope W1–W6 · OD-24-02 receipts chain + external checkpoints (no ker
 - Failed-attestation pins are process-local across a restart.
 - The `miniapp` version skew in Oz is an Oz-side owner decision.
 
-## 6. Release identity
+## 6. Release identity and the AR remediation
+
+The five tags remain at `248f3b6` (owner direction, 2026-12-22). The
+independent adversarial release review approved that artifact with
+non-blocking findings (AR-01…AR-14); the remediation commits on
+`release/v0.2.4` come AFTER the tag and are therefore NOT part of the tagged
+artifact. A second independent review and a full gate re-run are required
+before the owner decides whether to retag v0.2.4 or issue v0.2.5.
+`framework-contract/v0.2.4.json` `source_commit` is generation provenance,
+not release identity.
+
+## 7. Release identity
 
 The five module tags are local at `248f3b6`. To publish, the owner pushes the tags (`v0.2.4`, `kernel/v0.2.4`, `runtime/v0.2.4`, `sdk/v0.2.4`, `t1/v0.2.4`) and, if desired, runs the hosted acceptance matrix before or after publication. No CLI target is provided for publication because it is owner-terminal authority.

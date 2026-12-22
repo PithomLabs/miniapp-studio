@@ -38,6 +38,16 @@ Previous release: [v0.2.3](https://github.com/PithomLabs/miniapp-studio/releases
   Taskfile target removed; `op:*` paths corrected; policy workflow filters
   updated; stale documentation references marked historical.
 
+## Release identity and provenance
+
+The five v0.2.4 tags point at the independently reviewed release commit
+(`248f3b6`). Documentation-only commits after the tag (this release record,
+the plan package, final evidence) and the post-review remediation commits are
+intentionally NOT inside the tag; a consumer checking out `v0.2.4` gets the
+reviewed artifact, and the branch carries later work. `source_commit` in
+`framework-contract/v0.2.4.json` is generation provenance, not release
+identity: identity is the annotated tag plus `modules.lock`.
+
 ## Module family
 
 Five modules ship together at v0.2.4:

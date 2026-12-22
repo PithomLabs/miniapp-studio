@@ -19,6 +19,9 @@ import (
 	"github.com/PithomLabs/miniapp-studio/policy"
 )
 
+// headSHA is recorded as source_commit: GENERATION provenance, not the
+// release identity (the tag + modules.lock identify a release; check mode
+// deliberately ignores source_commit because it moves every commit).
 func headSHA(root string) (string, error) {
 	out, err := exec.Command("git", "-C", root, "rev-parse", "HEAD").Output()
 	if err != nil {
