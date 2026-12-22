@@ -49,6 +49,12 @@ var (
 	ErrExpired          = errors.New("grants: grant already expired")
 	ErrUnknownSubject   = errors.New("grants: subject unknown, inactive, or foreign tenant")
 	ErrUnsupported      = errors.New("grants: subject type not issuable")
+	// ErrActorUnverified refuses an actor claimed as authenticated
+	// when no trusted verifier is bound or the bound verifier rejects
+	// the (tenant, actor) pair. Always returned before the Store
+	// issues any SQL; the verifier's own error is preserved as cause
+	// for diagnosis.
+	ErrActorUnverified = errors.New("grants: actor not authenticated")
 )
 
 // Denial reasons (internal detail; map to unauthenticated/denied
@@ -156,10 +162,28 @@ type Grant struct {
 	Version   int64
 }
 
+// Actor names the caller recorded on a grant request.
+// Authenticated may be true only when a trusted ActorVerifier
+// attested the identity; grants refuse the claim otherwise rather
+// than silently downgrading it to asserted.
+type Actor struct {
+	ID            string
+	Authenticated bool
+}
+
+// ActorVerifier is a host's trusted-ingress adapter: it attests
+// that actor is the authenticated caller for tenant. Grants never
+// invent authentication; a host that HAS authenticated its caller
+// binds its verifier with SetActorVerifier.
+type ActorVerifier interface {
+	VerifyActor(ctx context.Context, tenant, actor string) error
+}
+
 // Store evaluates and transitions grants against one pool.
 type Store struct {
-	pool *pgxpool.Pool
-	emit *receipts.Emitter
+	pool     *pgxpool.Pool
+	emit     *receipts.Emitter
+	verifier ActorVerifier
 }
 
 // New binds grant operations to pool (application role).
@@ -170,6 +194,13 @@ func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 func (s *Store) WithEmitter(e *receipts.Emitter) *Store {
 	s.emit = e
 	return s
+}
+
+// SetActorVerifier binds the trusted verifier consulted before an
+// authenticated actor claim is recorded. nil clears it (claims of
+// authentication are then refused, never downgraded).
+func (s *Store) SetActorVerifier(v ActorVerifier) {
+	s.verifier = v
 }
 
 func checkRef(field, v string) error {
@@ -203,13 +234,29 @@ func notFoundOr(err error) error {
 	return err
 }
 
-// Request records a pending grant. The subject must exist, be active,
-// and belong to the tenant (definer oracle); service subjects are
-// refused — no queryable service registry exists, so issuance would
-// be unauditable (fail closed; future work, not silent trust).
-// expiresAt nil means the grant never expires; otherwise expiry is
-// enforced on database time at activation and every evaluation.
+// Request records a pending grant with ASSERTED caller attribution
+// (K2-M2): createdBy is recorded as kind "asserted", never as
+// authenticated identity. It is exactly RequestAs with an
+// unauthenticated actor; use RequestAs when the host has
+// authenticated its caller.
 func (s *Store) Request(ctx context.Context, tenant, subjectType, subjectID, object string, operations []string, expiresAt *time.Time, createdBy string) (Grant, error) {
+	return s.RequestAs(ctx, tenant, subjectType, subjectID, object, operations, expiresAt, Actor{ID: createdBy})
+}
+
+// RequestAs records a pending grant attributed to actor. The subject
+// must exist, be active, and belong to the tenant (definer oracle);
+// service subjects are refused — no queryable service registry
+// exists, so issuance would be unauditable (fail closed; future
+// work, not silent trust). expiresAt nil means the grant never
+// expires; otherwise expiry is enforced on database time at
+// activation and every evaluation.
+//
+// An actor claimed as authenticated is recorded as such ONLY if the
+// Store has a bound ActorVerifier and it accepts (tenant, actor.ID);
+// otherwise the request is refused with ErrActorUnverified before
+// any SQL. An unauthenticated actor follows the asserted path: the
+// receipt says "asserted" no matter what the caller believes.
+func (s *Store) RequestAs(ctx context.Context, tenant, subjectType, subjectID, object string, operations []string, expiresAt *time.Time, actor Actor) (Grant, error) {
 	var zero Grant
 	if err := checkTenant(tenant); err != nil {
 		return zero, err
@@ -235,12 +282,23 @@ func (s *Store) Request(ctx context.Context, tenant, subjectType, subjectID, obj
 			return zero, err
 		}
 	}
-	// K2-M2: created_by is REQUIRED asserted attribution (nonempty,
-	// shaped). It is recorded as kind "asserted" — never as
-	// authenticated identity. A future production adapter must
-	// supply authenticated identity (binding K3 gate).
-	if err := checkRef("created_by", createdBy); err != nil {
+	// K2-M2: an actor ID is REQUIRED attribution (nonempty, shaped).
+	// Without an authenticated claim it is recorded as kind
+	// "asserted" — never as authenticated identity. RequestAs may
+	// claim "authenticated" only after the bound verifier attests
+	// (tenant, actor.ID) below.
+	if err := checkRef("created_by", actor.ID); err != nil {
 		return zero, err
+	}
+	authority := receipts.AuthorityAsserted
+	if actor.Authenticated {
+		if s.verifier == nil {
+			return zero, fmt.Errorf("%w: no verifier bound", ErrActorUnverified)
+		}
+		if err := s.verifier.VerifyActor(ctx, tenant, actor.ID); err != nil {
+			return zero, fmt.Errorf("%w: %w", ErrActorUnverified, err)
+		}
+		authority = receipts.AuthorityAuthenticated
 	}
 	id, err := pgutil.RandomHex(16)
 	if err != nil {
@@ -261,13 +319,13 @@ INSERT INTO studio.capability_grants
   (tenant_id, id, subject_type, subject_id, object, operations, state, expires_at, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8)
 RETURNING state, version`,
-			tenant, id, subjectType, subjectID, object, operations, expiresAt, createdBy,
+			tenant, id, subjectType, subjectID, object, operations, expiresAt, actor.ID,
 		).Scan(&out.State, &out.Version); err != nil {
 			return err
 		}
 		out = Grant{Tenant: tenant, ID: id, Subject: subjectType, SubjectID: subjectID,
 			Object: object, Operations: operations, State: out.State, ExpiresAt: expiresAt, Version: out.Version}
-		return s.emitTx(ctx, tx, tenant, "grant.requested", "ok", map[string]string{"grant": id}, receipts.AuthorityAsserted, createdBy)
+		return s.emitTx(ctx, tx, tenant, "grant.requested", "ok", map[string]string{"grant": id}, authority, actor.ID)
 	})
 	if err != nil {
 		return zero, err

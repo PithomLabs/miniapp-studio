@@ -38,11 +38,16 @@ const (
 	AuthorityOwner  = "owner-terminal"
 	AuthoritySystem = "system"
 	// AuthorityAsserted marks caller-supplied actor identity that
-	// has NOT been authenticated (K2-M2). No production caller
-	// exists yet; a future production adapter must provide
-	// authenticated identity (binding K3 gate) before these
-	// receipts may claim a stronger kind.
+	// has NOT been authenticated (K2-M2). It remains the honest kind
+	// for dev/operator paths and for any host without a trusted
+	// verifier.
 	AuthorityAsserted = "asserted"
+	// AuthorityAuthenticated marks actor identity that a trusted
+	// verifier bound at ingress actually attested (grants binds one
+	// via SetActorVerifier). It may be claimed ONLY for an actor the
+	// verifier accepted for the receipt's tenant; a caller-supplied
+	// string is never authenticated by being labelled so.
+	AuthorityAuthenticated = "authenticated"
 )
 
 // detailKeys allowlists detail fields per action. Anything else is

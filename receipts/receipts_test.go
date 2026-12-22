@@ -56,3 +56,30 @@ func TestValidatedDetailsEnforcesAllowlist(t *testing.T) {
 		}
 	}
 }
+
+// TestAuthorityKinds pins the persisted authority vocabulary: audit
+// rows keep these exact strings forever, so renaming one would
+// silently relabel history. "authenticated" must stay distinct from
+// "asserted" and remain usable on the unchanged grant allowlist.
+func TestAuthorityKinds(t *testing.T) {
+	for _, tc := range []struct {
+		name, got, want string
+	}{
+		{"owner", AuthorityOwner, "owner-terminal"},
+		{"system", AuthoritySystem, "system"},
+		{"asserted", AuthorityAsserted, "asserted"},
+		{"authenticated", AuthorityAuthenticated, "authenticated"},
+	} {
+		if tc.got != tc.want {
+			t.Fatalf("%s kind = %q, want %q", tc.name, tc.got, tc.want)
+		}
+	}
+	if AuthorityAuthenticated == AuthorityAsserted {
+		t.Fatal("authenticated and asserted share a value")
+	}
+	if _, err := validatedDetails(Receipt{Tenant: "t", Tool: ToolGrants, Action: "grant.requested",
+		Outcome: "ok", AuthorityKind: AuthorityAuthenticated, AuthorityID: "a",
+		Details: map[string]string{"grant": "g"}}); err != nil {
+		t.Fatalf("authenticated grant receipt rejected: %v", err)
+	}
+}
