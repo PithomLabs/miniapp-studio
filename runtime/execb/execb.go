@@ -176,6 +176,20 @@ func (h *Host) BindBudgets(pool *pgxpool.Pool) {
 	h.fx.Budgets = fx.BrokerBudgets(pool)
 }
 
+// NewGovernedHost is the production composition path (R-1/ARD-11):
+// NewHost with the broker-backed budget authority bound by
+// construction, so a provider-calling host cannot forget the
+// mandatory pre-send reservation gate. Tests and deliberately
+// budget-less tooling keep using NewHost.
+func NewGovernedHost(driver *fx.Driver, pool *pgxpool.Pool, k6 idempotency.Store, pol policy.Profile) (*Host, error) {
+	h, err := NewHost(driver, pool, k6, pol)
+	if err != nil {
+		return nil, err
+	}
+	h.BindBudgets(pool)
+	return h, nil
+}
+
 // BindCredentials arms credentialed dispatch (G2-02): registers
 // the per-capability credential bindings and the minter on the
 // fx driver (fail-fast validation). Hosts that never call it

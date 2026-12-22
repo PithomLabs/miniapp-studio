@@ -1095,3 +1095,17 @@ func TestConsumeReevaluateDenies(t *testing.T) {
 		t.Fatalf("provider saw calls: %v", auth)
 	}
 }
+
+// TestBindBrokerCredentialsRefusesMissingAuthority pins R-5's fail-closed
+// composition: no broker or no grant evaluator means no credentialed
+// dispatch, never a silently unauthenticated send.
+func TestBindBrokerCredentialsRefusesMissingAuthority(t *testing.T) {
+	d := &Driver{}
+	if err := d.BindBrokerCredentials(nil, nil, nil); err == nil {
+		t.Fatal("BindBrokerCredentials accepted a nil broker and evaluator")
+	}
+	b := &broker.Broker{}
+	if err := d.BindBrokerCredentials(b, nil, nil); err == nil {
+		t.Fatal("BindBrokerCredentials accepted a nil grant evaluator")
+	}
+}

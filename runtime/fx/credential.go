@@ -247,6 +247,18 @@ func NewBrokerMinter(b *broker.Broker, g GrantEvaluator) CredentialMinter {
 	return &brokerMinter{broker: b, grants: g}
 }
 
+// BindBrokerCredentials composes the broker-backed minter with explicit
+// per-capability bindings: custody stays in the broker (KEK-sealed refresh
+// tokens), leases are minted per attempt after canonical grant evaluation,
+// and consumed before the send. It never accepts raw token material, so a
+// host cannot smuggle credentials past the custody boundary (R-5).
+func (d *Driver) BindBrokerCredentials(b *broker.Broker, g GrantEvaluator, bindings map[string]CredentialBinding) error {
+	if b == nil || g == nil {
+		return fmt.Errorf("fx: broker-backed credentials require a broker and a grant evaluator (fail-closed)")
+	}
+	return d.BindCredentials(NewBrokerMinter(b, g), bindings)
+}
+
 // MintForEffect evaluates the canonical grant, then mints a
 // single-use lease. Grant revocation semantics: evaluation
 // runs immediately before Mint inside this call, minimizing

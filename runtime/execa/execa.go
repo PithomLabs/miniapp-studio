@@ -165,6 +165,19 @@ func New(cfg Config) (*Executor, error) {
 	return &Executor{pool: cfg.Pool, pol: cfg.Pol, auth: cfg.Auth, ops: ops, river: cfg.River, deliver: cfg.Deliver, approval: cfg.Approval}, nil
 }
 
+// NewGoverned is the production Class A composition (R-4/ARD-7): it
+// requires a durable ApprovalPolicy, so a consequential Command cannot
+// execute unapproved by omission. Executors without consequential
+// Commands keep New; a Miniapp that cannot satisfy the approval
+// invariants in its command transaction must model the operation as a
+// Class D Flow (Execb approvals remain the Class D authority).
+func NewGoverned(cfg Config) (*Executor, error) {
+	if cfg.Approval == nil {
+		return nil, fmt.Errorf("%w: governed Class A executor requires an approval policy (or model the operation as a Class D Flow)", ErrInternal)
+	}
+	return New(cfg)
+}
+
 // Query invokes a registered Query: RO transaction, no dedup
 // record (read-only cannot write one), no KeyedBy (refused).
 // Pure ingress-resolved inputs: tenant + principal come from the

@@ -27,3 +27,19 @@ func TestBindBudgetsArmsGate(t *testing.T) {
 		t.Fatal("BindBudgets left the gate disarmed")
 	}
 }
+
+// TestGovernedHostCannotForgetBudgets pins R-1's composition closure:
+// the production constructor always arms the reservation gate, so a
+// host cannot ship provider effects without a budget authority.
+func TestGovernedHostCannotForgetBudgets(t *testing.T) {
+	h, err := NewGovernedHost(&fx.Driver{}, &pgxpool.Pool{}, idempotency.NewMemory(), sdkpolicy.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.fx.Budgets == nil {
+		t.Fatal("NewGovernedHost left the budget gate disarmed")
+	}
+	if _, ok := h.fx.Budgets.(fx.BudgetAuthority); !ok {
+		t.Fatal("governed host budget checker lacks the reservation authority")
+	}
+}
