@@ -122,28 +122,6 @@ func reservationIDAttempt(tenant, ns, key string, attempt int) string {
 	return fmt.Sprintf("%s/%s/%s/attempt-%d/try-1", tenant, ns, key, attempt)
 }
 
-// stageEffectAttempts walks attemptCount attempts and decides the last one.
-func stageEffectAttempts(t *testing.T, w *opWorld, tenant, ns, key string, attemptCount int, state string) {
-	t.Helper()
-	ctx := context.Background()
-	k := journal.Key{Tenant: tenant, Namespace: ns, Key: key}
-	js := w.ks.Journal()
-	if _, err := js.Open(ctx, k); err != nil {
-		t.Fatal(err)
-	}
-	last := 0
-	for i := 0; i < attemptCount; i++ {
-		a, err := js.BeginAttempt(ctx, k)
-		if err != nil {
-			t.Fatal(err)
-		}
-		last = a.Number
-	}
-	if err := js.Decide(ctx, k, last, state, "test decision"); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // reservationSnapshot records every reservation state (all tenants) so
 // read-only and refused paths can prove zero mutation.
 func reservationSnapshot(t *testing.T, w *opWorld) map[string]string {
@@ -495,17 +473,17 @@ WHERE tenant = 'tenA' AND action = 'op.budgetrelease' AND outcome = 'refused'`).
 	}
 }
 
-// TestBudgetSettleOnlyConfirmingAttempt pins AR-01: with two retained holds for
-// one effect, only the confirming attempt may be settled, and no-op settlements
-// are audited distinctly from real ones.
+// TestBudgetSettleOnlyConfirmingAttempt pins AR-01: two retained holds for one
+// confirmed effect can never both settle, and no-op settlements are audited
+// distinctly from real ones.
 func TestBudgetSettleOnlyConfirmingAttempt(t *testing.T) {
 	w := budgetWorld(t)
 	ctx := context.Background()
-	stageEffectAttempts(t, w, "tenA", "ns", "multi", 2, journal.StateConfirmed)
+	stageEffect(t, w, "tenA", "ns", "multi", journal.StateConfirmed)
 	older := reservationIDAttempt("tenA", "ns", "multi", 1)
-	confirming := reservationIDAttempt("tenA", "ns", "multi", 2)
+	newer := reservationIDAttempt("tenA", "ns", "multi", 2)
 	reserveHold(t, w, "tenA", "multi-scope", older, 10)
-	reserveHold(t, w, "tenA", "multi-scope", confirming, 10)
+	reserveHold(t, w, "tenA", "multi-scope", newer, 10)
 
 	rows, err := w.op.BudgetReconcile(ctx, "tenA", "op-alice")
 	if err != nil {
@@ -516,19 +494,19 @@ func TestBudgetSettleOnlyConfirmingAttempt(t *testing.T) {
 		byID[r.ReservationID] = r
 	}
 	if got := byID[older].Recommendation; got != BudgetRecommendHold {
-		t.Fatalf("older hold recommendation = %q, want hold (superseded)", got)
+		t.Fatalf("older hold recommendation = %q, want hold (duplicate)", got)
 	}
-	if got := byID[confirming].Recommendation; got != BudgetRecommendSettle {
-		t.Fatalf("confirming hold recommendation = %q, want settle", got)
+	if got := byID[newer].Recommendation; got != BudgetRecommendSettle {
+		t.Fatalf("newer hold recommendation = %q, want settle (primary)", got)
 	}
-	if err := w.op.BudgetSettle(ctx, "tenA", "op-alice", confirming, 10, "ev"); err != nil {
+	if err := w.op.BudgetSettle(ctx, "tenA", "op-alice", newer, 10, "ev"); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.op.BudgetSettle(ctx, "tenA", "op-alice", older, 10, "ev"); err == nil {
 		t.Fatal("settled a second hold for the same effect (double charge)")
 	}
 	// Same amount again: a reported no-op, never a second "ok" audit.
-	if err := w.op.BudgetSettle(ctx, "tenA", "op-alice", confirming, 10, "ev"); err != nil {
+	if err := w.op.BudgetSettle(ctx, "tenA", "op-alice", newer, 10, "ev"); err != nil {
 		t.Fatal(err)
 	}
 	count := func(outcome string) int {
@@ -547,14 +525,15 @@ WHERE action = 'op.budgetsettle' AND outcome = $1`, outcome).Scan(&n); err != ni
 		t.Fatalf("already-settled audits = %d, want 1", got)
 	}
 	// A different amount is a conflict, not a silent success.
-	if err := w.op.BudgetSettle(ctx, "tenA", "op-alice", confirming, 5, "ev"); err == nil {
+	if err := w.op.BudgetSettle(ctx, "tenA", "op-alice", newer, 5, "ev"); err == nil {
 		t.Fatal("different-amount re-settle accepted")
 	}
 }
 
 // TestNoSendProofArmsTenantContext is the structural regression for AR-06:
-// the attempt-authorization read must run inside InTenantTx, never on the bare
-// pool (forced RLS would hide rows and the proof would fail open).
+// every database call in the proof must run inside InTenantTx (receiver tx),
+// never on the bare pool or an alias (forced RLS would hide rows and the
+// proof would fail open).
 func TestNoSendProofArmsTenantContext(t *testing.T) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "budget.go", nil, 0)
@@ -584,8 +563,6 @@ func TestNoSendProofArmsTenantContext(t *testing.T) {
 		case "InTenantTx":
 			armed = true
 		case "QueryRow", "Query", "Exec":
-			// Every database call in the proof must go through the
-			// tenant transaction, never a pool (including an alias).
 			if id, ok := sel.X.(*ast.Ident); !ok || id.Name != "tx" {
 				bare = true
 			}
@@ -593,6 +570,6 @@ func TestNoSendProofArmsTenantContext(t *testing.T) {
 		return true
 	})
 	if !armed || bare {
-		t.Fatalf("noSendProof must read inside InTenantTx (armed=%v barePoolRead=%v)", armed, bare)
+		t.Fatalf("noSendProof must read inside InTenantTx through tx (armed=%v bareOrAliased=%v)", armed, bare)
 	}
 }

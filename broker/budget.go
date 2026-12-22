@@ -425,6 +425,26 @@ type BudgetReservationRow struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
+// GetReservation reads one reservation row. exists=false means unknown.
+func GetReservation(ctx context.Context, pool *pgxpool.Pool, tenant, reservationID string) (BudgetReservationRow, bool, error) {
+	var r BudgetReservationRow
+	r.ReservationID = reservationID
+	exists := false
+	err := pgutil.InTenantTx(ctx, pool, tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT reservation_id, scope, amount_minor, state, created_at, updated_at
+FROM studio.broker_budget_reservations WHERE tenant_id = $1 AND reservation_id = $2`,
+			tenant, reservationID).Scan(&r.ReservationID, &r.Scope, &r.AmountMinor, &r.State, &r.CreatedAt, &r.UpdatedAt)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return BudgetReservationRow{}, false, nil
+	}
+	if err != nil {
+		return BudgetReservationRow{}, false, err
+	}
+	exists = true
+	return r, exists, nil
+}
+
 // ListReservations lists one tenant's reservations, optionally filtered to
 // one state ("" = every state), oldest first. Read-only: it never mutates a
 // hold or a budget row. Tenant-scoped by InTenantTx plus the explicit tenant

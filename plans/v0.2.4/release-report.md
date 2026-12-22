@@ -59,7 +59,21 @@ OD-24-01 scope W1–W6 · OD-24-02 receipts chain + external checkpoints (no ker
 - Failed-attestation pins are process-local across a restart.
 - The `miniapp` version skew in Oz is an Oz-side owner decision.
 
-## 6. Release identity and the AR remediation
+## 6. AR remediation (post-tag)
+
+The independent adversarial release review (`plans/v0.2.4/adversarial-release-review.md`)
+approved the tagged artifact with non-blocking findings AR-01…AR-14. Two remediation rounds followed
+(`plans/v0.2.4/ar-remediation.md`), each verified on the Docker PG18 lanes and followed by an
+independent re-review. The second re-review required a third round of fixes (correlation identity,
+fork one-shot/tenant, isolation-contract narrowing, budget-authority ordering, stale schema golden,
+owner-terminal enforcement), all applied.
+
+Honest residuals after remediation: hosted acceptance V24-H01…H06 is NOT RUN; fork has no real
+provider; isolation attestation is bounded to labels + network policy on the adapter; failed-attestation
+pins are process-local; settlement is at most once per effect but the amount is operator-evidenced;
+effect-grant projection expiry is host-owned; kernel K4 audit remains unchained.
+
+## 7. Release identity and the AR remediation
 
 The five tags remain at `248f3b6` (owner direction, 2026-12-22). The
 independent adversarial release review approved that artifact with

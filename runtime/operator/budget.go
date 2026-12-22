@@ -357,6 +357,21 @@ func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationI
 			map[string]string{"effect": state, "evidence": evidence})
 		return fmt.Errorf("operator: budget settle refused (effect state %s, want CONFIRMED)", state)
 	}
+	// A repeat settlement of THIS hold is an idempotent no-op, not a
+	// sibling conflict: report it distinctly and change nothing.
+	if row, exists, rerr := broker.GetReservation(ctx, o.pool, tenant, reservationID); rerr != nil {
+		o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID, map[string]string{"error": rerr.Error()})
+		return fmt.Errorf("operator: budget settle: %w", rerr)
+	} else if exists && row.State == broker.ReservationSettled {
+		res, serr := broker.SettleResult(ctx, o.pool, tenant, reservationID, actualMinor)
+		if serr != nil {
+			o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID, map[string]string{"error": serr.Error()})
+			return fmt.Errorf("operator: budget settle: %w", serr)
+		}
+		o.audit(ctx, tenant, actor, "budgetsettle", "already-settled", reservationID,
+			map[string]string{"effect": state, "actual": strconv.FormatInt(res.ActualMinor, 10), "evidence": evidence})
+		return nil
+	}
 	// At most one hold per effect is ever settled: a second settlement would
 	// charge the same provider send twice (AR-01).
 	if _, settled, herr := o.holdsForSite(ctx, tenant, site); herr != nil {

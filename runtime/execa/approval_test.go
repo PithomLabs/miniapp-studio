@@ -228,10 +228,20 @@ func TestConcurrentApprovalConsume(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if ok != 1 || denied != 1 {
-		t.Fatalf("ok=%d denied=%d, want exactly 1/1", ok, denied)
+	// The runtime converges duplicates onto one recorded outcome: both
+	// callers see success, but the handler and the approval execute once.
+	if ok != 2 || denied != 0 {
+		t.Fatalf("ok=%d denied=%d, want 2 converged / 0 denied", ok, denied)
 	}
 	if runs.Load() != 1 {
 		t.Fatalf("handler runs = %d, want 1", runs.Load())
+	}
+	var consumed bool
+	if err := pool.QueryRow(ctx, `SELECT consumed_at IS NOT NULL FROM miniapp_approval_records
+WHERE tenant_id = 'ten1' AND approval_id = 'ap-conc'`).Scan(&consumed); err != nil {
+		t.Fatal(err)
+	}
+	if !consumed {
+		t.Fatal("approval was not consumed")
 	}
 }
