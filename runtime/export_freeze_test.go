@@ -33,6 +33,7 @@ import (
 var frozenExportPackages = []string{
 	".",
 	"./acc",
+	"./agentchannel",
 	"./execa",
 	"./execb",
 	"./fx",

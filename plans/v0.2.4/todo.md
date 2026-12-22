@@ -26,9 +26,9 @@ Verdict: NOT STARTED
 
 ## Phase 2 — Role 2a and Sprite lifecycle
 Verdict: NOT STARTED
-- [ ] [agent] P2-01 Authenticated Sprite-to-Core turn transport contract
-- [ ] [agent] P2-02 Core verifier + grants mapping
-- [ ] [agent] P2-03 Reference Role 2a agent loop
+- [x] [agent] P2-01 Authenticated Sprite-to-Core turn transport contract (`runtime/agentchannel`: opaque Core-minted turn token, HMAC keyring, audience/expiry; no signing key in the Sprite)
+- [x] [agent] P2-02 Core verifier + grants mapping (`Verifier.Resolver` feeds `runtime/ingress`; K6 replay claim; grants/fx remain the authorization authority)
+- [x] [agent] P2-03 Reference Role 2a agent loop (hermetic 3-turn loop `TestResolverIgnoresBodyAndLoop`; hosted Sprite proof remains owner-terminal)
 - [x] [agent] P2-04 GG-24-1 checkpoint/restore/fork + isolation verification (commit e437446; 9 tests; proposal plans/v0.2.4/gg-24-1-sprite-lifecycle.md)
 - [ ] [agent] P2-05 Adversarial + concurrency rows
 - [ ] [agent] P2-06 Hosted proof package (owner-terminal)
@@ -36,13 +36,13 @@ Verdict: NOT STARTED
 ## Phase 3 — Growth Gate candidates
 Verdict: NOT STARTED
 - [ ] [agent] P3-01 Scope spike (GG-24-2 draft only)
-- [ ] [agent] P3-02 Channel contract design note
+- [x] [agent] P3-02 Channel contract design note (`plans/v0.2.4/role2a-transport.md`; GG-24-3 stays draft)
 - [x] [agent] P3-03 Watch/memory/approval-card disposition record (`plans/v0.2.4/extraction-dispositions.md`: watch/memory REJECTED, approval-card documented, channel deferred, scope draft)
 - [ ] [agent] P3-04 Growth Gate proposals complete (`policy:check` growth gate)
 
 ## Phase 4 — Oz integration and release
 Verdict: NOT STARTED
-- [ ] [agent] P4-01 Finalize Oz dependency matrix (no Oz modifications)
+- [x] [agent] P4-01 Finalize Oz dependency matrix, no Oz modifications (`plans/v0.2.4/oz-dependency-matrix.md`)
 - [ ] [agent] P4-02 Contract-first integration check
 - [ ] [agent] P4-03 Release-candidate gates green
 - [ ] [agent] P4-04 Hosted acceptance (owner-terminal; NOT RUN until run)

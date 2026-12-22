@@ -23,6 +23,151 @@ const APIVersion = 3
 ===== PACKAGE ./acc =====
 package acc // import "github.com/PithomLabs/miniapp-studio/runtime/acc"
 
+===== PACKAGE ./agentchannel =====
+package agentchannel // import "github.com/PithomLabs/miniapp-studio/runtime/agentchannel"
+
+Package agentchannel is the authenticated Sprite→Core turn transport for Role 2a
+(v0.2.4, V24-P2-01). It is deliberately NOT the general channel adapter contract
+(GG-24-3 is not approved): only the Sprite turn is implemented.
+
+Trust model: the Core (Role 2b) mints a short-lived opaque turn token and hands
+it to the Sprite per turn. The Sprite presents it back on its callback; it never
+holds the signing key, a database handle, provider credentials or business
+authority. A leaked Sprite token is bounded by expiry, audience and one-time use
+(K6 replay claim). The token is AUTHENTICATION only: grants and fx still decide
+authorization afterwards.
+
+The token is compact: v1.<kid>.<base64url(claims)>.<base64url(HMAC)>. Key
+rotation keeps previous keys verifiable by kid. Claim values are never read from
+a request body.
+
+CONSTANTS
+
+const (
+	DefaultTTL = 2 * time.Minute
+	MaxTTL     = 10 * time.Minute
+	ClockSkew  = time.Minute
+	MaxToken   = 8 << 10
+	MinKeyLen  = 32
+)
+    Bounds on token lifetime and size.
+
+const Version = 1
+    Version is the token format version.
+
+
+VARIABLES
+
+var (
+	ErrMalformed = errors.New("agentchannel: malformed token")
+	ErrSignature = errors.New("agentchannel: bad signature")
+	ErrExpired   = errors.New("agentchannel: token expired")
+	ErrAudience  = errors.New("agentchannel: audience mismatch")
+	ErrClaims    = errors.New("agentchannel: invalid claims")
+	ErrReplay    = errors.New("agentchannel: token replayed")
+	ErrKeyring   = errors.New("agentchannel: invalid keyring")
+)
+    Named refusals (match with errors.Is; never parse messages).
+
+
+FUNCTIONS
+
+func BearerToken(r *http.Request) (string, error)
+    BearerToken extracts a strict bearer credential from the Authorization
+    header.
+
+
+TYPES
+
+type Claims struct {
+	Version      int    `json:"v"`
+	TokenID      string `json:"jti"`
+	Tenant       string `json:"tenant"`
+	Principal    string `json:"principal"`
+	Audience     string `json:"aud"`
+	Sprite       string `json:"sprite"`
+	Operation    string `json:"operation,omitempty"`
+	AuthStrength string `json:"auth_strength,omitempty"`
+	IssuedAt     int64  `json:"iat"`
+	ExpiresAt    int64  `json:"exp"`
+}
+    Claims is the verified turn identity. Every field is Core-minted.
+
+func (c Claims) Expiry() time.Time
+    Expiry returns the claim expiry as a time.
+
+func (c Claims) Validate(now time.Time, audience string) error
+    Validate checks structural claims and the time window.
+
+type KernelReplay struct {
+	Store idempotency.Store
+	TTL   time.Duration
+}
+    KernelReplay is the production ReplayStore over K6. One claim per turn token
+    in the tenant's namespace.
+
+func (k KernelReplay) Claim(ctx context.Context, tenant, tokenID string) (bool, error)
+    Claim implements ReplayStore. held=false means the token was already used.
+
+type Key struct {
+	ID     string
+	Secret []byte
+}
+    Key is one HMAC signing key generation.
+
+type Keyring struct {
+	Current  Key
+	Previous []Key
+}
+    Keyring is the current key plus previous generations kept for rotation.
+
+type MemoryReplay struct {
+	// Has unexported fields.
+}
+    MemoryReplay is the test ReplayStore. It is concurrency-safe.
+
+func NewMemoryReplay() *MemoryReplay
+    NewMemoryReplay returns an empty in-memory replay store.
+
+func (m *MemoryReplay) Claim(_ context.Context, tenant, tokenID string) (bool, error)
+    Claim implements ReplayStore.
+
+type Minter struct {
+	Keyring  Keyring
+	Audience string
+	TTL      time.Duration
+	Now      func() time.Time
+	NewID    func() (string, error)
+}
+    Minter issues turn tokens. The Core owns it; the Sprite never sees it.
+
+func (m Minter) Mint(tenant, principal, sprite, operation, authStrength string) (string, Claims, error)
+    Mint issues one token for a turn and returns it with its claims. Sprite is
+    required: a token that names no execution target is refused.
+
+type ReplayStore interface {
+	Claim(ctx context.Context, tenant, tokenID string) (held bool, err error)
+}
+    ReplayStore claims a token id exactly once per tenant. Implementations must
+    be atomic; KernelReplay uses the canonical K6 store.
+
+type Verifier struct {
+	Keyring  Keyring
+	Audience string
+	Now      func() time.Time
+	Replay   ReplayStore
+}
+    Verifier authenticates turn tokens on the Core. Replay is REQUIRED:
+    a verifier without a replay store refuses to verify (fail closed).
+
+func (v Verifier) Resolver() ingress.IdentityResolver
+    Resolver adapts the verifier to runtime/ingress. Authentication only:
+    the executor and grants still authorize every operation.
+
+func (v Verifier) Verify(ctx context.Context, token string) (Claims, error)
+    Verify authenticates one token and claims it once. It performs no
+    authorization: callers pass the returned identity to grants/fx.
+
 ===== PACKAGE ./execa =====
 package execa // import "github.com/PithomLabs/miniapp-studio/runtime/execa"
 
