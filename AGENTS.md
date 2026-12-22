@@ -103,9 +103,9 @@ provider needs explicit Owner approval in a new policy version.
 - `docs/` — architecture, ADRs, contracts (`dev-contract.md`),
   evidence records. `plans/` — work plans, per-execution
   trackers, and versioned evidence bundles (`plans/evidence/`).
-- Current program state: `plans/miniapp-studio-v0.2.0/todo.md`
-  (v0.2.0 implementation tracker, one live tracker per execution;
-  versioned step evidence under `plans/evidence/v0-2-0-impl/`).
+- Current program state: `plans/v0.2.4/todo.md` (v0.2.4
+  implementation tracker, one live tracker per execution;
+  versioned step evidence under `plans/evidence/v0-2-4/`).
 
 ## 4. Implementation workflow
 
