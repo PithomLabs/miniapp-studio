@@ -47,9 +47,11 @@
 - [x] Gate logs, final review and publication handoff under `plans/v0.2.5/`
       and `plans/evidence/v0-2-5/`
 - [x] `framework-contract/v0.2.5.json` regenerated with `source_commit: R`
-- [ ] Re-verify manifest + module lock at the tag tree
-- [ ] Create five annotated local tags at `E`
-- [ ] Publication handoff for the owner
+- [x] Manifest + module lock re-verified against the release-record tree
+- [x] Five annotated local tags created at the release-record commit
+      (`v0.2.5`, `kernel/v0.2.5`, `runtime/v0.2.5`, `sdk/v0.2.5`, `t1/v0.2.5`);
+      no push
+- [x] Publication handoff for the owner (`plans/v0.2.5/publication-handoff.md`)
 
 ## Activity log
 - 2026-12-23: v0.2.5 execution opened from `e34174e`; v0.2.4 tags preserved.
