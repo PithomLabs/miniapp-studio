@@ -24,12 +24,12 @@ import (
 // transaction (proving it is the executor's transaction, not a second one).
 type fakeBusiness struct {
 	calls int
-	req   sdk.BusinessRequest
+	req   sdk.DomainRequest
 	guc   string
 	err   error
 }
 
-func (f *fakeBusiness) AuthorizeBusiness(ctx context.Context, req sdk.BusinessRequest) error {
+func (f *fakeBusiness) AuthorizeDomain(ctx context.Context, req sdk.DomainRequest) error {
 	f.calls++
 	f.req = req
 	_ = req.DB.QueryRow(ctx, `SELECT current_setting('app.tenant_id', true)`).Scan(&f.guc)
@@ -46,7 +46,7 @@ func (f *fakeApproval) Authorize(context.Context, pgx.Tx, ApprovalRequest) error
 	return f.err
 }
 
-func TestBusinessAuthorizerQuery(t *testing.T) {
+func TestDomainAuthorizerQuery(t *testing.T) {
 	pool := testPool(t)
 	app := sdk.New("biz-test")
 	ran := 0
@@ -58,7 +58,7 @@ func TestBusinessAuthorizerQuery(t *testing.T) {
 		sdk.Unkeyed(), handler)
 	biz := &fakeBusiness{}
 	e, err := New(Config{Pool: pool, Pol: policy.Default(), Auth: allowAll(t, "t.biz"),
-		App: app, Business: biz})
+		App: app, Domain: biz})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestBusinessAuthorizerQuery(t *testing.T) {
 	}
 
 	// A refusal denies and never runs the handler.
-	biz.err = fmt.Errorf("%w: no scope", sdk.ErrBusinessDenied)
+	biz.err = fmt.Errorf("%w: no scope", sdk.ErrDomainDenied)
 	before := ran
 	if _, err := InvokeQuery(ctx, e, op, "ten1", "u1", in); !errors.Is(err, ErrDenied) {
 		t.Fatalf("refusal err = %v, want ErrDenied", err)
@@ -88,15 +88,20 @@ func TestBusinessAuthorizerQuery(t *testing.T) {
 		t.Fatal("handler ran after a domain refusal")
 	}
 
-	// Any other failure is an infrastructure hold, fail closed.
+	// Any other failure is an infrastructure hold, fail closed, and the
+	// handler never runs.
 	biz.err = errors.New("authorization store down")
+	before = ran
 	if _, err := InvokeQuery(ctx, e, op, "ten1", "u1", in); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("infra err = %v, want ErrUnavailable", err)
+	}
+	if ran != before {
+		t.Fatal("handler ran after an authorization infrastructure failure")
 	}
 
 	// Canonical K3 denial runs first: the domain seam is never consulted.
 	deny, err := New(Config{Pool: pool, Pol: policy.Default(), Auth: authz.NewStaticPolicy(nil),
-		App: app, Business: biz})
+		App: app, Domain: biz})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,14 +114,14 @@ func TestBusinessAuthorizerQuery(t *testing.T) {
 	}
 }
 
-func TestBusinessAuthorizerBeforeApproval(t *testing.T) {
+func TestDomainAuthorizerBeforeApproval(t *testing.T) {
 	pool := testPool(t)
 	app, _, c := testApp(t)
 	ran := 0
-	biz := &fakeBusiness{err: fmt.Errorf("%w: scope denied", sdk.ErrBusinessDenied)}
+	biz := &fakeBusiness{err: fmt.Errorf("%w: scope denied", sdk.ErrDomainDenied)}
 	apr := &fakeApproval{}
 	e, err := New(Config{Pool: pool, Pol: policy.Default(), Auth: allowAll(t, "t.put"),
-		App: app, Business: biz, Approval: apr})
+		App: app, Domain: biz, Approval: apr})
 	if err != nil {
 		t.Fatal(err)
 	}

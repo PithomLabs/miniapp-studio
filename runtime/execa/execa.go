@@ -127,7 +127,7 @@ type Config struct {
 	// the canonical K3 check (and strength requirement) and before the
 	// approval consume and handler, on the executor's own transaction. It can
 	// only deny; canonical grants remain the authority.
-	Business sdk.BusinessAuthorizer
+	Domain sdk.DomainAuthorizer
 	// Approval is an optional Class A approval policy. When set, every new
 	// Command must present an approval reference and the policy must
 	// validate + consume it inside the command transaction. Nil keeps the
@@ -147,7 +147,7 @@ type Executor struct {
 	deliver  func(tx pgx.Tx, tenant, principal string) sdk.DeliverHook
 	callees  map[string]calleeSpec
 	approval ApprovalPolicy
-	business sdk.BusinessAuthorizer
+	domain   sdk.DomainAuthorizer
 }
 
 // New validates config + policy and fails closed. R12: no valid
@@ -169,7 +169,7 @@ func New(cfg Config) (*Executor, error) {
 	for _, r := range cfg.App.Operations() {
 		ops[r.Name] = r
 	}
-	return &Executor{pool: cfg.Pool, pol: cfg.Pol, auth: cfg.Auth, ops: ops, river: cfg.River, deliver: cfg.Deliver, approval: cfg.Approval, business: cfg.Business}, nil
+	return &Executor{pool: cfg.Pool, pol: cfg.Pol, auth: cfg.Auth, ops: ops, river: cfg.River, deliver: cfg.Deliver, approval: cfg.Approval, domain: cfg.Domain}, nil
 }
 
 // NewGoverned is the production Class A composition (R-4/ARD-7): it
@@ -189,6 +189,19 @@ func NewGoverned(cfg Config) (*Executor, error) {
 // cannot see a non-nil interface holding a nil pointer, which would later
 // panic or silently no-op at the approval call. Go cannot detect typed-nil
 // without reflect; this single-purpose helper is that documented exception.
+func isNilDomain(v sdk.DomainAuthorizer) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return rv.IsNil()
+	default:
+		return false
+	}
+}
+
 func isNilApproval(p ApprovalPolicy) bool {
 	if p == nil {
 		return true
@@ -202,22 +215,22 @@ func isNilApproval(p ApprovalPolicy) bool {
 	}
 }
 
-// authorizeBusiness runs the host's domain-authorization extension, if any,
+// authorizeDomain runs the host's domain-authorization extension, if any,
 // on the executor's own transaction. A refusal maps to ErrDenied; any other
 // failure maps to ErrUnavailable (fail closed, never an approval).
-func (e *Executor) authorizeBusiness(ctx context.Context, tenant, principal, op string, in any, db sdk.Queryer) error {
-	if e.business == nil {
+func (e *Executor) authorizeDomain(ctx context.Context, tenant, principal, op string, in any, db sdk.Queryer) error {
+	if e.domain == nil {
 		return nil
 	}
 	id := invocationIdentity(ctx, tenant, principal)
-	err := e.business.AuthorizeBusiness(ctx, sdk.BusinessRequest{
+	err := e.domain.AuthorizeDomain(ctx, sdk.DomainRequest{
 		Tenant: tenant, Principal: principal, Kind: id.Kind, Strength: id.Strength,
 		Operation: op, Input: in, DB: db,
 	})
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, sdk.ErrBusinessDenied) {
+	if errors.Is(err, sdk.ErrDomainDenied) {
 		return fmt.Errorf("%w: %v", ErrDenied, err)
 	}
 	return fmt.Errorf("%w: %v", ErrUnavailable, err)
@@ -278,7 +291,7 @@ func InvokeQuery[I, O any](ctx context.Context, e *Executor, op QueryOp[I, O], t
 	if err != nil {
 		return zero, timeoutOr(ctx, err)
 	}
-	if berr := e.authorizeBusiness(ctx, tenant, principal, op.Ref.Name(), in, pgxadapt.New(tx)); berr != nil {
+	if berr := e.authorizeDomain(ctx, tenant, principal, op.Ref.Name(), in, pgxadapt.New(tx)); berr != nil {
 		return zero, berr
 	}
 	out, err := op.Handler(sdk.NewReaderWithIdentity(ctx, pgxadapt.New(tx), now,
@@ -344,9 +357,6 @@ func InvokeCommand[I, O any](ctx context.Context, e *Executor, op CommandOp[I, O
 	if err := setupTx(ctx, tx, e.pol, tenant); err != nil {
 		return zero, timeoutOr(ctx, err)
 	}
-	if berr := e.authorizeBusiness(ctx, tenant, principal, op.Ref.Name(), in, pgxadapt.New(tx)); berr != nil {
-		return zero, berr
-	}
 	// Identity lock (engine-internal): serializes same-key Commands
 	// so check-then-insert converges instead of racing. Xact-scoped
 	// (released at commit/rollback). Components join with \x1f
@@ -368,6 +378,12 @@ func InvokeCommand[I, O any](ctx context.Context, e *Executor, op CommandOp[I, O
 		if err := agglock.Lock(ctx, tx, tenant, agg.Type, agg.ID); err != nil {
 			return zero, timeoutOr(ctx, err)
 		}
+	}
+	// Domain authorization runs under the identity/aggregate locks: it may
+	// read (and even lock) grant rows without inverting the documented lock
+	// order against a concurrent same-key Command.
+	if berr := e.authorizeDomain(ctx, tenant, principal, op.Ref.Name(), in, pgxadapt.New(tx)); berr != nil {
+		return zero, berr
 	}
 	now, err := txTime(ctx, tx)
 	if err != nil {

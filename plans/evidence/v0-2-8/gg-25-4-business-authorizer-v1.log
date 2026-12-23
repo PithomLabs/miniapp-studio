@@ -1,0 +1,59 @@
+# GG-25-4 evidence — domain authorization seam
+
+- Worktree: `/home/chaschel/Documents/go/worktrees/studio-v0.2.6-impl`
+  (branch `release/v0.2.6`, post-v0.2.7)
+- Proposal: `plans/v0.2.8/gg-business-authorizer.md`
+- Owner approval: 2026-12-23 (Option 2; seven binding constraints)
+- Target release: **v0.2.8** (v0.2.7 is published and immutable)
+- Toolchain: go1.27.3 linux/amd64
+
+## Implemented
+
+- `sdk.DomainRequest`, `sdk.DomainAuthorizer`, `sdk.ErrDomainDenied` (named to
+  avoid colliding with the pre-existing Effect-boundary `fx.BusinessAuthorizer`).
+- `execa.Config.Domain`; the executor runs the authorizer after K3 and
+  `RequiredStrength`, on its own tenant-armed transaction, before the approval
+  consume and the handler. Query: inside the read-only tx. Command: after the
+  identity and aggregate advisory locks (documented lock order preserved).
+- Refusal (`ErrDomainDenied`) maps to `ErrDenied` (403); any other error maps to
+  `ErrUnavailable` (503). Typed-nil authorizers are normalized to none.
+
+## Executed
+
+| Check | Result |
+|---|---|
+| `go test ./execa/ -run TestDomainAuthorizer -v` on fresh PG18 | PASS (2/2) |
+| runtime DB lane, fresh PG18 | `442/0/5` clean |
+| runtime hermetic pins | `119/315/5` clean |
+| SDK suite + export freeze | PASS (golden diff additive) |
+| runtime export freeze | PASS (golden diff additive) |
+
+The tests prove: the typed input, runtime identity and tenant GUC reach the
+authorizer on the executor's transaction; a refusal denies and the handler does
+not run; an infrastructure failure holds and the handler does not run; a K3
+denial never consults the authorizer; on a Command a refusal precedes the
+approval consume.
+
+## Independent review
+
+Verdict: **APPROVED WITH NON-BLOCKING FINDINGS**.
+
+- **F2 (lock order): FIXED** — the Command seam now runs after the identity and
+  aggregate advisory locks.
+- **F3 (typed-nil): FIXED** — normalized to no authorizer at construction.
+- **F4 (name collision with fx): FIXED** — renamed to `DomainAuthorizer` /
+  `AuthorizeDomain`.
+- **F5 (doc accuracy): PARTIALLY FIXED** — input documented as typed/decoded
+  (host validates resource identifiers); the replacement sentence scoped to
+  handler code vs host-owned composition.
+- **F6 (test gaps): PARTIAL** — infrastructure-failure handler suppression
+  added; strength-denial and Command-side K3 ordering remain code-verified.
+- **F7 (missing evidence): FIXED** by this log.
+- **F1 (receipt/transaction constraint): ESCALATED to the owner.** Canonical
+  `grants.Store.Evaluate` opens its own tenant transaction, so a host using it
+  from the seam uses a second connection (constraint 5), and a deny receipt
+  written inside the command transaction is rolled back when the command is
+  denied (constraint 6); a Query's read-only tx also cannot write a receipt.
+  Resolving this needs a canonical `EvaluateTx(ctx, tx, …)` (a grants-module
+  contract change) plus a durable refusal record. No host integration until
+  the owner decides.

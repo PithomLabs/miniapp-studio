@@ -38,7 +38,7 @@ rule, workflow or approval.
 | Searched | Result |
 |---|---|
 | `kernel/authz.Policy` | Receives only a `Permission`; no operation input. |
-| `runtime/fx.BusinessAuthorizer` | Exists for the **Effect** boundary (`fx.Driver.Business`), not Class A. |
+| `runtime/fx.DomainAuthorizer` | Exists for the **Effect** boundary (`fx.Driver.Business`), not Class A. |
 | `runtime/execa.ApprovalPolicy` | Consumes an approval; it is not a domain-resource check. |
 | Handler-level checks | Run after the framework gate, inside the handler, typically on another connection; cannot be enforced by the framework. |
 
@@ -48,8 +48,8 @@ No existing mechanism serves.
 
 Public surface (additive):
 
-- `sdk.BusinessRequest{Tenant, Principal, Kind, Strength, Operation, Input, DB Queryer}`.
-- `sdk.BusinessAuthorizer` interface and `sdk.ErrBusinessDenied` sentinel.
+- `sdk.DomainRequest{Tenant, Principal, Kind, Strength, Operation, Input, DB Queryer}`.
+- `sdk.DomainAuthorizer` interface and `sdk.ErrDomainDenied` sentinel.
 - `execa.Config.Business` (optional host wiring).
 
 Explicit exclusions: no grants database or ledger, no identity change, no

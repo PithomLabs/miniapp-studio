@@ -6,24 +6,24 @@ package sdk
 //
 // The seam is an EXTENSION of authorization evaluation, not a second
 // permission system: it can only refuse an invocation the framework already
-// authorized. Canonical grants remain the authority; the host binds one
-// implementation at composition time and Miniapp code cannot replace it,
-// skip it, or turn a refusal into an approval.
+// authorized. Canonical grants remain the authority. The host binds one
+// implementation at composition time (like Auth or Approval): handler code
+// cannot reach, replace or skip it, but composition is host-owned.
 
 import (
 	"context"
 	"errors"
 )
 
-// ErrBusinessDenied marks a domain-authorization refusal. A host authorizer
+// ErrDomainDenied marks a domain-authorization refusal. A host authorizer
 // wraps it to deny; any other error is an infrastructure failure (fail closed).
-var ErrBusinessDenied = errors.New("sdk: business authorization denied")
+var ErrDomainDenied = errors.New("sdk: business authorization denied")
 
-// BusinessRequest is the domain-authorization input for one invocation. Every
+// DomainRequest is the domain-authorization input for one invocation. Every
 // identity field is runtime-derived (never request text); Input is the
 // validated typed operation input, and DB is the executor's own transaction
 // handle so the domain check runs on the same connection and snapshot.
-type BusinessRequest struct {
+type DomainRequest struct {
 	Tenant    string
 	Principal string
 	Kind      string
@@ -33,8 +33,8 @@ type BusinessRequest struct {
 	DB        Queryer
 }
 
-// BusinessAuthorizer is implemented by the host (deployment wiring). It runs
+// DomainAuthorizer is implemented by the host (deployment wiring). It runs
 // inside the executor, before the approval consume and the handler.
-type BusinessAuthorizer interface {
-	AuthorizeBusiness(ctx context.Context, req BusinessRequest) error
+type DomainAuthorizer interface {
+	AuthorizeDomain(ctx context.Context, req DomainRequest) error
 }
