@@ -28,9 +28,12 @@ business entity, rule, workflow or approval.
   `v0.2.5`; `go list -deps ./...` does not. Release admission refuses. (The
   surrounding Oz application host imports other Studio packages such as
   `grants`, `pgutil` and `dbenv`; that is outside the admitted Miniapp
-  target.) The root module must be downloaded (`go mod download`) before
-  admission: an unimported module has no `Sum`/`Dir` in `go list -m` output
-  until its zip is in the module cache.
+  target.) Before admission the consumer must record the root module's **zip**
+  checksum: `go mod download github.com/PithomLabs/miniapp-studio@vX` or
+  `go mod download all` (a bare `go mod download` records only the `go.mod`
+  checksum, and `go list -m` then reports no `Sum`/`Dir`). The requirement must
+  also survive `go mod tidy`; a Go `tool` directive is a tidy-stable retention
+  mechanism (Oz uses one). Vendored or offline module graphs may be refused.
 - `AGENTS_FRAMEWORK` §11.5 states the general rule: "Do not require every
   Miniapp to directly import every Studio module."
 - Any Miniapp that follows the handoff boundary has the same shape, so this is

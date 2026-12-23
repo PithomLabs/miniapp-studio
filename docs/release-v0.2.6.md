@@ -21,8 +21,13 @@ capabilities and their independent-review remediation:
   operator-locked version and checksum, `modules.lock` read only from the
   validated module directory, every framework module in the closure matched
   against the merged release identity, and admission-binary self-binding.
-  The consumer must download the pinned family (`go mod download`) before
-  admission: an unimported module has no `Sum`/`Dir` until its zip is cached.
+  The consumer must ensure the root module's **zip** checksum is recorded
+  before admission: `go mod download github.com/PithomLabs/miniapp-studio@vX`
+  or `go mod download all` (a bare `go mod download` records only the
+  `go.mod` checksum, so `go list -m` still reports no `Sum`/`Dir`). The root
+  requirement must also survive `go mod tidy`, which drops an unimported
+  module; a Go `tool` directive is a tidy-stable retention mechanism (Oz uses
+  it). Vendored/offline module graphs may be refused (documented limitation).
 - **GG-25-2 — Class A invocation identity.** SDK `Reader`, `Writer`, `Task`
   and `Item` contexts expose the runtime-verified tenant and principal as
   immutable read-only values (`sdk.InvocationIdentity`,
@@ -31,9 +36,10 @@ capabilities and their independent-review remediation:
   `t1/identity`; the existing constructors are preserved with a
   distinguishable empty identity. Identity is attribution and execution
   context, **not authorization**: `grants`, the tenant transaction context and
-  forced RLS remain independently authoritative. A principal that contradicts
-  the trusted invocation identity now denies exactly like a tenant
-  contradiction.
+  forced RLS remain independently authoritative. On the Class A Query/Command
+  entry points, a principal that contradicts the trusted invocation identity
+  now denies exactly like a tenant contradiction (other runtime entry points
+  still use tenant-only verification and are a carried follow-up).
 - **Review remediation:** duplicate module-graph root entries are rejected;
   runtime count pins are exact; the SDK export golden is regenerated
   deliberately; `VerifyInstallIdentity` has its matrix tests. Both Growth
@@ -93,8 +99,13 @@ and verified (`task release:modules-lock:verify -- --release v0.2.6`).
   process-local; the tenant on a decision is not resource-bound.
 - Effect-grant projection expiry is host-owned (R-24-07); kernel K4 audit
   remains unchained; the receipts chain covers post-migration receipts only.
-- Unmetered sends do not accrue spend; the Role 2a turn token is bearer
-  authentication, not authorization.
+- The `miniapp` pin already matches Studio v0.2.6's requirement; unmetered
+  sends do not accrue spend; turn tokens are bearer authentication, not
+  authorization; `sdk.Run` does not expose identity (owner scope was
+  Reader/Writer/Task/Item).
+- Release-mode admission requires a downloaded root module and a retained
+  root requirement; vendored/offline module graphs may be refused. The module
+  graph is read with the caller's environment (no `-mod=readonly`).
 - RG-1 package-level role admission and deployed-host adoption of the
   governed constructors remain deferred.
 

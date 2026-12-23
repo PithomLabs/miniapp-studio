@@ -31,28 +31,34 @@
       `framework-contract/v0.2.6.json`
 - [x] `docs/release-v0.2.6.md`, README/AGENTS current-release pointers
 - [x] Tracker created
-- [ ] Commit `R`
+- [x] Commit `R` = `16bd59281b67f979dbacb2008ab0f5e8fc59db62`
 
 ## Phase 2 — Gates at `R`
-- [ ] `task framework:check` (root + runtime PG18, kernel, sdk, t1)
-- [ ] `task release:gates:hermetic`
-- [ ] `modules-lock:verify --release v0.2.6` (worktree + archived `R` tree)
-- [ ] Framework manifest check
-- [ ] Migration compatibility: fresh install and v0.2.5 → v0.2.6 (no new schema)
+- [x] `task framework:check` → exit 0 (`framework-check-v6.log`; root PG18 325/0/3, runtime PG18 440/0/5, kernel 212/54/7, sdk 33, runtime 119/313/5, t1 217/22/0)
+- [x] `task release:gates:hermetic` → 15/15 PASS (`release-gates-hermetic-v2.log`)
+- [x] `modules-lock:verify --release v0.2.6` → `lock is current`
+- [x] Framework manifest check → OK
+- [x] Migration compatibility → no migration file changed since v0.2.5; fresh PG18 template at broker v4/framework v6 passes
 
 ## Phase 3 — Final combined independent adversarial review of `R`
-- [ ] GG-25-1 + GG-25-2 together: module-graph admission, identity propagation,
+- [x] GG-25-1 + GG-25-2 together: module-graph admission, identity propagation,
       tenant isolation, authorization boundaries
-- [ ] Findings fixed → new `R'` → gates + review repeated
-- [ ] Final verdict recorded in `E`
+- [x] Verdict **APPROVED WITH NON-BLOCKING FINDINGS** (F1…F11); no release blocker
+- [x] Record-level findings closed in `E`; source-level follow-ups carried (see release report §4)
 
 ## Phase 4 — Release record (`E`) and tags
-- [ ] Gate evidence, final review, manifest regenerated at `R`, release report,
+- [x] Gate evidence, final review, manifest regenerated at `R`, release report,
       publication handoff
-- [ ] Re-verify manifest + module lock at the tag tree
-- [ ] Five annotated local tags at `E` (`v0.2.6`, `kernel/v0.2.6`,
+- [x] Manifest + module lock re-verified against the tag tree
+- [x] Five annotated local tags at `E` (`v0.2.6`, `kernel/v0.2.6`,
       `runtime/v0.2.6`, `sdk/v0.2.6`, `t1/v0.2.6`); no push
 
 ## Activity log
 - 2026-12-23: v0.2.6 release preparation opened from `517bd26`; GG-25-1 and
   GG-25-2 implemented and independently reviewed.
+- 2026-12-23: `R` = `16bd592` (release content). Full framework gate exit 0,
+  hermetic umbrella 15/15, module lock and manifest current.
+- 2026-12-23: final combined independent review = APPROVED WITH NON-BLOCKING
+  FINDINGS; record items closed in `E`.
+- 2026-12-23: `E` committed with evidence, final review, manifest at `R`, and
+  the release report; five local v0.2.6 tags created. No push.
