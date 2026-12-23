@@ -1,7 +1,7 @@
 # Miniapp Studio v0.2.7 — release report
 
 - **Release:** v0.2.7 (framework contract `v0.2.7`)
-- **Verified source commit `R`:** `b23e683dc06e1d8e15fe180f2945ccfc6835720e`
+- **Verified source commit `R`:** `526dee007f2ddea92e129525680500e58064c3a9`
 - **Release-record commit `E`:** the commit carrying this report and the
   regenerated manifest. `E` differs from `R` only in documentation, evidence
   and the manifest's `source_commit`/self-digest.
@@ -23,17 +23,19 @@ the manifest self-digest differ.
 
 | Gate | Result | Evidence |
 |---|---|---|
-| `task framework:check` | **PASS (exit 0)** | `plans/evidence/v0-2-7/final/framework-check-v2.log` |
-| `task release:gates:hermetic` | **PASS (15/15)** | `plans/evidence/v0-2-7/final/release-gates-hermetic-v2.log`; transcripts `plans/evidence/v0-2-7/hermetic-v2/` |
+| `task framework:check` | **PASS (exit 0)** | `plans/evidence/v0-2-7/final/framework-check-v5.log` |
+| `task release:gates:hermetic` | **PASS (15/15)** | `plans/evidence/v0-2-7/final/release-gates-hermetic-v4.log`; transcripts `plans/evidence/v0-2-7/hermetic-v4/` |
 | `modules-lock:verify --release v0.2.7` | PASS (`lock is current`) | `plans/evidence/v0-2-7/final/modules-lock-verify-v1.log`; also verified against an archived `R` tree |
 | Framework manifest check | PASS (`release-contract v0.2.7 matches canonical sources`) | `plans/evidence/v0-2-7/final/framework-manifest-check-v1.log` |
-| Root PG18 lane | PASS (`325 pass / 0 fail / 3 skip`, 7 packages) | `plans/evidence/v0-2-7/root-db/localgate-20261223T041615Z-p2197370/proof.json` |
+| Root PG18 lane | PASS (`325 pass / 0 fail / 3 skip`, 7 packages) | `plans/evidence/v0-2-7/root-db/localgate-20261223T051720Z-p2479029/proof.json` |
 | Runtime PG18 lane | PASS (`440/0/5`, exact pins) | inside `framework-check-v2.log` |
 | Kernel / SDK / T1 / runtime hermetic | PASS (`212/54/7`, `33/0/0`, `217/22/0`, `119/313/5`) | inside `framework-check-v2.log` |
 
-History: the first full-gate run at `b5a4544` passed but was superseded when
-the stale `modules.lock` was found and regenerated (`b23e683`). Both logs are
-retained (`framework-check-v1.log` is the superseded run).
+History: successive full-gate runs were superseded as defects were closed:
+`b5a4544` (stale module lock), `b23e683` (lock regenerated), `d42eae1` (F6
+amendment), `22b1a0f` (F6 verification findings), and finally `526dee0`, which
+also records the owner-approved v3 amendment in the frozen-diff allowlist. All
+logs are retained; only the runs at `R` are the release record.
 
 ## 3. GG-25-3 delivery and review
 
@@ -52,9 +54,12 @@ retained (`framework-check-v1.log` is the superseded run).
   reconciles principal as well as tenant; tests for absent assurance,
   satisfied-strength-without-grant and handler-not-run; terminology corrected;
   legacy agent-channel assurance documented.
-- **Escalated (F6):** the frozen API v3 `Spec` document is not amended and
-  admission does not record `RequiredStrength` in the derived contract. That is
-  a broader contract change and was not made without owner direction.
+- **F6 (owner-approved amendment):** the frozen API v3 §3.1 document now
+  records `RequiredStrength`, and admission records it as `required_strength`
+  (`omitempty`) in the canonical contract, refusing it on async kinds and
+  unattestable computed values. The independent chain review
+  (`plans/v0.2.7/gg-25-3-f6-review.md`) verified contract → registration →
+  executor.
 
 ## 4. Module family
 

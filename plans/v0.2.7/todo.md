@@ -26,19 +26,21 @@
       `dev:check`, `policy:check`
 - [x] Independent adversarial review of GG-25-3 → APPROVED WITH
       NON-BLOCKING FINDINGS (`plans/v0.2.7/gg-25-3-review.md`); F1/F3/F4/F5/
-      F7/F8 remediated, F2 records corrected, F6 escalated (frozen Spec)
+      F7/F8 remediated, F2 records corrected, F6 amended (owner-approved: required_strength in the canonical contract + frozen §3.1) and independently verified
 
 ## Phase 1 — Release content (`R`)
 - [ ] Identity bump: `modules.lock` v0.2.7, `frameworkgen` defaults,
       `framework-contract/v0.2.7.json`
 - [ ] `docs/release-v0.2.7.md`, README/AGENTS pointers
-- [x] Commit `R` = `b23e683` (a first `b5a4544` was superseded when the stale module lock was regenerated)
+- [x] Commit `R` = `526dee0` (successive runs were superseded as the stale lock, the F6 amendment, its verification findings and the frozen-diff approval were closed)
 
 ## Phase 2 — Gates at `R`
-- [x] `task framework:check` → exit 0 (`framework-check-v2.log`)
-- [x] `task release:gates:hermetic` → 15/15 PASS (`release-gates-hermetic-v2.log`)
+- [x] `task framework:check` → exit 0 (`framework-check-v5.log`)
+- [x] `task release:gates:hermetic` → 15/15 PASS (`release-gates-hermetic-v4.log`)
 - [x] Module lock + manifest (worktree and archived `R` tree)
 - [x] Migration compatibility (no migration change since v0.2.6)
+- [x] Frozen-diff owner-approved v3 amendment recorded in
+      `scripts/release/frozen-allow.txt`
 
 ## Phase 3 — Release record (`E`)
 - [x] Gate evidence, final review, manifest regenerated at `R`, release report,

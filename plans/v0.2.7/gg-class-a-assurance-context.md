@@ -111,7 +111,7 @@ construction to `runtime/execa`. `kernel` is unchanged.
 | Export goldens | `sdk/testdata/exports.txt`, `runtime/testdata/exports.txt` regenerated deliberately |
 | Docs | this proposal; v0.2.7 release notes |
 | Conformance registration | not a Capability; no `policy/conformance.json` row |
-| Evidence | `plans/evidence/v0-2-6/gg-25-3-assurance-v1.log` |
+| Evidence | `plans/evidence/v0-2-7/gg-25-3-assurance-v1.log` |
 
 ## §A Approval path
 

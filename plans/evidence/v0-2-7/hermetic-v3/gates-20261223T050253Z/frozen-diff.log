@@ -1,0 +1,3 @@
+frozen-diff: base=754ed6a1d6ed090df0c92584f6d46ba569c18dd1 head=22b1a0f55e1171b49fe7421f6cce297e4c7dd4a3
+frozen-diff: paths=kernel t1 plans/api/interface_consolidated_v3.md
+FAIL frozen-diff: plans/api/interface_consolidated_v3.md changed without an Owner decision (ADR-0010)

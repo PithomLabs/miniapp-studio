@@ -2,7 +2,7 @@
 
 - Worktree: `/home/chaschel/Documents/go/worktrees/studio-v0.2.6-impl`
   (branch `release/v0.2.6`; commits after the published v0.2.6 tag)
-- Proposal: `plans/v0.2.6/gg-class-a-assurance-context.md`
+- Proposal: `plans/v0.2.7/gg-class-a-assurance-context.md`
 - Owner approval: 2026-12-23 ("go" after the F9 escalation; no Oz-specific
   parallel identity mechanism)
 - **Target release: v0.2.7** — v0.2.6 is published and immutable, so this
