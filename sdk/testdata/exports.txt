@@ -613,6 +613,10 @@ type Registration struct {
 	Keyed      bool
 	Unkeyed    bool
 	Uses       []CapabilityRef
+	// RequiredStrength is the declared exact authentication
+	// strength (empty = none). The executor enforces it before the
+	// handler; a hand-built Spec can never widen it.
+	RequiredStrength string
 	// Signals lists WithSignals subscriptions (Flow-only —
 	// the delivery-membership allowlist the host enforces).
 	Signals []string
@@ -809,6 +813,11 @@ type Spec[I any] struct {
 	Uses []CapabilityRef
 	// Version routes async compatibility (positive for async).
 	Version int
+	// RequiredStrength, when non-empty, is the exact authentication
+	// strength the invocation must present (e.g. "oidc"). It is an
+	// exact token: the framework infers no ordering between values.
+	// It supplements canonical grants; it never replaces them.
+	RequiredStrength string
 }
     Spec declares one operation (frozen §3.1). I is the input type.
 

@@ -213,7 +213,7 @@ func invocationIdentity(ctx context.Context, tenant, principal string) sdk.Invoc
 // trusted binding, never the payload.
 func InvokeQuery[I, O any](ctx context.Context, e *Executor, op QueryOp[I, O], tenant, principal string, in I) (O, error) {
 	var zero O
-	reg, err := e.checkOp(op.Ref, op.Spec.Permission, sdk.OpQuery)
+	reg, err := e.checkOp(op.Ref, op.Spec.Permission, op.Spec.RequiredStrength, sdk.OpQuery)
 	if err != nil {
 		return zero, err
 	}
@@ -233,6 +233,9 @@ func InvokeQuery[I, O any](ctx context.Context, e *Executor, op QueryOp[I, O], t
 	}
 	if err := authz.Check(ctx, e.auth, permission(principal, op.Ref.Name(), op.Spec.Permission)); err != nil {
 		return zero, mapAuthz(err)
+	}
+	if err := requireStrength(ctx, reg.RequiredStrength); err != nil {
+		return zero, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, e.pol.ClassATxDefault)
 	defer cancel()
@@ -264,7 +267,7 @@ func InvokeQuery[I, O any](ctx context.Context, e *Executor, op QueryOp[I, O], t
 // same-key convergence + conflict rejection (v3 §2.1/§4.4).
 func InvokeCommand[I, O any](ctx context.Context, e *Executor, op CommandOp[I, O], tenant, principal string, in I) (O, error) {
 	var zero O
-	reg, err := e.checkOp(op.Ref, op.Spec.Permission, sdk.OpCommand)
+	reg, err := e.checkOp(op.Ref, op.Spec.Permission, op.Spec.RequiredStrength, sdk.OpCommand)
 	if err != nil {
 		return zero, err
 	}
@@ -292,6 +295,9 @@ func InvokeCommand[I, O any](ctx context.Context, e *Executor, op CommandOp[I, O
 	}
 	if err := authz.Check(ctx, e.auth, permission(principal, op.Ref.Name(), op.Spec.Permission)); err != nil {
 		return zero, mapAuthz(err)
+	}
+	if err := requireStrength(ctx, reg.RequiredStrength); err != nil {
+		return zero, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, e.pol.ClassATxDefault)
 	defer cancel()
@@ -458,7 +464,7 @@ WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`, tenant, op, key).
 // (a hand-built spec never widens authority).
 func (e *Executor) checkOp(ref interface {
 	Name() string
-}, perm string, kind sdk.OpKind,
+}, perm, requiredStrength string, kind sdk.OpKind,
 ) (sdk.Registration, error) {
 	if ref == nil {
 		return sdk.Registration{}, fmt.Errorf("%w: nil operation ref", ErrInternal)
@@ -473,7 +479,31 @@ func (e *Executor) checkOp(ref interface {
 	if reg.Permission != perm {
 		return sdk.Registration{}, fmt.Errorf("%w: permission mismatch for %q", ErrInternal, ref.Name())
 	}
+	// A hand-built Spec can never widen or drop the registered strength
+	// requirement: the registry is the authority.
+	if reg.RequiredStrength != requiredStrength {
+		return sdk.Registration{}, fmt.Errorf("%w: strength requirement mismatch for %q (registry %q, op %q)",
+			ErrInternal, ref.Name(), reg.RequiredStrength, requiredStrength)
+	}
 	return reg, nil
+}
+
+// requireStrength enforces the declared exact authentication strength on the
+// trusted invocation context. Empty means no additional requirement. Missing
+// or unequal strength denies through the authorization-refusal path; it never
+// invents an ordering between Miniapp-defined strength tokens.
+func requireStrength(ctx context.Context, want string) error {
+	if want == "" {
+		return nil
+	}
+	got := ""
+	if a, ok := tenantctx.AssuranceFrom(ctx); ok {
+		got = a.Strength
+	}
+	if got != want {
+		return fmt.Errorf("%w: authentication strength %q required (got %q)", ErrDenied, want, got)
+	}
+	return nil
 }
 
 // permission maps (principal, op, spec.Permission) onto K3.

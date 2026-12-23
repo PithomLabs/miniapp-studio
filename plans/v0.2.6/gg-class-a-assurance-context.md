@@ -54,6 +54,12 @@ Public surface (additive):
   `HandleCommandWithIdentity`. The existing `IdentityResolver`, `HandleQuery`
   and `HandleCommand` remain, adapted through `LegacyResolver` (unknown
   assurance).
+- `sdk.Spec.RequiredStrength` (exact token; empty = none), copied unchanged
+  into `sdk.Registration`. The executor enforces it before the handler: a
+  non-empty requirement with missing or unequal invocation strength is denied
+  through the existing authorization-refusal path. A hand-built Spec that
+  weakens the registered requirement is an internal wiring error, never a
+  bypass.
 
 Explicit exclusions: no setter, no second identity store, no authorization
 decision, no kernel change, no change to `t1/identity`, no widening of the
@@ -70,9 +76,13 @@ own trust context; their constructors are unchanged).
 - **Proof:** assurance reaches the handler through the real executor and
   ingress; the legacy resolver yields empty assurance (never invented); the
   body cannot supply it; the internal context key is unimportable by Miniapp
-  code; a contradicting ambient principal still denies (GG-25-2).
+  code; a contradicting ambient principal still denies (GG-25-2). A Query and
+  a Command registered with `RequiredStrength: "oidc"` execute with OIDC
+  assurance and are refused with `session` or unknown assurance; the grant
+  check still runs independently.
 - **Negative/fail-closed:** assurance is optional and distinguishable; a
-  handler that requires strength must refuse when it is empty.
+  non-empty `RequiredStrength` refuses when it is empty or unequal. No
+  ordering is inferred between strength tokens.
 
 ## Criterion 6 — Correct placement
 
@@ -96,6 +106,7 @@ construction to `runtime/execa`. `kernel` is unchanged.
 | Internal assurance carrier | `runtime/internal/tenantctx` — DONE |
 | Ingress v2 resolver + handlers | `runtime/ingress/ingress.go` — DONE |
 | Runtime projection into SDK contexts | `runtime/execa/execa.go` — DONE |
+| Strength requirement in the contract and executor | `sdk/sdk.go` (`Spec`/`Registration`), `runtime/execa/execa.go` (`checkOp`, `requireStrength`) — DONE |
 | Tests | `sdk/identity_ctx_test.go`, `runtime/internal/tenantctx/tenantctx_test.go`, `runtime/ingress/ingress_test.go`, `runtime/execa/identity_test.go` |
 | Export goldens | `sdk/testdata/exports.txt`, `runtime/testdata/exports.txt` regenerated deliberately |
 | Docs | this proposal; v0.2.6 release notes |

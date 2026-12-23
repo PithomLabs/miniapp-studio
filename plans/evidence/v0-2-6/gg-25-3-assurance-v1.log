@@ -47,3 +47,20 @@ callback.
 - Oz's `Caller.Kind`/`Caller.Strength` are now expressible through the runtime
   contract, but Oz stays on published v0.2.6 until v0.2.7 is released.
 - R25-01/R25-02 remain open Studio safeguards.
+
+## Strength requirement (`RequiredStrength`) — owner-approved addition
+
+- `sdk.Spec.RequiredStrength` is an exact token (empty = none), validated at
+  registration (no whitespace/NUL, bounded) and copied unchanged into
+  `sdk.Registration`.
+- `execa` re-verifies the op's declared requirement against the registry in
+  `checkOp` (a weakened hand-built Spec is an internal wiring error), and
+  `requireStrength` denies before the handler through the `ErrDenied` path
+  when the invocation strength is missing or unequal. No ordering is inferred.
+- Proven: a Query and a Command registered with `RequiredStrength: "oidc"`
+  execute with OIDC assurance; `session` and unknown assurance are denied; the
+  grant check still runs independently (a valid strength without a grant is
+  still denied).
+- Gates at this state: sdk suite + export freeze PASS; runtime hermetic
+  `119/313/5` clean; runtime PG18 `440/0/5` clean on a fresh disposable
+  database; `task dev:check` exit 0; `task policy:check` pass.

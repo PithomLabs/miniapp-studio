@@ -38,13 +38,14 @@ func TestQueryHandlerSeesTrustedIdentity(t *testing.T) {
 		seen = ctx.Identity()
 		return testOut{Key: in.ID}, nil
 	}
-	q := sdk.Query[testIn, testOut](app, "t.who", sdk.Spec[testIn]{Permission: "t.read"},
-		sdk.Unkeyed(), handler)
+	q := sdk.Query[testIn, testOut](app, "t.who",
+		sdk.Spec[testIn]{Permission: "t.read", RequiredStrength: "oidc"}, sdk.Unkeyed(), handler)
 	e, err := New(Config{Pool: pool, Pol: policy.Default(), Auth: allowAll(t, "t.who"), App: app})
 	if err != nil {
 		t.Fatal(err)
 	}
-	op := QueryOp[testIn, testOut]{Ref: q, Spec: sdk.Spec[testIn]{Permission: "t.read"}, Handler: handler}
+	op := QueryOp[testIn, testOut]{Ref: q,
+		Spec: sdk.Spec[testIn]{Permission: "t.read", RequiredStrength: "oidc"}, Handler: handler}
 	ctx := tenantctx.InstallAssurance(context.Background(), "workload", "oidc")
 	if _, err := InvokeQuery(ctx, e, op, "ten1", "u1", testIn{ID: "a"}); err != nil {
 		t.Fatal(err)
@@ -54,6 +55,17 @@ func TestQueryHandlerSeesTrustedIdentity(t *testing.T) {
 	}
 	if seen.Kind != "workload" || seen.Strength != "oidc" {
 		t.Fatalf("handler assurance = %q/%q, want ingress-installed workload/oidc", seen.Kind, seen.Strength)
+	}
+	// Insufficient strength denies through the authorization path.
+	if _, err := InvokeQuery(tenantctx.InstallAssurance(context.Background(), "human", "session"),
+		e, op, "ten1", "u1", testIn{ID: "b"}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("insufficient strength err = %v, want ErrDenied", err)
+	}
+	// A hand-built Spec cannot drop the registered requirement.
+	weaker := op
+	weaker.Spec.RequiredStrength = ""
+	if _, err := InvokeQuery(ctx, e, weaker, "ten1", "u1", testIn{ID: "c"}); !errors.Is(err, ErrInternal) {
+		t.Fatalf("weakened spec err = %v, want ErrInternal", err)
 	}
 }
 
@@ -215,22 +227,35 @@ func TestQueryPrincipalMismatchDenied(t *testing.T) {
 
 func TestCommandHandlerSeesTrustedIdentity(t *testing.T) {
 	pool := testPool(t)
-	app, _, c := testApp(t)
-	e, err := New(Config{Pool: pool, Pol: policy.Default(), Auth: allowAll(t, "t.put"), App: app})
+	app := sdk.New("command-identity-test")
+	var seen sdk.InvocationIdentity
+	handler := func(ctx sdk.Writer, in testIn) (testOut, error) {
+		seen = ctx.Identity()
+		return testOut{Key: in.ID}, nil
+	}
+	ref := sdk.Command[testIn, testOut](app, "t.gov",
+		sdk.Spec[testIn]{Permission: "t.write", RequiredStrength: "oidc",
+			LogicalKey: func(in testIn) string { return "k:" + in.ID }}, handler)
+	e, err := New(Config{Pool: pool, Pol: policy.Default(), Auth: allowAll(t, "t.gov"), App: app})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var seen sdk.InvocationIdentity
-	op := CommandOp[testIn, testOut]{Ref: c,
-		Spec: sdk.Spec[testIn]{Permission: "t.write", LogicalKey: func(in testIn) string { return "k:" + in.ID }},
-		Handler: func(ctx sdk.Writer, in testIn) (testOut, error) {
-			seen = ctx.Identity()
-			return testOut{Key: in.ID}, nil
-		}}
-	if _, err := InvokeCommand(context.Background(), e, op, "ten1", "u1", testIn{ID: "cmd-id"}); err != nil {
+	op := CommandOp[testIn, testOut]{Ref: ref,
+		Spec: sdk.Spec[testIn]{Permission: "t.write", RequiredStrength: "oidc",
+			LogicalKey: func(in testIn) string { return "k:" + in.ID }}, Handler: handler}
+	if _, err := InvokeCommand(tenantctx.InstallAssurance(context.Background(), "human", "oidc"),
+		e, op, "ten1", "u1", testIn{ID: "cmd-id"}); err != nil {
 		t.Fatal(err)
 	}
 	if seen.Tenant != "ten1" || seen.Principal != "u1" || !seen.Present() {
 		t.Fatalf("command identity = %+v, want ten1/u1", seen)
+	}
+	if seen.Kind != "human" || seen.Strength != "oidc" {
+		t.Fatalf("command assurance = %q/%q", seen.Kind, seen.Strength)
+	}
+	// The same engine refuses an operation whose strength is insufficient.
+	if _, err := InvokeCommand(tenantctx.InstallAssurance(context.Background(), "human", "session"),
+		e, op, "ten1", "u1", testIn{ID: "cmd-id-2"}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("command insufficient strength err = %v, want ErrDenied", err)
 	}
 }

@@ -11,7 +11,7 @@ type In struct{ ID string }
 
 func TestRegisterRecords(t *testing.T) {
 	app := New("demo")
-	Query[In, string](app, "q.get", Spec[In]{Permission: "q.read"}, Unkeyed(),
+	Query[In, string](app, "q.get", Spec[In]{Permission: "q.read", RequiredStrength: "oidc"}, Unkeyed(),
 		func(ctx Reader, q In) (string, error) { return q.ID, nil })
 	Command[In, string](app, "c.run", Spec[In]{Permission: "c.run",
 		LogicalKey: func(in In) string { return in.ID }},
@@ -22,6 +22,9 @@ func TestRegisterRecords(t *testing.T) {
 	}
 	if !ops[0].Unkeyed || !ops[1].Keyed {
 		t.Fatalf("ops = %+v", ops)
+	}
+	if ops[0].RequiredStrength != "oidc" || ops[1].RequiredStrength != "" {
+		t.Fatalf("required strength not carried exactly: %+v", ops)
 	}
 }
 
@@ -38,6 +41,10 @@ func TestRegisterFailFast(t *testing.T) {
 		"bare query": func(a *App) {
 			Query[In, string](a, "q", Spec[In]{Permission: "q"},
 				func(ctx Reader, q In) (string, error) { return "", nil })
+		},
+		"malformed strength": func(a *App) {
+			Query[In, string](a, "q", Spec[In]{Permission: "q", RequiredStrength: "oidc session"},
+				Unkeyed(), func(ctx Reader, q In) (string, error) { return "", nil })
 		},
 		"missing key": func(a *App) {
 			Command[In, string](a, "c", Spec[In]{Permission: "c"},

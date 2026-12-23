@@ -72,6 +72,11 @@ type Spec[I any] struct {
 	Uses []CapabilityRef
 	// Version routes async compatibility (positive for async).
 	Version int
+	// RequiredStrength, when non-empty, is the exact authentication
+	// strength the invocation must present (e.g. "oidc"). It is an
+	// exact token: the framework infers no ordering between values.
+	// It supplements canonical grants; it never replaces them.
+	RequiredStrength string
 }
 
 // Reader serves Query handlers (read-only).
@@ -153,6 +158,10 @@ type Registration struct {
 	Keyed      bool
 	Unkeyed    bool
 	Uses       []CapabilityRef
+	// RequiredStrength is the declared exact authentication
+	// strength (empty = none). The executor enforces it before the
+	// handler; a hand-built Spec can never widen it.
+	RequiredStrength string
 	// Signals lists WithSignals subscriptions (Flow-only —
 	// the delivery-membership allowlist the host enforces).
 	Signals []string
@@ -200,6 +209,17 @@ func checkPermission(perm string) {
 	}
 	if len(perm) > 256 || strings.ContainsAny(perm, " \t\n\r") {
 		panic(fmt.Sprintf("sdk: malformed Permission %q", perm))
+	}
+}
+
+// checkStrength validates a declared strength token: empty means no
+// requirement; otherwise it is an opaque, whitespace-free token.
+func checkStrength(s string) {
+	if s == "" {
+		return
+	}
+	if len(s) > 256 || strings.ContainsAny(s, " \t\n\r") || strings.ContainsRune(s, 0) {
+		panic(fmt.Sprintf("sdk: malformed RequiredStrength %q", s))
 	}
 }
 
@@ -252,6 +272,7 @@ func register[I any](app *App, kind OpKind, name string, spec Spec[I], rest []an
 		panic("sdk: operation name required")
 	}
 	checkPermission(spec.Permission)
+	checkStrength(spec.RequiredStrength)
 	unkeyed := false
 	var signals []string
 	for _, o := range rest {
@@ -304,7 +325,8 @@ func register[I any](app *App, kind OpKind, name string, spec Spec[I], rest []an
 		Kind: kind, Name: name, Permission: spec.Permission,
 		Version: spec.Version, Keyed: spec.LogicalKey != nil,
 		Unkeyed: unkeyed, Uses: append([]CapabilityRef{}, spec.Uses...),
-		Signals: signals,
+		RequiredStrength: spec.RequiredStrength,
+		Signals:          signals,
 	})
 	return name
 }
