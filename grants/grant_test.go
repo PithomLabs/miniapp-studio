@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PithomLabs/miniapp-studio/dbenv"
@@ -391,9 +392,10 @@ func TestGrantExpiryDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	var action, outcome, object string
-	if err := p.app.QueryRow(ctx, `SELECT action, outcome, object FROM studio.receipts_chain
-WHERE tenant_id = $1 ORDER BY seq DESC LIMIT 1`, tn).Scan(&action, &outcome, &object); err != nil ||
-		action != "grant.refused" || outcome != "deny" || object != "op:test" {
+	if err := pgutil.InTenantTx(ctx, p.app, tn, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT action, outcome, object FROM studio.receipts_chain
+WHERE tenant_id = $1 ORDER BY seq DESC LIMIT 1`, tn).Scan(&action, &outcome, &object)
+	}); err != nil || action != "grant.refused" || outcome != "deny" || object != "op:test" {
 		t.Fatalf("refusal receipt = %q/%q/%q, %v", action, outcome, object, err)
 	}
 	if rep, err := receipts.VerifyChain(ctx, p.app, tn); err != nil || !rep.OK() {
