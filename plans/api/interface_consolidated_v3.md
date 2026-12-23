@@ -284,6 +284,8 @@ The `app` registration does not own schema migration bootstrap. Migrations and s
 
 ### 3.1 The shared `Spec`
 
+_Amended v0.2.7 (GG-25-3): `RequiredStrength` added; additive and backward compatible (empty is omitted from the generated contract)._
+
 ```go
 type Spec[I any] struct {
     Permission string
@@ -291,6 +293,7 @@ type Spec[I any] struct {
     KeyedBy    func(I) Aggregate
     Uses       []CapabilityRef
     Version    int
+    RequiredStrength string
 }
 ```
 
@@ -301,6 +304,7 @@ type Spec[I any] struct {
 | `KeyedBy` | Optional aggregate serialization key | Optional |
 | `Uses` | External read/effect capabilities permitted to the operation | Empty for Class A; explicit allowlist for each async operation that performs provider reads or effects |
 | `Version` | Async input/step/source compatibility revision | Positive for `Job`, `Batch`, `Flow`; absent/ignored for Class A |
+| `RequiredStrength` | Exact authentication-strength token the invocation must present (empty = no additional requirement; no ordering is inferred between tokens). It supplements canonical grants and can only deny; grants remain the authorization authority | Optional, Class A (`Query`/`Command`) only |
 
 The engine computes canonical logical identity from the trusted tenant, stable operation ID, and developer-supplied key. The application never supplies tenant, execution, generation, effect, or delivery IDs.
 

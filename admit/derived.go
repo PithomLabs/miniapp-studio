@@ -29,6 +29,7 @@ import (
 	"go/format"
 	"go/token"
 	"sort"
+	"strings"
 )
 
 // DerivedSite is one verb call site (site name + verb +
@@ -42,12 +43,16 @@ type DerivedSite struct {
 
 // DerivedOp is one operation's derived contract.
 type DerivedOp struct {
-	Name          string   `json:"name"`
-	Class         string   `json:"class"`
-	Permission    string   `json:"permission"`
-	HasLogicalKey bool     `json:"logical_key"`
-	KeyPrint      string   `json:"key_fingerprint,omitempty"`
-	Uses          []string `json:"uses"`
+	Name       string `json:"name"`
+	Class      string `json:"class"`
+	Permission string `json:"permission"`
+	// RequiredStrength is the declared exact authentication strength
+	// (Class A only). Empty is omitted so existing contract fingerprints
+	// and manifests are unchanged.
+	RequiredStrength string   `json:"required_strength,omitempty"`
+	HasLogicalKey    bool     `json:"logical_key"`
+	KeyPrint         string   `json:"key_fingerprint,omitempty"`
+	Uses             []string `json:"uses"`
 	// UsesIDs are the capability IDs resolved from same-file CapabilityRef
 	// variables. Mapping input only (json:"-"): never part of the attested
 	// fingerprint, so existing declarations stay valid.
@@ -220,9 +225,22 @@ func DeriveContract(srcDir string, files []string) (DerivedContract, []Finding, 
 	for _, p := range parsed {
 		for i := range p.regs {
 			r := &p.regs[i]
+			if r.RequiredStrength != "" {
+				if r.Kind.V3Class() != "A" {
+					findings = append(findings, Finding{File: r.File, Rule: "v3/required-strength",
+						Message: "RequiredStrength is Class A only (async contexts carry no assurance)",
+						Fix:     "remove RequiredStrength from Job/Batch/Flow declarations"})
+				}
+				if len(r.RequiredStrength) > 256 || strings.ContainsAny(r.RequiredStrength, " \t\n\r") {
+					findings = append(findings, Finding{File: r.File, Rule: "v3/required-strength",
+						Message: "malformed RequiredStrength token",
+						Fix:     "use an opaque whitespace-free token such as oidc"})
+				}
+			}
 			op := DerivedOp{
 				Name: r.OpName, Class: r.Kind.V3Class(), Permission: r.Permission,
-				HasLogicalKey: r.HasLogicalKey, KeyPrint: keyFingerprint(r.LogicalKeyBody),
+				RequiredStrength: r.RequiredStrength,
+				HasLogicalKey:    r.HasLogicalKey, KeyPrint: keyFingerprint(r.LogicalKeyBody),
 				Uses: append([]string{}, r.Uses...), UsesIDs: append([]string{}, r.UsesIDs...),
 				Version: r.Version, Sites: []DerivedSite{},
 				SourcePrint: sourceFingerprint(r.BatchSourceExpr),
@@ -438,12 +456,26 @@ func equalSites(a, b []DerivedSite) bool {
 // already-parsed registrations (shared-parse entry).
 func compareDerivedParsed(m Manifest, parsed []v3ParsedFile) []Finding {
 	var derived DerivedContract
+	var findings []Finding
 	for _, p := range parsed {
 		for i := range p.regs {
 			r := &p.regs[i]
+			if r.RequiredStrength != "" {
+				if r.Kind.V3Class() != "A" {
+					findings = append(findings, Finding{File: r.File, Rule: "v3/required-strength",
+						Message: "RequiredStrength is Class A only (async contexts carry no assurance)",
+						Fix:     "remove RequiredStrength from Job/Batch/Flow declarations"})
+				}
+				if len(r.RequiredStrength) > 256 || strings.ContainsAny(r.RequiredStrength, " \t\n\r") {
+					findings = append(findings, Finding{File: r.File, Rule: "v3/required-strength",
+						Message: "malformed RequiredStrength token",
+						Fix:     "use an opaque whitespace-free token such as oidc"})
+				}
+			}
 			op := DerivedOp{
 				Name: r.OpName, Class: r.Kind.V3Class(), Permission: r.Permission,
-				HasLogicalKey: r.HasLogicalKey, KeyPrint: keyFingerprint(r.LogicalKeyBody),
+				RequiredStrength: r.RequiredStrength,
+				HasLogicalKey:    r.HasLogicalKey, KeyPrint: keyFingerprint(r.LogicalKeyBody),
 				Uses: append([]string{}, r.Uses...), UsesIDs: append([]string{}, r.UsesIDs...),
 				Version: r.Version, Sites: []DerivedSite{},
 				SourcePrint: sourceFingerprint(r.BatchSourceExpr),
@@ -474,10 +506,10 @@ func compareDerivedParsed(m Manifest, parsed []v3ParsedFile) []Finding {
 	// through the other rails until V2P2-06 templates make v3
 	// universal).
 	if len(derived.Operations) == 0 && len(derived.Signals) == 0 {
-		return capFindings
+		return append(findings, capFindings...)
 	}
 	derived.Serialization = SerializationVersion
-	return append(capFindings, CompareContract(m.Contract, derived)...)
+	return append(append(findings, capFindings...), CompareContract(m.Contract, derived)...)
 }
 
 // DeriveContractFiles derives over all workspace Go files (the

@@ -64,3 +64,20 @@ callback.
 - Gates at this state: sdk suite + export freeze PASS; runtime hermetic
   `119/313/5` clean; runtime PG18 `440/0/5` clean on a fresh disposable
   database; `task dev:check` exit 0; `task policy:check` pass.
+
+## F6 amendment (owner-approved, narrowly scoped)
+
+- `V3Registration.RequiredStrength` is parsed from the `Spec` composite literal.
+- `DerivedOp.RequiredStrength` is recorded as `required_strength` with
+  `omitempty`: an operation without a declared strength produces byte-identical
+  contract JSON and fingerprint (backward compatible; Oz's manifest fingerprint
+  is unchanged).
+- Admission validates the token (opaque, bounded, whitespace/NUL-free) and
+  refuses it on Job/Batch/Flow (Class A only), mirroring the SDK.
+- The frozen API v3 §3.1 document is amended with the field, semantics and a
+  versioned amendment note.
+- Tests: `TestRequiredStrengthInDerivedContract` (recorded, fingerprint
+  changes only when declared, omitted when empty),
+  `TestRequiredStrengthRejectedOnAsyncAndMalformed`.
+- Gates: full `admit` suite, `task dev:check`, `task policy:check` and the
+  hermetic gate (69 classified skips) pass.
