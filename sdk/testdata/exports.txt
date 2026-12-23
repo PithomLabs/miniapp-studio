@@ -407,16 +407,20 @@ type IdempotencyRetention struct {
 type InvocationIdentity struct {
 	Tenant    string
 	Principal string
+	Kind      string
+	Strength  string
 }
-    InvocationIdentity is the trusted (tenant, principal) pair of one
-    invocation. The runtime supplies it from its already-verified identity;
-    Miniapp code can read it but never set or override it. It is execution
-    context and attribution, NOT authorization: grants and the tenant
-    transaction context (RLS) remain independently authoritative.
+    InvocationIdentity is the trusted identity of one invocation. The runtime
+    supplies it from its already-verified identity; Miniapp code can read it but
+    never set or override it. Kind and Strength are assurance attributes (e.g.
+    "workload"/"oidc"); empty means unknown. It is execution context and
+    attribution, NOT authorization: grants and the tenant transaction context
+    (RLS) remain independently authoritative.
 
 func (i InvocationIdentity) Present() bool
-    Present reports whether both parts were supplied. Absence is distinguishable
-    so identity-dependent handlers can fail closed.
+    Present reports whether the identity itself (tenant and principal) was
+    supplied. Absence is distinguishable so identity-dependent handlers can fail
+    closed. Assurance attributes are separate and may be empty.
 
 type Item interface {
 	// Identity is the trusted runtime-supplied invocation identity.

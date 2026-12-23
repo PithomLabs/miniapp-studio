@@ -19,6 +19,7 @@ package sdk
 
 import (
 	"context"
+	"strings"
 	"time"
 )
 
@@ -56,26 +57,39 @@ type TransactionDB interface {
 	Exec(ctx context.Context, sql string, args ...any) (int64, error)
 }
 
-// InvocationIdentity is the trusted (tenant, principal) pair of one
-// invocation. The runtime supplies it from its already-verified identity;
-// Miniapp code can read it but never set or override it. It is execution
-// context and attribution, NOT authorization: grants and the tenant
-// transaction context (RLS) remain independently authoritative.
+// InvocationIdentity is the trusted identity of one invocation. The runtime
+// supplies it from its already-verified identity; Miniapp code can read it but
+// never set or override it. Kind and Strength are assurance attributes
+// (e.g. "workload"/"oidc"); empty means unknown. It is execution context and
+// attribution, NOT authorization: grants and the tenant transaction context
+// (RLS) remain independently authoritative.
 type InvocationIdentity struct {
 	Tenant    string
 	Principal string
+	Kind      string
+	Strength  string
 }
 
-// Present reports whether both parts were supplied. Absence is
-// distinguishable so identity-dependent handlers can fail closed.
+// Present reports whether the identity itself (tenant and principal) was
+// supplied. Absence is distinguishable so identity-dependent handlers can
+// fail closed. Assurance attributes are separate and may be empty.
 func (i InvocationIdentity) Present() bool {
 	return i.Tenant != "" && i.Principal != ""
 }
 
-// validate enforces both-or-neither: a half identity is a wiring bug.
+// validate enforces both-or-neither for tenant/principal and shape-safety for
+// the assurance attributes.
 func (i InvocationIdentity) validate() {
 	if (i.Tenant == "") != (i.Principal == "") {
 		panic("sdk: invocation identity requires both tenant and principal")
+	}
+	for _, f := range []struct{ name, v string }{
+		{"tenant", i.Tenant}, {"principal", i.Principal},
+		{"kind", i.Kind}, {"strength", i.Strength},
+	} {
+		if len(f.v) > 256 || strings.ContainsRune(f.v, 0) {
+			panic("sdk: invocation identity " + f.name + " malformed")
+		}
 	}
 }
 

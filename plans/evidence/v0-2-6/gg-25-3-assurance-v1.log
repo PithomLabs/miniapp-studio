@@ -1,0 +1,49 @@
+# GG-25-3 evidence — Class A assurance context
+
+- Worktree: `/home/chaschel/Documents/go/worktrees/studio-v0.2.6-impl`
+  (branch `release/v0.2.6`; commits after the published v0.2.6 tag)
+- Proposal: `plans/v0.2.6/gg-class-a-assurance-context.md`
+- Owner approval: 2026-12-23 ("go" after the F9 escalation; no Oz-specific
+  parallel identity mechanism)
+- **Target release: v0.2.7** — v0.2.6 is published and immutable, so this
+  cannot be part of it. Oz cannot consume the fields until v0.2.7 ships.
+- Toolchain: go1.27.3 linux/amd64
+
+## Implemented
+
+- `sdk.InvocationIdentity` gains `Kind`/`Strength` (empty = unknown), with
+  shape validation; `Present()` still requires tenant+principal.
+- `runtime/internal/tenantctx`: internal assurance carrier
+  (`InstallAssurance`/`AssuranceFrom`), unimportable by Miniapp code.
+- `runtime/ingress`: `Identity`, `IdentityResolverV2`,
+  `HandleQueryWithIdentity`/`HandleCommandWithIdentity`; the legacy resolver
+  and handlers remain as wrappers with unknown assurance.
+- `runtime/execa`: projects assurance from the invocation context into the SDK
+  Reader/Writer identity.
+
+The ingress test caught a real plumbing defect during implementation
+(assurance installed on a request copy that the executor closure never saw);
+it was fixed by passing the assurance-bearing context through the invoke
+callback.
+
+## Executed results
+
+| Check | Command | Result |
+|---|---|---|
+| SDK suite + export freeze | `go test ./...` in `sdk` | PASS (33 pinned tests; golden diff = assurance fields only) |
+| Runtime hermetic pins | `task runtime:test` | `119/313/5` — clean (no new test functions) |
+| Runtime PG18 pins | `go test -json -p 1 ./... -race` on fresh disposable PG18 | `440/0/5` — clean, no failures |
+| Assurance through ingress + executor | `go test ./ingress/ -run TestBodyIdentityIgnored` | handler sees `ten1/u1/workload/oidc`; legacy resolver yields empty assurance |
+| Static | `task dev:check` | exit 0 |
+| Policy | `task policy:check` | `deps+boundary+endpoint gates passed` |
+| Runtime export freeze | `go test ./ -run TestExportFreeze` | PASS after deliberate golden regeneration (additive ingress surface reviewed) |
+
+## Honest notes
+
+- `Task`/`Item` constructors do not carry assurance; async intake owns its own
+  trust context. Their `Identity()` returns empty Kind/Strength.
+- Assurance is context, not authorization: `grants` still decides, and a
+  handler that requires strength must refuse when it is empty.
+- Oz's `Caller.Kind`/`Caller.Strength` are now expressible through the runtime
+  contract, but Oz stays on published v0.2.6 until v0.2.7 is released.
+- R25-01/R25-02 remain open Studio safeguards.

@@ -196,6 +196,17 @@ func isNilApproval(p ApprovalPolicy) bool {
 	}
 }
 
+// invocationIdentity projects the trusted tenant/principal plus the
+// ingress-established assurance into the SDK invocation context. Assurance is
+// optional (empty = unknown) and is never read from Miniapp code.
+func invocationIdentity(ctx context.Context, tenant, principal string) sdk.InvocationIdentity {
+	id := sdk.InvocationIdentity{Tenant: tenant, Principal: principal}
+	if a, ok := tenantctx.AssuranceFrom(ctx); ok {
+		id.Kind, id.Strength = a.Kind, a.Strength
+	}
+	return id
+}
+
 // Query invokes a registered Query: RO transaction, no dedup
 // record (read-only cannot write one), no KeyedBy (refused).
 // Pure ingress-resolved inputs: tenant + principal come from the
@@ -238,7 +249,7 @@ func InvokeQuery[I, O any](ctx context.Context, e *Executor, op QueryOp[I, O], t
 		return zero, timeoutOr(ctx, err)
 	}
 	out, err := op.Handler(sdk.NewReaderWithIdentity(ctx, pgxadapt.New(tx), now,
-		sdk.InvocationIdentity{Tenant: tenant, Principal: principal}), in)
+		invocationIdentity(ctx, tenant, principal)), in)
 	if err != nil {
 		return zero, mapHandlerErr(ctx, err)
 	}
@@ -376,7 +387,7 @@ WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`,
 		}
 	}
 	w := sdk.NewWriterWithIdentity(ctx, pgxadapt.New(tx), now,
-		sdk.InvocationIdentity{Tenant: tenant, Principal: principal})
+		invocationIdentity(ctx, tenant, principal))
 	sdk.BindExecution(w, e.StartHook(tenant, principal, op.Ref.Name(), key))
 	if e.deliver != nil {
 		sdk.BindDelivery(w, e.deliver(tx, tenant, principal))

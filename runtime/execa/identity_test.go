@@ -45,11 +45,15 @@ func TestQueryHandlerSeesTrustedIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	op := QueryOp[testIn, testOut]{Ref: q, Spec: sdk.Spec[testIn]{Permission: "t.read"}, Handler: handler}
-	if _, err := InvokeQuery(context.Background(), e, op, "ten1", "u1", testIn{ID: "a"}); err != nil {
+	ctx := tenantctx.InstallAssurance(context.Background(), "workload", "oidc")
+	if _, err := InvokeQuery(ctx, e, op, "ten1", "u1", testIn{ID: "a"}); err != nil {
 		t.Fatal(err)
 	}
 	if seen.Tenant != "ten1" || seen.Principal != "u1" || !seen.Present() {
 		t.Fatalf("handler identity = %+v, want ten1/u1", seen)
+	}
+	if seen.Kind != "workload" || seen.Strength != "oidc" {
+		t.Fatalf("handler assurance = %q/%q, want ingress-installed workload/oidc", seen.Kind, seen.Strength)
 	}
 }
 

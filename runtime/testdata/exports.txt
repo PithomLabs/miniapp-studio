@@ -1641,15 +1641,38 @@ FUNCTIONS
 func HandleCommand[I, O any](mux *http.ServeMux, pattern string, e *execa.Executor, op execa.CommandOp[I, O], resolve IdentityResolver)
     HandleCommand routes POST pattern → typed Command invocation.
 
+func HandleCommandWithIdentity[I, O any](mux *http.ServeMux, pattern string, e *execa.Executor, op execa.CommandOp[I, O], resolve IdentityResolverV2)
+    HandleCommandWithIdentity is HandleCommand with assurance-bearing identity.
+
 func HandleQuery[I, O any](mux *http.ServeMux, pattern string, e *execa.Executor, op execa.QueryOp[I, O], resolve IdentityResolver)
     HandleQuery routes POST pattern → typed Query invocation.
+
+func HandleQueryWithIdentity[I, O any](mux *http.ServeMux, pattern string, e *execa.Executor, op execa.QueryOp[I, O], resolve IdentityResolverV2)
+    HandleQueryWithIdentity is HandleQuery with assurance-bearing identity.
 
 
 TYPES
 
+type Identity struct {
+	Tenant    string
+	Principal string
+	Kind      string
+	Strength  string
+}
+    Identity is the trusted invocation identity plus assurance attributes
+    established by the channel adapter. Kind and Strength may be empty
+    (unknown); they are execution context, never an authorization decision.
+
 type IdentityResolver func(r *http.Request) (tenant, principal string, err error)
     IdentityResolver maps a request onto the trusted (tenant, principal)
     binding. Any error denies with 401.
+
+type IdentityResolverV2 func(r *http.Request) (Identity, error)
+    IdentityResolverV2 maps a request onto the trusted identity and its
+    assurance attributes. Any error denies with 401.
+
+func LegacyResolver(resolve IdentityResolver) IdentityResolverV2
+    LegacyResolver adapts the two-value resolver with unknown assurance.
 
 ===== PACKAGE ./migrate =====
 package migrate // import "github.com/PithomLabs/miniapp-studio/runtime/migrate"

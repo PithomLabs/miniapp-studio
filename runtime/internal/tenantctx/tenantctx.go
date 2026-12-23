@@ -78,3 +78,25 @@ func Resolve(ctx context.Context) (string, bool) {
 	}
 	return id.Tenant, true
 }
+
+// Assurance is the authentication assurance of one invocation: the actor kind
+// and authentication strength established by the ingress adapter. It is
+// execution context, never an authorization decision by itself (grants decide).
+type Assurance struct {
+	Kind     string
+	Strength string
+}
+
+type assuranceKey struct{}
+
+// InstallAssurance attaches verified assurance attributes at a trust
+// boundary. Empty values are allowed and mean "unknown".
+func InstallAssurance(ctx context.Context, kind, strength string) context.Context {
+	return context.WithValue(ctx, assuranceKey{}, Assurance{Kind: kind, Strength: strength})
+}
+
+// AssuranceFrom returns the attached assurance attributes (false when absent).
+func AssuranceFrom(ctx context.Context) (Assurance, bool) {
+	a, ok := ctx.Value(assuranceKey{}).(Assurance)
+	return a, ok
+}

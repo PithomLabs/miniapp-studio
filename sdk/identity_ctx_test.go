@@ -13,7 +13,7 @@ import (
 func TestInvocationIdentityAcrossContexts(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
-	id := InvocationIdentity{Tenant: "ten1", Principal: "user-1"}
+	id := InvocationIdentity{Tenant: "ten1", Principal: "user-1", Kind: "human", Strength: "oidc"}
 	if !id.Present() {
 		t.Fatal("complete identity reported absent")
 	}
@@ -28,6 +28,18 @@ func TestInvocationIdentityAcrossContexts(t *testing.T) {
 		}
 		if got := PrincipalOf(v); got != "user-1" {
 			t.Errorf("%s principal = %q", name, got)
+		}
+		carrier := v.(identityCarrier).Identity()
+		switch name {
+		case "reader", "writer":
+			if carrier.Kind != "human" || carrier.Strength != "oidc" {
+				t.Errorf("%s assurance = %q/%q", name, carrier.Kind, carrier.Strength)
+			}
+		default:
+			// Task/Item constructors carry no assurance in this contract.
+			if carrier.Kind != "" || carrier.Strength != "" {
+				t.Errorf("%s invented assurance %q/%q", name, carrier.Kind, carrier.Strength)
+			}
 		}
 	}
 }

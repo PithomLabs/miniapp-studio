@@ -48,6 +48,18 @@ func TestInstallVerifyResolve(t *testing.T) {
 	if got, _ := Resolve(ctx4); got != "ten2" {
 		t.Fatalf("boundary reinstall = %q", got)
 	}
+	// Assurance rides alongside identity: absent by default, installed only
+	// at a trusted boundary, never replacing the identity.
+	if _, ok := AssuranceFrom(context.Background()); ok {
+		t.Fatal("empty context resolved assurance")
+	}
+	ctx5 := InstallAssurance(ctx, "workload", "oidc")
+	if a, ok := AssuranceFrom(ctx5); !ok || a.Kind != "workload" || a.Strength != "oidc" {
+		t.Fatalf("assurance = %+v %v", a, ok)
+	}
+	if got, _ := Resolve(ctx5); got != "ten1" {
+		t.Fatalf("assurance replaced identity: %q", got)
+	}
 }
 
 // TestVerifyInstallIdentityMatrix pins the principal rule: the tenant check is
