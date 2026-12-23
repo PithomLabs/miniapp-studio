@@ -109,7 +109,7 @@ construction to `runtime/execa`. `kernel` is unchanged.
 | Strength requirement in the contract and executor | `sdk/sdk.go` (`Spec`/`Registration`), `runtime/execa/execa.go` (`checkOp`, `requireStrength`) — DONE |
 | Tests | `sdk/identity_ctx_test.go`, `runtime/internal/tenantctx/tenantctx_test.go`, `runtime/ingress/ingress_test.go`, `runtime/execa/identity_test.go` |
 | Export goldens | `sdk/testdata/exports.txt`, `runtime/testdata/exports.txt` regenerated deliberately |
-| Docs | this proposal; v0.2.6 release notes |
+| Docs | this proposal; v0.2.7 release notes |
 | Conformance registration | not a Capability; no `policy/conformance.json` row |
 | Evidence | `plans/evidence/v0-2-6/gg-25-3-assurance-v1.log` |
 

@@ -103,10 +103,10 @@ provider needs explicit Owner approval in a new policy version.
 - `docs/` — architecture, ADRs, contracts (`dev-contract.md`),
   evidence records. `plans/` — work plans, per-execution
   trackers, and versioned evidence bundles (`plans/evidence/`).
-- Current program state: `plans/v0.2.6/todo.md` (v0.2.6
+- Current program state: `plans/v0.2.7/todo.md` (v0.2.7
   implementation tracker, one live tracker per execution;
-  versioned step evidence under `plans/evidence/v0-2-6/`). The
-  v0.2.4 and v0.2.5 trackers and evidence remain historical records.
+  versioned step evidence under `plans/evidence/v0-2-7/`). The
+  v0.2.4-v0.2.6 trackers and evidence remain historical records.
 
 ## 4. Implementation workflow
 
