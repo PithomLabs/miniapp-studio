@@ -338,7 +338,7 @@ type Config struct {
 	App     *sdk.App
 	River   *river.Client[pgx.Tx]
 	Deliver func(tx pgx.Tx, tenant, principal string) sdk.DeliverHook
-	// Business is an optional domain-authorization extension. It runs after
+	// Domain is an optional domain-authorization extension. It runs after
 	// the canonical K3 check (and strength requirement) and before the
 	// approval consume and handler, on the executor's own transaction. It can
 	// only deny; canonical grants remain the authority.
