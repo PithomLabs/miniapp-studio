@@ -28,11 +28,11 @@
       `framework-contract/v0.2.9.json`
 - [x] `docs/release-v0.2.9.md`
 - [x] README/AGENTS pointers
-- [x] Commit `R` = `f080c2c` (superseded runs retained: stale runtime golden, broker-v5 schema golden)
+- [x] Commit `R` = `bdcaa01` (superseded runs retained; the legacy-data preflight and upgrade-path test landed after the first acceptance)
 
 ## Phase 2 — Gates at `R`
-- [x] `task framework:check` → exit 0 (`framework-check-v3.log`)
-- [x] `task release:gates:hermetic` → 15/15 PASS (`release-gates-hermetic-v1.log`)
+- [x] `task framework:check` → exit 0 (`framework-check-v5.log`)
+- [x] `task release:gates:hermetic` → 15/15 PASS (`release-gates-hermetic-v2.log`)
 - [x] Module lock and manifest verified at `R` and `E`
 
 ## Phase 3 — Release record (`E`)

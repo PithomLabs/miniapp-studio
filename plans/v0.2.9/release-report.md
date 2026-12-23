@@ -1,7 +1,7 @@
 # Miniapp Studio v0.2.9 — release report
 
 - **Release:** v0.2.9 (framework contract `v0.2.9`)
-- **Verified source commit `R`:** `f080c2cd2d3b2a3e99b7bad72ae77f851adb7b3b`
+- **Verified source commit `R`:** `bdcaa01ff55d52c9d6a09604328c17e610abb687`
 - **Release-record commit `E`:** the commit carrying this report, the manifest regenerated at `R` and the final `modules.lock`. `E` differs from `R` only in documentation, evidence, the manifest's `source_commit`/self-digest and `modules.lock` (release metadata regenerated after the source gate because the runtime export golden changed; the lock was verified against the module content of BOTH archived `R` and `E` trees).
 - **Tags:** **NONE created.** v0.2.9 tags/publication require separate owner authorization.
 - **Baseline:** v0.2.8 tag commit `ed4115f` (published; immutable). Previous public release: v0.2.8.
@@ -20,16 +20,17 @@ identical at `R` and `E`.
 
 | Gate | Result | Evidence |
 |---|---|---|
-| `task framework:check` | **PASS (exit 0)** | `plans/evidence/v0-2-9/final/framework-check-v3.log` |
-| `task release:gates:hermetic` | **PASS (15/15)** | `plans/evidence/v0-2-9/final/release-gates-hermetic-v1.log`; transcripts `plans/evidence/v0-2-9/hermetic/` |
+| `task framework:check` | **PASS (exit 0)** | `plans/evidence/v0-2-9/final/framework-check-v5.log` |
+| `task release:gates:hermetic` | **PASS (15/15)** | `plans/evidence/v0-2-9/final/release-gates-hermetic-v2.log`; transcripts `plans/evidence/v0-2-9/hermetic-v2/` |
 | `modules-lock:verify --release v0.2.9` | PASS | worktree and archived `R`/`E` trees |
 | Framework manifest check | PASS | at `R` and `E` |
-| Root PG18 lane | PASS (`327 pass / 0 fail / 3 skip`, 7 packages) | `plans/evidence/v0-2-9/final/framework-check-v3.log` |
+| Root PG18 lane | PASS (`328 pass / 0 fail / 3 skip`, 7 packages) | `plans/evidence/v0-2-9/final/framework-check-v5.log` |
 | Runtime PG18 lane | PASS (`443/0/5`, exact pins) | same log |
 | Kernel / SDK / T1 / runtime hermetic | PASS (`212/54/7`, `33/0/0`, `217/22/0`, `119/316/5`) | same log |
 
 Superseded runs are retained (`framework-check-v1.log` failed the runtime
-golden; `-v2.log` failed the schema golden at broker v5).
+golden; `-v2.log` failed the schema golden at broker v5; `-v3`/`-v4` were
+superseded by the final pin/golden/lock commits).
 
 ## 3. R25-01 / R25-02 delivery
 
@@ -50,12 +51,26 @@ golden; `-v2.log` failed the schema golden at broker v5).
   (`plans/v0.2.9/r25-review.md`); F1, F6, F7, F8, F10, F11 remediated in
   `3246fc8`.
 
-## 4. Migration compatibility
+## 4. Migration compatibility and legacy-data disposition
 
 Broker migration `000005_reservation_effect_identity` is required before the
 v0.2.9 binary settles reservations (adds `effect_key` and the partial unique
 index; pre-existing settled rows are grandfathered by NULL). Idempotent up and
 clean down were independently verified. Apply before deploying.
+
+Legacy-data disposition (owner-required):
+- **Preflight:** `broker.PreflightEffectIdentity` (via the audited read-only
+  `op:budget-preflight`) reports grandfathered settled rows, live holds,
+  unparseable reservation ids and duplicate effect identities. It is safe
+  before and after the migration and never rewrites data.
+- **Upgrade-path test (PG18):** a staged v4 database with legacy settled
+  rows, unparseable ids and live holds is preflighted, migrated to v5, and
+  asserted: the exact index predicate, the legacy row stays NULL (no invented
+  identity), a keyed settlement is unique per effect, and the post-upgrade
+  report is stable.
+- **No backfill:** an effect identity that cannot be reconstructed is
+  reported, not invented. Unparseable records are surfaced by the preflight
+  for manual handling.
 
 ## 5. Residual risks (explicit)
 
