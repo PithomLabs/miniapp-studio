@@ -2138,6 +2138,11 @@ func New(ctx context.Context, cfg Config) (*Operator, error)
     New validates + wires (fail-closed construction — any missing piece refuses
     to boot, like the executors).
 
+func (o *Operator) BudgetPreflight(ctx context.Context, tenant, actor string) (broker.EffectIdentityPreflight, error)
+    BudgetPreflight reports the legacy-data disposition for R25-01 (read-only):
+    grandfathered settled rows, live holds, unparseable reservation ids and any
+    duplicate effect identities. It never rewrites data.
+
 func (o *Operator) BudgetReconcile(ctx context.Context, tenant, actor string) ([]BudgetReconciliation, error)
     BudgetReconcile reports every retained ("reserved") reservation for the
     tenant with its journal effect state and recommendation. Read-only: no hold,
