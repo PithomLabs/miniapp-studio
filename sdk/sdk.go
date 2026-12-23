@@ -75,7 +75,9 @@ type Spec[I any] struct {
 	// RequiredStrength, when non-empty, is the exact authentication
 	// strength the invocation must present (e.g. "oidc"). It is an
 	// exact token: the framework infers no ordering between values.
-	// It supplements canonical grants; it never replaces them.
+	// It supplements canonical grants and can only deny: it never
+	// grants access, and grants remain the authorization authority.
+	// Class A (Query/Command) only.
 	RequiredStrength string
 }
 
@@ -303,6 +305,11 @@ func register[I any](app *App, kind OpKind, name string, spec Spec[I], rest []an
 	}
 	if kind == OpQuery && spec.KeyedBy != nil {
 		panic(fmt.Sprintf("sdk: Query %q must not set KeyedBy (read-only, v3 §4.6)", name))
+	}
+	// RequiredStrength is enforced on Class A only: Task/Item carry no
+	// assurance, so accepting it on async kinds would be a silent no-op.
+	if spec.RequiredStrength != "" && kind != OpQuery && kind != OpCommand {
+		panic(fmt.Sprintf("sdk: RequiredStrength on %s %q (Class A only; async contexts carry no assurance)", kind, name))
 	}
 	// Batch takes a source argument (v3 §12.1; admit R9 checks
 	// presence statically). sourceLike matches every Source[Q,T]

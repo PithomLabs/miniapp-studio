@@ -42,6 +42,10 @@ func TestRegisterFailFast(t *testing.T) {
 			Query[In, string](a, "q", Spec[In]{Permission: "q"},
 				func(ctx Reader, q In) (string, error) { return "", nil })
 		},
+		"async strength": func(a *App) {
+			Job[In](a, "j", Spec[In]{Permission: "j", LogicalKey: func(in In) string { return in.ID },
+				Version: 1, RequiredStrength: "oidc"}, func(ctx Task, in In) error { return nil })
+		},
 		"malformed strength": func(a *App) {
 			Query[In, string](a, "q", Spec[In]{Permission: "q", RequiredStrength: "oidc session"},
 				Unkeyed(), func(ctx Reader, q In) (string, error) { return "", nil })

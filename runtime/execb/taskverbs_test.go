@@ -67,6 +67,14 @@ func TestInvokeRefusesAmbientTenantMismatch(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "identity refused") {
 		t.Fatalf("ambient mismatch = %v, want identity refusal", err)
 	}
+	// Same tenant, contradictory principal: refused too (assurance from the
+	// old principal must never survive a principal replacement).
+	ctx2 := tenantctx.InstallAssurance(
+		tenantctx.Install(context.Background(), "ten1", "attacker"), "workload", "oidc")
+	err = w.host.Invoke(ctx2, "t.verb", "ten1", "u1", permFor("t.verb"), verbIn{ID: "m2"})
+	if err == nil || !strings.Contains(err.Error(), "identity refused") {
+		t.Fatalf("ambient principal mismatch = %v, want identity refusal", err)
+	}
 }
 
 // TestLoadTxRefusesWrite: the Owner-approved read-only Load transaction is a

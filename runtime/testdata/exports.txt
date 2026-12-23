@@ -167,6 +167,12 @@ func (v Verifier) Resolver() ingress.IdentityResolver
     Resolver adapts the verifier to runtime/ingress. Authentication only:
     the executor and grants still authorize every operation.
 
+    It is the legacy two-value resolver: only tenant/principal cross the
+    boundary, so an operation declaring RequiredStrength denies agent-channel
+    traffic as unknown assurance. A V2 resolver forwarding the token's verified
+    claims (including AuthStrength) is future work; a token is authentication,
+    never authorization.
+
 func (v Verifier) Verify(ctx context.Context, token string) (Claims, error)
     Verify authenticates one token and claims it once. It performs no
     authorization: callers pass the returned identity to grants/fx.

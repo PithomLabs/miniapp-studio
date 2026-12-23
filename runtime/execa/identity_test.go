@@ -34,7 +34,9 @@ func TestQueryHandlerSeesTrustedIdentity(t *testing.T) {
 	pool := testPool(t)
 	app := sdk.New("identity-test")
 	var seen sdk.InvocationIdentity
+	runs := 0
 	handler := func(ctx sdk.Reader, in testIn) (testOut, error) {
+		runs++
 		seen = ctx.Identity()
 		return testOut{Key: in.ID}, nil
 	}
@@ -60,6 +62,21 @@ func TestQueryHandlerSeesTrustedIdentity(t *testing.T) {
 	if _, err := InvokeQuery(tenantctx.InstallAssurance(context.Background(), "human", "session"),
 		e, op, "ten1", "u1", testIn{ID: "b"}); !errors.Is(err, ErrDenied) {
 		t.Fatalf("insufficient strength err = %v, want ErrDenied", err)
+	}
+	// Absent assurance is unknown, never implicitly sufficient.
+	if _, err := InvokeQuery(context.Background(), e, op, "ten1", "u1", testIn{ID: "b2"}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("absent assurance err = %v, want ErrDenied", err)
+	}
+	// Satisfied strength never substitutes for a denying grant.
+	eDeny, err := New(Config{Pool: pool, Pol: policy.Default(), Auth: authz.NewStaticPolicy(nil), App: app})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InvokeQuery(ctx, eDeny, op, "ten1", "u1", testIn{ID: "b3"}); !errors.Is(err, ErrDenied) {
+		t.Fatalf("strength-without-grant err = %v, want ErrDenied", err)
+	}
+	if runs != 1 {
+		t.Fatalf("handler runs = %d, want 1 (denied calls must not run)", runs)
 	}
 	// A hand-built Spec cannot drop the registered requirement.
 	weaker := op

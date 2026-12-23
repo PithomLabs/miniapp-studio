@@ -461,7 +461,7 @@ func (h *Host) Invoke(ctx context.Context, op, tenant, principal string, perm au
 	// invocation identity (worker: from the verified intake row;
 	// tests: explicit). Refuse on ambient mismatch (confused
 	// deputy), then install for downstream checks.
-	if _, verr := tenantctx.VerifyInstall(ctx, tenant); verr != nil {
+	if _, verr := tenantctx.VerifyInstallIdentity(ctx, tenant, principal); verr != nil {
 		return fmt.Errorf("execb: invoke identity refused: %w", verr)
 	}
 	ctx = tenantctx.Install(ctx, tenant, principal)

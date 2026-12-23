@@ -29,6 +29,12 @@ func BearerToken(r *http.Request) (string, error) {
 
 // Resolver adapts the verifier to runtime/ingress. Authentication only:
 // the executor and grants still authorize every operation.
+//
+// It is the legacy two-value resolver: only tenant/principal cross the
+// boundary, so an operation declaring RequiredStrength denies agent-channel
+// traffic as unknown assurance. A V2 resolver forwarding the token's verified
+// claims (including AuthStrength) is future work; a token is authentication,
+// never authorization.
 func (v Verifier) Resolver() ingress.IdentityResolver {
 	return func(r *http.Request) (tenant, principal string, err error) {
 		tok, err := BearerToken(r)

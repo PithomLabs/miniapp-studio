@@ -61,7 +61,8 @@ type TransactionDB interface {
 // supplies it from its already-verified identity; Miniapp code can read it but
 // never set or override it. Kind and Strength are assurance attributes
 // (e.g. "workload"/"oidc"); empty means unknown. It is execution context and
-// attribution, NOT authorization: grants and the tenant transaction context
+// attribution, never a grant: when an operation declares RequiredStrength the
+// assurance can only deny, and grants plus the tenant transaction context
 // (RLS) remain independently authoritative.
 type InvocationIdentity struct {
 	Tenant    string
