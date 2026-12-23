@@ -49,3 +49,38 @@ func TestInstallVerifyResolve(t *testing.T) {
 		t.Fatalf("boundary reinstall = %q", got)
 	}
 }
+
+// TestVerifyInstallIdentityMatrix pins the principal rule: the tenant check is
+// the same as VerifyInstall and the principal check is strictly stricter than
+// the old overwrite (a contradiction denies; it never silently prefers one).
+func TestVerifyInstallIdentityMatrix(t *testing.T) {
+	base := Install(context.Background(), "ten1", "u1")
+	if got, err := VerifyInstallIdentity(context.Background(), "ten1", "u1"); err != nil {
+		t.Fatalf("absent ambient: %v", err)
+	} else if id, _ := t1identity.FromContext(got); id.Tenant != "ten1" || id.Principal != "u1" {
+		t.Fatalf("absent ambient installed %+v", id)
+	}
+	if _, err := VerifyInstallIdentity(base, "ten1", "u1"); err != nil {
+		t.Fatalf("matching: %v", err)
+	}
+	for name, tc := range map[string]struct{ tenant, principal string }{
+		"tenant contradiction":    {"ten2", "u1"},
+		"principal contradiction": {"ten1", "u2"},
+		"both contradict":         {"ten2", "u2"},
+		"empty tenant":            {"", "u1"},
+		"empty principal":         {"ten1", ""},
+	} {
+		if _, err := VerifyInstallIdentity(base, tc.tenant, tc.principal); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	// Ambient identity with no principal: the trusted principal is installed.
+	ctx := t1identity.WithIdentity(context.Background(), t1identity.Identity{Tenant: "ten1"})
+	got, err := VerifyInstallIdentity(ctx, "ten1", "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, ok := t1identity.FromContext(got); !ok || id.Principal != "u1" {
+		t.Fatalf("principal not installed: %+v %v", id, ok)
+	}
+}

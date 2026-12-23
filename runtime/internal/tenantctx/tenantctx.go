@@ -12,6 +12,10 @@
 //     installed; present-but-different ambient tenant DENIES
 //     (confused deputy — two trusted sources disagreeing is a bug,
 //     failed closed, never silently resolved).
+//   - VerifyInstallIdentity reconciles BOTH the tenant and the
+//     principal: either contradiction denies (the same
+//     confused-deputy rule), and an absent ambient identity is
+//     installed from the trusted pair.
 //   - Tenant resolution for checks reads ambient identity and
 //     denies on absence (see GrantStore). Miniapp code can never
 //     install (internal package — unimportable outside runtime).

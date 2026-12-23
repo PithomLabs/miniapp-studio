@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PithomLabs/miniapp-studio/kernel/authz"
@@ -33,20 +34,17 @@ func TestQueryHandlerSeesTrustedIdentity(t *testing.T) {
 	pool := testPool(t)
 	app := sdk.New("identity-test")
 	var seen sdk.InvocationIdentity
+	handler := func(ctx sdk.Reader, in testIn) (testOut, error) {
+		seen = ctx.Identity()
+		return testOut{Key: in.ID}, nil
+	}
 	q := sdk.Query[testIn, testOut](app, "t.who", sdk.Spec[testIn]{Permission: "t.read"},
-		sdk.Unkeyed(), func(ctx sdk.Reader, in testIn) (testOut, error) {
-			seen = ctx.Identity()
-			return testOut{Key: in.ID}, nil
-		})
+		sdk.Unkeyed(), handler)
 	e, err := New(Config{Pool: pool, Pol: policy.Default(), Auth: allowAll(t, "t.who"), App: app})
 	if err != nil {
 		t.Fatal(err)
 	}
-	op := QueryOp[testIn, testOut]{Ref: q, Spec: sdk.Spec[testIn]{Permission: "t.read"},
-		Handler: func(ctx sdk.Reader, in testIn) (testOut, error) {
-			seen = ctx.Identity()
-			return testOut{Key: in.ID}, nil
-		}}
+	op := QueryOp[testIn, testOut]{Ref: q, Spec: sdk.Spec[testIn]{Permission: "t.read"}, Handler: handler}
 	if _, err := InvokeQuery(context.Background(), e, op, "ten1", "u1", testIn{ID: "a"}); err != nil {
 		t.Fatal(err)
 	}
@@ -181,10 +179,12 @@ VALUES ($1,'t.rls',$2,'fp','{}')`, tenant, fmt.Sprintf("key-%s-%d", tenant, i));
 	if _, err := ptx.Exec(ctx, "SELECT set_config('app.tenant_id', 'rls-tenant-b', true)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ptx.Exec(ctx, `INSERT INTO miniapp_command_results
+	_, insErr := ptx.Exec(ctx, `INSERT INTO miniapp_command_results
 (tenant_id, operation, logical_key, input_fingerprint, result)
-VALUES ('rls-tenant-a','t.rls','cross','fp','{}')`); err == nil {
-		t.Fatal("cross-tenant INSERT accepted (RLS WITH CHECK must refuse)")
+VALUES ('rls-tenant-a','t.rls','cross','fp','{}')`)
+	var pgErr *pgconn.PgError
+	if !errors.As(insErr, &pgErr) || pgErr.Code != "42501" {
+		t.Fatalf("cross-tenant INSERT err = %v, want RLS SQLSTATE 42501", insErr)
 	}
 }
 
