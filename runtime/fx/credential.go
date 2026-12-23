@@ -532,16 +532,11 @@ func (d *Driver) BindCredentials(minter CredentialMinter, bindings map[string]Cr
 		return fmt.Errorf("fx: BindCredentials on nil driver")
 	}
 	if isNilCredentialValue(minter) {
-		minter = nil // a typed-nil minter is no minter; credentialed bindings below refuse
+		minter = nil // a typed-nil minter is no minter
 	}
 	// MERGE semantics (AR-08): each call binds or replaces only the IDs it
-	// names, so incremental host wiring never drops earlier bindings. The
-	// minter is part of the same registry: a nil minter leaves existing
-	// credentialed bindings fail-closed at send time rather than silently
-	// authorizing.
-	if d.credBindings == nil {
-		d.credBindings = map[string]CredentialBinding{}
-	}
+	// names, so incremental host wiring never drops earlier bindings.
+	// Validate everything first: a refused call mutates nothing.
 	for capID, b := range bindings {
 		if capID == "" {
 			return fmt.Errorf("fx: credential binding with empty capability ID")
@@ -549,9 +544,28 @@ func (d *Driver) BindCredentials(minter CredentialMinter, bindings map[string]Cr
 		if err := b.validate(capID); err != nil {
 			return err
 		}
-		if b.Kind == BindingCredentialed && minter == nil {
-			return fmt.Errorf("fx: credentialed binding for %q requires a CredentialMinter (fail-closed)", capID)
+	}
+	effective := make(map[string]CredentialBinding, len(d.credBindings)+len(bindings))
+	for id, b := range d.credBindings {
+		effective[id] = b
+	}
+	for id, b := range bindings {
+		effective[id] = b
+	}
+	// R25-02: a credentialed capability can never be left without a minter.
+	// The invariant is evaluated on the RESULTING registry, so rebinding to
+	// explicitly uncredentialed is a valid sequence.
+	if minter == nil {
+		for id, b := range effective {
+			if b.Kind == BindingCredentialed {
+				return fmt.Errorf("fx: cannot clear the credential minter: capability %q remains credentialed (fail-closed)", id)
+			}
 		}
+	}
+	if d.credBindings == nil {
+		d.credBindings = map[string]CredentialBinding{}
+	}
+	for capID, b := range bindings {
 		d.credBindings[capID] = b
 	}
 	d.Minter = minter

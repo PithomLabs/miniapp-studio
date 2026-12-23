@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -305,11 +306,43 @@ func Settle(ctx context.Context, pool *pgxpool.Pool, tenant, reservationID strin
 	return err
 }
 
-// SettleResult converts a live reservation into spend exactly once.
-// actualMinor must not exceed the held amount. Re-settling the SAME amount is
-// an idempotent no-op reported as Already; re-settling a DIFFERENT amount is a
-// conflict (never silently accepted). Settling a released reservation refuses.
+// EffectKey derives the canonical effect identity from a reservation id
+// (tenant/namespace/key/attempt-N/try-M): everything before the final
+// /attempt- segment. Every settlement path shares this one derivation.
+func EffectKey(reservationID string) (string, bool) {
+	i := strings.LastIndex(reservationID, "/attempt-")
+	if i <= 0 {
+		return "", false
+	}
+	return reservationID[:i], true
+}
+
+// ErrEffectAlreadySettled reports a second settlement for one effect identity
+// (the database-enforced at-most-once invariant).
+var ErrEffectAlreadySettled = errors.New("broker: effect already settled by another hold")
+
+// SettleResult converts a live reservation into spend exactly once
+// (compatibility wrapper without a per-effect identity; see
+// SettleResultForEffect).
 func SettleResult(ctx context.Context, pool *pgxpool.Pool, tenant, reservationID string, actualMinor int64) (SettlementResult, error) {
+	return settleResult(ctx, pool, tenant, reservationID, "", actualMinor)
+}
+
+// SettleResultForEffect is SettleResult with the per-effect identity: at most
+// one reservation per (tenant, effectKey) can become spend, enforced by a
+// partial unique index. Concurrent settlements of different holds of one
+// effect therefore converge on exactly one winner; the loser gets
+// ErrEffectAlreadySettled and its whole transaction (including the budget
+// update) rolls back.
+func SettleResultForEffect(ctx context.Context, pool *pgxpool.Pool, tenant, reservationID, effectKey string, actualMinor int64) (SettlementResult, error) {
+	if strings.TrimSpace(effectKey) == "" || len(effectKey) > 512 ||
+		strings.ContainsFunc(effectKey, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return SettlementResult{}, fmt.Errorf("broker: effect identity required (printable, bounded)")
+	}
+	return settleResult(ctx, pool, tenant, reservationID, effectKey, actualMinor)
+}
+
+func settleResult(ctx context.Context, pool *pgxpool.Pool, tenant, reservationID, effectKey string, actualMinor int64) (SettlementResult, error) {
 	var out SettlementResult
 	if actualMinor < 0 {
 		return out, fmt.Errorf("broker: negative settlement refused")
@@ -318,8 +351,9 @@ func SettleResult(ctx context.Context, pool *pgxpool.Pool, tenant, reservationID
 		var scope, state string
 		var amount int64
 		var settled *int64
-		err := tx.QueryRow(ctx, `SELECT scope, amount_minor, state, settled_minor FROM studio.broker_budget_reservations
-WHERE tenant_id = $1 AND reservation_id = $2 FOR UPDATE`, tenant, reservationID).Scan(&scope, &amount, &state, &settled)
+		var settledEffect *string
+		err := tx.QueryRow(ctx, `SELECT scope, amount_minor, state, settled_minor, effect_key FROM studio.broker_budget_reservations
+WHERE tenant_id = $1 AND reservation_id = $2 FOR UPDATE`, tenant, reservationID).Scan(&scope, &amount, &state, &settled, &settledEffect)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("broker: unknown reservation %q", reservationID)
 		}
@@ -335,6 +369,9 @@ WHERE tenant_id = $1 AND reservation_id = $2 FOR UPDATE`, tenant, reservationID)
 					got = fmt.Sprint(*settled)
 				}
 				return fmt.Errorf("broker: reservation %q already settled at %s, not %d", reservationID, got, actualMinor)
+			}
+			if effectKey != "" && (settledEffect == nil || *settledEffect != effectKey) {
+				return fmt.Errorf("%w: %s", ErrEffectAlreadySettled, effectKey)
 			}
 			out.ActualMinor, out.Already = *settled, true
 			return nil
@@ -354,8 +391,15 @@ WHERE tenant_id = $1 AND scope = $2`, tenant, scope, amount, actualMinor)
 			return fmt.Errorf("broker: budget row %s/%s missing at settlement", tenant, scope)
 		}
 		if _, err := tx.Exec(ctx, `UPDATE studio.broker_budget_reservations
-SET state = 'settled', settled_minor = $3, updated_at = now() WHERE tenant_id = $1 AND reservation_id = $2`,
-			tenant, reservationID, actualMinor); err != nil {
+SET state = 'settled', settled_minor = $3, effect_key = NULLIF($4, ''), updated_at = now()
+WHERE tenant_id = $1 AND reservation_id = $2`,
+			tenant, reservationID, actualMinor, effectKey); err != nil {
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "23505" &&
+				pgErr.ConstraintName == "broker_budget_reservations_one_settlement" {
+				// The budget update above rolls back with this transaction.
+				return fmt.Errorf("%w: %s", ErrEffectAlreadySettled, effectKey)
+			}
 			return err
 		}
 		out.ActualMinor, out.State = actualMinor, ReservationSettled
@@ -485,4 +529,76 @@ FROM studio.broker_budget_reservations WHERE tenant_id = $1`
 		return nil, err
 	}
 	return out, nil
+}
+
+// EffectIdentityPreflight is the read-only migration preflight for 000005.
+// It runs safely BEFORE and AFTER the migration (the effect_key column is
+// detected, never assumed) and never rewrites data: a legacy identity that
+// cannot be reconstructed is reported, not invented.
+type EffectIdentityPreflight struct {
+	Tenant string `json:"tenant"`
+	// SettledLegacy are settled holds without an effect identity
+	// (grandfathered by the partial index).
+	SettledLegacy int64 `json:"settled_legacy"`
+	// Reserved are live holds; settlement through EffectKey covers them.
+	Reserved int64 `json:"reserved"`
+	// Unparseable are reservation ids with no /attempt- segment: their effect
+	// identity cannot be derived, so they are reported for manual handling.
+	Unparseable int64 `json:"unparseable"`
+	// DuplicateEffects are settled rows sharing one effect identity. The
+	// unique index makes this impossible after 000005; a non-zero value
+	// before the migration blocks it and needs reconciliation.
+	DuplicateEffects int64 `json:"duplicate_effects"`
+}
+
+// PreflightEffectIdentity reports the legacy-data disposition for R25-01.
+func PreflightEffectIdentity(ctx context.Context, pool *pgxpool.Pool, tenant string) (EffectIdentityPreflight, error) {
+	rep := EffectIdentityPreflight{Tenant: tenant}
+	err := pgutil.InTenantTx(ctx, pool, tenant, func(tx pgx.Tx) error {
+		var hasEffect bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+WHERE table_schema = 'studio' AND table_name = 'broker_budget_reservations' AND column_name = 'effect_key')`).Scan(&hasEffect); err != nil {
+			return err
+		}
+		q := `SELECT reservation_id, state, NULL::text FROM studio.broker_budget_reservations WHERE tenant_id = $1`
+		if hasEffect {
+			q = `SELECT reservation_id, state, effect_key FROM studio.broker_budget_reservations WHERE tenant_id = $1`
+		}
+		rows, err := tx.Query(ctx, q, tenant)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		seen := map[string]int64{}
+		for rows.Next() {
+			var id, state string
+			var effect *string
+			if err := rows.Scan(&id, &state, &effect); err != nil {
+				return err
+			}
+			if _, ok := EffectKey(id); !ok {
+				rep.Unparseable++
+			}
+			switch state {
+			case ReservationReserved:
+				rep.Reserved++
+			case ReservationSettled:
+				if effect == nil || *effect == "" {
+					rep.SettledLegacy++
+				} else {
+					seen[*effect]++
+				}
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, n := range seen {
+			if n > 1 {
+				rep.DuplicateEffects++
+			}
+		}
+		return nil
+	})
+	return rep, err
 }

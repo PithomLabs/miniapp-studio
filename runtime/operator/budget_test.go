@@ -29,6 +29,7 @@ func budgetGrants() authz.Policy {
 		{Subject: "op-alice", Object: "operator", Operation: "budgetreconcile"},
 		{Subject: "op-alice", Object: "operator", Operation: "budgetsettle"},
 		{Subject: "op-alice", Object: "operator", Operation: "budgetrelease"},
+		{Subject: "op-alice", Object: "operator", Operation: "budgetvoid"},
 	})
 }
 
@@ -571,5 +572,51 @@ func TestNoSendProofArmsTenantContext(t *testing.T) {
 	})
 	if !armed || bare {
 		t.Fatalf("noSendProof must read inside InTenantTx through tx (armed=%v bareOrAliased=%v)", armed, bare)
+	}
+}
+
+// TestBudgetVoidDuplicateHold is the R25-01 stranded-hold recovery: once one
+// hold of a confirmed effect is settled, a duplicate reserved hold is voided
+// (no spend), and only then is nothing left reserved.
+func TestBudgetVoidDuplicateHold(t *testing.T) {
+	w := budgetWorld(t)
+	ctx := context.Background()
+	const h1 = "tenA/ns/dup/attempt-1/try-1"
+	const h2 = "tenA/ns/dup/attempt-2/try-1"
+	stageEffect(t, w, "tenA", "ns", "dup", journal.StateConfirmed)
+	reserveHold(t, w, "tenA", "void-scope", h1, 100)
+	reserveHold(t, w, "tenA", "void-scope", h2, 100)
+
+	// No settled sibling yet: voiding would destroy the only hold.
+	if err := w.op.BudgetVoid(ctx, "tenA", "op-alice", h2, "premature"); err == nil {
+		t.Fatal("voided without a settled sibling")
+	}
+	if err := w.op.BudgetSettle(ctx, "tenA", "op-alice", h1, 40, "provider receipt"); err != nil {
+		t.Fatal(err)
+	}
+	// Held-effect replay: settling the same hold again is an idempotent no-op.
+	if err := w.op.BudgetSettle(ctx, "tenA", "op-alice", h1, 40, "replay"); err != nil {
+		t.Fatalf("replay: %v", err)
+	}
+	if err := w.op.BudgetVoid(ctx, "tenA", "op-alice", h2, "duplicate hold of one send"); err != nil {
+		t.Fatal(err)
+	}
+	if n := reservedMinor(t, w, "tenA", "void-scope"); n != 0 {
+		t.Fatalf("stranded reserved = %d, want 0", n)
+	}
+	b, exists, err := broker.GetBudget(ctx, w.pool, "tenA", "void-scope")
+	if err != nil || !exists || b.SpentMinor != 40 {
+		t.Fatalf("budget = %+v %v %v, want spent 40", b, exists, err)
+	}
+	// The settled hold is never voidable, and a void is one-shot.
+	if err := w.op.BudgetVoid(ctx, "tenA", "op-alice", h1, "ev"); err == nil {
+		t.Fatal("voided the settled hold")
+	}
+	if err := w.op.BudgetVoid(ctx, "tenA", "op-alice", h2, "ev"); err == nil {
+		t.Fatal("voided a released hold twice")
+	}
+	// The role gate applies.
+	if err := w.op.BudgetVoid(ctx, "tenA", "nobody", h2, "ev"); err == nil {
+		t.Fatal("unroled void accepted")
 	}
 }

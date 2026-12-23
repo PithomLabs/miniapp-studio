@@ -44,7 +44,7 @@ func run(args []string) int {
 	rest := fs.Args()
 	if len(rest) == 0 || *actor == "" || *dsn == "" || *authPath == "" {
 		fmt.Fprintln(os.Stderr, "usage: studio-op -dsn DSN -auth GRANTS.json -actor NAME [-release-lock LOCK.json | -dev-studio-root DIR] <verb> [flags]")
-		fmt.Fprintln(os.Stderr, "verbs: explain report verify-receipts list-held resolve redrive cancel contract-check contract-diff budget-reconcile budget-settle budget-release")
+		fmt.Fprintln(os.Stderr, "verbs: explain report verify-receipts list-held resolve redrive cancel contract-check contract-diff budget-reconcile budget-settle budget-release budget-void budget-preflight")
 		return 2
 	}
 	raw, err := os.ReadFile(*authPath)
@@ -193,6 +193,16 @@ func dispatch(ctx context.Context, op *operator.Operator, actor, verb string, ar
 			return nil, fmt.Errorf("budget-release needs -tenant -id -evidence")
 		}
 		return nil, op.BudgetRelease(ctx, *tenant, actor, *id, *evidence)
+	case "budget-preflight":
+		if *tenant == "" {
+			return nil, fmt.Errorf("budget-preflight needs -tenant")
+		}
+		return op.BudgetPreflight(ctx, *tenant, actor)
+	case "budget-void":
+		if *tenant == "" || *id == "" || *evidence == "" {
+			return nil, fmt.Errorf("budget-void needs -tenant -id -evidence")
+		}
+		return nil, op.BudgetVoid(ctx, *tenant, actor, *id, *evidence)
 	default:
 		return nil, fmt.Errorf("unknown verb %q", verb)
 	}

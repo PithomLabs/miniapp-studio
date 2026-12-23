@@ -1,5 +1,5 @@
 // Command frameworkgen generates or validates the G3-09 framework
-// contract manifest (framework-contract/v0.2.8.json)
+// contract manifest (framework-contract/v0.2.9.json)
 // from canonical sources. It gathers only facts the policy package
 // must not import (admit/connector constants, role/target matrix,
 // git identity); all rendering/validation logic lives in policy.
@@ -63,8 +63,8 @@ func main() {
 	root := flag.String("root", ".", "repository root")
 	write := flag.Bool("write", false, "write the manifest artifact")
 	_ = flag.Bool("check", false, "validate the committed manifest (default mode)")
-	release := flag.String("release", "v0.2.8", "release family the contract describes")
-	out := flag.String("out", filepath.Join("framework-contract", "v0.2.8.json"), "manifest artifact path")
+	release := flag.String("release", "v0.2.9", "release family the contract describes")
+	out := flag.String("out", filepath.Join("framework-contract", "v0.2.9.json"), "manifest artifact path")
 	freeze := flag.Bool("freeze", true, "emit a frozen release-contract (Owner-approved) instead of a candidate")
 	flag.Parse()
 	abs, err := filepath.Abs(*root)

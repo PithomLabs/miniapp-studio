@@ -303,10 +303,11 @@ func TestGoldenSchemaEquivalence(t *testing.T) {
 		t.Errorf("grants version = %d, %v; want 2", v, err)
 	}
 	// broker v3 added the pre-send reservation table over the same budget
-	// authority (Phase 5 integration); v4 (v0.2.4 AR-01) adds the reservation
-	// settlement result column. Re-pin deliberately, never weaken the golden
-	// surface check above.
-	if v, _, err := broker.CurrentVersion(ctx, pool); err != nil || v != 4 {
-		t.Errorf("broker version = %d, %v; want 4", v, err)
+	// authority (Phase 5 integration); v4 (v0.2.4 AR-01) added the reservation
+	// settlement result column; v5 (v0.2.9 R25-01) adds the per-effect
+	// settlement identity (effect_key + partial unique index). Re-pin
+	// deliberately, never weaken the golden surface check above.
+	if v, _, err := broker.CurrentVersion(ctx, pool); err != nil || v != 5 {
+		t.Errorf("broker version = %d, %v; want 5", v, err)
 	}
 }

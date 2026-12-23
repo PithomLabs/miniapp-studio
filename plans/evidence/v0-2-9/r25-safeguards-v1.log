@@ -1,0 +1,78 @@
+# R25 production-safeguard closure evidence
+
+- Worktree: `/home/chaschel/Documents/go/worktrees/studio-v0.2.9-impl`
+  (branch `release/v0.2.9`, from immutable v0.2.8 `ed4115f`)
+- Date: 2026-12-23
+- Toolchain: go1.27.3 linux/amd64; disposable PostgreSQL 18.
+
+## R25-01 — reservation settlement
+
+### RED (reproduced before the fix)
+
+`plans/evidence/v0-2-9/r25-01-red-v1.log`:
+
+```
+budget_test.go:299: settled=2 spent=80 reserved=0, want exactly one settlement and spent 40 (double-charge reproduced)
+```
+
+Root cause (owning component): `studio.broker_budget_reservations` had no
+per-effect settlement identity, so two holds of ONE effect both converted to
+spend. The operator's sibling check was check-then-act and could not enforce
+at-most-once under concurrency.
+
+### Fix
+
+- Broker migration `000005_reservation_effect_identity`: `effect_key` column
+  plus a partial unique index
+  `(tenant_id, effect_key) WHERE state='settled' AND effect_key IS NOT NULL`
+  (pre-existing settled rows are grandfathered by NULL).
+- `broker.SettleResultForEffect(..., effectKey, actual)` shares the settlement
+  core with `SettleResult`; a duplicate is a typed `ErrEffectAlreadySettled`
+  and the whole transaction (including the budget update) rolls back.
+- `runtime/operator.BudgetSettle` settles through the effect identity
+  (`namespace + \\x1f + key`).
+- `runtime/operator.BudgetVoid` releases a DUPLICATE reserved hold once one hold
+  of the same confirmed effect is settled (no spend), closing the stranded-hold
+  leak. Exposed as `budget-void` (CLI + `op:budget-void`).
+
+### GREEN
+
+| Check | Result |
+|---|---|
+| `TestSettlementPerEffectIdentityDB` (concurrent two-hold settlement) | PASS: exactly one settlement, spent 40 |
+| sequential duplicate settlement | refused with `ErrEffectAlreadySettled`, spent stays 40 |
+| `TestReserveCapRaceDB` (8 concurrent reserves, cap 100, 30 each) | PASS: 3 winners, reserved 90, never oversubscribed |
+| `TestBudgetVoidDuplicateHold` (premature void refused; settle then void; replay no-op; role gate) | PASS |
+| full `./broker/...` DB package | `pass=38 fail=0` |
+| hermetic gate with the two new DB-gated broker tests allowlisted | `71 classified skips, 0 failures` |
+
+## R25-02 — credential minter
+
+### Defect
+
+`fx.Driver.BindCredentials(nil, …)` cleared `Minter` while previously bound
+`BindingCredentialed` capabilities remained: a credentialed dispatch would then
+run on the unauthenticated path.
+
+### Fix
+
+`BindCredentials` validates every incoming binding first (a refused call mutates
+nothing), computes the resulting merged registry, and refuses to clear the
+minter while ANY effective capability is credentialed. Rebinding a capability
+to explicitly uncredentialed is a valid sequence.
+
+### Tests
+
+- `TestBindCredentialsMerges` extended: credentialed bind + nil minter is
+  refused (minter and binding retained); after the rebind to uncredentialed the
+  minter clears.
+- The existing legacy-mode leg (which cleared the minter while credentialed) was
+  updated to the valid sequence; the full `runtime/fx` PG18 suite passes.
+
+## Remaining
+
+- Independent adversarial review of both fixes (owner requirement).
+- v0.2.9 release preparation (`R`/`E`, full framework + hermetic gates,
+  manifest and module lock) and publication (owner-terminal; no tags yet).
+- Hosted Fly/Neon acceptance, broker KEK custody and real Sprite isolation
+  remain separate owner operations.

@@ -78,7 +78,7 @@ github.com/PithomLabs/miniapp-studio/testdb TestClosureProbe_CatchesEscapee
 github.com/PithomLabs/miniapp-studio/testdb TestProvisionFromTemplate_RefusesMissingTemplate
 
 
-# CLASS (54) [expect: no database binding (need local Docker gate or Neon binding)]
+# CLASS (57) [expect: no database binding (need local Docker gate or Neon binding)]
 github.com/PithomLabs/miniapp-studio/broker TestBrokerConcurrentMintRevokeStaysTyped
 github.com/PithomLabs/miniapp-studio/broker TestBrokerConsumeRefusals
 github.com/PithomLabs/miniapp-studio/broker TestBrokerEmitsReceipts
@@ -119,6 +119,9 @@ github.com/PithomLabs/miniapp-studio/testdb TestGrantRefusesNonRunDB
 github.com/PithomLabs/miniapp-studio/testdb TestRunDSNRejectsUnapprovedChild
 github.com/PithomLabs/miniapp-studio/testdb TestRunDSNSingleton
 github.com/PithomLabs/miniapp-studio/broker TestBudgetListReservations
+github.com/PithomLabs/miniapp-studio/broker TestReserveCapRaceDB
+github.com/PithomLabs/miniapp-studio/broker TestSettlementPerEffectIdentityDB
+github.com/PithomLabs/miniapp-studio/broker TestEffectIdentityUpgradePathDB
 github.com/PithomLabs/miniapp-studio/broker TestBudgetConcurrency
 github.com/PithomLabs/miniapp-studio/broker TestBudgetReholdAfterRelease
 github.com/PithomLabs/miniapp-studio/broker TestBudgetSettlementResults
