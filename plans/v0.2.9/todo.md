@@ -19,7 +19,9 @@
 - [x] R25-02: effective-registry minter invariant, validate-before-mutate
 - [x] Full broker package `38/0`; full `runtime/fx` PG18 suite passes; hermetic
       allowlist curated (`71` skips)
-- [ ] Independent adversarial review of both fixes (running)
+- [x] Independent adversarial review of both fixes → **APPROVED WITH
+      NON-BLOCKING FINDINGS** (`plans/v0.2.9/r25-review.md`); F1 (fx settler
+      identity), F6/F7/F8/F10/F11 remediated in `3246fc8`
 
 ## Phase 1 — Release content (`R`)
 - [x] Identity bump: `modules.lock` v0.2.9, `frameworkgen` defaults,

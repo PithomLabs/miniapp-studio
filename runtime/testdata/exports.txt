@@ -2154,6 +2154,13 @@ func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationI
     It requires the correlated effect to be CONFIRMED; the broker enforces
     actualMinor <= the held amount and exactly-once settlement.
 
+func (o *Operator) BudgetVoid(ctx context.Context, tenant, actor, reservationID, evidence string) error
+    BudgetVoid releases a DUPLICATE hold for an effect that is already settled
+    exactly once. It records no spend and refuses unless the correlated effect
+    is CONFIRMED and exactly one other hold for it is settled. Evidence is
+    required and audited. This is the recovery path for holds stranded by a
+    crash/retry (R25-01), never a way to bypass a settlement.
+
 func (o *Operator) Cancel(ctx context.Context, tenant, actor, locator, reason string) error
     Cancel cancels one execution (tenant-scoped via target()). Terminal
     executions succeed idempotently (already stopped).
