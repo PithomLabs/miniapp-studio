@@ -216,10 +216,10 @@ func InvokeQuery[I, O any](ctx context.Context, e *Executor, op QueryOp[I, O], t
 	if err := checkIngress(tenant, principal); err != nil {
 		return zero, err
 	}
-	if _, verr := tenantctx.VerifyInstall(ctx, tenant); verr != nil {
+	ctx, verr := tenantctx.VerifyInstallIdentity(ctx, tenant, principal)
+	if verr != nil {
 		return zero, fmt.Errorf("%w: %v", ErrDenied, verr)
 	}
-	ctx = installIdentity(ctx, tenant, principal)
 	if err := authz.Check(ctx, e.auth, permission(principal, op.Ref.Name(), op.Spec.Permission)); err != nil {
 		return zero, mapAuthz(err)
 	}
@@ -237,7 +237,8 @@ func InvokeQuery[I, O any](ctx context.Context, e *Executor, op QueryOp[I, O], t
 	if err != nil {
 		return zero, timeoutOr(ctx, err)
 	}
-	out, err := op.Handler(sdk.NewReader(ctx, pgxadapt.New(tx), now), in)
+	out, err := op.Handler(sdk.NewReaderWithIdentity(ctx, pgxadapt.New(tx), now,
+		sdk.InvocationIdentity{Tenant: tenant, Principal: principal}), in)
 	if err != nil {
 		return zero, mapHandlerErr(ctx, err)
 	}
@@ -274,10 +275,10 @@ func InvokeCommand[I, O any](ctx context.Context, e *Executor, op CommandOp[I, O
 	if err != nil {
 		return zero, fmt.Errorf("%w: input not fingerprintable: %v", ErrInternal, err)
 	}
-	if _, verr := tenantctx.VerifyInstall(ctx, tenant); verr != nil {
+	ctx, verr := tenantctx.VerifyInstallIdentity(ctx, tenant, principal)
+	if verr != nil {
 		return zero, fmt.Errorf("%w: %v", ErrDenied, verr)
 	}
-	ctx = installIdentity(ctx, tenant, principal)
 	if err := authz.Check(ctx, e.auth, permission(principal, op.Ref.Name(), op.Spec.Permission)); err != nil {
 		return zero, mapAuthz(err)
 	}
@@ -374,7 +375,8 @@ WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`,
 			return zero, fmt.Errorf("%w: approval: %v", ErrDenied, err)
 		}
 	}
-	w := sdk.NewWriter(ctx, pgxadapt.New(tx), now)
+	w := sdk.NewWriterWithIdentity(ctx, pgxadapt.New(tx), now,
+		sdk.InvocationIdentity{Tenant: tenant, Principal: principal})
 	sdk.BindExecution(w, e.StartHook(tenant, principal, op.Ref.Name(), key))
 	if e.deliver != nil {
 		sdk.BindDelivery(w, e.deliver(tx, tenant, principal))

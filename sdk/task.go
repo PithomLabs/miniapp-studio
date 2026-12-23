@@ -38,6 +38,11 @@ type taskCtx struct {
 
 func (t *taskCtx) privateTask() {}
 
+// Identity returns the trusted invocation identity.
+func (t *taskCtx) Identity() InvocationIdentity {
+	return InvocationIdentity{Tenant: t.tenant, Principal: t.principal}
+}
+
 // Context returns the invocation context.
 func (t *taskCtx) Context() context.Context {
 	if t.ctx == nil {
@@ -63,14 +68,20 @@ func NewTaskCtx(ctx context.Context, tenant, principal string, hooks TaskHooks) 
 	return &taskCtx{tenant: tenant, principal: principal, ctx: ctx, hooks: hooks}
 }
 
-// TenantOf returns the Task's trusted tenant (runtime-set; empty
-// for foreign Tasks, which fail closed at dispatch anyway).
-func TenantOf(t Task) string {
-	if tc, ok := t.(*taskCtx); ok {
-		return tc.tenant
+// TenantOf returns the trusted tenant of an SDK execution context
+// (Reader, Writer, Task or Item), or "" when absent or foreign. It is
+// execution context, never authorization.
+func TenantOf(v any) string {
+	if c, ok := v.(identityCarrier); ok {
+		return c.Identity().Tenant
 	}
 	return ""
 }
+
+// identityCarrier is implemented by the SDK execution contexts that carry
+// invocation identity: Reader, Writer, Task and Item (Run is not yet
+// included).
+type identityCarrier interface{ Identity() InvocationIdentity }
 
 // itemCtx is the engine Batch-item context (AP1-C). Item handlers
 // receive the record as a parameter; the context carries tenant/
@@ -85,6 +96,11 @@ type itemCtx struct {
 }
 
 func (c *itemCtx) privateItem() {}
+
+// Identity returns the trusted invocation identity.
+func (c *itemCtx) Identity() InvocationIdentity {
+	return InvocationIdentity{Tenant: c.tenant, Principal: c.principal}
+}
 
 // Context returns the invocation context.
 func (c *itemCtx) Context() context.Context {
@@ -151,10 +167,11 @@ type BusinessError struct {
 func (e *BusinessError) Error() string { return "task business error: " + e.Err.Error() }
 func (e *BusinessError) Unwrap() error { return e.Err }
 
-// PrincipalOf returns the Task's executing principal.
-func PrincipalOf(t Task) string {
-	if tc, ok := t.(*taskCtx); ok {
-		return tc.principal
+// PrincipalOf returns the executing principal of an SDK execution
+// context (Reader, Writer, Task or Item), or "" when absent or foreign.
+func PrincipalOf(v any) string {
+	if c, ok := v.(identityCarrier); ok {
+		return c.Identity().Principal
 	}
 	return ""
 }

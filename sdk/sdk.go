@@ -78,6 +78,9 @@ type Spec[I any] struct {
 type Reader interface {
 	DB() ReadOnlyDB
 	Now() time.Time
+	// Identity is the trusted runtime-supplied invocation identity.
+	// Zero when constructed without one; never application-supplied.
+	Identity() InvocationIdentity
 	// Context returns the invocation context (deadline/
 	// cancellation). Handlers pass it to DB calls — the ONLY
 	// cancellation source in handler code (v3 contexts carry
@@ -91,6 +94,8 @@ type Reader interface {
 type Writer interface {
 	DB() TransactionDB
 	Now() time.Time
+	// Identity is the trusted runtime-supplied invocation identity.
+	Identity() InvocationIdentity
 	// Context returns the invocation context (see Reader).
 	Context() context.Context
 	privateWriter()
@@ -98,6 +103,8 @@ type Writer interface {
 
 // Task serves Job handlers (attempt context).
 type Task interface {
+	// Identity is the trusted runtime-supplied invocation identity.
+	Identity() InvocationIdentity
 	// Context returns the invocation context (deadline/
 	// cancellation for handler-side waits — verb internals
 	// manage their own bounded contexts).
@@ -107,6 +114,8 @@ type Task interface {
 
 // Item serves Batch item handlers (record + cursor context).
 type Item interface {
+	// Identity is the trusted runtime-supplied invocation identity.
+	Identity() InvocationIdentity
 	// Context returns the invocation context (deadline/
 	// cancellation for handler-side waits — verb internals
 	// manage their own bounded contexts).

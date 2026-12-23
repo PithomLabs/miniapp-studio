@@ -116,8 +116,9 @@ func NoExpiry() any
 func Once() any
     Once marks a one-shot signal declaration.
 
-func PrincipalOf(t Task) string
-    PrincipalOf returns the Task's executing principal.
+func PrincipalOf(v any) string
+    PrincipalOf returns the executing principal of an SDK execution context
+    (Reader, Writer, Task or Item), or "" when absent or foreign.
 
 func RecordOf(c Item) string
     RecordOf returns the Item's Record.ID (runtime-set; empty for foreign Items,
@@ -155,9 +156,10 @@ func Start[I any](w Writer, site string, target AsyncOperationRef[I], in I) (str
     silent no-op — an unhosted Start would disconnect the business decision from
     its continuation).
 
-func TenantOf(t Task) string
-    TenantOf returns the Task's trusted tenant (runtime-set; empty for foreign
-    Tasks, which fail closed at dispatch anyway).
+func TenantOf(v any) string
+    TenantOf returns the trusted tenant of an SDK execution context (Reader,
+    Writer, Task or Item), or "" when absent or foreign. It is execution
+    context, never authorization.
 
 func Tx(ctx any, site string, fn any) (any, error)
     Tx runs fn in one atomic business transaction with a recorded result
@@ -402,7 +404,23 @@ type IdempotencyRetention struct {
     IdempotencyRetention pairs the kind with its window (positive only for
     RetentionFinite).
 
+type InvocationIdentity struct {
+	Tenant    string
+	Principal string
+}
+    InvocationIdentity is the trusted (tenant, principal) pair of one
+    invocation. The runtime supplies it from its already-verified identity;
+    Miniapp code can read it but never set or override it. It is execution
+    context and attribution, NOT authorization: grants and the tenant
+    transaction context (RLS) remain independently authoritative.
+
+func (i InvocationIdentity) Present() bool
+    Present reports whether both parts were supplied. Absence is distinguishable
+    so identity-dependent handlers can fail closed.
+
 type Item interface {
+	// Identity is the trusted runtime-supplied invocation identity.
+	Identity() InvocationIdentity
 	// Context returns the invocation context (deadline/
 	// cancellation for handler-side waits — verb internals
 	// manage their own bounded contexts).
@@ -553,6 +571,9 @@ type ReadOnlyDB interface {
 type Reader interface {
 	DB() ReadOnlyDB
 	Now() time.Time
+	// Identity is the trusted runtime-supplied invocation identity.
+	// Zero when constructed without one; never application-supplied.
+	Identity() InvocationIdentity
 	// Context returns the invocation context (deadline/
 	// cancellation). Handlers pass it to DB calls — the ONLY
 	// cancellation source in handler code (v3 contexts carry
@@ -566,7 +587,13 @@ type Reader interface {
 func NewReader(ctx context.Context, db ReadOnlyDB, now time.Time) Reader
     NewReader builds a Query context. The executor calls this with its tx
     adapter + invocation ctx; Miniapp unit tests may call it with fakes (nil ctx
-    becomes Background).
+    becomes Background). Identity is absent: use NewReaderWithIdentity when the
+    runtime has verified identity.
+
+func NewReaderWithIdentity(ctx context.Context, db ReadOnlyDB, now time.Time, id InvocationIdentity) Reader
+    NewReaderWithIdentity builds a Query context carrying the trusted invocation
+    identity. The runtime is the only supplier, from values it already verified;
+    handlers read it via TenantOf/PrincipalOf.
 
 type Record[T any] struct {
 	ID    string
@@ -817,6 +844,8 @@ func Query[I, O any](app *App, name string, spec Spec[I], optsAndHandler ...any)
     Query declares a read-only operation.
 
 type Task interface {
+	// Identity is the trusted runtime-supplied invocation identity.
+	Identity() InvocationIdentity
 	// Context returns the invocation context (deadline/
 	// cancellation for handler-side waits — verb internals
 	// manage their own bounded contexts).
@@ -913,6 +942,8 @@ const (
 type Writer interface {
 	DB() TransactionDB
 	Now() time.Time
+	// Identity is the trusted runtime-supplied invocation identity.
+	Identity() InvocationIdentity
 	// Context returns the invocation context (see Reader).
 	Context() context.Context
 	// Has unexported methods.
@@ -920,7 +951,12 @@ type Writer interface {
     Writer serves Command handlers (single atomic transaction).
 
 func NewWriter(ctx context.Context, db TransactionDB, now time.Time) Writer
-    NewWriter builds a Command context (see NewReader).
+    NewWriter builds a Command context (see NewReader). Identity is absent:
+    use NewWriterWithIdentity when the runtime has verified identity.
+
+func NewWriterWithIdentity(ctx context.Context, db TransactionDB, now time.Time, id InvocationIdentity) Writer
+    NewWriterWithIdentity builds a Command context carrying the trusted
+    invocation identity (runtime-supplied, never application-supplied).
 
 ===== PACKAGE ./policy =====
 package policy // import "github.com/PithomLabs/miniapp-studio/sdk/policy"
