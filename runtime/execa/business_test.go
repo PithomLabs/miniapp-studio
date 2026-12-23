@@ -24,11 +24,12 @@ import (
 // fakeBusiness records the request and reads the tenant GUC from the supplied
 // transaction (proving it is the executor's transaction, not a second one).
 type fakeBusiness struct {
-	calls int
-	req   sdk.DomainRequest
-	guc   string
-	err   error
-	probe bool // take a tx-scoped advisory lock on the executor tx
+	calls  int
+	req    sdk.DomainRequest
+	guc    string
+	err    error
+	probe  bool // take a tx-scoped advisory lock on the executor tx
+	probed bool
 }
 
 func (f *fakeBusiness) AuthorizeDomain(ctx context.Context, req sdk.DomainRequest) error {
@@ -36,9 +37,14 @@ func (f *fakeBusiness) AuthorizeDomain(ctx context.Context, req sdk.DomainReques
 	f.req = req
 	_ = req.DB.QueryRow(ctx, `SELECT current_setting('app.tenant_id', true)`).Scan(&f.guc)
 	if f.probe {
-		if x, ok := req.DB.(execer); ok {
-			_, _ = x.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, lockID)
+		x, ok := req.DB.(execer)
+		if !ok {
+			return errors.New("probe requested but the tx has no Exec")
 		}
+		if _, err := x.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, lockID); err != nil {
+			return err
+		}
+		f.probed = true
 	}
 	return f.err
 }
@@ -138,6 +144,9 @@ func TestDomainAuthorizerQuery(t *testing.T) {
 	if ran != before {
 		t.Fatal("handler ran after a domain refusal")
 	}
+	if !biz.probed {
+		t.Fatal("probe lock was never acquired (the ordering assertion would be vacuous)")
+	}
 	if rec.calls != 1 || !rec.lockFree {
 		t.Fatalf("refusal receipt calls=%d lockFree=%v, want 1/true (receipt after rollback)", rec.calls, rec.lockFree)
 	}
@@ -213,5 +222,8 @@ func TestDomainAuthorizerBeforeApproval(t *testing.T) {
 	}
 	if rec.calls != 1 || !rec.lockFree {
 		t.Fatalf("command refusal receipt calls=%d lockFree=%v, want 1/true", rec.calls, rec.lockFree)
+	}
+	if rec.refusal.LogicalKey != "k:cmd" {
+		t.Fatalf("command refusal attempt identity = %q, want k:cmd", rec.refusal.LogicalKey)
 	}
 }

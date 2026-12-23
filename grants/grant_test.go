@@ -387,7 +387,8 @@ func TestGrantExpiryDB(t *testing.T) {
 	// The canonical refusal recorder persists a domain refusal as a framework
 	// receipt in its own tenant transaction, and the chain still verifies.
 	if err := NewRefusalRecorder(p.app).RecordRefusal(ctx, sdk.DomainRefusal{
-		Tenant: tn, Principal: sub, Operation: "op:test", Reason: "denied: no scope",
+		Tenant: tn, Principal: sub, Operation: "op:test", LogicalKey: "attempt-1",
+		Reason: "denied: no scope\x00and more",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -397,6 +398,14 @@ func TestGrantExpiryDB(t *testing.T) {
 WHERE tenant_id = $1 ORDER BY seq DESC LIMIT 1`, tn).Scan(&action, &outcome, &object)
 	}); err != nil || action != "grant.refused" || outcome != "deny" || object != "op:test" {
 		t.Fatalf("refusal receipt = %q/%q/%q, %v", action, outcome, object, err)
+	}
+	var principal, attempt, reason string
+	if err := pgutil.InTenantTx(ctx, p.app, tn, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT details->>'principal', details->>'attempt', details->>'reason'
+FROM app.audit_events WHERE tenant_id = $1 AND action = 'grant.refused' ORDER BY id DESC LIMIT 1`,
+			tn).Scan(&principal, &attempt, &reason)
+	}); err != nil || principal != sub || attempt != "attempt-1" || strings.ContainsRune(reason, 0) {
+		t.Fatalf("refusal provenance = %q/%q/%q, %v", principal, attempt, reason, err)
 	}
 	if rep, err := receipts.VerifyChain(ctx, p.app, tn); err != nil || !rep.OK() {
 		t.Fatalf("receipts chain = %+v, %v", rep, err)

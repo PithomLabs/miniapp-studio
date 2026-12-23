@@ -94,7 +94,7 @@ the host application (Oz). `kernel` and `t1` unchanged.
   sites unchanged. SDK export golden regenerated deliberately.
 - Tightening class: none (no operation is affected unless the host binds an
   authorizer).
-- Rollback: leave `Config.Business` nil; the executor behaves as before.
+- Rollback: leave `Config.Domain` nil; the executor behaves as before.
 
 ## Criterion 8 — Complete implementation plan
 

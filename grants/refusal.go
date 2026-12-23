@@ -49,19 +49,28 @@ func (r *RefusalRecorder) RecordRefusal(ctx context.Context, ref sdk.DomainRefus
 			Details: map[string]string{
 				"operation": ref.Operation,
 				"reason":    refusalReason(ref.Reason),
+				"principal": ref.Principal,
+				"attempt":   ref.LogicalKey,
 			},
 		})
 	})
 }
 
-// refusalReason bounds and redacts host-supplied error text.
+// refusalReason bounds and redacts host-supplied error text: every control
+// character becomes a space and truncation is rune-safe (a split UTF-8 byte or
+// a NUL would make the receipt insert fail and turn a denial into a 503).
 func refusalReason(reason string) string {
 	r := secretspan.RedactSpans(reason)
-	r = strings.ReplaceAll(r, "\n", " ")
-	if len(r) > 200 {
-		r = r[:200]
+	r = strings.Map(func(c rune) rune {
+		if c < 0x20 || c == 0x7f {
+			return ' '
+		}
+		return c
+	}, r)
+	if rs := []rune(r); len(rs) > 200 {
+		r = string(rs[:200])
 	}
-	if r == "" {
+	if strings.TrimSpace(r) == "" {
 		r = "denied"
 	}
 	return r

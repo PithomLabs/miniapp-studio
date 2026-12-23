@@ -78,8 +78,10 @@ var detailKeys = map[string][]string{
 	"grant.settled":       {"grant"},
 	"grant.evaluated":     {"grant", "outcome"},
 	// Domain-authorization refusal, persisted after the denied business
-	// transaction rolled back. Reason is a bounded, redacted class.
-	"grant.refused": {"operation", "reason"},
+	// transaction rolled back. Reason is a bounded, redacted class; principal
+	// and attempt identify who was refused and under which logical attempt.
+	// (Contrast: uniform probe refusals are still deliberately not emitted.)
+	"grant.refused": {"operation", "reason", "principal", "attempt"},
 }
 
 // Receipt is one attributable F0 lifecycle fact.
