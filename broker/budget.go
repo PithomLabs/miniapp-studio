@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -305,11 +306,31 @@ func Settle(ctx context.Context, pool *pgxpool.Pool, tenant, reservationID strin
 	return err
 }
 
-// SettleResult converts a live reservation into spend exactly once.
-// actualMinor must not exceed the held amount. Re-settling the SAME amount is
-// an idempotent no-op reported as Already; re-settling a DIFFERENT amount is a
-// conflict (never silently accepted). Settling a released reservation refuses.
+// ErrEffectAlreadySettled reports a second settlement for one effect identity
+// (the database-enforced at-most-once invariant).
+var ErrEffectAlreadySettled = errors.New("broker: effect already settled by another hold")
+
+// SettleResult converts a live reservation into spend exactly once
+// (compatibility wrapper without a per-effect identity; see
+// SettleResultForEffect).
 func SettleResult(ctx context.Context, pool *pgxpool.Pool, tenant, reservationID string, actualMinor int64) (SettlementResult, error) {
+	return settleResult(ctx, pool, tenant, reservationID, "", actualMinor)
+}
+
+// SettleResultForEffect is SettleResult with the per-effect identity: at most
+// one reservation per (tenant, effectKey) can become spend, enforced by a
+// partial unique index. Concurrent settlements of different holds of one
+// effect therefore converge on exactly one winner; the loser gets
+// ErrEffectAlreadySettled and its whole transaction (including the budget
+// update) rolls back.
+func SettleResultForEffect(ctx context.Context, pool *pgxpool.Pool, tenant, reservationID, effectKey string, actualMinor int64) (SettlementResult, error) {
+	if strings.TrimSpace(effectKey) == "" {
+		return SettlementResult{}, fmt.Errorf("broker: effect identity required")
+	}
+	return settleResult(ctx, pool, tenant, reservationID, effectKey, actualMinor)
+}
+
+func settleResult(ctx context.Context, pool *pgxpool.Pool, tenant, reservationID, effectKey string, actualMinor int64) (SettlementResult, error) {
 	var out SettlementResult
 	if actualMinor < 0 {
 		return out, fmt.Errorf("broker: negative settlement refused")
@@ -318,8 +339,9 @@ func SettleResult(ctx context.Context, pool *pgxpool.Pool, tenant, reservationID
 		var scope, state string
 		var amount int64
 		var settled *int64
-		err := tx.QueryRow(ctx, `SELECT scope, amount_minor, state, settled_minor FROM studio.broker_budget_reservations
-WHERE tenant_id = $1 AND reservation_id = $2 FOR UPDATE`, tenant, reservationID).Scan(&scope, &amount, &state, &settled)
+		var settledEffect *string
+		err := tx.QueryRow(ctx, `SELECT scope, amount_minor, state, settled_minor, effect_key FROM studio.broker_budget_reservations
+WHERE tenant_id = $1 AND reservation_id = $2 FOR UPDATE`, tenant, reservationID).Scan(&scope, &amount, &state, &settled, &settledEffect)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("broker: unknown reservation %q", reservationID)
 		}
@@ -335,6 +357,9 @@ WHERE tenant_id = $1 AND reservation_id = $2 FOR UPDATE`, tenant, reservationID)
 					got = fmt.Sprint(*settled)
 				}
 				return fmt.Errorf("broker: reservation %q already settled at %s, not %d", reservationID, got, actualMinor)
+			}
+			if effectKey != "" && (settledEffect == nil || *settledEffect != effectKey) {
+				return fmt.Errorf("%w: %s", ErrEffectAlreadySettled, effectKey)
 			}
 			out.ActualMinor, out.Already = *settled, true
 			return nil
@@ -354,8 +379,15 @@ WHERE tenant_id = $1 AND scope = $2`, tenant, scope, amount, actualMinor)
 			return fmt.Errorf("broker: budget row %s/%s missing at settlement", tenant, scope)
 		}
 		if _, err := tx.Exec(ctx, `UPDATE studio.broker_budget_reservations
-SET state = 'settled', settled_minor = $3, updated_at = now() WHERE tenant_id = $1 AND reservation_id = $2`,
-			tenant, reservationID, actualMinor); err != nil {
+SET state = 'settled', settled_minor = $3, effect_key = NULLIF($4, ''), updated_at = now()
+WHERE tenant_id = $1 AND reservation_id = $2`,
+			tenant, reservationID, actualMinor, effectKey); err != nil {
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "23505" &&
+				pgErr.ConstraintName == "broker_budget_reservations_one_settlement" {
+				// The budget update above rolls back with this transaction.
+				return fmt.Errorf("%w: %s", ErrEffectAlreadySettled, effectKey)
+			}
 			return err
 		}
 		out.ActualMinor, out.State = actualMinor, ReservationSettled

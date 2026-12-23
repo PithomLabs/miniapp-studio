@@ -363,7 +363,7 @@ func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationI
 		o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID, map[string]string{"error": rerr.Error()})
 		return fmt.Errorf("operator: budget settle: %w", rerr)
 	} else if exists && row.State == broker.ReservationSettled {
-		res, serr := broker.SettleResult(ctx, o.pool, tenant, reservationID, actualMinor)
+		res, serr := broker.SettleResultForEffect(ctx, o.pool, tenant, reservationID, effectKeyOf(site), actualMinor)
 		if serr != nil {
 			o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID, map[string]string{"error": serr.Error()})
 			return fmt.Errorf("operator: budget settle: %w", serr)
@@ -382,7 +382,7 @@ func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationI
 			map[string]string{"effect": state, "error": "another hold for this effect is already settled"})
 		return fmt.Errorf("operator: budget settle refused (another hold for this effect is already settled; one settlement per effect)")
 	}
-	res, err := broker.SettleResult(ctx, o.pool, tenant, reservationID, actualMinor)
+	res, err := broker.SettleResultForEffect(ctx, o.pool, tenant, reservationID, effectKeyOf(site), actualMinor)
 	if err != nil {
 		o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID,
 			map[string]string{"effect": state, "error": err.Error()})
@@ -396,6 +396,72 @@ func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationI
 	}
 	o.audit(ctx, tenant, actor, "budgetsettle", "ok", reservationID,
 		map[string]string{"effect": state, "actual": strconv.FormatInt(actualMinor, 10), "evidence": evidence})
+	return nil
+}
+
+// effectKeyOf names one effect identity for settlement: the reservation site
+// (namespace + logical key) is the same identity the journal correlates.
+func effectKeyOf(site reservationSite) string { return site.Namespace + "\x1f" + site.Key }
+
+// BudgetVoid releases a DUPLICATE hold for an effect that is already settled
+// exactly once. It records no spend and refuses unless the correlated effect is
+// CONFIRMED and exactly one other hold for it is settled. Evidence is required
+// and audited. This is the recovery path for holds stranded by a crash/retry
+// (R25-01), never a way to bypass a settlement.
+func (o *Operator) BudgetVoid(ctx context.Context, tenant, actor, reservationID, evidence string) error {
+	if err := o.authorize(ctx, actor, "budgetvoid"); err != nil {
+		o.audit(ctx, tenant, actor, "budgetvoid", "denied", reservationID, nil)
+		return err
+	}
+	ref, err := parseReservationID(tenant, reservationID)
+	if err != nil {
+		o.audit(ctx, tenant, actor, "budgetvoid", "refused", reservationID, map[string]string{"error": err.Error()})
+		return err
+	}
+	if strings.TrimSpace(evidence) == "" {
+		o.audit(ctx, tenant, actor, "budgetvoid", "refused", reservationID, map[string]string{"error": "evidence required"})
+		return fmt.Errorf("operator: budget void requires evidence")
+	}
+	eff, site, found, err := o.effectOf(ctx, tenant, ref)
+	if err != nil {
+		o.audit(ctx, tenant, actor, "budgetvoid", "refused", reservationID, map[string]string{"error": err.Error()})
+		return fmt.Errorf("operator: budget void correlation: %w", err)
+	}
+	state := eff.State
+	if !found {
+		state = "absent"
+	}
+	if !found || eff.State != journal.StateConfirmed {
+		o.audit(ctx, tenant, actor, "budgetvoid", "refused", reservationID,
+			map[string]string{"effect": state, "evidence": evidence})
+		return fmt.Errorf("operator: budget void refused (effect state %s, want CONFIRMED)", state)
+	}
+	row, exists, rerr := broker.GetReservation(ctx, o.pool, tenant, reservationID)
+	if rerr != nil || !exists {
+		o.audit(ctx, tenant, actor, "budgetvoid", "refused", reservationID, map[string]string{"error": "unknown reservation"})
+		return fmt.Errorf("operator: budget void: unknown reservation %q", reservationID)
+	}
+	if row.State != broker.ReservationReserved {
+		o.audit(ctx, tenant, actor, "budgetvoid", "refused", reservationID,
+			map[string]string{"effect": state, "error": "only a reserved duplicate can be voided (state " + row.State + ")"})
+		return fmt.Errorf("operator: budget void refused (reservation is %s, want reserved)", row.State)
+	}
+	_, settled, herr := o.holdsForSite(ctx, tenant, site)
+	if herr != nil {
+		o.audit(ctx, tenant, actor, "budgetvoid", "refused", reservationID, map[string]string{"error": herr.Error()})
+		return fmt.Errorf("operator: budget void correlation: %w", herr)
+	}
+	if settled != 1 {
+		o.audit(ctx, tenant, actor, "budgetvoid", "refused", reservationID,
+			map[string]string{"effect": state, "error": fmt.Sprintf("settled holds = %d, want exactly 1", settled)})
+		return fmt.Errorf("operator: budget void refused (exactly one settled hold required, have %d)", settled)
+	}
+	if _, rerr := broker.ReleaseResult(ctx, o.pool, tenant, reservationID); rerr != nil {
+		o.audit(ctx, tenant, actor, "budgetvoid", "refused", reservationID, map[string]string{"error": rerr.Error()})
+		return fmt.Errorf("operator: budget void: %w", rerr)
+	}
+	o.audit(ctx, tenant, actor, "budgetvoid", "ok", reservationID,
+		map[string]string{"effect": state, "evidence": evidence})
 	return nil
 }
 

@@ -6,6 +6,7 @@ package broker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -243,5 +244,122 @@ WHERE tenant_id = $1 AND scope = $2`, tenant, scope).Scan(&reserved); err != nil
 	}
 	if _, err := Reserve(ctx, owner, tenant, scope, id, 10); err == nil {
 		t.Fatal("re-hold of a settled reservation ACCEPTED")
+	}
+}
+
+// TestSettlementPerEffectIdentityDB is the R25-01 reproduction: two
+// reservations belonging to ONE effect must never both convert to spend.
+// Today the broker has no per-effect settlement identity, so any interleaving
+// settles both and double-charges the budget.
+func TestSettlementPerEffectIdentityDB(t *testing.T) {
+	owner := budgetPool(t)
+	ctx := context.Background()
+	const tenant, scope = "settle-identity", "settle-scope"
+	for _, q := range []string{
+		`DELETE FROM studio.broker_budget_reservations WHERE tenant_id = $1`,
+		`DELETE FROM studio.broker_budgets WHERE tenant_id = $1`,
+	} {
+		if _, err := owner.Exec(ctx, q, tenant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := SetBudget(ctx, owner, tenant, scope, 1000); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"eff-1/attempt-1/try-1", "eff-1/attempt-2/try-1"} {
+		if _, err := Reserve(ctx, owner, tenant, scope, id, 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Concurrent settlement of the two holds of the same effect.
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	for _, id := range []string{"eff-1/attempt-1/try-1", "eff-1/attempt-2/try-1"} {
+		id := id
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := SettleResultForEffect(ctx, owner, tenant, id, "effect-1", 40)
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	settled := 0
+	for err := range errs {
+		if err == nil {
+			settled++
+		}
+	}
+	var spent, reserved int64
+	if err := owner.QueryRow(ctx, `SELECT spent_minor, reserved_minor FROM studio.broker_budgets
+WHERE tenant_id = $1 AND scope = $2`, tenant, scope).Scan(&spent, &reserved); err != nil {
+		t.Fatal(err)
+	}
+	if settled != 1 || spent != 40 {
+		t.Fatalf("settled=%d spent=%d reserved=%d, want exactly one settlement and spent 40 (double-charge reproduced)",
+			settled, spent, reserved)
+	}
+	// Whichever hold is still reserved is refused by the same identity (the
+	// concurrent winner is nondeterministic).
+	refused := 0
+	for _, id := range []string{"eff-1/attempt-1/try-1", "eff-1/attempt-2/try-1"} {
+		if _, err := SettleResultForEffect(ctx, owner, tenant, id, "effect-1", 40); errors.Is(err, ErrEffectAlreadySettled) {
+			refused++
+		}
+	}
+	if refused != 1 {
+		t.Fatalf("duplicate refusals = %d, want 1", refused)
+	}
+	if err := owner.QueryRow(ctx, `SELECT spent_minor FROM studio.broker_budgets
+WHERE tenant_id = $1 AND scope = $2`, tenant, scope).Scan(&spent); err != nil || spent != 40 {
+		t.Fatalf("spent after duplicate = %d, %v (want 40)", spent, err)
+	}
+}
+
+// TestReserveCapRaceDB: concurrent reservations never oversubscribe the cap
+// (the budget row lock is the authority). Exactly floor(cap/amount) win.
+func TestReserveCapRaceDB(t *testing.T) {
+	owner := budgetPool(t)
+	ctx := context.Background()
+	const tenant, scope = "cap-race", "cap-scope"
+	for _, q := range []string{
+		`DELETE FROM studio.broker_budget_reservations WHERE tenant_id = $1`,
+		`DELETE FROM studio.broker_budgets WHERE tenant_id = $1`,
+	} {
+		if _, err := owner.Exec(ctx, q, tenant); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := SetBudget(ctx, owner, tenant, scope, 100); err != nil {
+		t.Fatal(err)
+	}
+	const n = 8
+	var wg sync.WaitGroup
+	errs := make(chan error, n)
+	for i := 0; i < n; i++ {
+		i := i
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := Reserve(ctx, owner, tenant, scope, fmt.Sprintf("race-%d", i), 30)
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	wins := 0
+	for err := range errs {
+		if err == nil {
+			wins++
+		}
+	}
+	var reserved, spent int64
+	if err := owner.QueryRow(ctx, `SELECT reserved_minor, spent_minor FROM studio.broker_budgets
+WHERE tenant_id = $1 AND scope = $2`, tenant, scope).Scan(&reserved, &spent); err != nil {
+		t.Fatal(err)
+	}
+	if wins != 3 || reserved != 90 || spent != 0 {
+		t.Fatalf("wins=%d reserved=%d spent=%d, want 3/90/0 (cap never oversubscribed)", wins, reserved, spent)
 	}
 }

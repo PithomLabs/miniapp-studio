@@ -116,6 +116,14 @@ tasks:
     cmds:
       - go run ./cmd/studio-op -actor '{{.ACTOR}}' budget-release -tenant '{{.TENANT}}' -id '{{.ID}}' -evidence '{{.EVIDENCE}}'
 
+  budget-void:
+    desc: Void a DUPLICATE reserved hold after one hold of the same confirmed effect settled (no spend)
+    dir: runtime
+    requires:
+      vars: [TENANT, ACTOR, ID, EVIDENCE]
+    cmds:
+      - go run ./cmd/studio-op -actor '{{.ACTOR}}' budget-void -tenant '{{.TENANT}}' -id '{{.ID}}' -evidence '{{.EVIDENCE}}'
+
   # OD-24-02 receipts hash chain + external signed checkpoints. All three
   # legs self-capture a versioned transcript under
   # plans/evidence/v0-2-4/receipts-chain/ and print its path last.

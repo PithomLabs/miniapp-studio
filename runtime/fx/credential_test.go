@@ -759,7 +759,12 @@ func TestCredentialedReconcileAuthorizedPath(t *testing.T) {
 		t.Fatalf("mints = %d, want 2 (send + reconcile)", mints)
 	}
 
-	// Legacy mode (no minter): reconcile runs as before.
+	// Legacy mode (no minter): a credentialed binding can never lose its
+	// minter, so it is explicitly rebound as uncredentialed first (R25-02).
+	if err := cw.w.driver.BindCredentials(cm, map[string]CredentialBinding{
+		"fx.test": {Kind: BindingUncredentialed}}); err != nil {
+		t.Fatal(err)
+	}
 	if err := cw.w.driver.BindCredentials(nil, map[string]CredentialBinding{}); err != nil {
 		t.Fatal(err)
 	}
@@ -1154,4 +1159,34 @@ func TestBindCredentialsMerges(t *testing.T) {
 	if len(d.credBindings) != 2 {
 		t.Fatalf("bindings = %d, want 2", len(d.credBindings))
 	}
+	// R25-02: a credentialed binding can never be left without a minter.
+	if err := d.BindCredentials(noopMinter{}, map[string]CredentialBinding{
+		"cap-c": {Kind: BindingCredentialed, Provider: "prov"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.BindCredentials(nil, nil); err == nil {
+		t.Fatal("clearing the minter while cap-c is credentialed was accepted")
+	}
+	if d.Minter == nil {
+		t.Fatal("minter was cleared despite the refusal")
+	}
+	if _, ok := d.credBindings["cap-c"]; !ok {
+		t.Fatal("credentialed binding lost")
+	}
+	// Once nothing is credentialed, clearing is allowed.
+	if err := d.BindCredentials(nil, map[string]CredentialBinding{
+		"cap-c": {Kind: BindingUncredentialed}}); err != nil {
+		t.Fatal(err)
+	}
+	if d.Minter != nil {
+		t.Fatal("minter not cleared after the last credentialed binding")
+	}
 }
+
+// noopMinter satisfies CredentialMinter for binding-shape tests.
+type noopMinter struct{}
+
+func (noopMinter) MintForEffect(context.Context, MintRequest) (MintedLease, error) {
+	return MintedLease{}, nil
+}
+func (noopMinter) ConsumeLease(context.Context, MintRequest, MintedLease) error { return nil }
