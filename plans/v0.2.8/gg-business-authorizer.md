@@ -50,7 +50,8 @@ Public surface (additive):
 
 - `sdk.DomainRequest{Tenant, Principal, Kind, Strength, Operation, Input, DB Queryer}`.
 - `sdk.DomainAuthorizer` interface and `sdk.ErrDomainDenied` sentinel.
-- `execa.Config.Business` (optional host wiring).
+- `execa.Config.Domain` plus `execa.Config.Refusals` (a refusal recorder is required whenever a domain authorizer is bound).
+- `grants.EvaluateTx(ctx, tx, …)` and `grants.RefusalRecorder` (canonical `grant.refused` receipt in its own transaction).
 
 Explicit exclusions: no grants database or ledger, no identity change, no
 approval replacement, no way for Miniapp code to bind/replace the authorizer or
@@ -73,8 +74,14 @@ to convert a denial into an approval, no async (`execb`) wiring in this Gate
   transaction; a refusal denies and the handler does not run; an
   infrastructure error holds; a K3 denial never consults the authorizer; on a
   Command, a refusal runs before the approval consume.
-- **Receipts:** the host's authorizer uses the canonical emitting grants store,
-  so allow and deny decisions append `grant.evaluated`.
+- **Receipts:** `EvaluateTx` writes no receipt (a read-only tx, or one that
+  rolls back on denial, cannot own durable evidence). A denial is persisted by
+  the required refusal recorder in its own transaction *after* the business
+  transaction rolls back; the executor returns 403 only once that receipt
+  commits, and 503 on receipt failure. The canonical recorder emits
+  `grant.refused` through the one receipts ledger. Allow evidence is the K3
+  policy store's own `grant.evaluated` receipt plus the committed business
+  result.
 
 ## Criterion 6 — Correct placement
 

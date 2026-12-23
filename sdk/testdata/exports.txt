@@ -48,8 +48,8 @@ var (
 )
     Sentinel errors (frozen shapes).
 
-var ErrBusinessDenied = errors.New("sdk: business authorization denied")
-    ErrBusinessDenied marks a domain-authorization refusal. A host authorizer
+var ErrDomainDenied = errors.New("sdk: business authorization denied")
+    ErrDomainDenied marks a domain-authorization refusal. A host authorizer
     wraps it to deny; any other error is an infrastructure failure (fail
     closed).
 
@@ -289,12 +289,6 @@ func Flow[I, O any](app *App, name string, spec Spec[I], optsAndHandler ...any) 
 func Job[I any](app *App, name string, spec Spec[I], optsAndHandler ...any) AsyncOperationRef[I]
     Job declares a durable one-shot operation.
 
-type BusinessAuthorizer interface {
-	AuthorizeBusiness(ctx context.Context, req BusinessRequest) error
-}
-    BusinessAuthorizer is implemented by the host (deployment wiring). It runs
-    inside the executor, before the approval consume and the handler.
-
 type BusinessError struct {
 	Err error
 }
@@ -309,20 +303,6 @@ type BusinessError struct {
 func (e *BusinessError) Error() string
 
 func (e *BusinessError) Unwrap() error
-
-type BusinessRequest struct {
-	Tenant    string
-	Principal string
-	Kind      string
-	Strength  string
-	Operation string
-	Input     any
-	DB        Queryer
-}
-    BusinessRequest is the domain-authorization input for one invocation.
-    Every identity field is runtime-derived (never request text); Input is the
-    validated typed operation input, and DB is the executor's own transaction
-    handle so the domain check runs on the same connection and snapshot.
 
 type Capability[Request, Response any] interface {
 	// Ref names the declared capability (CapabilityRef stays a
@@ -409,6 +389,39 @@ func AsDivergence(err error) (*DivergenceError, bool)
     AsDivergence reports whether err is (or wraps) a *DivergenceError.
 
 func (e *DivergenceError) Error() string
+
+type DomainAuthorizer interface {
+	AuthorizeDomain(ctx context.Context, req DomainRequest) error
+}
+    DomainAuthorizer is implemented by the host (deployment wiring). It runs
+    inside the executor, before the approval consume and the handler.
+
+type DomainRefusal struct {
+	Tenant     string
+	Principal  string
+	Kind       string
+	Strength   string
+	Operation  string
+	LogicalKey string
+	Reason     string
+}
+    DomainRefusal is the provenance of a denied domain-authorization decision:
+    enough to identify the tenant, principal, assurance, operation, logical
+    attempt identity and refusal reason in the canonical receipt.
+
+type DomainRequest struct {
+	Tenant    string
+	Principal string
+	Kind      string
+	Strength  string
+	Operation string
+	Input     any
+	DB        Queryer
+}
+    DomainRequest is the domain-authorization input for one invocation.
+    Every identity field is runtime-derived (never request text); Input is the
+    validated typed operation input, and DB is the executor's own transaction
+    handle so the domain check runs on the same connection and snapshot.
 
 type EffectID string
     EffectID is one logical external mutation identity (hex).
@@ -630,6 +643,13 @@ type Record[T any] struct {
 	Value T
 }
     Record is one source record with stable identity (v3 §12).
+
+type RefusalRecorder interface {
+	RecordRefusal(ctx context.Context, refusal DomainRefusal) error
+}
+    RefusalRecorder persists one canonical refusal receipt in its own
+    transaction AFTER the denied business transaction has rolled back. The
+    executor returns the denial only once this succeeds; a failure is a hold.
 
 type Registration struct {
 	Kind       OpKind

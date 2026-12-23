@@ -559,53 +559,9 @@ func (s *Store) Evaluate(ctx context.Context, tenant, subjectType, subjectID, ob
 	if err := checkTenant(tenant); err != nil {
 		return err
 	}
-	decide := func(tx pgx.Tx) (string, string, error) {
-		var id, state string
-		var expired bool
-		// K2-H1: existential authorization. An authorizing row
-		// (active + unexpired) wins whenever one exists — a newer
-		// expired/pending/revoking row must not shadow it. When
-		// nothing authorizes, the representative is deterministic:
-		// expired actives (closest to authorizing) first, then
-		// recency, then id. (tenant_id, id) is the PK and the
-		// query fixes the tenant, so id makes the order total —
-		// identical timestamps cannot flap the decision.
-		err := tx.QueryRow(ctx, `
-SELECT id, state, (expires_at IS NOT NULL AND expires_at <= now())
-FROM studio.capability_grants
-WHERE tenant_id = $1 AND subject_type = $2 AND subject_id = $3
-  AND object = $4 AND $5 = ANY (operations)
-ORDER BY (state = 'active' AND (expires_at IS NULL OR expires_at > now())) DESC,
-         (state = 'active') DESC,
-         updated_at DESC, id ASC
-LIMIT 1`,
-			tenant, subjectType, subjectID, object, operation).Scan(&id, &state, &expired)
-		if err != nil {
-			// No matching row at all (ErrNoRows) or a lookup
-			// failure: both deny. Evaluate stays deny-on-error
-			// by design (K2-M1 explicitly excludes this path
-			// from error reclassification).
-			return "", DeniedNoGrant, nil
-		}
-		if state != StateActive {
-			return id, DeniedState, nil
-		}
-		if expired {
-			return id, DeniedExpired, nil
-		}
-		var ok bool
-		if err := tx.QueryRow(ctx, `SELECT studio.grant_subject_check($1, $2, $3)`,
-			subjectType, tenant, subjectID).Scan(&ok); err != nil {
-			return "", "", err
-		}
-		if !ok {
-			return id, DeniedSubject, nil
-		}
-		return id, "", nil
-	}
 	var reason string
 	err := pgutil.InTenantTx(ctx, s.pool, tenant, func(tx pgx.Tx) error {
-		id, r, err := decide(tx)
+		id, r, err := s.evalTx(ctx, tx, tenant, subjectType, subjectID, object, operation)
 		if err != nil {
 			return err
 		}
@@ -626,6 +582,77 @@ LIMIT 1`,
 		return &DeniedError{Reason: reason}
 	}
 	return nil
+}
+
+// EvaluateTx is Evaluate on the caller's own tenant-armed transaction: same
+// decision semantics, no second pool connection and no nested transaction.
+// It never writes a receipt: a read-only transaction (or one that later rolls
+// back on denial) cannot own durable evidence, so the caller records the
+// decision. The transaction's app.tenant_id must equal tenant (fail closed).
+func (s *Store) EvaluateTx(ctx context.Context, tx pgx.Tx, tenant, subjectType, subjectID, object, operation string) (string, error) {
+	if err := checkTenant(tenant); err != nil {
+		return "", err
+	}
+	if tx == nil {
+		return "", fmt.Errorf("grants: evaluate tx requires a transaction")
+	}
+	var armed string
+	if err := tx.QueryRow(ctx, `SELECT current_setting('app.tenant_id', true)`).Scan(&armed); err != nil || armed != tenant {
+		return "", fmt.Errorf("grants: evaluate tx tenant context %q does not match %q", armed, tenant)
+	}
+	id, reason, err := s.evalTx(ctx, tx, tenant, subjectType, subjectID, object, operation)
+	if err != nil {
+		return "", err
+	}
+	if reason != "" {
+		return id, &DeniedError{Reason: reason}
+	}
+	return id, nil
+}
+
+// evalTx is the one decision core shared by Evaluate and EvaluateTx: it
+// returns the representative grant id and a denial reason ("" = allow).
+func (s *Store) evalTx(ctx context.Context, tx pgx.Tx, tenant, subjectType, subjectID, object, operation string) (string, string, error) {
+	var id, state string
+	var expired bool
+	// K2-H1: existential authorization. An authorizing row (active +
+	// unexpired) wins whenever one exists - a newer expired/pending/
+	// revoking row must not shadow it. When nothing authorizes, the
+	// representative is deterministic: expired actives (closest to
+	// authorizing) first, then recency, then id. (tenant_id, id) is the PK
+	// and the query fixes the tenant, so id makes the order total -
+	// identical timestamps cannot flap the decision.
+	err := tx.QueryRow(ctx, `
+SELECT id, state, (expires_at IS NOT NULL AND expires_at <= now())
+FROM studio.capability_grants
+WHERE tenant_id = $1 AND subject_type = $2 AND subject_id = $3
+  AND object = $4 AND $5 = ANY (operations)
+ORDER BY (state = 'active' AND (expires_at IS NULL OR expires_at > now())) DESC,
+         (state = 'active') DESC,
+         updated_at DESC, id ASC
+LIMIT 1`,
+		tenant, subjectType, subjectID, object, operation).Scan(&id, &state, &expired)
+	if err != nil {
+		// No matching row at all (ErrNoRows) or a lookup failure: both
+		// deny. Evaluate stays deny-on-error by design (K2-M1 explicitly
+		// excludes this path from error reclassification).
+		return "", DeniedNoGrant, nil
+	}
+	if state != StateActive {
+		return id, DeniedState, nil
+	}
+	if expired {
+		return id, DeniedExpired, nil
+	}
+	var ok bool
+	if err := tx.QueryRow(ctx, `SELECT studio.grant_subject_check($1, $2, $3)`,
+		subjectType, tenant, subjectID).Scan(&ok); err != nil {
+		return "", "", err
+	}
+	if !ok {
+		return id, DeniedSubject, nil
+	}
+	return id, "", nil
 }
 
 func (s *Store) emitTx(ctx context.Context, tx pgx.Tx, tenant, action, outcome string, details map[string]string, kind, actor string) error {

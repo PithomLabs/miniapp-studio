@@ -128,6 +128,10 @@ type Config struct {
 	// approval consume and handler, on the executor's own transaction. It can
 	// only deny; canonical grants remain the authority.
 	Domain sdk.DomainAuthorizer
+	// Refusals persists canonical refusal receipts for a denied domain
+	// decision, in its own transaction after the business tx rolled back.
+	// Required when Domain is bound.
+	Refusals sdk.RefusalRecorder
 	// Approval is an optional Class A approval policy. When set, every new
 	// Command must present an approval reference and the policy must
 	// validate + consume it inside the command transaction. Nil keeps the
@@ -148,6 +152,7 @@ type Executor struct {
 	callees  map[string]calleeSpec
 	approval ApprovalPolicy
 	domain   sdk.DomainAuthorizer
+	refusals sdk.RefusalRecorder
 }
 
 // New validates config + policy and fails closed. R12: no valid
@@ -169,7 +174,15 @@ func New(cfg Config) (*Executor, error) {
 	for _, r := range cfg.App.Operations() {
 		ops[r.Name] = r
 	}
-	return &Executor{pool: cfg.Pool, pol: cfg.Pol, auth: cfg.Auth, ops: ops, river: cfg.River, deliver: cfg.Deliver, approval: cfg.Approval, domain: cfg.Domain}, nil
+	// A typed-nil authorizer is no authorizer; a domain authorizer without a
+	// refusal recorder could not persist canonical evidence, so it refuses.
+	if isNilDomain(cfg.Domain) {
+		cfg.Domain = nil
+	}
+	if cfg.Domain != nil && isNilRefusals(cfg.Refusals) {
+		return nil, fmt.Errorf("%w: a domain authorizer requires a refusal recorder (canonical receipts)", ErrInternal)
+	}
+	return &Executor{pool: cfg.Pool, pol: cfg.Pol, auth: cfg.Auth, ops: ops, river: cfg.River, deliver: cfg.Deliver, approval: cfg.Approval, domain: cfg.Domain, refusals: cfg.Refusals}, nil
 }
 
 // NewGoverned is the production Class A composition (R-4/ARD-7): it
@@ -189,6 +202,19 @@ func NewGoverned(cfg Config) (*Executor, error) {
 // cannot see a non-nil interface holding a nil pointer, which would later
 // panic or silently no-op at the approval call. Go cannot detect typed-nil
 // without reflect; this single-purpose helper is that documented exception.
+func isNilRefusals(v sdk.RefusalRecorder) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return rv.IsNil()
+	default:
+		return false
+	}
+}
+
 func isNilDomain(v sdk.DomainAuthorizer) bool {
 	if v == nil {
 		return true
@@ -218,9 +244,9 @@ func isNilApproval(p ApprovalPolicy) bool {
 // authorizeDomain runs the host's domain-authorization extension, if any,
 // on the executor's own transaction. A refusal maps to ErrDenied; any other
 // failure maps to ErrUnavailable (fail closed, never an approval).
-func (e *Executor) authorizeDomain(ctx context.Context, tenant, principal, op string, in any, db sdk.Queryer) error {
+func (e *Executor) authorizeDomain(ctx context.Context, tenant, principal, op string, in any, db sdk.Queryer, logicalKey string) (*sdk.DomainRefusal, error) {
 	if e.domain == nil {
-		return nil
+		return nil, nil
 	}
 	id := invocationIdentity(ctx, tenant, principal)
 	err := e.domain.AuthorizeDomain(ctx, sdk.DomainRequest{
@@ -228,12 +254,31 @@ func (e *Executor) authorizeDomain(ctx context.Context, tenant, principal, op st
 		Operation: op, Input: in, DB: db,
 	})
 	if err == nil {
-		return nil
+		return nil, nil
 	}
 	if errors.Is(err, sdk.ErrDomainDenied) {
-		return fmt.Errorf("%w: %v", ErrDenied, err)
+		return &sdk.DomainRefusal{Tenant: tenant, Principal: principal, Kind: id.Kind,
+			Strength: id.Strength, Operation: op, LogicalKey: logicalKey, Reason: err.Error()}, nil
 	}
-	return fmt.Errorf("%w: %v", ErrUnavailable, err)
+	return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
+}
+
+// denyAfterRollback resolves a domain refusal: the business transaction is
+// rolled back (locks released) BEFORE the durable refusal receipt, and the
+// denial is returned only once the receipt commits. A receipt failure is a
+// hold, never a silent 403 and never an authorization bypass.
+func (e *Executor) denyAfterRollback(ctx context.Context, tx pgx.Tx, r sdk.DomainRefusal) error {
+	if rerr := tx.Rollback(ctx); rerr != nil && !errors.Is(rerr, pgx.ErrTxClosed) {
+		return fmt.Errorf("%w: rollback before refusal receipt: %v", ErrUnavailable, rerr)
+	}
+	// The receipt must survive client cancellation: use a short detached
+	// context, like the reconcile path.
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if err := e.refusals.RecordRefusal(rctx, r); err != nil {
+		return fmt.Errorf("%w: refusal receipt: %v", ErrUnavailable, err)
+	}
+	return fmt.Errorf("%w: %s", ErrDenied, r.Reason)
 }
 
 // invocationIdentity projects the trusted tenant/principal plus the
@@ -291,8 +336,10 @@ func InvokeQuery[I, O any](ctx context.Context, e *Executor, op QueryOp[I, O], t
 	if err != nil {
 		return zero, timeoutOr(ctx, err)
 	}
-	if berr := e.authorizeDomain(ctx, tenant, principal, op.Ref.Name(), in, pgxadapt.New(tx)); berr != nil {
-		return zero, berr
+	if refusal, derr := e.authorizeDomain(ctx, tenant, principal, op.Ref.Name(), in, pgxadapt.New(tx), ""); derr != nil {
+		return zero, derr
+	} else if refusal != nil {
+		return zero, e.denyAfterRollback(ctx, tx, *refusal)
 	}
 	out, err := op.Handler(sdk.NewReaderWithIdentity(ctx, pgxadapt.New(tx), now,
 		invocationIdentity(ctx, tenant, principal)), in)
@@ -382,8 +429,10 @@ func InvokeCommand[I, O any](ctx context.Context, e *Executor, op CommandOp[I, O
 	// Domain authorization runs under the identity/aggregate locks: it may
 	// read (and even lock) grant rows without inverting the documented lock
 	// order against a concurrent same-key Command.
-	if berr := e.authorizeDomain(ctx, tenant, principal, op.Ref.Name(), in, pgxadapt.New(tx)); berr != nil {
-		return zero, berr
+	if refusal, derr := e.authorizeDomain(ctx, tenant, principal, op.Ref.Name(), in, pgxadapt.New(tx), key); derr != nil {
+		return zero, derr
+	} else if refusal != nil {
+		return zero, e.denyAfterRollback(ctx, tx, *refusal)
 	}
 	now, err := txTime(ctx, tx)
 	if err != nil {

@@ -77,6 +77,9 @@ var detailKeys = map[string][]string{
 	"grant.revoked":       {"grant"},
 	"grant.settled":       {"grant"},
 	"grant.evaluated":     {"grant", "outcome"},
+	// Domain-authorization refusal, persisted after the denied business
+	// transaction rolled back. Reason is a bounded, redacted class.
+	"grant.refused": {"operation", "reason"},
 }
 
 // Receipt is one attributable F0 lifecycle fact.

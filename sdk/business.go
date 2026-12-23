@@ -38,3 +38,23 @@ type DomainRequest struct {
 type DomainAuthorizer interface {
 	AuthorizeDomain(ctx context.Context, req DomainRequest) error
 }
+
+// DomainRefusal is the provenance of a denied domain-authorization decision:
+// enough to identify the tenant, principal, assurance, operation, logical
+// attempt identity and refusal reason in the canonical receipt.
+type DomainRefusal struct {
+	Tenant     string
+	Principal  string
+	Kind       string
+	Strength   string
+	Operation  string
+	LogicalKey string
+	Reason     string
+}
+
+// RefusalRecorder persists one canonical refusal receipt in its own
+// transaction AFTER the denied business transaction has rolled back. The
+// executor returns the denial only once this succeeds; a failure is a hold.
+type RefusalRecorder interface {
+	RecordRefusal(ctx context.Context, refusal DomainRefusal) error
+}

@@ -1,0 +1,53 @@
+# GG-25-4 evidence v2 — F1 resolution (EvaluateTx + durable refusal receipts)
+
+- Supersedes `gg-25-4-business-authorizer-v1.log` for the F1 design; v1 stays as history.
+- Worktree: `/home/chaschel/Documents/go/worktrees/studio-v0.2.6-impl`
+  (post-v0.2.7; targets the next release, v0.2.8)
+- Owner decision 2026-12-23: Option 1.
+
+## Delivered
+
+- `grants.EvaluateTx(ctx, tx, tenant, …)`: the same decision core as
+  `Evaluate`, on the caller's tenant-armed transaction, with an
+  `app.tenant_id == tenant` fail-closed check, and **no receipt write**.
+  `Evaluate` keeps its semantics (own tx, optional receipt).
+- `sdk.DomainRefusal` + `sdk.RefusalRecorder`; `execa.Config.Refusals` is
+  **required** whenever a domain authorizer is bound (fail-closed at
+  construction), and typed-nil authorizers/recorders are normalized/refused.
+- `execa.denyAfterRollback`: explicit rollback (a non-`ErrTxClosed` rollback
+  error is a hold), then the durable refusal receipt on a short detached
+  context; 403 only after it commits, 503 on receipt failure.
+- `receipts` gains the canonical `grant.refused` action (allowlisted details);
+  `grants.NewRefusalRecorder(pool)` persists it in its own tenant transaction
+  through the one receipts ledger, with a bounded redacted reason.
+- The seam is named `DomainAuthorizer`/`AuthorizeDomain` (no collision with the
+  Effect-boundary `fx.BusinessAuthorizer`).
+
+## Executed
+
+| Check | Result |
+|---|---|
+| `go test ./execa/ -run TestDomainAuthorizer` on fresh PG18 | PASS |
+| Root PG18 gate (`task dev:test`) incl. grants parity + refusal receipt | `325/0/3`, exit 0 |
+| SDK export freeze | PASS (golden regenerated deliberately) |
+| Runtime export freeze | PASS (golden regenerated deliberately) |
+| Runtime hermetic pins | unchanged (`119/315/5`) |
+| Runtime DB pins | unchanged (`442/0/5`; no new test functions) |
+
+## Review record
+
+- GG-25-4 review: APPROVED WITH NON-BLOCKING FINDINGS.
+- F1-resolution review: **NOT APPROVED** (RB-1..3, SC-1..4, NB notes).
+  - RB-1/RB-2: fixed (both export goldens regenerated and reviewed).
+  - RB-3: this log plus the proposal update.
+  - SC-1/SC-2: fixed (required recorder, typed-nil normalization; tested by the existing suite).
+  - SC-3: fixed (canonical `grant.refused` action + `grants.RefusalRecorder`, exercised in the grants DB test).
+  - SC-4: fixed (rollback error is a hold; detached bounded receipt context).
+  - NB-1/NB-2/NB-5/NB-6: recorded; NB-3/NB-4 partial.
+- Final confirmation review pending.
+
+## Not done / residual
+
+- Oz integration of the seam (needs v0.2.8 published; Oz stays on v0.2.7 with legacy authority).
+- v0.2.8 release preparation and publication (owner-terminal).
+- Hosted Fly/Neon acceptance, broker KEK custody, real Sprite fork/isolation: NOT RUN.

@@ -342,7 +342,11 @@ type Config struct {
 	// the canonical K3 check (and strength requirement) and before the
 	// approval consume and handler, on the executor's own transaction. It can
 	// only deny; canonical grants remain the authority.
-	Business sdk.BusinessAuthorizer
+	Domain sdk.DomainAuthorizer
+	// Refusals persists canonical refusal receipts for a denied domain
+	// decision, in its own transaction after the business tx rolled back.
+	// Required when Domain is bound.
+	Refusals sdk.RefusalRecorder
 	// Approval is an optional Class A approval policy. When set, every new
 	// Command must present an approval reference and the policy must
 	// validate + consume it inside the command transaction. Nil keeps the

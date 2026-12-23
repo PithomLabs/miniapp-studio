@@ -13,6 +13,7 @@ import (
 	"github.com/PithomLabs/miniapp-studio/dbenv"
 	"github.com/PithomLabs/miniapp-studio/pgutil"
 	"github.com/PithomLabs/miniapp-studio/receipts"
+	sdk "github.com/PithomLabs/miniapp-studio/sdk"
 	"github.com/PithomLabs/miniapp-studio/testdb"
 )
 
@@ -339,6 +340,64 @@ func TestGrantExpiryDB(t *testing.T) {
 	mustActivate(t, s, p, tn, g2.ID, "approve:7")
 	if err := s.Evaluate(ctx, tn, SubjectWorkload, sub, "box:file:2", "read"); err != nil {
 		t.Fatalf("unexpired grant denied: %v", err)
+	}
+
+	// EvaluateTx is Evaluate on the caller's tenant-armed transaction: the
+	// SAME decision for the same inputs, with no second connection.
+	parity := func(object string) {
+		t.Helper()
+		evalErr := s.Evaluate(ctx, tn, SubjectWorkload, sub, object, "read")
+		tx, err := p.app.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, tn); err != nil {
+			t.Fatal(err)
+		}
+		id, txErr := s.EvaluateTx(ctx, tx, tn, SubjectWorkload, sub, object, "read")
+		if (evalErr != nil) != (txErr != nil) {
+			t.Fatalf("%s: Evaluate=%v EvaluateTx=%v", object, evalErr, txErr)
+		}
+		var a, b *DeniedError
+		if errors.As(evalErr, &a) != errors.As(txErr, &b) || (a != nil && a.Reason != b.Reason) {
+			t.Fatalf("%s: reason drift Evaluate=%v EvaluateTx=%v", object, evalErr, txErr)
+		}
+		if txErr == nil && id == "" {
+			t.Fatalf("%s: allowed without a grant id", object)
+		}
+	}
+	parity("box:file:2")    // allowed
+	parity("box:file:1")    // expired active
+	parity("box:file:none") // no grant
+	// A transaction armed for another tenant is refused before any decision.
+	tx, err := p.app.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', 'other-tenant', true)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.EvaluateTx(ctx, tx, tn, SubjectWorkload, sub, "box:file:2", "read"); err == nil {
+		t.Fatal("EvaluateTx accepted a mismatched tenant context")
+	}
+
+	// The canonical refusal recorder persists a domain refusal as a framework
+	// receipt in its own tenant transaction, and the chain still verifies.
+	if err := NewRefusalRecorder(p.app).RecordRefusal(ctx, sdk.DomainRefusal{
+		Tenant: tn, Principal: sub, Operation: "op:test", Reason: "denied: no scope",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var action, outcome, object string
+	if err := p.app.QueryRow(ctx, `SELECT action, outcome, object FROM studio.receipts_chain
+WHERE tenant_id = $1 ORDER BY seq DESC LIMIT 1`, tn).Scan(&action, &outcome, &object); err != nil ||
+		action != "grant.refused" || outcome != "deny" || object != "op:test" {
+		t.Fatalf("refusal receipt = %q/%q/%q, %v", action, outcome, object, err)
+	}
+	if rep, err := receipts.VerifyChain(ctx, p.app, tn); err != nil || !rep.OK() {
+		t.Fatalf("receipts chain = %+v, %v", rep, err)
 	}
 }
 
