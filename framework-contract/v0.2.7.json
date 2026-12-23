@@ -2,7 +2,7 @@
   "schema": 1,
   "kind": "release-contract",
   "release": "v0.2.7",
-  "source_commit": "6101e0ef914a932d87588efbca8c995ead8f4c81",
+  "source_commit": "b23e683dc06e1d8e15fe180f2945ccfc6835720e",
   "modules": [
     {
       "path": "github.com/PithomLabs/miniapp-studio",
@@ -160,5 +160,5 @@
     "build_record": "admit.BuildRecord (G3-05)",
     "tightening": "admit.ClassifyTightening (G3-05)"
   },
-  "digest": "sha256:3adeb48367b68325189c447ca8866930dc819cb3a92435fd68172021222a735c"
+  "digest": "sha256:0b17714e279a97f021f32349efded9c7b4bc326785272140bb60149a66434436"
 }

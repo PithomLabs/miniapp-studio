@@ -24,22 +24,24 @@
 - [x] SDK/runtime export goldens regenerated deliberately
 - [x] Gates: sdk suite, runtime hermetic `119/313/5`, runtime PG18 `440/0/5`,
       `dev:check`, `policy:check`
-- [ ] Independent adversarial review of GG-25-3 (running)
+- [x] Independent adversarial review of GG-25-3 → APPROVED WITH
+      NON-BLOCKING FINDINGS (`plans/v0.2.7/gg-25-3-review.md`); F1/F3/F4/F5/
+      F7/F8 remediated, F2 records corrected, F6 escalated (frozen Spec)
 
 ## Phase 1 — Release content (`R`)
 - [ ] Identity bump: `modules.lock` v0.2.7, `frameworkgen` defaults,
       `framework-contract/v0.2.7.json`
 - [ ] `docs/release-v0.2.7.md`, README/AGENTS pointers
-- [ ] Commit `R`
+- [x] Commit `R` = `b23e683` (a first `b5a4544` was superseded when the stale module lock was regenerated)
 
 ## Phase 2 — Gates at `R`
-- [ ] `task framework:check`
-- [ ] `task release:gates:hermetic`
-- [ ] Module lock + manifest (worktree and archived `R` tree)
-- [ ] Migration compatibility (no migration change since v0.2.6)
+- [x] `task framework:check` → exit 0 (`framework-check-v2.log`)
+- [x] `task release:gates:hermetic` → 15/15 PASS (`release-gates-hermetic-v2.log`)
+- [x] Module lock + manifest (worktree and archived `R` tree)
+- [x] Migration compatibility (no migration change since v0.2.6)
 
 ## Phase 3 — Release record (`E`)
-- [ ] Gate evidence, final review, manifest regenerated at `R`, release report,
+- [x] Gate evidence, final review, manifest regenerated at `R`, release report,
       publication handoff
 
 ## Phase 4 — Tags (owner-gated)

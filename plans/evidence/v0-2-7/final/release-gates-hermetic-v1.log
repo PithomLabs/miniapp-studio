@@ -1,0 +1,29 @@
+# command: task release:gates:hermetic
+# sha: b5a4544da86f42230432208aa0720fe456daa231
+# tree: clean (no tracked modifications: 1)
+# date: 2026-12-23T04:02:23Z
+task: [release:gates:hermetic] ./scripts/release/gates.sh
+== release gates ==
+date: 20261223T040223Z head: b5a4544
+
+PASS fmt
+PASS vet
+PASS build
+PASS unit-root
+PASS race-kernel
+PASS race-t1
+PASS runtime-unit
+PASS receipts
+PASS policy
+PASS scripts
+PASS admit
+PASS admit-check
+PASS catalogue-lock
+PASS frozen-diff
+PASS deploy
+
+--- database lane (NOT RUN here; separate verdict) ---
+db: task release:gates:db (local PG18 gate; hosted legs stay owner-terminal)
+evidence: plans/evidence/v0-2-7/hermetic/gates-20261223T040223Z.log
+gates: all green
+# exit: 0
