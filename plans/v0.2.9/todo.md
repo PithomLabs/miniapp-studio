@@ -27,16 +27,16 @@
 - [x] Identity bump: `modules.lock` v0.2.9, `frameworkgen` defaults,
       `framework-contract/v0.2.9.json`
 - [x] `docs/release-v0.2.9.md`
-- [ ] README/AGENTS pointers
-- [ ] Commit `R`
+- [x] README/AGENTS pointers
+- [x] Commit `R` = `f080c2c` (superseded runs retained: stale runtime golden, broker-v5 schema golden)
 
 ## Phase 2 — Gates at `R`
-- [ ] `task framework:check`
-- [ ] `task release:gates:hermetic`
-- [ ] Module lock and manifest verified at `R` and `E`
+- [x] `task framework:check` → exit 0 (`framework-check-v3.log`)
+- [x] `task release:gates:hermetic` → 15/15 PASS (`release-gates-hermetic-v1.log`)
+- [x] Module lock and manifest verified at `R` and `E`
 
 ## Phase 3 — Release record (`E`)
-- [ ] Evidence, review record, manifest at `R`, release report, handoff
+- [x] Evidence, review record, manifest at `R`, release report, handoff
 
 ## Phase 4 — Tags (owner-gated)
 - [ ] NOT AUTHORIZED YET
