@@ -1,0 +1,60 @@
+# GG-25-2 evidence — Class A invocation identity
+
+- Worktree: `/home/chaschel/Documents/go/worktrees/studio-v0.2.6-impl`
+  (branch `release/v0.2.6`, from published `v0.2.5`)
+- Proposal: `plans/v0.2.6/gg-class-a-invocation-identity.md`
+- Owner approval: 2026-12-23 (binding requirements recorded in the proposal §A)
+- Implementation commits: `20af03e` (contract + tests), `4a9b12c`
+  (re-review fixes), `9f1ccea` (measured DB pin)
+- Toolchain: go1.27.3 linux/amd64
+
+## RED (captured by the independent reviewer before the principal fix)
+
+The reviewer's overlay probe for an ambient `ten1/attacker` identity with an
+explicit `ten1/u1` invocation returned:
+
+```
+err=<nil> seen={Tenant:ten1 Principal:u1} present=true
+```
+
+The tenant disagreement was refused but the principal disagreement was
+silently overwritten. `TestQueryPrincipalMismatchDenied` now pins the fix
+(handler must not run; `ErrDenied`).
+
+## GREEN (final, at 9f1ccea unless noted)
+
+| Check | Result |
+|---|---|
+| `sdk` suite + countcheck | `pass=33 skip=0 pkskip=0` — clean |
+| `sdk` export freeze | PASS (golden diff reviewed: InvocationIdentity, Present, Identity on Reader/Writer/Task/Item, two constructors, generalized accessors) |
+| runtime hermetic pins | `pass=119 skip=313 pkskip=5` — clean |
+| runtime DB pins (fresh disposable PG18) | `pass=440 skip=0 pkskip=5` — clean |
+| `task framework:check` | **exit 0** (`framework-check-v5.log`): kernel 212/54/7, sdk 33, runtime 119/313/5, t1 217/22/0, root PG18 325/0/3, runtime PG18 440/0/5, manifest OK |
+| `task release:gates:hermetic` | **15/15 PASS** (`release-gates-hermetic-v1.log`) |
+| `task policy:check` | `deps+boundary+endpoint gates passed` |
+| Independent adversarial review | round 1 **NOT APPROVED** (3 blocking + 5 non-blocking); after fixes **APPROVED** |
+
+## Acceptance coverage
+
+- All four SDK contexts: Reader, Writer, Task, Item (`sdk/identity_ctx_test.go`).
+- Missing identity: distinguishable (`Present()` false) and no panic.
+- Half identity: constructor refuses.
+- Context cannot override: accessor reads engine-constructed fields only.
+- Runtime propagation: Query Reader, Command Writer, Task-Tx Writer, Batch Item.
+- Forged/mismatched principal and tenant: both deny before the handler.
+- Revoked authorization: second invocation denies, handler does not run.
+- Cross-tenant read and write under the restricted application role: forced
+  RLS returns only the invocation tenant; a cross-tenant INSERT fails with
+  SQLSTATE 42501.
+- Identity is not consulted for authorization anywhere in the runtime.
+
+## Honest notes
+
+- `sdk.Run` does not expose `Identity()`; the owner's binding scope was
+  Reader/Writer/Task/Item. The `identityCarrier` comment states this.
+- `TenantOf`/`PrincipalOf` changed from `Task` to `any`; calls are
+  source-compatible, function-value uses are not (recorded in the proposal).
+- Intermediate gate logs are preserved: `framework-check-v1.log` (sdk pin
+  drift), `-v2.log` (dirty-tree nested docker drills), `-v3.log` (stopped after
+  the pin drift was known), `-v4.log` (hermetic pass pin 118 -> 119). Only
+  `-v5.log` is the green record.

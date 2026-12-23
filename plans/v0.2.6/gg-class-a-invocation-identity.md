@@ -83,6 +83,10 @@ unchanged. No business-domain content.
 
 - Additive API; existing constructors and `TenantOf(Task)` call sites still
   compile. The SDK export golden is regenerated deliberately and reviewed.
+  Compatibility caveat: `TenantOf`/`PrincipalOf` changed from `Task` to `any`;
+  ordinary calls are source-compatible, but a function-value use such as
+  `var f func(sdk.Task) string = sdk.TenantOf` would break. No in-repo caller
+  does this.
 - Tightening class: none; empty identity fails closed only in handlers that
   require identity.
 - Rollback: revert the change; handlers fall back to no identity accessor.
