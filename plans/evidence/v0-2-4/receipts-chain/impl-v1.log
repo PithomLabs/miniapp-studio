@@ -1,0 +1,175 @@
+# Receipts chain + external signed checkpoints (OD-24-02)
+
+- Card: v0.2.4 receipts-layer tamper-evident chain + external signed checkpoints (owner decision OD-24-02; report §1 gap 4, §5.4)
+- Worktree: /home/chaschel/Documents/go/worktrees/studio-v0.2.4-impl
+- Branch: release/v0.2.4
+- Base SHA: 29d7647 (no commit made by this card)
+- Toolchain: go1.27.3 linux/amd64
+- Date: 2026-12-22
+- Evidence version: impl-v1 (first free N)
+
+## Scope
+
+Tamper evidence at the RECEIPTS layer only; the frozen kernel K4 audit
+ledger (`app.audit_events`) is untouched. Two mechanisms:
+
+1. A per-tenant append-only hash chain (`studio.receipts_chain`) with one
+   head row per tenant (`studio.receipts_chain_heads`). Every receipt written
+   through `receipts.Emitter` appends one link in the SAME tenant transaction
+   as its audit row (`EmitTx`; `Emit` opens the tenant transaction itself), so
+   receipt + link are atomic.
+2. External ed25519-signed checkpoints over a verified tip, so a coordinated
+   rewrite that recomputes the whole chain still contradicts an out-of-band
+   anchor.
+
+Design decisions (documented in the code):
+
+- Link hash: `sha256("studio.receipts.chain.v1" || prev_hash ||
+  canonical(row))`, canonical(row) = length-prefixed fields in fixed order
+  (tenant, seq, action, outcome, object, details_digest, authority_kind,
+  authority_id, recorded_at RFC3339Nano UTC). Length prefixes remove
+  field-boundary ambiguity; seq 1 links to 64 hex zeros.
+- Details are committed as SHA-256 only; raw details are never stored.
+- Appends serialize on `SELECT ... FOR UPDATE` of the tenant head row
+  (head is created at seq 0/genesis on first append). Concurrent appends
+  cannot fork or duplicate a seq (DB test proves it).
+- RLS ENABLED + FORCED with `tenant_isolation` on `current_setting('app.tenant_id')`.
+  App role: SELECT/INSERT on links (no UPDATE/DELETE); SELECT/INSERT/UPDATE
+  on the head (no DELETE). No owner bypass for the app role.
+- Verification is read-only: one REPEATABLE READ read-only transaction with
+  the tenant context armed; it reports tip (seq, hash), first broken seq,
+  break count/reasons, and head agreement. `VerifyChainCheckpoint` also
+  proves the checkpoint is an intact ancestor of the tip.
+- Checkpoint signature: ed25519 over
+  `"studio.receipts.checkpoint.v1" 0x00 || canonical JSON` (fixed field
+  order, UTC-normalized issued_at). Key files are 0600: seed = 64 hex chars
+  (32-byte seed), public key = 64 hex chars, read via
+  `secrets.ReadSecureFile`; never flags, logs, or chat.
+- The keygen target is `op:receipts-keygen`, not `dev:receipts-keygen`:
+  tasks defined in `Taskfile.op.yml` are namespaced `op:` by the root
+  include, and `Taskfile.dev.yml` is outside this card's file ownership.
+  The prompt allows the best split.
+
+## Files changed
+
+- `receipts/migrations/000002_receipts_chain.up.sql` (new: chain + heads,
+  RLS forced, append-only grants, head serialization)
+- `receipts/migrations/000002_receipts_chain.down.sql` (new)
+- `receipts/chain.go` (new: canonical encoding, hash, append-in-tx,
+  VerifyChain / VerifyChainCheckpoint, pure verifyLinks)
+- `receipts/checkpoint.go` (new: Checkpoint, SignedCheckpoint,
+  SignCheckpoint, VerifyCheckpoint, key parsing)
+- `receipts/receipts.go` (Emitter keeps the pool; EmitTx appends the link;
+  Emit uses one tenant transaction; Receipt.Object)
+- `receipts/chain_test.go` (new: hermetic)
+- `receipts/checkpoint_test.go` (new: hermetic)
+- `receipts/chain_db_test.go` (new: PG18 DB legs)
+- `receipts/cmd/receipts-checkpoint/main.go` (new: keygen/checkpoint/verify
+  helper behind the shell script)
+- `receipts/cmd/receipts-checkpoint/main_test.go` (new: hermetic)
+- `scripts/receipts/checkpoint.sh` (new: zero-CLI legs, self-capturing
+  versioned transcripts, DSN leak check)
+- `Taskfile.op.yml` (op:receipts-keygen / op:receipts-checkpoint /
+  op:receipts-verify + examples)
+- `docs/architecture/execution-evidence-v1.md` (new section: what the chain
+  proves and does NOT prove)
+- `plans/evidence/v0-2-4/receipts-chain/impl-v1.log` (this file)
+
+No kernel/ or t1/ change. No new dependency (crypto/ed25519, crypto/sha256
+are stdlib).
+
+## Commands and exit codes
+
+| # | Command | Exit |
+|---|---------|------|
+| 1 | `gofmt -l receipts/ scripts/receipts/` | 0 (no output = formatted) |
+| 2 | `go vet ./receipts/...` | 0 |
+| 3 | `go build ./...` (root module) | 0 |
+| 4 | `go vet ./...` (root module) | 0 |
+| 5 | `go test ./receipts/... -count=1 -race` | 0 (receipts ok, receipts/cmd/receipts-checkpoint ok) |
+| 6 | `task dev:test:focused PKGS='./receipts/...'` | 0 (pass=35 fail=0 skip=0 pkgs=2; transcript `plans/evidence/test-overhaul/localgate-20261222T112428Z-p275801`) |
+| 7 | `task dev:test:focused PKGS='./receipts/...,./grants/...,./broker/...'` | 0 (pass=90 fail=0 skip=0 pkgs=4; grants+broker still emit receipts through the chained Emitter; transcript `plans/evidence/test-overhaul/localgate-20261222T112444Z-p276988`) |
+| 8 | `task policy:check` | 0 (`deps+boundary+endpoint gates passed`) |
+| 9 | `bash -n scripts/receipts/checkpoint.sh` | 0 |
+| 10 | `task --list \| grep receipts` | 0 (op:receipts-keygen, op:receipts-checkpoint, op:receipts-verify registered) |
+| 11 | `go test ./scripts/ -count=1` | 0 |
+| 12 | `./scripts/ci/hermetic-gate.sh` | **1** (see residual 5/6: `cmd/studio TestDbTestPackagesExist` + unclassified skips; owning files are outside this card's file ownership) |
+
+Script smoke (no DB, temp paths): keygen wrote the seed/public files 0600
+(exit 0); a second keygen refused to overwrite (exit 1); the seed value never
+appears in the transcripts (`grep` for the seed: no match).
+
+## Test results
+
+Hermetic (`go test ./receipts/... -race`), all PASS:
+
+- `TestChainCanonicalHashDeterministic` (determinism, timezone normalization,
+  every field participates)
+- `TestChainCanonicalEncodingUnambiguous` (length-prefix vs concatenation)
+- `TestDetailsDigestNeverStoresRawDetails` (opaque, deterministic, distinct)
+- `TestVerifyLinksDetectsTampering` (clean, update, middle/tip delete, reorder,
+  insert, head rewrite, missing head, mass delete, foreign tenant row)
+- `TestVerifyLinksCheckpointAnchor` (valid tip/ancestor, wrong hash, wrong
+  tenant, beyond tip, rewritten history)
+- `TestCheckpointSignVerify`, `TestCheckpointRefusesWrongKeyAndTampering`,
+  `TestCheckpointRefusesEmptyOrMismatchedFields`,
+  `TestCheckpointCanonicalJSONPinned`, `TestCheckpointKeyFileFormats`
+- CLI: `TestWriteExclusiveRefusesOverwrite`, `TestLoadDSNSources`,
+  `TestRunUsage`, `TestKeygenAndSignatureOnlyVerify`
+
+DB legs (Docker PG18 through `task dev:test:focused`, executed, not skipped):
+
+- `TestChainAppendAndVerifyDB` (two EmitTx links verify; tip anchor verifies;
+  `Emit` appends to the same chain; old checkpoint stays valid as ancestor)
+- `TestChainDetectsUpdateDB` (UPDATE -> first broken seq 2)
+- `TestChainDetectsDeleteDB` (DELETE -> first broken seq 2)
+- `TestChainCheckpointDetectsCoordinatedRewriteDB` (rewrite all rows + head;
+  chain verifies internally; the checkpoint no longer matches)
+- `TestChainSecondTenantIndependentDB` (independent seq/hash, RLS isolation)
+- `TestChainConcurrentAppendsSerializedDB` (8 concurrent appends -> 8 links,
+  tip 8, no fork/duplicate)
+- `TestChainAppRoleCannotRewriteDB` (no UPDATE/DELETE on links or head)
+- `TestChainAppendRequiresTenantContextDB` (RLS fails closed unarmed)
+- `TestChainAppendAtomicWithAuditDB` (chain INSERT revoked -> audit row rolls
+  back too; no half receipt)
+
+## Residual risks / deferred
+
+1. Kernel K4 `app.audit_events` stays append-only but UNCHAINED (ADR-0010,
+   frozen). A coordinated rewrite of audit rows alone is outside this
+   chain's guarantee, as `runtime/operator` already documents.
+2. The chain starts at genesis on the first post-migration append; receipts
+   written before 000002 are not covered.
+3. A writer who rewrites links AND recomputes every hash AND updates the
+   head is undetectable without a checkpoint; a checkpoint covers only up to
+   its seq. Checkpoint key custody, HSM, revocation, and artifact transport
+   are operator concerns (key_id is a label, not a certificate).
+4. `object` = `Receipt.Object` when set, else `Tool + "/" + Agent`; it is the
+   audited object path. miniapp_id is constant (`studio`) and is not a
+   separate chain column; agent attribution is bound only through `object`.
+5. `cmd/studio TestDbTestPackagesExist` fails because `receipts` now imports
+   `testdb` in a test but `./receipts/...` is missing from `dbTestPackages`
+   (`cmd/studio/dev.go`). That file is outside this card's file ownership;
+   the fix is one list entry.
+6. `./scripts/ci/hermetic-gate.sh` skip allowlist lacks the 9 new receipts
+   DB skips (and already lacked 3 pre-existing ones from p1-02/p1-05:
+   `broker TestBudgetListReservations`, `grants TestGrantAuthenticatedActorDB`,
+   `grants TestGrantVerifierTenantDB`). `scripts/ci/skip-allowlist.txt` is
+   outside this card's file ownership; the new entries needed are the
+   `TestChain*DB` tests under `github.com/PithomLabs/miniapp-studio/receipts`.
+7. The migration mirrors the app grants onto `studio_app_test` ONLY on
+   run-pattern databases (`current_database() ~ '^studio_test_run_'`), because
+   `dbenv.GrantTestPrivileges` is a fixed privilege list owned outside this
+   card and the grants/broker DB suites emit real receipts through the test
+   role. Production databases never match the pattern.
+8. The down migration is a plain drop of the two tables and was not executed
+   (forward-only chain convention, same as the other chains).
+9. The shell wrapper's `checkpoint` and `verify --dsn` (database) legs were
+   not executed in this session: the library path they call
+   (`VerifyChain`/`VerifyChainCheckpoint`/`SignCheckpoint`) is DB-tested, and
+   the wrapper's keygen leg was smoke-tested, but the composed CLI-to-DB path
+   is code-verified only.
+10. The chain does not enforce a 1:1 correspondence with audit rows: it
+    detects history rewrites, not forward forgery by a compromised
+    application role (which can already write matching audit rows). The next
+    checkpoint bounds that window.

@@ -1,0 +1,128 @@
+{
+  "at_utc": "2026-12-23T04:16:15Z",
+  "git_head": "b23e683dc06e1d8e15fe180f2945ccfc6835720e",
+  "worktree_dirty": true,
+  "source_fingerprint_sha256": "422364e14f1305bc7b6bb7f6fb072a9e91c74b18871ccebd7a295509b9727ffd",
+  "pg_image": "postgres@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71",
+  "pg_image_id": "sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71",
+  "server": {
+    "version": "PostgreSQL 18.7 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+    "version_num": 180007,
+    "encoding": "UTF8",
+    "collate": "en_US.utf8",
+    "ctype": "en_US.utf8",
+    "timezone": "UTC",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ]
+  },
+  "template_db": "studio_test_run_2197370_1797999313_043a0ccd",
+  "template_fp": "282b88fbb9b90e8711e5af4161496afe4831f1a3d091deade4f74836a24515ae:0709f2212fea76e9ce6927e8ade5b23f83cf1e8f4f2618318c5f4d0f4f44874a:ebec813e09cba2ea93e854f368a2955eed6cc255ba69e6d9b8c1347a4b8252f9",
+  "template_extensions": [
+    "plpgsql"
+  ],
+  "endpoint_seen": {
+    "host": "127.0.0.1",
+    "port": "42665",
+    "database": "postgres"
+  },
+  "tasks_executed": [
+    "go test -json -p 1 -count 1 -timeout 30m ./testdb/... ./pgutil/... ./cmd/studio/... ./broker/... ./grants/... ./receipts/..."
+  ],
+  "packages": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "pass": true,
+      "duration_s": 0.935,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/pgutil",
+      "pass": true,
+      "duration_s": 0.643,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "pass": true,
+      "duration_s": 54.585,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/broker",
+      "pass": true,
+      "duration_s": 1.092,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/grants",
+      "pass": true,
+      "duration_s": 1.513,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/receipts",
+      "pass": true,
+      "duration_s": 0.52,
+      "cached": false
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/receipts/cmd/receipts-checkpoint",
+      "pass": true,
+      "duration_s": 0.006,
+      "cached": false
+    }
+  ],
+  "tests": {
+    "pass": 325,
+    "fail": 0,
+    "skip": 3
+  },
+  "skips": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "test": "TestLiveTLSVerifiedConnectionDB",
+      "reason": "T2: live hosted proof needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "test": "TestLiveBranchBindingDB",
+      "reason": "T2: live hosted proof needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/testdb",
+      "test": "TestLiveSuspendScopeDocuments",
+      "reason": "T2: live hosted proof needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)"
+    }
+  ],
+  "slowest_tests": [
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestDevTestKeepSurvivesSafeReconciliation",
+      "duration_s": 10.35
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestDevTestRepeatedKillsDoNotAccumulate",
+      "duration_s": 9
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestDevTestConcurrentRunsIsolated",
+      "duration_s": 6.78
+    },
+    {
+      "package": "github.com/PithomLabs/miniapp-studio/cmd/studio",
+      "test": "TestDevTestGreenRunLeavesNothing",
+      "duration_s": 5.51
+    }
+  ],
+  "first_error": "",
+  "exit_code": 0,
+  "started_utc": "2026-12-23T04:15:11Z",
+  "ended_utc": "2026-12-23T04:16:15Z",
+  "duration_s": 64.726499593
+}

@@ -19,6 +19,7 @@ package sdk
 
 import (
 	"context"
+	"strings"
 	"time"
 )
 
@@ -56,15 +57,57 @@ type TransactionDB interface {
 	Exec(ctx context.Context, sql string, args ...any) (int64, error)
 }
 
+// InvocationIdentity is the trusted identity of one invocation. The runtime
+// supplies it from its already-verified identity; Miniapp code can read it but
+// never set or override it. Kind and Strength are assurance attributes
+// (e.g. "workload"/"oidc"); empty means unknown. It is execution context and
+// attribution, never a grant: when an operation declares RequiredStrength the
+// assurance can only deny, and grants plus the tenant transaction context
+// (RLS) remain independently authoritative.
+type InvocationIdentity struct {
+	Tenant    string
+	Principal string
+	Kind      string
+	Strength  string
+}
+
+// Present reports whether the identity itself (tenant and principal) was
+// supplied. Absence is distinguishable so identity-dependent handlers can
+// fail closed. Assurance attributes are separate and may be empty.
+func (i InvocationIdentity) Present() bool {
+	return i.Tenant != "" && i.Principal != ""
+}
+
+// validate enforces both-or-neither for tenant/principal and shape-safety for
+// the assurance attributes.
+func (i InvocationIdentity) validate() {
+	if (i.Tenant == "") != (i.Principal == "") {
+		panic("sdk: invocation identity requires both tenant and principal")
+	}
+	for _, f := range []struct{ name, v string }{
+		{"tenant", i.Tenant}, {"principal", i.Principal},
+		{"kind", i.Kind}, {"strength", i.Strength},
+	} {
+		if len(f.v) > 256 || strings.ContainsRune(f.v, 0) {
+			panic("sdk: invocation identity " + f.name + " malformed")
+		}
+	}
+}
+
 // reader is the engine Query context.
 type reader struct {
 	db  ReadOnlyDB
 	now time.Time
 	ctx context.Context
+	id  InvocationIdentity
 }
 
 // DB returns the read-only transaction surface.
 func (r *reader) DB() ReadOnlyDB { return r.db }
+
+// Identity returns the trusted invocation identity (zero when the
+// constructor supplied none).
+func (r *reader) Identity() InvocationIdentity { return r.id }
 
 // Now returns authoritative transaction time (captured once per
 // transaction by the executor — stable within the invocation).
@@ -82,15 +125,24 @@ func (r *reader) privateReader() {}
 
 // NewReader builds a Query context. The executor calls this with
 // its tx adapter + invocation ctx; Miniapp unit tests may call it
-// with fakes (nil ctx becomes Background).
+// with fakes (nil ctx becomes Background). Identity is absent:
+// use NewReaderWithIdentity when the runtime has verified identity.
 func NewReader(ctx context.Context, db ReadOnlyDB, now time.Time) Reader {
+	return NewReaderWithIdentity(ctx, db, now, InvocationIdentity{})
+}
+
+// NewReaderWithIdentity builds a Query context carrying the trusted
+// invocation identity. The runtime is the only supplier, from values it
+// already verified; handlers read it via TenantOf/PrincipalOf.
+func NewReaderWithIdentity(ctx context.Context, db ReadOnlyDB, now time.Time, id InvocationIdentity) Reader {
 	if db == nil {
 		panic("sdk: NewReader requires a database handle")
 	}
+	id.validate()
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return &reader{db: db, now: now.UTC(), ctx: ctx}
+	return &reader{db: db, now: now.UTC(), ctx: ctx, id: id}
 }
 
 // writer is the engine Command context.
@@ -98,12 +150,17 @@ type writer struct {
 	db      TransactionDB
 	now     time.Time
 	ctx     context.Context
+	id      InvocationIdentity
 	exec    StarterHook // non-nil iff bound by BindExecution
 	deliver DeliverHook // non-nil iff bound by BindDelivery
 }
 
 // DB returns the open write transaction (only — never a pool).
 func (w *writer) DB() TransactionDB { return w.db }
+
+// Identity returns the trusted invocation identity (zero when the
+// constructor supplied none).
+func (w *writer) Identity() InvocationIdentity { return w.id }
 
 // Now returns authoritative transaction time (captured once per
 // transaction by the executor).
@@ -119,15 +176,23 @@ func (w *writer) Context() context.Context {
 
 func (w *writer) privateWriter() {}
 
-// NewWriter builds a Command context (see NewReader).
+// NewWriter builds a Command context (see NewReader). Identity is
+// absent: use NewWriterWithIdentity when the runtime has verified identity.
 func NewWriter(ctx context.Context, db TransactionDB, now time.Time) Writer {
+	return NewWriterWithIdentity(ctx, db, now, InvocationIdentity{})
+}
+
+// NewWriterWithIdentity builds a Command context carrying the trusted
+// invocation identity (runtime-supplied, never application-supplied).
+func NewWriterWithIdentity(ctx context.Context, db TransactionDB, now time.Time, id InvocationIdentity) Writer {
 	if db == nil {
 		panic("sdk: NewWriter requires a database handle")
 	}
+	id.validate()
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return &writer{db: db, now: now.UTC(), ctx: ctx}
+	return &writer{db: db, now: now.UTC(), ctx: ctx, id: id}
 }
 
 // StarterHook is implemented by the runtime executor and bound to

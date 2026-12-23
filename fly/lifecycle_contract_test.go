@@ -37,7 +37,7 @@ type contractCaps struct {
 func contractDecision(tr Transition, sprite string) *AuthDecision {
 	return &AuthDecision{
 		Approver: "owner", Reference: "apr-1",
-		Transition: tr, Sprite: sprite,
+		Transition: tr, Tenant: "ten-contract", Sprite: sprite,
 		ExpiresAt: contractTime.Add(time.Hour),
 	}
 }

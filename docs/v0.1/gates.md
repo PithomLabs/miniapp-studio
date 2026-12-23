@@ -1,5 +1,10 @@
 # v0.1.0 release gates + go/no-go pack
 
+> Historical v0.1.0 record. The release umbrella was split in v0.2.0;
+> current entries are `task release:gates:hermetic` and
+> `task release:gates:db` (see `docs/release-v0.2.3.md`). Commands below
+> are preserved as executed at v0.1.0.
+
 Umbrella: `task release:gates` (hermetic; evidence per gate).
 Parity: `task release:gates:ci-parity` (CI mirrors Taskfile).
 

@@ -1,0 +1,30 @@
+# command: task release:gates:hermetic
+# sha: 22b1a0f55e1171b49fe7421f6cce297e4c7dd4a3
+# tree: clean (no tracked modifications: 5)
+# date: 2026-12-23T05:02:53Z
+task: [release:gates:hermetic] ./scripts/release/gates.sh
+== release gates ==
+date: 20261223T050253Z head: 22b1a0f
+
+PASS fmt
+PASS vet
+PASS build
+PASS unit-root
+PASS race-kernel
+PASS race-t1
+PASS runtime-unit
+PASS receipts
+PASS policy
+PASS scripts
+PASS admit
+PASS admit-check
+PASS catalogue-lock
+FAIL frozen-diff (exit 1; see plans/evidence/v0-2-7/hermetic-v3/gates-20261223T050253Z/frozen-diff.log)
+PASS deploy
+
+--- database lane (NOT RUN here; separate verdict) ---
+db: task release:gates:db (local PG18 gate; hosted legs stay owner-terminal)
+evidence: plans/evidence/v0-2-7/hermetic-v3/gates-20261223T050253Z.log
+gates: FAILURES present
+task: Failed to run task "release:gates:hermetic": exit status 1
+# exit: 201

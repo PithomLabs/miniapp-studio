@@ -1,0 +1,11 @@
+leg: live:od5:prove
+date: 2026-12-22T14:56:18Z
+head: e7d3131ca8a3e1a16413da35183d3b969be65433
+command: go run ./cmd/od5prove (env from fly-bind; values not shown)
+od5: image library/hello-world index=sha256:8c1bdbe92e92… amd64=sha256:d1a8d0a4eeb6…
+od5: throwaway app studio-od5-1e3f43af created
+od5: canary set (version 164761363, digest 21794e9ea507e8af)
+od5: machine 86552e0a7017d8 created (name studio-ded62d16d0b5cfe6)
+od5: duplicate-name behavior: rejected: machines: create-machine ambiguous: status 409
+od5: allocated shared_v4 (shared=false egress=false)
+od5: PROOF WRITTEN (plans/evidence/w15-od5/live-proof.json); live create path may now open

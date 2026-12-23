@@ -32,6 +32,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -241,10 +242,39 @@ type brokerMinter struct {
 // if it never binds credentialed capabilities; a credentialed
 // binding without a minter is refused at BindCredentials).
 func NewBrokerMinter(b *broker.Broker, g GrantEvaluator) CredentialMinter {
-	if b == nil || g == nil {
+	if isNilCredentialValue(b) || isNilCredentialValue(g) {
 		return nil
 	}
 	return &brokerMinter{broker: b, grants: g}
+}
+
+// BindBrokerCredentials composes the broker-backed minter with explicit
+// per-capability bindings: custody stays in the broker (KEK-sealed refresh
+// tokens), leases are minted per attempt after canonical grant evaluation,
+// and consumed before the send. It never accepts raw token material, so a
+// host cannot smuggle credentials past the custody boundary (R-5).
+func (d *Driver) BindBrokerCredentials(b *broker.Broker, g GrantEvaluator, bindings map[string]CredentialBinding) error {
+	if isNilCredentialValue(b) || isNilCredentialValue(g) {
+		return fmt.Errorf("fx: broker-backed credentials require a broker and a grant evaluator (fail-closed)")
+	}
+	return d.BindCredentials(NewBrokerMinter(b, g), bindings)
+}
+
+// isNilCredentialValue reports nil AND typed-nil inputs (a non-nil interface
+// holding a nil pointer would pass `== nil` and later panic or silently
+// no-op). Go cannot detect typed-nil without reflect; this single-purpose
+// helper is that documented exception.
+func isNilCredentialValue(v any) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return rv.IsNil()
+	default:
+		return false
+	}
 }
 
 // MintForEffect evaluates the canonical grant, then mints a
@@ -501,7 +531,17 @@ func (d *Driver) BindCredentials(minter CredentialMinter, bindings map[string]Cr
 	if d == nil {
 		return fmt.Errorf("fx: BindCredentials on nil driver")
 	}
-	cp := make(map[string]CredentialBinding, len(bindings))
+	if isNilCredentialValue(minter) {
+		minter = nil // a typed-nil minter is no minter; credentialed bindings below refuse
+	}
+	// MERGE semantics (AR-08): each call binds or replaces only the IDs it
+	// names, so incremental host wiring never drops earlier bindings. The
+	// minter is part of the same registry: a nil minter leaves existing
+	// credentialed bindings fail-closed at send time rather than silently
+	// authorizing.
+	if d.credBindings == nil {
+		d.credBindings = map[string]CredentialBinding{}
+	}
 	for capID, b := range bindings {
 		if capID == "" {
 			return fmt.Errorf("fx: credential binding with empty capability ID")
@@ -512,10 +552,9 @@ func (d *Driver) BindCredentials(minter CredentialMinter, bindings map[string]Cr
 		if b.Kind == BindingCredentialed && minter == nil {
 			return fmt.Errorf("fx: credentialed binding for %q requires a CredentialMinter (fail-closed)", capID)
 		}
-		cp[capID] = b
+		d.credBindings[capID] = b
 	}
 	d.Minter = minter
-	d.credBindings = cp
 	return nil
 }
 

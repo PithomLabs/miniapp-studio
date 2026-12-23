@@ -23,6 +23,160 @@ const APIVersion = 3
 ===== PACKAGE ./acc =====
 package acc // import "github.com/PithomLabs/miniapp-studio/runtime/acc"
 
+===== PACKAGE ./agentchannel =====
+package agentchannel // import "github.com/PithomLabs/miniapp-studio/runtime/agentchannel"
+
+Package agentchannel is the authenticated Sprite→Core turn transport for Role 2a
+(v0.2.4, V24-P2-01). It is deliberately NOT the general channel adapter contract
+(GG-24-3 is not approved): only the Sprite turn is implemented.
+
+Trust model: the Core (Role 2b) mints a short-lived opaque turn token and hands
+it to the Sprite per turn. The Sprite presents it back on its callback; it never
+holds the signing key, a database handle, provider credentials or business
+authority. A leaked Sprite token is bounded by expiry, audience and one-time use
+(K6 replay claim). The token is AUTHENTICATION only: grants and fx still decide
+authorization afterwards.
+
+The token is compact: v1.<kid>.<base64url(claims)>.<base64url(HMAC)>. Key
+rotation keeps previous keys verifiable by kid. Claim values are never read from
+a request body.
+
+CONSTANTS
+
+const (
+	DefaultTTL = 2 * time.Minute
+	MaxTTL     = 10 * time.Minute
+	ClockSkew  = time.Minute
+	MaxToken   = 8 << 10
+	MinKeyLen  = 32
+)
+    Bounds on token lifetime and size.
+
+const Version = 1
+    Version is the token format version.
+
+
+VARIABLES
+
+var (
+	ErrMalformed = errors.New("agentchannel: malformed token")
+	ErrSignature = errors.New("agentchannel: bad signature")
+	ErrExpired   = errors.New("agentchannel: token expired")
+	ErrAudience  = errors.New("agentchannel: audience mismatch")
+	ErrClaims    = errors.New("agentchannel: invalid claims")
+	ErrReplay    = errors.New("agentchannel: token replayed")
+	ErrKeyring   = errors.New("agentchannel: invalid keyring")
+)
+    Named refusals (match with errors.Is; never parse messages).
+
+
+FUNCTIONS
+
+func BearerToken(r *http.Request) (string, error)
+    BearerToken extracts a strict bearer credential from the Authorization
+    header.
+
+
+TYPES
+
+type Claims struct {
+	Version      int    `json:"v"`
+	TokenID      string `json:"jti"`
+	Tenant       string `json:"tenant"`
+	Principal    string `json:"principal"`
+	Audience     string `json:"aud"`
+	Sprite       string `json:"sprite"`
+	Operation    string `json:"operation,omitempty"`
+	AuthStrength string `json:"auth_strength,omitempty"`
+	IssuedAt     int64  `json:"iat"`
+	ExpiresAt    int64  `json:"exp"`
+}
+    Claims is the verified turn identity. Every field is Core-minted.
+    Sprite names the execution target the token was issued for; it is recorded
+    evidence, not a network binding (the token is bearer: whoever presents it
+    before expiry and first use is authenticated).
+
+func (c Claims) Expiry() time.Time
+    Expiry returns the claim expiry as a time.
+
+func (c Claims) Validate(now time.Time, audience string) error
+    Validate checks structural claims and the time window.
+
+type KernelReplay struct {
+	Store idempotency.Store
+	TTL   time.Duration
+}
+    KernelReplay is the production ReplayStore over K6. One claim per turn token
+    in the tenant's namespace.
+
+func (k KernelReplay) Claim(ctx context.Context, tenant, tokenID string) (bool, error)
+    Claim implements ReplayStore. held=false means the token was already used.
+
+type Key struct {
+	ID     string
+	Secret []byte
+}
+    Key is one HMAC signing key generation.
+
+type Keyring struct {
+	Current  Key
+	Previous []Key
+}
+    Keyring is the current key plus previous generations kept for rotation.
+
+type MemoryReplay struct {
+	// Has unexported fields.
+}
+    MemoryReplay is the test ReplayStore. It is concurrency-safe.
+
+func NewMemoryReplay() *MemoryReplay
+    NewMemoryReplay returns an empty in-memory replay store.
+
+func (m *MemoryReplay) Claim(_ context.Context, tenant, tokenID string) (bool, error)
+    Claim implements ReplayStore.
+
+type Minter struct {
+	Keyring  Keyring
+	Audience string
+	TTL      time.Duration
+	Now      func() time.Time
+	NewID    func() (string, error)
+}
+    Minter issues turn tokens. The Core owns it; the Sprite never sees it.
+
+func (m Minter) Mint(tenant, principal, sprite, operation, authStrength string) (string, Claims, error)
+    Mint issues one token for a turn and returns it with its claims. Sprite is
+    required: a token that names no execution target is refused.
+
+type ReplayStore interface {
+	Claim(ctx context.Context, tenant, tokenID string) (held bool, err error)
+}
+    ReplayStore claims a token id exactly once per tenant. Implementations must
+    be atomic; KernelReplay uses the canonical K6 store.
+
+type Verifier struct {
+	Keyring  Keyring
+	Audience string
+	Now      func() time.Time
+	Replay   ReplayStore
+}
+    Verifier authenticates turn tokens on the Core. Replay is REQUIRED:
+    a verifier without a replay store refuses to verify (fail closed).
+
+func (v Verifier) Resolver() ingress.IdentityResolver
+    Resolver adapts the verifier to runtime/ingress. Authentication only:
+    the executor and grants still authorize every operation.
+
+    It is the legacy two-value resolver: only tenant/principal cross the
+    boundary, so an operation declaring RequiredStrength denies agent-channel
+    traffic as unknown assurance. A V2 resolver forwarding the token's verified
+    claims (including AuthStrength) is future work; a token is authentication,
+    never authorization.
+
+func (v Verifier) Verify(ctx context.Context, token string) (Claims, error)
+    Verify authenticates one token and claims it once. It performs no
+    authorization: callers pass the returned identity to grants/fx.
+
 ===== PACKAGE ./execa =====
 package execa // import "github.com/PithomLabs/miniapp-studio/runtime/execa"
 
@@ -184,6 +338,15 @@ type Config struct {
 	App     *sdk.App
 	River   *river.Client[pgx.Tx]
 	Deliver func(tx pgx.Tx, tenant, principal string) sdk.DeliverHook
+	// Domain is an optional domain-authorization extension. It runs after
+	// the canonical K3 check (and strength requirement) and before the
+	// approval consume and handler, on the executor's own transaction. It can
+	// only deny; canonical grants remain the authority.
+	Domain sdk.DomainAuthorizer
+	// Refusals persists canonical refusal receipts for a denied domain
+	// decision, in its own transaction after the business tx rolled back.
+	// Required when Domain is bound.
+	Refusals sdk.RefusalRecorder
 	// Approval is an optional Class A approval policy. When set, every new
 	// Command must present an approval reference and the policy must
 	// validate + consume it inside the command transaction. Nil keeps the
@@ -208,6 +371,14 @@ type Executor struct {
 func New(cfg Config) (*Executor, error)
     New validates config + policy and fails closed. R12: no valid finite policy
     ⇒ no executor (this IS the startup refusal).
+
+func NewGoverned(cfg Config) (*Executor, error)
+    NewGoverned is the production Class A composition (R-4/ARD-7): it requires a
+    durable ApprovalPolicy, so a consequential Command cannot execute unapproved
+    by omission. Executors without consequential Commands keep New; a Miniapp
+    that cannot satisfy the approval invariants in its command transaction must
+    model the operation as a Class D Flow (Execb approvals remain the Class D
+    authority).
 
 func (e *Executor) StartDetached(ctx context.Context, tenant, targetName string, in any, src TriggerSource) (string, error)
     StartDetached starts a Job without a caller Writer (trigger fires).
@@ -572,6 +743,12 @@ type Host struct {
     direct invocation for tests). pol is the validated runtime profile (verb
     bounds/timeouts); k6 fences steps; commander (optional) enables same-tx
     Start from Task transactions (nil ⇒ Start panics loudly — no delivery).
+
+func NewGovernedHost(driver *fx.Driver, pool *pgxpool.Pool, k6 idempotency.Store, pol policy.Profile) (*Host, error)
+    NewGovernedHost is the production composition path (R-1/ARD-11):
+    NewHost with the broker-backed budget authority bound by construction, so a
+    provider-calling host cannot forget the mandatory pre-send reservation gate.
+    Tests and deliberately budget-less tooling keep using NewHost.
 
 func NewHost(driver *fx.Driver, pool *pgxpool.Pool, k6 idempotency.Store, pol policy.Profile) (*Host, error)
     NewHost builds the host (policy validated — R12 everywhere).
@@ -1269,6 +1446,13 @@ type Driver struct {
 func NewDriver(stores *minirun.Stores, pool *pgxpool.Pool, grants *GrantStore, prof policy.Profile, rpol retry.Policy) (*Driver, error)
     NewDriver validates wiring (fail-closed; no half driver).
 
+func (d *Driver) BindBrokerCredentials(b *broker.Broker, g GrantEvaluator, bindings map[string]CredentialBinding) error
+    BindBrokerCredentials composes the broker-backed minter with explicit
+    per-capability bindings: custody stays in the broker (KEK-sealed refresh
+    tokens), leases are minted per attempt after canonical grant evaluation,
+    and consumed before the send. It never accepts raw token material, so a host
+    cannot smuggle credentials past the custody boundary (R-5).
+
 func (d *Driver) BindCapResp(id string, shape wireschema.Schema)
     BindCapResp records one capability's deployed Resp shape (called by the
     host's BindCapability — the bind-time truth erased Execute calls compare
@@ -1472,15 +1656,38 @@ FUNCTIONS
 func HandleCommand[I, O any](mux *http.ServeMux, pattern string, e *execa.Executor, op execa.CommandOp[I, O], resolve IdentityResolver)
     HandleCommand routes POST pattern → typed Command invocation.
 
+func HandleCommandWithIdentity[I, O any](mux *http.ServeMux, pattern string, e *execa.Executor, op execa.CommandOp[I, O], resolve IdentityResolverV2)
+    HandleCommandWithIdentity is HandleCommand with assurance-bearing identity.
+
 func HandleQuery[I, O any](mux *http.ServeMux, pattern string, e *execa.Executor, op execa.QueryOp[I, O], resolve IdentityResolver)
     HandleQuery routes POST pattern → typed Query invocation.
+
+func HandleQueryWithIdentity[I, O any](mux *http.ServeMux, pattern string, e *execa.Executor, op execa.QueryOp[I, O], resolve IdentityResolverV2)
+    HandleQueryWithIdentity is HandleQuery with assurance-bearing identity.
 
 
 TYPES
 
+type Identity struct {
+	Tenant    string
+	Principal string
+	Kind      string
+	Strength  string
+}
+    Identity is the trusted invocation identity plus assurance attributes
+    established by the channel adapter. Kind and Strength may be empty
+    (unknown); they are execution context, never an authorization decision.
+
 type IdentityResolver func(r *http.Request) (tenant, principal string, err error)
     IdentityResolver maps a request onto the trusted (tenant, principal)
     binding. Any error denies with 401.
+
+type IdentityResolverV2 func(r *http.Request) (Identity, error)
+    IdentityResolverV2 maps a request onto the trusted identity and its
+    assurance attributes. Any error denies with 401.
+
+func LegacyResolver(resolve IdentityResolver) IdentityResolverV2
+    LegacyResolver adapts the two-value resolver with unknown assurance.
 
 ===== PACKAGE ./migrate =====
 package migrate // import "github.com/PithomLabs/miniapp-studio/runtime/migrate"
@@ -1613,6 +1820,14 @@ carry them are never selected.
 CONSTANTS
 
 const (
+	BudgetRecommendSettle  = "settle"
+	BudgetRecommendRelease = "release"
+	BudgetRecommendHold    = "hold"
+	BudgetRecommendUnknown = "unknown"
+)
+    Budget reconciliation recommendations.
+
+const (
 	EvidenceCompleted  = "completed"
 	EvidenceFailed     = "failed"
 	EvidenceDenied     = "denied"
@@ -1664,6 +1879,23 @@ type AttemptEvidence struct {
 	CreatedAt          time.Time `json:"created_at"`
 }
     AttemptEvidence is one K5 attempt record, evidence summarized.
+
+type BudgetReconciliation struct {
+	ReservationID  string    `json:"reservation_id"`
+	Scope          string    `json:"scope"`
+	AmountMinor    int64     `json:"amount_minor"`
+	State          string    `json:"state"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+	EffectState    string    `json:"effect_state,omitempty"`
+	Attempts       int       `json:"attempts"`
+	Attempt        int       `json:"attempt,omitempty"`
+	Try            int       `json:"try,omitempty"`
+	Recommendation string    `json:"recommendation"`
+	Reason         string    `json:"reason,omitempty"`
+}
+    BudgetReconciliation is one retained reservation correlated with its kernel
+    journal effect. It is a report only: reconcile never mutates.
 
 type ClassAApprovalEvidence struct {
 	ApprovalID string     `json:"approval_id"`
@@ -1905,6 +2137,22 @@ type Operator struct {
 func New(ctx context.Context, cfg Config) (*Operator, error)
     New validates + wires (fail-closed construction — any missing piece refuses
     to boot, like the executors).
+
+func (o *Operator) BudgetReconcile(ctx context.Context, tenant, actor string) ([]BudgetReconciliation, error)
+    BudgetReconcile reports every retained ("reserved") reservation for the
+    tenant with its journal effect state and recommendation. Read-only: no hold,
+    budget row or journal entry is touched.
+
+func (o *Operator) BudgetRelease(ctx context.Context, tenant, actor, reservationID, evidence string) error
+    BudgetRelease returns one retained hold without spend. It requires the
+    correlated effect to be FAILED (definitively not applied), or - when no
+    effect row exists - proof that no attempt was ever authorized. An UNKNOWN
+    effect is NEVER released: resolve it with evidence first.
+
+func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationID string, actualMinor int64, evidence string) error
+    BudgetSettle converts one retained hold into spend with evidence.
+    It requires the correlated effect to be CONFIRMED; the broker enforces
+    actualMinor <= the held amount and exactly-once settlement.
 
 func (o *Operator) Cancel(ctx context.Context, tenant, actor, locator, reason string) error
     Cancel cancels one execution (tenant-scoped via target()). Terminal

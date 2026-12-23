@@ -1,0 +1,8 @@
+# command: task release:modules-lock:verify -- --release v0.2.7
+# sha: b5a4544da86f42230432208aa0720fe456daa231
+# date: 2026-12-23T04:02:32Z
+task: [release:modules-lock:verify] go run ./scripts/release/moduleslock -verify --release v0.2.7
+moduleslock: verify: /home/chaschel/Documents/go/worktrees/studio-v0.2.6-impl/modules.lock is stale; regenerate with the release:modules-lock target
+exit status 1
+task: Failed to run task "release:modules-lock:verify": exit status 1
+# exit: 201

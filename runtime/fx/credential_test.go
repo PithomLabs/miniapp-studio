@@ -1095,3 +1095,63 @@ func TestConsumeReevaluateDenies(t *testing.T) {
 		t.Fatalf("provider saw calls: %v", auth)
 	}
 }
+
+// TestBindBrokerCredentialsRefusesMissingAuthority pins R-5's fail-closed
+// composition: no broker or no grant evaluator means no credentialed
+// dispatch, never a silently unauthenticated send.
+func TestBindBrokerCredentialsRefusesMissingAuthority(t *testing.T) {
+	d := &Driver{}
+	if err := d.BindBrokerCredentials(nil, nil, nil); err == nil {
+		t.Fatal("BindBrokerCredentials accepted a nil broker and evaluator")
+	}
+	b := &broker.Broker{}
+	if err := d.BindBrokerCredentials(b, nil, nil); err == nil {
+		t.Fatal("BindBrokerCredentials accepted a nil grant evaluator")
+	}
+	// A typed-nil evaluator is not an evaluator.
+	var typedNil *nilEvaluator
+	if err := d.BindBrokerCredentials(b, typedNil, nil); err == nil {
+		t.Fatal("BindBrokerCredentials accepted a typed-nil grant evaluator")
+	}
+	if m := NewBrokerMinter(b, typedNil); m != nil {
+		t.Fatal("NewBrokerMinter accepted a typed-nil evaluator")
+	}
+	var nilMinter *countingMinter
+	if err := d.BindCredentials(nilMinter, nil); err != nil {
+		t.Fatalf("BindCredentials with a typed-nil minter and no bindings: %v", err)
+	}
+}
+
+// nilEvaluator is a nil-safe evaluator used to prove typed-nil detection.
+type nilEvaluator struct{}
+
+func (*nilEvaluator) Evaluate(context.Context, string, string, string, string, string) error {
+	return nil
+}
+
+// TestBindCredentialsMerges pins AR-08: incremental binding must not drop
+// earlier capability entries.
+func TestBindCredentialsMerges(t *testing.T) {
+	d := &Driver{}
+	a := CredentialBinding{Kind: BindingUncredentialed}
+	b := CredentialBinding{Kind: BindingUncredentialed}
+	if err := d.BindCredentials(nil, map[string]CredentialBinding{"cap-a": a}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.BindCredentials(nil, map[string]CredentialBinding{"cap-b": b}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := d.credBindings["cap-a"]; !ok {
+		t.Fatal("second BindCredentials dropped the earlier cap-a binding")
+	}
+	if _, ok := d.credBindings["cap-b"]; !ok {
+		t.Fatal("cap-b binding missing")
+	}
+	// Re-binding one ID replaces only that entry.
+	if err := d.BindCredentials(nil, map[string]CredentialBinding{"cap-a": b}); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.credBindings) != 2 {
+		t.Fatalf("bindings = %d, want 2", len(d.credBindings))
+	}
+}

@@ -67,6 +67,14 @@ func TestInvokeRefusesAmbientTenantMismatch(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "identity refused") {
 		t.Fatalf("ambient mismatch = %v, want identity refusal", err)
 	}
+	// Same tenant, contradictory principal: refused too (assurance from the
+	// old principal must never survive a principal replacement).
+	ctx2 := tenantctx.InstallAssurance(
+		tenantctx.Install(context.Background(), "ten1", "attacker"), "workload", "oidc")
+	err = w.host.Invoke(ctx2, "t.verb", "ten1", "u1", permFor("t.verb"), verbIn{ID: "m2"})
+	if err == nil || !strings.Contains(err.Error(), "identity refused") {
+		t.Fatalf("ambient principal mismatch = %v, want identity refusal", err)
+	}
 }
 
 // TestLoadTxRefusesWrite: the Owner-approved read-only Load transaction is a
@@ -213,6 +221,9 @@ func TestTxAtomicAndReplay(t *testing.T) {
 		return func(ctx sdk.Task, in verbIn) error {
 			_, err := sdk.TxAs[int](ctx, "tx-write", func(wr sdk.Writer) (int, error) {
 				runs++
+				if sdk.TenantOf(wr) != "ten1" || sdk.PrincipalOf(wr) != "u1" {
+					return 0, errors.New("task tx identity lost: " + sdk.TenantOf(wr) + "/" + sdk.PrincipalOf(wr))
+				}
 				if _, err := wr.DB().Exec(ctx.Context(), `INSERT INTO taskverb_probe(tenant, k, v) VALUES ('ten1','k1',1)`); err != nil {
 					return 0, err
 				}

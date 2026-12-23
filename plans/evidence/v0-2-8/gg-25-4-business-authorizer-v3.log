@@ -1,0 +1,13 @@
+# GG-25-4 evidence v3 — root-gate correction
+
+- Corrects `gg-25-4-business-authorizer-v2.log`: its root-gate row reported a
+  run that predated the extended grants assertion.
+- The extended `TestGrantExpiryDB` first failed (`root-db-evaluate-tx-v2.log`,
+  proof exit 1): the new refusal-receipt assertion read `studio.receipts_chain`
+  as the application role WITHOUT arming `app.tenant_id`, so forced RLS returned
+  no rows. That is a test defect, not a product defect.
+- Fixed by reading inside `pgutil.InTenantTx` (the same discipline as every
+  other RLS read). Re-run: root PG18 gate `325 pass / 0 fail / 3 skip`, exit 0
+  (`root-db-evaluate-tx-v3.log`).
+- The canonical `grant.refused` receipt is therefore verified: action
+  `grant.refused`, outcome `deny`, object `op:test`, and the chain verifies.

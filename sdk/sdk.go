@@ -72,12 +72,22 @@ type Spec[I any] struct {
 	Uses []CapabilityRef
 	// Version routes async compatibility (positive for async).
 	Version int
+	// RequiredStrength, when non-empty, is the exact authentication
+	// strength the invocation must present (e.g. "oidc"). It is an
+	// exact token: the framework infers no ordering between values.
+	// It supplements canonical grants and can only deny: it never
+	// grants access, and grants remain the authorization authority.
+	// Class A (Query/Command) only.
+	RequiredStrength string
 }
 
 // Reader serves Query handlers (read-only).
 type Reader interface {
 	DB() ReadOnlyDB
 	Now() time.Time
+	// Identity is the trusted runtime-supplied invocation identity.
+	// Zero when constructed without one; never application-supplied.
+	Identity() InvocationIdentity
 	// Context returns the invocation context (deadline/
 	// cancellation). Handlers pass it to DB calls — the ONLY
 	// cancellation source in handler code (v3 contexts carry
@@ -91,6 +101,8 @@ type Reader interface {
 type Writer interface {
 	DB() TransactionDB
 	Now() time.Time
+	// Identity is the trusted runtime-supplied invocation identity.
+	Identity() InvocationIdentity
 	// Context returns the invocation context (see Reader).
 	Context() context.Context
 	privateWriter()
@@ -98,6 +110,8 @@ type Writer interface {
 
 // Task serves Job handlers (attempt context).
 type Task interface {
+	// Identity is the trusted runtime-supplied invocation identity.
+	Identity() InvocationIdentity
 	// Context returns the invocation context (deadline/
 	// cancellation for handler-side waits — verb internals
 	// manage their own bounded contexts).
@@ -107,6 +121,8 @@ type Task interface {
 
 // Item serves Batch item handlers (record + cursor context).
 type Item interface {
+	// Identity is the trusted runtime-supplied invocation identity.
+	Identity() InvocationIdentity
 	// Context returns the invocation context (deadline/
 	// cancellation for handler-side waits — verb internals
 	// manage their own bounded contexts).
@@ -144,6 +160,10 @@ type Registration struct {
 	Keyed      bool
 	Unkeyed    bool
 	Uses       []CapabilityRef
+	// RequiredStrength is the declared exact authentication
+	// strength (empty = none). The executor enforces it before the
+	// handler; a hand-built Spec can never widen it.
+	RequiredStrength string
 	// Signals lists WithSignals subscriptions (Flow-only —
 	// the delivery-membership allowlist the host enforces).
 	Signals []string
@@ -191,6 +211,17 @@ func checkPermission(perm string) {
 	}
 	if len(perm) > 256 || strings.ContainsAny(perm, " \t\n\r") {
 		panic(fmt.Sprintf("sdk: malformed Permission %q", perm))
+	}
+}
+
+// checkStrength validates a declared strength token: empty means no
+// requirement; otherwise it is an opaque, whitespace-free token.
+func checkStrength(s string) {
+	if s == "" {
+		return
+	}
+	if len(s) > 256 || strings.ContainsAny(s, " \t\n\r") || strings.ContainsRune(s, 0) {
+		panic(fmt.Sprintf("sdk: malformed RequiredStrength %q", s))
 	}
 }
 
@@ -243,6 +274,7 @@ func register[I any](app *App, kind OpKind, name string, spec Spec[I], rest []an
 		panic("sdk: operation name required")
 	}
 	checkPermission(spec.Permission)
+	checkStrength(spec.RequiredStrength)
 	unkeyed := false
 	var signals []string
 	for _, o := range rest {
@@ -274,6 +306,11 @@ func register[I any](app *App, kind OpKind, name string, spec Spec[I], rest []an
 	if kind == OpQuery && spec.KeyedBy != nil {
 		panic(fmt.Sprintf("sdk: Query %q must not set KeyedBy (read-only, v3 §4.6)", name))
 	}
+	// RequiredStrength is enforced on Class A only: Task/Item carry no
+	// assurance, so accepting it on async kinds would be a silent no-op.
+	if spec.RequiredStrength != "" && kind != OpQuery && kind != OpCommand {
+		panic(fmt.Sprintf("sdk: RequiredStrength on %s %q (Class A only; async contexts carry no assurance)", kind, name))
+	}
 	// Batch takes a source argument (v3 §12.1; admit R9 checks
 	// presence statically). sourceLike matches every Source[Q,T]
 	// structurally (Name + Declaration); the host binding carries
@@ -295,7 +332,8 @@ func register[I any](app *App, kind OpKind, name string, spec Spec[I], rest []an
 		Kind: kind, Name: name, Permission: spec.Permission,
 		Version: spec.Version, Keyed: spec.LogicalKey != nil,
 		Unkeyed: unkeyed, Uses: append([]CapabilityRef{}, spec.Uses...),
-		Signals: signals,
+		RequiredStrength: spec.RequiredStrength,
+		Signals:          signals,
 	})
 	return name
 }

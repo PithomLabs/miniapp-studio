@@ -67,12 +67,17 @@ func (k V3OpKind) V3Class() string {
 
 // V3Registration is one extracted operation registration.
 type V3Registration struct {
-	Kind          V3OpKind
-	OpName        string // "" when not a string literal (finding)
-	File          string // workspace-relative .go path
-	Qualifier     string // import qualifier observed (e.g. miniapp)
-	Permission    string // "" when absent (finding, except never-valid cases)
-	HasLogicalKey bool
+	Kind       V3OpKind
+	OpName     string // "" when not a string literal (finding)
+	File       string // workspace-relative .go path
+	Qualifier  string // import qualifier observed (e.g. miniapp)
+	Permission string // "" when absent (finding, except never-valid cases)
+	// RequiredStrength is the declared exact authentication strength
+	// (Class A only; "" = none). RequiredStrengthRaw records a present
+	// but non-literal value the contract cannot attest.
+	RequiredStrength    string
+	RequiredStrengthRaw bool
+	HasLogicalKey       bool
 	// LogicalKeyPure is set when the key is a func literal;
 	// LogicalKeyBody is its body for determinism scanning (nil
 	// when absent or non-literal).
@@ -493,6 +498,15 @@ func parseV3Spec(reg *V3Registration, cl *ast.CompositeLit, file *ast.File) {
 					reg.Version, reg.VersionSet = v, true
 				}
 			}
+		case "RequiredStrength":
+			if lit, ok := kv.Value.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				if v, err := strconv.Unquote(lit.Value); err == nil {
+					reg.RequiredStrength = v
+					continue
+				}
+			}
+			// Present but not a resolvable literal: never silently empty.
+			reg.RequiredStrengthRaw = true
 		}
 	}
 }

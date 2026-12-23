@@ -1,0 +1,118 @@
+# P1-05 — authenticated actor attribution (grants + receipts)
+
+- Card: P1-05 (V24-P1-05, report §1 gap 5 / §3.1 / §5.1 / §7.2 V24-U02, V24-I05, V24-A07)
+- Worktree: /home/chaschel/Documents/go/worktrees/studio-v0.2.4-impl
+- Branch: release/v0.2.4
+- Base SHA: ef62cabee7ba4b3d67a601fa517c3d7557fdcadf (no commit made by this card)
+- Toolchain: go1.27.3 linux/amd64
+- Date: 2026-12-22
+- Evidence version: impl-v1 (first free N)
+
+## Scope
+
+`created_by` on a grant request was only ever asserted attribution (K2-M2).
+This card adds an honest authenticated path without a second identity
+store, a schema change, or any kernel/t1 change:
+
+- `receipts.AuthorityAuthenticated = "authenticated"` beside the existing
+  authority kinds; detail allowlist unchanged.
+- `grants.Actor{ID, Authenticated}`, `grants.ActorVerifier`
+  (`VerifyActor(ctx, tenant, actor) error`), `(*Store).SetActorVerifier`
+  (nil clears).
+- `(*Store).RequestAs(...actor Actor)`: same validation and persistence as
+  `Request`; an authenticated claim requires a bound verifier that accepts
+  exactly `(tenant, actor.ID)`, else `ErrActorUnverified` is returned
+  before any SQL. On success the `grant.requested` receipt carries
+  `authenticated` (asserted actors keep `asserted`).
+- `(*Store).Request(...createdBy string)` keeps its exact signature and
+  semantics and delegates to `RequestAs` with `Actor{ID: createdBy}`.
+
+## Files changed
+
+- `receipts/receipts.go` (authority kind + documentation)
+- `receipts/receipts_test.go` (authority vocabulary/pin test)
+- `grants/grant.go` (Actor, ActorVerifier, SetActorVerifier, RequestAs,
+  Request delegation, ErrActorUnverified)
+- `grants/grant_auth_test.go` (new: DB-backed authenticated path + verifier
+  tenant binding + hermetic fail-fast gates)
+- `plans/evidence/v0-2-4/p1-05/impl-v1.log` (this file)
+
+No migration, no new store, no kernel/t1/runtime change.
+
+## Commands and exit codes
+
+Environment: no TEST_DATABASE_URL / STUDIO_TEST_LOCAL_BINDING in this
+session, so DB-backed tests skip (the coordinator runs the Docker PG18
+lane). `-v` was added only to surface per-test PASS/SKIP counts; the test
+selection is the required one.
+
+| # | Command | Exit |
+|---|---------|------|
+| 1 | `gofmt -l grants/grant.go grants/grant_auth_test.go receipts/receipts.go receipts/receipts_test.go` | 0 (no output = formatted) |
+| 2 | `go vet ./grants/ ./receipts/` | 0 |
+| 3 | `go build ./...` | 0 |
+| 4 | `go test ./grants/ -run 'TestGrant' -count=1 -v` | 0 |
+| 5 | `go test ./receipts/ -count=1 -v` | 0 |
+| 6 | `go test -race ./grants/ ./receipts/ -count=1` | 0 |
+
+After the final comment-only edits, the gate set was re-run as one
+composite command (gofmt + vet + build + grants test + receipts test):
+exit 0.
+
+## Test results
+
+`go test ./grants/ -run 'TestGrant' -count=1 -v`: PASS (5 passed, 17 skipped,
+0 failed).
+
+- PASS (hermetic): TestGrantRequestAsValidationDBFree,
+  TestGrantRejectsNulDBFree, TestGrantErrorClassificationDBFree,
+  TestGrantActorValidationDBFree, TestGrantCeremonyValidationDBFree.
+- SKIP (DB leg, no binding): TestGrantAuthenticatedActorDB,
+  TestGrantVerifierTenantDB, TestGrantLifecycleDB,
+  TestGrantIllegalTransitionsDB, TestGrantExpiryDB,
+  TestGrantConcurrencyDB, TestGrantCrossTenantDB, TestGrantRefusedDB,
+  TestGrantMultiGrantDB, TestGrantDeterministicDB,
+  TestGrantLifecycleShapesDB, TestGrantActorAuditDB,
+  TestGrantCeremonyDB, TestGrantCeremonyTenantDB,
+  TestGrantCeremonyPrivilegeDB, TestGrantCeremonyRaceDB,
+  TestGrantAuditCleanDB.
+
+`go test ./receipts/ -count=1 -v`: PASS (2 passed, 0 skipped):
+TestValidatedDetailsEnforcesAllowlist, TestAuthorityKinds.
+
+`go test -race ./grants/ ./receipts/ -count=1`: ok (DB tests skip; race
+detector clean on the hermetic set).
+
+## DB legs still needing the PG18 lane
+
+The two new DB-backed tests (and the 15 pre-existing grant DB tests) must be
+run by the coordinator on Docker PG18:
+
+- `TestGrantAuthenticatedActorDB` — authenticated claim with no verifier
+  refuses and inserts no grant/receipt; rejecting verifier refuses with
+  cause preserved and inserts nothing; accepting verifier persists the grant
+  and emits `authority_kind=authenticated` with the actor ID; the asserted
+  path neither consults the verifier nor changes kind; `created_by` is the
+  actor ID in both cases.
+- `TestGrantVerifierTenantDB` — the verifier sees exactly the request
+  tenant/actor, and a refused (reserved) tenant never reaches it.
+
+## Residual risks / deferred
+
+- Activate/Revoke/Settle still accept only asserted actor strings. No
+  authenticated variants were added in this card (bounded scope); their
+  receipts remain `asserted` until a follow-up card extends the same Actor
+  contract.
+- `SetActorVerifier` is ordinary Store wiring: any code holding the Store can
+  bind or clear it, and it is not synchronized against concurrent requests
+  (same as `WithEmitter`). Trust derives from the host's ingress wiring;
+  hosts must bind before serving. No admission/production guard is added in
+  this card.
+- The grant row has no authority-kind column: the authentication fact lives
+  in the `grant.requested` receipt. If the Store is used without an emitter,
+  `created_by` is persisted but the authenticated/asserted distinction is
+  not durably recorded (pre-existing emitter-optional behavior).
+- A verifier's own error is wrapped into `ErrActorUnverified` with `%w`
+  (cause preserved for diagnosis). Trust boundaries must map refusals
+  uniformly rather than leaking which check failed.
+- No verifier implementation ships here; the host/ingress owns it.

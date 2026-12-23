@@ -3,3 +3,4 @@
 # One entry per line: <path or path-prefix> # <Owner decision reference>
 # An entry approves that path (or everything under that directory prefix).
 # No approvals are recorded by default.
+plans/api/interface_consolidated_v3.md # Owner-approved GG-25-3 F6 amendment (2026-12-23): RequiredStrength documented as additive

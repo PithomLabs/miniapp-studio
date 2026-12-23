@@ -1,0 +1,107 @@
+# command: task dev:test
+# sha: 5163674169fafe2cc29db4eb144aa8e4433cfe35 + working tree
+# date: 2026-12-23T07:00:58Z
+task: [dev:test] go run ./cmd/studio dev test --db-only 
+2026/12/23 15:01:01 INFO migrate version=-1 phase=open elapsed_ms=14 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:01 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:01 INFO migrate version=-1 phase=ensure_table elapsed_ms=6 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:01 INFO migrate version=-1 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:01 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:01 INFO migrate version=-1 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:01 INFO migrate version=1 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:01 INFO migrate version=1 phase=run elapsed_ms=24 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:01 INFO migrate version=1 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:01 INFO migrate version=2 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:01 INFO migrate version=2 phase=run elapsed_ms=3 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:01 INFO migrate version=2 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:01 INFO migrate version=3 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:01 INFO migrate version=3 phase=run elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:01 INFO migrate version=3 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=4 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=4 phase=run elapsed_ms=5 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=4 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=5 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=5 phase=run elapsed_ms=1 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=5 phase=mark_clean elapsed_ms=1 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=6 phase=mark_dirty elapsed_ms=1 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=6 phase=run elapsed_ms=3 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=6 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=6 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=6 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=open elapsed_ms=8 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=ensure_table elapsed_ms=7 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=1 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=1 phase=run elapsed_ms=3 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=1 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=run elapsed_ms=12 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=open elapsed_ms=8 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=ensure_table elapsed_ms=4 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=open elapsed_ms=8 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=ensure_table elapsed_ms=8 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=1 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=1 phase=run elapsed_ms=23 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=1 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=run elapsed_ms=1 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=open elapsed_ms=8 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=ensure_table elapsed_ms=4 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=open elapsed_ms=8 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=ensure_table elapsed_ms=7 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=lock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=-1 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=1 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=1 phase=run elapsed_ms=12 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=1 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=run elapsed_ms=4 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=2 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=3 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=3 phase=run elapsed_ms=6 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=3 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=4 phase=mark_dirty elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=4 phase=run elapsed_ms=1 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=4 phase=mark_clean elapsed_ms=2 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=4 phase=unlock elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=4 phase=version elapsed_ms=0 deadline_ms=60000 reusable=true class=ok
+2026/12/23 15:01:02 INFO migrate version=4 phase=close elapsed_ms=0 deadline_ms=10000 reusable=false class=ok
+dev test: template studio_test_run_2816441_1798009261_ce19bec6 built+verified in 0.4s (grants v2, broker v4, framework v6, ext plpgsql)
+local gate: pass=324 fail=1 skip=3 pkgs=7 duration=69s
+transcript: /home/chaschel/Documents/go/worktrees/studio-v0.2.6-impl/plans/evidence/test-overhaul/localgate-20261223T070208Z-p2816441/go-test.jsonl
+proof: /home/chaschel/Documents/go/worktrees/studio-v0.2.6-impl/plans/evidence/test-overhaul/localgate-20261223T070208Z-p2816441/proof.json (exit 1)
+dev test: cleanup: container + rundir removed
+exit status 1
+task: Failed to run task "dev:test": exit status 1
+# exit: 201

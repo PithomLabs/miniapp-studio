@@ -1,0 +1,3 @@
+task: [dev:sprite:lifecycle] go test -json ./fly/ -run 'TestCheckpoint|TestRestore|TestFork|TestReplayScope' -count=1 | python3 scripts/ci/countcheck.py --label fly-sprite-lifecycle --expect-pass 14 --expect-skip 0 --expect-pkskip 0
+countcheck[fly-sprite-lifecycle]: pass=14 skip=0 pkskip=0 (expected pass=14 skip=0 pkskip=0)
+countcheck[fly-sprite-lifecycle]: clean

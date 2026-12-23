@@ -1,0 +1,5 @@
+# command: go run ./cmd/frameworkgen -root . -check
+# sha: b5a4544da86f42230432208aa0720fe456daa231
+# date: 2026-12-23T04:02:33Z
+framework:manifest OK (release-contract v0.2.7 matches canonical sources)
+# exit: 0

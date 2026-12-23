@@ -244,6 +244,9 @@ func newBatchWorld(t *testing.T, data map[string][]batchRec, pageSize int) *batc
 }
 
 func (bw *batchWorld) itemHandler(item sdk.Item, rec sdk.Record[batchRec]) error {
+	if sdk.TenantOf(item) != "ten1" || sdk.PrincipalOf(item) == "" {
+		return fmt.Errorf("batch item identity lost: %q/%q", sdk.TenantOf(item), sdk.PrincipalOf(item))
+	}
 	n, _ := bw.runs.LoadOrStore(rec.ID, &atomic.Int32{})
 	n.(*atomic.Int32).Add(1)
 	if v, ok := bw.bizFail.Load(rec.ID); ok && v.(bool) {

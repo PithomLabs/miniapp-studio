@@ -1,0 +1,12 @@
+task: [dev:admit:check] ./scripts/admit/check.sh
+== determinism ==
+== golden digest ==
+== negative runtime profile ==
+ok  	github.com/PithomLabs/miniapp-studio/admit	0.097s
+== affected packages ==
+ok  	github.com/PithomLabs/miniapp-studio/admit	19.694s
+ok  	github.com/PithomLabs/miniapp-studio/cmd/studio	13.971s
+ok  	github.com/PithomLabs/miniapp-studio/policy	5.102s
+ok  	github.com/PithomLabs/miniapp-studio/receipts	0.009s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execb	0.028s
+PASS: admit:check (deterministic, golden, profile fail-closed, affected packages)

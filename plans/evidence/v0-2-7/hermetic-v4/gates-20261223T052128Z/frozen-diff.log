@@ -1,0 +1,4 @@
+frozen-diff: base=754ed6a1d6ed090df0c92584f6d46ba569c18dd1 head=526dee007f2ddea92e129525680500e58064c3a9
+frozen-diff: paths=kernel t1 plans/api/interface_consolidated_v3.md
+OK frozen-diff: plans/api/interface_consolidated_v3.md approved (ADR-0010 Owner decision)
+PASS frozen-diff: kernel/t1/v3 contract untouched

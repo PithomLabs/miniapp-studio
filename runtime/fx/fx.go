@@ -413,23 +413,31 @@ func (d *Driver) reconcileOnce[Req, Resp any](ctx context.Context, conn *Conn, c
 	// adapter Reconcile runs OUTSIDE oneProviderTry, so it
 	// previously bypassed grant/Mint/Consume/budget entirely.
 	// Now a credentialed binding routes reconcile through the
-	// same per-send sequence (budget gate -> descriptor/
+	// same per-send sequence (budget guard -> descriptor/
 	// business gates inside mintAndConsume -> fresh Mint +
 	// Consume under a reconcile-scoped intent -> injection
 	// carrier). Any refusal fails closed BEFORE the adapter
 	// is invoked — no unauthenticated reconcile traffic.
-	// Non-credentialed and unmintered (legacy) paths are
-	// unchanged. Spend is NOT recorded for reconcile reads
-	// (settlement lives only on the applied-send path).
+	// Non-credentialed and unmintered (legacy) paths skip the
+	// mint; the budget guard below applies to every path.
+	// Spend is NOT recorded for reconcile reads.
+	// The reconcile read is not a NEW cost-bearing send: it resolves the
+	// attempt whose pre-send hold is retained (an UNKNOWN hold is never
+	// released). Reserving a second hold would deadlock against the
+	// retained one and double-count the same attempt, so the guard is the
+	// read-only cap check for every budget-bound path (the legacy path
+	// previously had none). It runs BEFORE minting, like oneProviderTry,
+	// so a paused budget cannot consume a single-use lease. A read
+	// records no spend.
+	if d.Budgets != nil && call.Cap != nil {
+		if berr := d.Budgets.CheckBudget(ctx, call.Tenant, call.Cap.Ref().ID); berr != nil {
+			return &HeldError{Reason: "reconcile failed",
+				Evidence: "unknown: " + unknownEvidence + "; reconcile budget refused: " + berr.Error()}
+		}
+	}
 	if d.Minter != nil && call.Cap != nil {
 		if b, bound := d.credentialBinding(call.Cap.Ref().ID); bound && b.Kind == BindingCredentialed {
 			capID := call.Cap.Ref().ID
-			if d.Budgets != nil {
-				if berr := d.Budgets.CheckBudget(ctx, call.Tenant, capID); berr != nil {
-					return &HeldError{Reason: "reconcile failed",
-						Evidence: "unknown: " + unknownEvidence + "; credentialed reconcile budget refused: " + berr.Error()}
-				}
-			}
 			seq, serr := d.nextAttemptSeq(ctx, op)
 			if serr != nil {
 				return &HeldError{Reason: "reconcile failed",
@@ -742,6 +750,12 @@ func (d *Driver) oneProviderTry[Req, Resp any](ctx context.Context, conn *Conn, 
 			resp, outcome, evidence = nil, tryUnknown, fmt.Sprintf("adapter panic: %v", r)
 		}
 	}()
+	// Two budget authorities must never be armed at once: the legacy
+	// per-attempt closure and the reservation authority would charge the
+	// same send twice (AR-09). Refuse before any provider work.
+	if d.Budgets != nil && d.Budget != nil {
+		return nil, tryUnknown, "both Budget and Budgets armed (mutually exclusive authorities); " + noSendMarker
+	}
 	seq, serr := d.nextAttemptSeq(ctx, op)
 	if serr != nil {
 		// M-03: attempt identity unreadable — ambiguous, never

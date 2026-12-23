@@ -29,6 +29,7 @@ import (
 	"go/format"
 	"go/token"
 	"sort"
+	"strings"
 )
 
 // DerivedSite is one verb call site (site name + verb +
@@ -42,12 +43,16 @@ type DerivedSite struct {
 
 // DerivedOp is one operation's derived contract.
 type DerivedOp struct {
-	Name          string   `json:"name"`
-	Class         string   `json:"class"`
-	Permission    string   `json:"permission"`
-	HasLogicalKey bool     `json:"logical_key"`
-	KeyPrint      string   `json:"key_fingerprint,omitempty"`
-	Uses          []string `json:"uses"`
+	Name       string `json:"name"`
+	Class      string `json:"class"`
+	Permission string `json:"permission"`
+	// RequiredStrength is the declared exact authentication strength
+	// (Class A only). Empty is omitted so existing contract fingerprints
+	// and manifests are unchanged.
+	RequiredStrength string   `json:"required_strength,omitempty"`
+	HasLogicalKey    bool     `json:"logical_key"`
+	KeyPrint         string   `json:"key_fingerprint,omitempty"`
+	Uses             []string `json:"uses"`
 	// UsesIDs are the capability IDs resolved from same-file CapabilityRef
 	// variables. Mapping input only (json:"-"): never part of the attested
 	// fingerprint, so existing declarations stay valid.
@@ -88,6 +93,33 @@ type DerivedSignal struct {
 	// contract, not part of the attested operations/signals fingerprint,
 	// so adding it never invalidates existing declarations.
 	Approval bool `json:"-"`
+}
+
+// validateStrength is the ONE validation of a declared RequiredStrength,
+// shared by both derivation entry points: a non-literal cannot be attested,
+// async kinds carry no assurance, and the token must match the SDK's shape.
+func validateStrength(r *V3Registration) []Finding {
+	if r.RequiredStrengthRaw {
+		return []Finding{{File: r.File, Rule: "v3/required-strength",
+			Message: "RequiredStrength must be a string literal (the contract cannot attest a computed value)",
+			Fix:     "use a literal token such as oidc"}}
+	}
+	if r.RequiredStrength == "" {
+		return nil
+	}
+	var out []Finding
+	if r.Kind.V3Class() != "A" {
+		out = append(out, Finding{File: r.File, Rule: "v3/required-strength",
+			Message: "RequiredStrength is Class A only (async contexts carry no assurance)",
+			Fix:     "remove RequiredStrength from Job/Batch/Flow declarations"})
+	}
+	if len(r.RequiredStrength) > 256 || strings.ContainsAny(r.RequiredStrength, " \t\n\r") ||
+		strings.ContainsRune(r.RequiredStrength, 0) {
+		out = append(out, Finding{File: r.File, Rule: "v3/required-strength",
+			Message: "malformed RequiredStrength token",
+			Fix:     "use an opaque whitespace-free token such as oidc"})
+	}
+	return out
 }
 
 // DerivedContract is the canonical derived form.
@@ -220,9 +252,11 @@ func DeriveContract(srcDir string, files []string) (DerivedContract, []Finding, 
 	for _, p := range parsed {
 		for i := range p.regs {
 			r := &p.regs[i]
+			findings = append(findings, validateStrength(r)...)
 			op := DerivedOp{
 				Name: r.OpName, Class: r.Kind.V3Class(), Permission: r.Permission,
-				HasLogicalKey: r.HasLogicalKey, KeyPrint: keyFingerprint(r.LogicalKeyBody),
+				RequiredStrength: r.RequiredStrength,
+				HasLogicalKey:    r.HasLogicalKey, KeyPrint: keyFingerprint(r.LogicalKeyBody),
 				Uses: append([]string{}, r.Uses...), UsesIDs: append([]string{}, r.UsesIDs...),
 				Version: r.Version, Sites: []DerivedSite{},
 				SourcePrint: sourceFingerprint(r.BatchSourceExpr),
@@ -292,6 +326,11 @@ func CompareContract(declared *DeclaredContract, derived DerivedContract) []Find
 		if want.Permission != d.Permission {
 			emit(fmt.Sprintf("operation %q permission declared %q, derived %q", d.Name, want.Permission, d.Permission),
 				"align the declaration with Spec.Permission")
+		}
+		if want.RequiredStrength != d.RequiredStrength {
+			emit(fmt.Sprintf("operation %q required strength declared %q, derived %q",
+				d.Name, want.RequiredStrength, d.RequiredStrength),
+				"align the declaration with Spec.RequiredStrength (empty means none)")
 		}
 		if want.HasLogicalKey != d.HasLogicalKey {
 			emit(fmt.Sprintf("operation %q logical-key presence declared %v, derived %v", d.Name, want.HasLogicalKey, d.HasLogicalKey),
@@ -438,12 +477,15 @@ func equalSites(a, b []DerivedSite) bool {
 // already-parsed registrations (shared-parse entry).
 func compareDerivedParsed(m Manifest, parsed []v3ParsedFile) []Finding {
 	var derived DerivedContract
+	var findings []Finding
 	for _, p := range parsed {
 		for i := range p.regs {
 			r := &p.regs[i]
+			findings = append(findings, validateStrength(r)...)
 			op := DerivedOp{
 				Name: r.OpName, Class: r.Kind.V3Class(), Permission: r.Permission,
-				HasLogicalKey: r.HasLogicalKey, KeyPrint: keyFingerprint(r.LogicalKeyBody),
+				RequiredStrength: r.RequiredStrength,
+				HasLogicalKey:    r.HasLogicalKey, KeyPrint: keyFingerprint(r.LogicalKeyBody),
 				Uses: append([]string{}, r.Uses...), UsesIDs: append([]string{}, r.UsesIDs...),
 				Version: r.Version, Sites: []DerivedSite{},
 				SourcePrint: sourceFingerprint(r.BatchSourceExpr),
@@ -474,10 +516,10 @@ func compareDerivedParsed(m Manifest, parsed []v3ParsedFile) []Finding {
 	// through the other rails until V2P2-06 templates make v3
 	// universal).
 	if len(derived.Operations) == 0 && len(derived.Signals) == 0 {
-		return capFindings
+		return append(findings, capFindings...)
 	}
 	derived.Serialization = SerializationVersion
-	return append(capFindings, CompareContract(m.Contract, derived)...)
+	return append(append(findings, capFindings...), CompareContract(m.Contract, derived)...)
 }
 
 // DeriveContractFiles derives over all workspace Go files (the

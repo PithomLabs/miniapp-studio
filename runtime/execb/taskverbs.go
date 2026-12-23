@@ -388,7 +388,8 @@ func (h *Host) txVerb(ctx context.Context, tenant, principal, op, jobKey, site s
 			return nil, verr
 		}
 	}
-	w := sdk.NewWriter(workCtx, pgxadapt.New(tx), now)
+	w := sdk.NewWriterWithIdentity(workCtx, pgxadapt.New(tx), now,
+		sdk.InvocationIdentity{Tenant: tenant, Principal: principal})
 	if h.commander != nil {
 		sdk.BindExecution(w, h.commander.StartHook(tenant, principal, op, jobKey))
 	}

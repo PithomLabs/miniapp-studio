@@ -14,7 +14,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -49,6 +51,12 @@ var (
 	ErrExpired          = errors.New("grants: grant already expired")
 	ErrUnknownSubject   = errors.New("grants: subject unknown, inactive, or foreign tenant")
 	ErrUnsupported      = errors.New("grants: subject type not issuable")
+	// ErrActorUnverified refuses an actor claimed as authenticated
+	// when no trusted verifier is bound or the bound verifier rejects
+	// the (tenant, actor) pair. Always returned before the Store
+	// issues any SQL; the verifier's own error is preserved as cause
+	// for diagnosis.
+	ErrActorUnverified = errors.New("grants: actor not authenticated")
 )
 
 // Denial reasons (internal detail; map to unauthenticated/denied
@@ -156,10 +164,31 @@ type Grant struct {
 	Version   int64
 }
 
+// Actor names the caller recorded on a grant request.
+// Authenticated may be true only when a trusted ActorVerifier
+// attested the identity; grants refuse the claim otherwise rather
+// than silently downgrading it to asserted.
+type Actor struct {
+	ID            string
+	Authenticated bool
+}
+
+// ActorVerifier is a host's trusted-ingress adapter: it attests
+// that actor is the authenticated caller for tenant. Grants never
+// invent authentication; a host that HAS authenticated its caller
+// binds its verifier with SetActorVerifier.
+type ActorVerifier interface {
+	VerifyActor(ctx context.Context, tenant, actor string) error
+}
+
 // Store evaluates and transitions grants against one pool.
 type Store struct {
-	pool *pgxpool.Pool
-	emit *receipts.Emitter
+	pool     *pgxpool.Pool
+	emit     *receipts.Emitter
+	verifier ActorVerifier
+	// verifierMu makes the verifier binding safe to set while the store
+	// serves requests (no torn read, no TOCTOU between nil-check and call).
+	verifierMu sync.RWMutex
 }
 
 // New binds grant operations to pool (application role).
@@ -170,6 +199,31 @@ func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 func (s *Store) WithEmitter(e *receipts.Emitter) *Store {
 	s.emit = e
 	return s
+}
+
+// SetActorVerifier binds the trusted verifier consulted before an
+// authenticated actor claim is recorded. nil clears it (claims of
+// authentication are then refused, never downgraded). Safe to call
+// while the store serves requests.
+func (s *Store) SetActorVerifier(v ActorVerifier) {
+	s.verifierMu.Lock()
+	s.verifier = v
+	s.verifierMu.Unlock()
+}
+
+// isNilActorVerifier reports nil AND typed-nil verifiers (a non-nil
+// interface holding a nil pointer would pass `== nil` and panic on call).
+func isNilActorVerifier(v ActorVerifier) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return rv.IsNil()
+	default:
+		return false
+	}
 }
 
 func checkRef(field, v string) error {
@@ -203,13 +257,29 @@ func notFoundOr(err error) error {
 	return err
 }
 
-// Request records a pending grant. The subject must exist, be active,
-// and belong to the tenant (definer oracle); service subjects are
-// refused — no queryable service registry exists, so issuance would
-// be unauditable (fail closed; future work, not silent trust).
-// expiresAt nil means the grant never expires; otherwise expiry is
-// enforced on database time at activation and every evaluation.
+// Request records a pending grant with ASSERTED caller attribution
+// (K2-M2): createdBy is recorded as kind "asserted", never as
+// authenticated identity. It is exactly RequestAs with an
+// unauthenticated actor; use RequestAs when the host has
+// authenticated its caller.
 func (s *Store) Request(ctx context.Context, tenant, subjectType, subjectID, object string, operations []string, expiresAt *time.Time, createdBy string) (Grant, error) {
+	return s.RequestAs(ctx, tenant, subjectType, subjectID, object, operations, expiresAt, Actor{ID: createdBy})
+}
+
+// RequestAs records a pending grant attributed to actor. The subject
+// must exist, be active, and belong to the tenant (definer oracle);
+// service subjects are refused — no queryable service registry
+// exists, so issuance would be unauditable (fail closed; future
+// work, not silent trust). expiresAt nil means the grant never
+// expires; otherwise expiry is enforced on database time at
+// activation and every evaluation.
+//
+// An actor claimed as authenticated is recorded as such ONLY if the
+// Store has a bound ActorVerifier and it accepts (tenant, actor.ID);
+// otherwise the request is refused with ErrActorUnverified before
+// any SQL. An unauthenticated actor follows the asserted path: the
+// receipt says "asserted" no matter what the caller believes.
+func (s *Store) RequestAs(ctx context.Context, tenant, subjectType, subjectID, object string, operations []string, expiresAt *time.Time, actor Actor) (Grant, error) {
 	var zero Grant
 	if err := checkTenant(tenant); err != nil {
 		return zero, err
@@ -235,12 +305,26 @@ func (s *Store) Request(ctx context.Context, tenant, subjectType, subjectID, obj
 			return zero, err
 		}
 	}
-	// K2-M2: created_by is REQUIRED asserted attribution (nonempty,
-	// shaped). It is recorded as kind "asserted" — never as
-	// authenticated identity. A future production adapter must
-	// supply authenticated identity (binding K3 gate).
-	if err := checkRef("created_by", createdBy); err != nil {
+	// K2-M2: an actor ID is REQUIRED attribution (nonempty, shaped).
+	// Without an authenticated claim it is recorded as kind
+	// "asserted" — never as authenticated identity. RequestAs may
+	// claim "authenticated" only after the bound verifier attests
+	// (tenant, actor.ID) below.
+	if err := checkRef("created_by", actor.ID); err != nil {
 		return zero, err
+	}
+	authority := receipts.AuthorityAsserted
+	if actor.Authenticated {
+		s.verifierMu.RLock()
+		verifier := s.verifier
+		s.verifierMu.RUnlock()
+		if isNilActorVerifier(verifier) {
+			return zero, fmt.Errorf("%w: no verifier bound", ErrActorUnverified)
+		}
+		if err := verifier.VerifyActor(ctx, tenant, actor.ID); err != nil {
+			return zero, fmt.Errorf("%w: %w", ErrActorUnverified, err)
+		}
+		authority = receipts.AuthorityAuthenticated
 	}
 	id, err := pgutil.RandomHex(16)
 	if err != nil {
@@ -261,13 +345,13 @@ INSERT INTO studio.capability_grants
   (tenant_id, id, subject_type, subject_id, object, operations, state, expires_at, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8)
 RETURNING state, version`,
-			tenant, id, subjectType, subjectID, object, operations, expiresAt, createdBy,
+			tenant, id, subjectType, subjectID, object, operations, expiresAt, actor.ID,
 		).Scan(&out.State, &out.Version); err != nil {
 			return err
 		}
 		out = Grant{Tenant: tenant, ID: id, Subject: subjectType, SubjectID: subjectID,
 			Object: object, Operations: operations, State: out.State, ExpiresAt: expiresAt, Version: out.Version}
-		return s.emitTx(ctx, tx, tenant, "grant.requested", "ok", map[string]string{"grant": id}, receipts.AuthorityAsserted, createdBy)
+		return s.emitTx(ctx, tx, tenant, "grant.requested", "ok", map[string]string{"grant": id}, authority, actor.ID)
 	})
 	if err != nil {
 		return zero, err
@@ -475,53 +559,9 @@ func (s *Store) Evaluate(ctx context.Context, tenant, subjectType, subjectID, ob
 	if err := checkTenant(tenant); err != nil {
 		return err
 	}
-	decide := func(tx pgx.Tx) (string, string, error) {
-		var id, state string
-		var expired bool
-		// K2-H1: existential authorization. An authorizing row
-		// (active + unexpired) wins whenever one exists — a newer
-		// expired/pending/revoking row must not shadow it. When
-		// nothing authorizes, the representative is deterministic:
-		// expired actives (closest to authorizing) first, then
-		// recency, then id. (tenant_id, id) is the PK and the
-		// query fixes the tenant, so id makes the order total —
-		// identical timestamps cannot flap the decision.
-		err := tx.QueryRow(ctx, `
-SELECT id, state, (expires_at IS NOT NULL AND expires_at <= now())
-FROM studio.capability_grants
-WHERE tenant_id = $1 AND subject_type = $2 AND subject_id = $3
-  AND object = $4 AND $5 = ANY (operations)
-ORDER BY (state = 'active' AND (expires_at IS NULL OR expires_at > now())) DESC,
-         (state = 'active') DESC,
-         updated_at DESC, id ASC
-LIMIT 1`,
-			tenant, subjectType, subjectID, object, operation).Scan(&id, &state, &expired)
-		if err != nil {
-			// No matching row at all (ErrNoRows) or a lookup
-			// failure: both deny. Evaluate stays deny-on-error
-			// by design (K2-M1 explicitly excludes this path
-			// from error reclassification).
-			return "", DeniedNoGrant, nil
-		}
-		if state != StateActive {
-			return id, DeniedState, nil
-		}
-		if expired {
-			return id, DeniedExpired, nil
-		}
-		var ok bool
-		if err := tx.QueryRow(ctx, `SELECT studio.grant_subject_check($1, $2, $3)`,
-			subjectType, tenant, subjectID).Scan(&ok); err != nil {
-			return "", "", err
-		}
-		if !ok {
-			return id, DeniedSubject, nil
-		}
-		return id, "", nil
-	}
 	var reason string
 	err := pgutil.InTenantTx(ctx, s.pool, tenant, func(tx pgx.Tx) error {
-		id, r, err := decide(tx)
+		id, r, err := s.evalTx(ctx, tx, tenant, subjectType, subjectID, object, operation)
 		if err != nil {
 			return err
 		}
@@ -542,6 +582,77 @@ LIMIT 1`,
 		return &DeniedError{Reason: reason}
 	}
 	return nil
+}
+
+// EvaluateTx is Evaluate on the caller's own tenant-armed transaction: same
+// decision semantics, no second pool connection and no nested transaction.
+// It never writes a receipt: a read-only transaction (or one that later rolls
+// back on denial) cannot own durable evidence, so the caller records the
+// decision. The transaction's app.tenant_id must equal tenant (fail closed).
+func (s *Store) EvaluateTx(ctx context.Context, tx pgx.Tx, tenant, subjectType, subjectID, object, operation string) (string, error) {
+	if err := checkTenant(tenant); err != nil {
+		return "", err
+	}
+	if tx == nil {
+		return "", fmt.Errorf("grants: evaluate tx requires a transaction")
+	}
+	var armed string
+	if err := tx.QueryRow(ctx, `SELECT current_setting('app.tenant_id', true)`).Scan(&armed); err != nil || armed != tenant {
+		return "", fmt.Errorf("grants: evaluate tx tenant context %q does not match %q", armed, tenant)
+	}
+	id, reason, err := s.evalTx(ctx, tx, tenant, subjectType, subjectID, object, operation)
+	if err != nil {
+		return "", err
+	}
+	if reason != "" {
+		return id, &DeniedError{Reason: reason}
+	}
+	return id, nil
+}
+
+// evalTx is the one decision core shared by Evaluate and EvaluateTx: it
+// returns the representative grant id and a denial reason ("" = allow).
+func (s *Store) evalTx(ctx context.Context, tx pgx.Tx, tenant, subjectType, subjectID, object, operation string) (string, string, error) {
+	var id, state string
+	var expired bool
+	// K2-H1: existential authorization. An authorizing row (active +
+	// unexpired) wins whenever one exists - a newer expired/pending/
+	// revoking row must not shadow it. When nothing authorizes, the
+	// representative is deterministic: expired actives (closest to
+	// authorizing) first, then recency, then id. (tenant_id, id) is the PK
+	// and the query fixes the tenant, so id makes the order total -
+	// identical timestamps cannot flap the decision.
+	err := tx.QueryRow(ctx, `
+SELECT id, state, (expires_at IS NOT NULL AND expires_at <= now())
+FROM studio.capability_grants
+WHERE tenant_id = $1 AND subject_type = $2 AND subject_id = $3
+  AND object = $4 AND $5 = ANY (operations)
+ORDER BY (state = 'active' AND (expires_at IS NULL OR expires_at > now())) DESC,
+         (state = 'active') DESC,
+         updated_at DESC, id ASC
+LIMIT 1`,
+		tenant, subjectType, subjectID, object, operation).Scan(&id, &state, &expired)
+	if err != nil {
+		// No matching row at all (ErrNoRows) or a lookup failure: both
+		// deny. Evaluate stays deny-on-error by design (K2-M1 explicitly
+		// excludes this path from error reclassification).
+		return "", DeniedNoGrant, nil
+	}
+	if state != StateActive {
+		return id, DeniedState, nil
+	}
+	if expired {
+		return id, DeniedExpired, nil
+	}
+	var ok bool
+	if err := tx.QueryRow(ctx, `SELECT studio.grant_subject_check($1, $2, $3)`,
+		subjectType, tenant, subjectID).Scan(&ok); err != nil {
+		return "", "", err
+	}
+	if !ok {
+		return id, DeniedSubject, nil
+	}
+	return id, "", nil
 }
 
 func (s *Store) emitTx(ctx context.Context, tx pgx.Tx, tenant, action, outcome string, details map[string]string, kind, actor string) error {

@@ -339,3 +339,103 @@ func TestBudgetRetryableAttemptReservesAgain(t *testing.T) {
 		t.Fatalf("reservation ids = %v, want distinct try-1/try-2", fa.ids)
 	}
 }
+
+// recordingAuthority records the reservation lifecycle without a database.
+type recordingAuthority struct {
+	reserved []string
+	settled  []string
+	released []string
+	err      error
+}
+
+func (r *recordingAuthority) CheckBudget(context.Context, string, string) error { return r.err }
+
+func (r *recordingAuthority) Reserve(_ context.Context, _, _, id string, _ int64) (int64, error) {
+	r.reserved = append(r.reserved, id)
+	return 1, r.err
+}
+
+func (r *recordingAuthority) Settle(_ context.Context, _, id string, _ int64) error {
+	r.settled = append(r.settled, id)
+	return nil
+}
+
+func (r *recordingAuthority) Release(_ context.Context, _, id string) error {
+	r.released = append(r.released, id)
+	return nil
+}
+
+// TestReconcileUsesRetainedHold pins the resolution of the adversarial
+// finding: the reconcile read is covered by the retained hold of the attempt
+// it resolves. Reserving a second hold would deadlock against the retained
+// one and double-count the same attempt, so exactly one reserve (the initial
+// send) and no settle must occur. A cap refusal still stops the reconcile
+// before the provider call.
+func TestReconcileUsesRetainedHold(t *testing.T) {
+	w := newDrvWorld(t)
+	w.grant(t)
+	ctx := context.Background()
+	auth := &recordingAuthority{}
+	w.driver.Budgets = auth
+	cap := &scriptCap{id: "fx.test",
+		callFn:   func(req fxReq) (fxResp, error) { return fxResp{}, errors.New("timeout after send") },
+		classify: func(err error) sdk.Outcome { return sdk.OutcomeUnknown },
+		reconFn: func(req fxReq) (fxResp, sdk.Outcome, error) {
+			return fxResp{Msg: "reconciled"}, sdk.OutcomeApplied, nil
+		},
+	}
+	out, err := Execute(ctx, w.driver, w.conn, w.call(cap, testEffectID(t, "budget-reconcile")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Msg != "reconciled" {
+		t.Fatalf("out = %+v", out)
+	}
+	if len(auth.reserved) != 1 {
+		t.Fatalf("reserves = %d (%v), want 1 (the initial send; the reconcile reuses its hold)", len(auth.reserved), auth.reserved)
+	}
+	if len(auth.settled) != 0 {
+		t.Fatalf("settles = %d, want 0 (an UNKNOWN hold is never settled by a reconcile)", len(auth.settled))
+	}
+
+	// A cap refusal stops the reconcile before the provider call.
+	w2 := newDrvWorld(t)
+	w2.grant(t)
+	w2.driver.Budgets = &fakeBudgets{err: errors.New("cap reached")}
+	cap2 := &scriptCap{id: "fx.test",
+		callFn: func(req fxReq) (fxResp, error) { return fxResp{}, errors.New("timeout after send") },
+		reconFn: func(req fxReq) (fxResp, sdk.Outcome, error) {
+			return fxResp{}, sdk.OutcomeApplied, nil
+		},
+	}
+	if _, err := Execute(ctx, w2.driver, w2.conn, w2.call(cap2, testEffectID(t, "budget-reconcile-refused"))); !IsHeld(err) {
+		t.Fatalf("err = %v, want held", err)
+	}
+	if cap2.recon != 0 {
+		t.Fatalf("reconcile provider calls = %d, want 0 under a budget refusal", cap2.recon)
+	}
+}
+
+// TestBudgetAuthoritiesAreExclusive pins AR-09: arming both the legacy
+// per-attempt closure and the reservation authority must refuse the send, not
+// charge it twice.
+func TestBudgetAuthoritiesAreExclusive(t *testing.T) {
+	w := newDrvWorld(t)
+	w.grant(t)
+	ctx := context.Background()
+	w.driver.Budgets = &recordingAuthority{}
+	charged := 0
+	w.driver.Budget = func(context.Context, string) error { charged++; return nil }
+	cap := &scriptCap{id: "fx.test"}
+	_, err := Execute(ctx, w.driver, w.conn, w.call(cap, testEffectID(t, "budget-exclusive")))
+	var held *HeldError
+	if !errors.As(err, &held) {
+		t.Fatalf("err = %v, want held", err)
+	}
+	if !strings.Contains(held.Evidence, "mutually exclusive") {
+		t.Fatalf("evidence = %q", held.Evidence)
+	}
+	if cap.calls != 0 || charged != 0 {
+		t.Fatalf("provider calls = %d, legacy charges = %d; want 0/0", cap.calls, charged)
+	}
+}

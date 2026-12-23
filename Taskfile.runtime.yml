@@ -12,12 +12,12 @@ tasks:
     cmds:
       - test -z "$(gofmt -l .)"
       - go vet ./...
-      - go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label runtime --expect-pass 100 --expect-skip 298 --expect-pkskip 5
+      - go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label runtime --expect-pass 119 --expect-skip 315 --expect-pkskip 5
 
   test:db:
-    desc: runtime full suite incl. -race on disposable Docker PG18 (reaped after)
+    desc: Runtime-module suites on disposable Docker PG18 (-race), with exact pass/skip pins (a silent skip fails)
     cmds:
-      - ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL
+      - RUNTIME_DB_COUNT=1 RUNTIME_DB_EXPECT_PASS=442 RUNTIME_DB_EXPECT_SKIP=0 RUNTIME_DB_EXPECT_PKGSKIP=5 ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL
 
   migrate:up:
     desc: release migration apply via studio-migrate (DSN from MIGRATE_DSN env; Miniapp DBs only, never shared)

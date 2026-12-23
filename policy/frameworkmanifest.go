@@ -73,7 +73,7 @@ type FrameworkManifest struct {
 // (git identity, cross-package constants, role/target matrix).
 type FrameworkManifestInputs struct {
 	SourceCommit string
-	// Release is the release family this contract describes (e.g. v0.2.3).
+	// Release is the release family this contract describes (e.g. v0.2.4).
 	Release string
 	// Frozen records the Owner-approved freeze (release-contract) instead of
 	// a candidate.
@@ -163,8 +163,8 @@ func BuildFrameworkManifest(root string, in FrameworkManifestInputs) (FrameworkM
 			"EX-05 provider egress enforcement (G4-07)",
 			"EX-11 rolling update/rollback mechanics (G4-05)",
 			"Layer-2 provider Capability operations (G6 representative Miniapp)",
-			"hosted Neon/Fly acceptance (owner-terminal; NOT RUN in this release)",
-			"production activation: fx.Budgets host binding, reservation reconciliation, Class A host activation, broker integration, RG-1, kernel audit chaining",
+			"hosted Neon/Fly acceptance (owner-terminal; NOT RUN in this release unless separately evidenced)",
+			"production activation: deployed-host adoption of the governed constructors, RG-1 package-level role admission, kernel audit hash chaining (receipts-layer chain + external checkpoints only), effect-grant projection expiry",
 		},
 		Provenance: map[string]string{
 			"admission_record": "admit.AdmissionRecord (G3-05)",

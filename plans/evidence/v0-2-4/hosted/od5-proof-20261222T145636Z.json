@@ -1,0 +1,15 @@
+{
+  "ContractVersion": "fly-machines-r2a-2026-12-07",
+  "ObservedAt": "2026-12-22T14:56:36.622429234Z",
+  "App": "studio-od5-1e3f43af",
+  "Observations": {
+    "digest-image": true,
+    "ip-allocate": true,
+    "metadata-filter": true,
+    "metadata-on-create": true,
+    "name-behavior": true,
+    "secrets-version": true,
+    "secrets-wire": true
+  },
+  "EvidenceDigest": "sha256:e26db172bd6fb0d6742cacbbb2166f500465502183fe646855f182a786c18473"
+}

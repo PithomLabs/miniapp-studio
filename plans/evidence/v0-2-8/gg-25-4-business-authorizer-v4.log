@@ -1,0 +1,31 @@
+# GG-25-4 evidence v4 — SC-R1 and NB closure
+
+- Follows v3. Terminology: the **F1 grants-extension decision is Option 1**;
+  the earlier **seam-placement decision was Option 2** (both owner-approved).
+
+## Closed after the confirmation review
+
+- **SC-R1:** the canonical `grant.refused` receipt now persists `principal`
+  and `attempt` (the logical key) alongside `operation` and `reason`.
+  `refusalReason` maps every control character to a space and truncates on
+  runes, so a NUL or split UTF-8 cannot fail the receipt insert and turn a
+  denial into a 503.
+- **NB-3:** the advisory-lock probe now fails the test if the lock was not
+  actually acquired (the ordering assertion can no longer be vacuous).
+- **NB-4:** the Command refusal asserts the attempt identity (`k:cmd`).
+- **NB-5:** the proposal's rollback line now names `Config.Domain`.
+
+## Executed
+
+| Check | Result |
+|---|---|
+| Executor domain tests on fresh PG18 | PASS |
+| Root PG18 gate (grants provenance + refusal receipt) | `325 pass / 0 fail / 3 skip`, exit 0 (`root-db-evaluate-tx-v4.log`) |
+
+## Still recorded (not fixed)
+
+- NB-1 (Query refusal has no correlation id), NB-2 (parity lacks subject/state
+  and read-only cases), NB-6 (allow decisions through `EvaluateTx` are not
+  receipted by the framework).
+- v0.2.8 release preparation and publication are owner-terminal; Oz stays on
+  v0.2.7 with the legacy scope route authoritative.

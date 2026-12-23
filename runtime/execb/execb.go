@@ -131,9 +131,26 @@ type Host struct {
 	flowaudit    audit.Sink
 }
 
+// isNilHostValue reports nil AND typed-nil constructor inputs (a non-nil
+// interface holding a nil pointer would pass `== nil` and panic on first use).
+// Go cannot detect typed-nil without reflect; this single-purpose helper is
+// that documented exception.
+func isNilHostValue(v any) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return rv.IsNil()
+	default:
+		return false
+	}
+}
+
 // NewHost builds the host (policy validated — R12 everywhere).
 func NewHost(driver *fx.Driver, pool *pgxpool.Pool, k6 idempotency.Store, pol policy.Profile) (*Host, error) {
-	if driver == nil || pool == nil || k6 == nil {
+	if driver == nil || pool == nil || isNilHostValue(k6) {
 		return nil, fmt.Errorf("execb: driver, pool, and k6 store required")
 	}
 	if err := pol.Validate(); err != nil {
@@ -173,7 +190,24 @@ func (h *Host) BindRiverClient(c *river.Client[pgx.Tx]) {
 // budget rows on pool (absent row = unbounded; spent >= cap =
 // hold, never send). Unbound Hosts skip the gate (nil checker).
 func (h *Host) BindBudgets(pool *pgxpool.Pool) {
+	if pool == nil {
+		panic("execb: BindBudgets needs a pool (a nil pool would arm a gate that cannot check)")
+	}
 	h.fx.Budgets = fx.BrokerBudgets(pool)
+}
+
+// NewGovernedHost is the production composition path (R-1/ARD-11):
+// NewHost with the broker-backed budget authority bound by
+// construction, so a provider-calling host cannot forget the
+// mandatory pre-send reservation gate. Tests and deliberately
+// budget-less tooling keep using NewHost.
+func NewGovernedHost(driver *fx.Driver, pool *pgxpool.Pool, k6 idempotency.Store, pol policy.Profile) (*Host, error) {
+	h, err := NewHost(driver, pool, k6, pol)
+	if err != nil {
+		return nil, err
+	}
+	h.BindBudgets(pool)
+	return h, nil
 }
 
 // BindCredentials arms credentialed dispatch (G2-02): registers
@@ -427,7 +461,7 @@ func (h *Host) Invoke(ctx context.Context, op, tenant, principal string, perm au
 	// invocation identity (worker: from the verified intake row;
 	// tests: explicit). Refuse on ambient mismatch (confused
 	// deputy), then install for downstream checks.
-	if _, verr := tenantctx.VerifyInstall(ctx, tenant); verr != nil {
+	if _, verr := tenantctx.VerifyInstallIdentity(ctx, tenant, principal); verr != nil {
 		return fmt.Errorf("execb: invoke identity refused: %w", verr)
 	}
 	ctx = tenantctx.Install(ctx, tenant, principal)

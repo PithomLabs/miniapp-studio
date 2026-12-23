@@ -1,0 +1,13 @@
+leg: g6:restore-drill
+date: 2026-12-22T14:56:13Z
+head: e7d3131ca8a3e1a16413da35183d3b969be65433
+phases: pick-source -> create -> list-verify -> pick-drill -> stamp -> dbcheck -> delete-verify (trap)
+== Source branch (acceptance branch to restore FROM) (choose by number) ==
+project: miniapp-studio-dev (shiny-morning-29404035)
+Select scratch branch:
+  1. miniapps (br-shiny-cherry-bbfhed06) protected=false PG 18
+  2. dev (br-wild-poetry-bbfv9zg0) protected=false PG 18
+  3. production (br-gentle-credit-bbxtmhg8) protected=false PG 18 [INELIGIBLE: production-denylisted]
+Branch number: studio: hosted-neon: selection aborted (EOF/interrupt; nothing fetched)
+exit status 1
+restore-drill: picker aborted (Source branch (acceptance branch to restore FROM)); nothing run

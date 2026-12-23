@@ -315,7 +315,7 @@ func CheckEx(manifestBytes []byte, srcDir string, o CheckOptions) ([]Finding, er
 		out = append(out, *bad)
 	} else {
 		out = append(out, checkModules(m, mainMod, pkgs)...)
-		prov, pf := provenanceFor(pkgs, o)
+		prov, pf := provenanceFor(pkgs, srcDir, o)
 		out = append(out, pf...)
 		out = append(out, checkTransitive(m, mainMod, prov, pkgs)...)
 	}
@@ -1538,8 +1538,39 @@ type provenance struct {
 	release releaseIdentity
 }
 
+// listModuleGraph is the release-provenance module-graph source. It is a
+// variable so tests can supply a graph without a live go command (the same
+// pattern as readBuildInfo).
+var listModuleGraph = loadModuleGraph
+
+// loadModuleGraph lists the module graph of srcDir. Unlike the package
+// closure it includes required-but-unimported modules: a compliant Miniapp
+// imports only sdk/kernel (the handoff boundary), while the Studio root
+// release anchor still has to be authenticated from the graph.
+func loadModuleGraph(srcDir string) ([]listModule, error) {
+	cmd := exec.Command("go", "list", "-m", "-json", "all")
+	cmd.Dir = srcDir
+	cmd.Env = os.Environ()
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("go list -m: %v %s", err, strings.TrimSpace(stderr.String()))
+	}
+	dec := json.NewDecoder(&stdout)
+	var mods []listModule
+	for dec.More() {
+		var m listModule
+		if err := dec.Decode(&m); err != nil {
+			return nil, fmt.Errorf("go list -m decode: %w", err)
+		}
+		mods = append(mods, m)
+	}
+	return mods, nil
+}
+
 // provenanceFor selects and authenticates the framework identity mode.
-func provenanceFor(pkgs []depPackage, o CheckOptions) (provenance, []Finding) {
+func provenanceFor(pkgs []depPackage, srcDir string, o CheckOptions) (provenance, []Finding) {
 	fail := func(rule, msg, fix string) (provenance, []Finding) {
 		return provenance{}, []Finding{{File: "go.mod", Rule: rule, Message: msg, Fix: fix}}
 	}
@@ -1591,13 +1622,41 @@ func provenanceFor(pkgs []depPackage, o CheckOptions) (provenance, []Finding) {
 				"resolve the graph to exactly one root module")
 		}
 	}
+	// A root package is normally present in the closure, but a compliant
+	// Miniapp imports only sdk/kernel under the handoff boundary
+	// (AGENTS_FRAMEWORK §11.5). In that case the root release anchor must be
+	// authenticated from the module graph: required, downloaded, checksummed,
+	// unreplaced. Every validation below still applies to it.
+	if rootMod == nil {
+		mods, gerr := listModuleGraph(srcDir)
+		if gerr != nil {
+			return fail("framework/identity", "module graph unreadable: "+gerr.Error(),
+				"verify the module graph (go list -m all)")
+		}
+		for _, m := range mods {
+			if m.Path != frameworkModule {
+				continue
+			}
+			// The go command guarantees one entry per module path; a
+			// duplicate is an abnormal graph and never silently merged.
+			if rootMod != nil {
+				return fail("framework/identity", "duplicate Studio root module identity in the module graph",
+					"resolve the graph to exactly one root module")
+			}
+			mm := m
+			rootMod = &mm
+		}
+	}
 	switch {
 	case rootMod == nil:
-		return fail("framework/identity", "the Studio root module is absent from the dependency graph",
+		return fail("framework/identity", "the Studio root module is absent from the module graph",
 			"require the root module of the pinned release")
 	case rootMod.Replace != nil:
 		return fail("framework/identity", "the Studio root module is locally replaced",
 			"remove the replace and consume the official release")
+	case rootMod.Sum == "":
+		return fail("framework/identity", "the Studio root module has no verified checksum",
+			"download the pinned release and record its go.sum checksum")
 	case rootMod.Version != rootWant.Version || rootMod.Sum != rootWant.Sum:
 		return fail("framework/identity", fmt.Sprintf("Studio root module is %s %s, operator lock pins %s %s",
 			rootMod.Version, rootMod.Sum, rootWant.Version, rootWant.Sum), "consume the exact pinned release")

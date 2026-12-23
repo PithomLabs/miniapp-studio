@@ -23,6 +23,7 @@ package ingress
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -32,6 +33,7 @@ import (
 	"net/http"
 
 	"github.com/PithomLabs/miniapp-studio/runtime/execa"
+	"github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
 	"github.com/PithomLabs/miniapp-studio/secretspan"
 )
@@ -44,28 +46,60 @@ const MaxBodyBytes = 1 << 20
 // principal) binding. Any error denies with 401.
 type IdentityResolver func(r *http.Request) (tenant, principal string, err error)
 
+// Identity is the trusted invocation identity plus assurance attributes
+// established by the channel adapter. Kind and Strength may be empty
+// (unknown); they are execution context, never an authorization decision.
+type Identity struct {
+	Tenant    string
+	Principal string
+	Kind      string
+	Strength  string
+}
+
+// IdentityResolverV2 maps a request onto the trusted identity and its
+// assurance attributes. Any error denies with 401.
+type IdentityResolverV2 func(r *http.Request) (Identity, error)
+
+// LegacyResolver adapts the two-value resolver with unknown assurance.
+func LegacyResolver(resolve IdentityResolver) IdentityResolverV2 {
+	return func(r *http.Request) (Identity, error) {
+		tenant, principal, err := resolve(r)
+		return Identity{Tenant: tenant, Principal: principal}, err
+	}
+}
+
 // HandleQuery routes POST pattern → typed Query invocation.
 func HandleQuery[I, O any](mux *http.ServeMux, pattern string, e *execa.Executor, op execa.QueryOp[I, O], resolve IdentityResolver) {
+	HandleQueryWithIdentity(mux, pattern, e, op, LegacyResolver(resolve))
+}
+
+// HandleQueryWithIdentity is HandleQuery with assurance-bearing identity.
+func HandleQueryWithIdentity[I, O any](mux *http.ServeMux, pattern string, e *execa.Executor, op execa.QueryOp[I, O], resolve IdentityResolverV2) {
 	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-		invoke(w, r, resolve, func(tenant, principal string, in I) (O, error) {
+		invoke(w, r, resolve, func(ctx context.Context, tenant, principal string, in I) (O, error) {
 			// The request context IS the invocation context
 			// (client disconnect cancels the tx — backpressure).
-			return execa.InvokeQuery(r.Context(), e, op, tenant, principal, in)
+			return execa.InvokeQuery(ctx, e, op, tenant, principal, in)
 		})
 	})
 }
 
 // HandleCommand routes POST pattern → typed Command invocation.
 func HandleCommand[I, O any](mux *http.ServeMux, pattern string, e *execa.Executor, op execa.CommandOp[I, O], resolve IdentityResolver) {
+	HandleCommandWithIdentity(mux, pattern, e, op, LegacyResolver(resolve))
+}
+
+// HandleCommandWithIdentity is HandleCommand with assurance-bearing identity.
+func HandleCommandWithIdentity[I, O any](mux *http.ServeMux, pattern string, e *execa.Executor, op execa.CommandOp[I, O], resolve IdentityResolverV2) {
 	mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-		invoke(w, r, resolve, func(tenant, principal string, in I) (O, error) {
-			return execa.InvokeCommand(r.Context(), e, op, tenant, principal, in)
+		invoke(w, r, resolve, func(ctx context.Context, tenant, principal string, in I) (O, error) {
+			return execa.InvokeCommand(ctx, e, op, tenant, principal, in)
 		})
 	})
 }
 
-func invoke[I, O any](w http.ResponseWriter, r *http.Request, resolve IdentityResolver,
-	call func(tenant, principal string, in I) (O, error),
+func invoke[I, O any](w http.ResponseWriter, r *http.Request, resolve IdentityResolverV2,
+	call func(ctx context.Context, tenant, principal string, in I) (O, error),
 ) {
 	reqID := newRequestID()
 	fail := func(code int, msg string, detail error) {
@@ -83,11 +117,15 @@ func invoke[I, O any](w http.ResponseWriter, r *http.Request, resolve IdentityRe
 		fail(http.StatusMethodNotAllowed, "POST only", nil)
 		return
 	}
-	tenant, principal, err := resolve(r)
-	if err != nil || tenant == "" || principal == "" {
+	id, err := resolve(r)
+	if err != nil || id.Tenant == "" || id.Principal == "" {
 		fail(http.StatusUnauthorized, "unknown identity", err)
 		return
 	}
+	// Assurance rides the invocation context; it is installed only here, by
+	// the trusted ingress, never by Miniapp code.
+	ctx := tenantctx.InstallAssurance(r.Context(), id.Kind, id.Strength)
+	tenant, principal := id.Tenant, id.Principal
 	var in I
 	if r.ContentLength != 0 {
 		// M-09 strictness (no silent truncation, no multi-
@@ -114,7 +152,7 @@ func invoke[I, O any](w http.ResponseWriter, r *http.Request, resolve IdentityRe
 			return
 		}
 	}
-	out, err := call(tenant, principal, in)
+	out, err := call(ctx, tenant, principal, in)
 	if err != nil {
 		fail(statusFor(err), sanitizeMessage(err), err)
 		return

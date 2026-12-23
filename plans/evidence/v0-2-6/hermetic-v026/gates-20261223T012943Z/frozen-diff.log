@@ -1,0 +1,3 @@
+frozen-diff: base=754ed6a1d6ed090df0c92584f6d46ba569c18dd1 head=16bd59281b67f979dbacb2008ab0f5e8fc59db62
+frozen-diff: paths=kernel t1 plans/api/interface_consolidated_v3.md
+PASS frozen-diff: kernel/t1/v3 contract untouched

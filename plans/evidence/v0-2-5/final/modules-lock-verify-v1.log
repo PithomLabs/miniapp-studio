@@ -1,0 +1,7 @@
+# command: task release:modules-lock:verify -- --release v0.2.5
+# sha: e55f28110c789cfdb0344c1c34013e0e8ceb1f7f
+# tree: clean (no tracked modifications: 1)
+# date: 2026-12-22T21:58:17Z
+task: [release:modules-lock:verify] go run ./scripts/release/moduleslock -verify --release v0.2.5
+moduleslock: lock is current
+# exit: 0

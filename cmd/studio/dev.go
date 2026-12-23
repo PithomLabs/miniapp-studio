@@ -574,6 +574,7 @@ var dbTestPackages = []string{
 	"./cmd/studio/...",
 	"./broker/...",
 	"./grants/...",
+	"./receipts/...",
 }
 
 func runDevTest(args []string) error {

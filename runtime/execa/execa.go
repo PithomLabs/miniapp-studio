@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -122,6 +123,15 @@ type Config struct {
 	App     *sdk.App
 	River   *river.Client[pgx.Tx]
 	Deliver func(tx pgx.Tx, tenant, principal string) sdk.DeliverHook
+	// Domain is an optional domain-authorization extension. It runs after
+	// the canonical K3 check (and strength requirement) and before the
+	// approval consume and handler, on the executor's own transaction. It can
+	// only deny; canonical grants remain the authority.
+	Domain sdk.DomainAuthorizer
+	// Refusals persists canonical refusal receipts for a denied domain
+	// decision, in its own transaction after the business tx rolled back.
+	// Required when Domain is bound.
+	Refusals sdk.RefusalRecorder
 	// Approval is an optional Class A approval policy. When set, every new
 	// Command must present an approval reference and the policy must
 	// validate + consume it inside the command transaction. Nil keeps the
@@ -141,6 +151,8 @@ type Executor struct {
 	deliver  func(tx pgx.Tx, tenant, principal string) sdk.DeliverHook
 	callees  map[string]calleeSpec
 	approval ApprovalPolicy
+	domain   sdk.DomainAuthorizer
+	refusals sdk.RefusalRecorder
 }
 
 // New validates config + policy and fails closed. R12: no valid
@@ -162,7 +174,122 @@ func New(cfg Config) (*Executor, error) {
 	for _, r := range cfg.App.Operations() {
 		ops[r.Name] = r
 	}
-	return &Executor{pool: cfg.Pool, pol: cfg.Pol, auth: cfg.Auth, ops: ops, river: cfg.River, deliver: cfg.Deliver, approval: cfg.Approval}, nil
+	// A typed-nil authorizer is no authorizer; a domain authorizer without a
+	// refusal recorder could not persist canonical evidence, so it refuses.
+	if isNilDomain(cfg.Domain) {
+		cfg.Domain = nil
+	}
+	if cfg.Domain != nil && isNilRefusals(cfg.Refusals) {
+		return nil, fmt.Errorf("%w: a domain authorizer requires a refusal recorder (canonical receipts)", ErrInternal)
+	}
+	return &Executor{pool: cfg.Pool, pol: cfg.Pol, auth: cfg.Auth, ops: ops, river: cfg.River, deliver: cfg.Deliver, approval: cfg.Approval, domain: cfg.Domain, refusals: cfg.Refusals}, nil
+}
+
+// NewGoverned is the production Class A composition (R-4/ARD-7): it
+// requires a durable ApprovalPolicy, so a consequential Command cannot
+// execute unapproved by omission. Executors without consequential
+// Commands keep New; a Miniapp that cannot satisfy the approval
+// invariants in its command transaction must model the operation as a
+// Class D Flow (Execb approvals remain the Class D authority).
+func NewGoverned(cfg Config) (*Executor, error) {
+	if isNilApproval(cfg.Approval) {
+		return nil, fmt.Errorf("%w: governed Class A executor requires an approval policy (or model the operation as a Class D Flow)", ErrInternal)
+	}
+	return New(cfg)
+}
+
+// isNilApproval reports nil AND typed-nil policies: `cfg.Approval == nil`
+// cannot see a non-nil interface holding a nil pointer, which would later
+// panic or silently no-op at the approval call. Go cannot detect typed-nil
+// without reflect; this single-purpose helper is that documented exception.
+func isNilRefusals(v sdk.RefusalRecorder) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return rv.IsNil()
+	default:
+		return false
+	}
+}
+
+func isNilDomain(v sdk.DomainAuthorizer) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return rv.IsNil()
+	default:
+		return false
+	}
+}
+
+func isNilApproval(p ApprovalPolicy) bool {
+	if p == nil {
+		return true
+	}
+	v := reflect.ValueOf(p)
+	switch v.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return v.IsNil()
+	default:
+		return false
+	}
+}
+
+// authorizeDomain runs the host's domain-authorization extension, if any,
+// on the executor's own transaction. A refusal maps to ErrDenied; any other
+// failure maps to ErrUnavailable (fail closed, never an approval).
+func (e *Executor) authorizeDomain(ctx context.Context, tenant, principal, op string, in any, db sdk.Queryer, logicalKey string) (*sdk.DomainRefusal, error) {
+	if e.domain == nil {
+		return nil, nil
+	}
+	id := invocationIdentity(ctx, tenant, principal)
+	err := e.domain.AuthorizeDomain(ctx, sdk.DomainRequest{
+		Tenant: tenant, Principal: principal, Kind: id.Kind, Strength: id.Strength,
+		Operation: op, Input: in, DB: db,
+	})
+	if err == nil {
+		return nil, nil
+	}
+	if errors.Is(err, sdk.ErrDomainDenied) {
+		return &sdk.DomainRefusal{Tenant: tenant, Principal: principal, Kind: id.Kind,
+			Strength: id.Strength, Operation: op, LogicalKey: logicalKey, Reason: err.Error()}, nil
+	}
+	return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
+}
+
+// denyAfterRollback resolves a domain refusal: the business transaction is
+// rolled back (locks released) BEFORE the durable refusal receipt, and the
+// denial is returned only once the receipt commits. A receipt failure is a
+// hold, never a silent 403 and never an authorization bypass.
+func (e *Executor) denyAfterRollback(ctx context.Context, tx pgx.Tx, r sdk.DomainRefusal) error {
+	if rerr := tx.Rollback(ctx); rerr != nil && !errors.Is(rerr, pgx.ErrTxClosed) {
+		return fmt.Errorf("%w: rollback before refusal receipt: %v", ErrUnavailable, rerr)
+	}
+	// The receipt must survive client cancellation: use a short detached
+	// context, like the reconcile path.
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if err := e.refusals.RecordRefusal(rctx, r); err != nil {
+		return fmt.Errorf("%w: refusal receipt: %v", ErrUnavailable, err)
+	}
+	return fmt.Errorf("%w: %s", ErrDenied, r.Reason)
+}
+
+// invocationIdentity projects the trusted tenant/principal plus the
+// ingress-established assurance into the SDK invocation context. Assurance is
+// optional (empty = unknown) and is never read from Miniapp code.
+func invocationIdentity(ctx context.Context, tenant, principal string) sdk.InvocationIdentity {
+	id := sdk.InvocationIdentity{Tenant: tenant, Principal: principal}
+	if a, ok := tenantctx.AssuranceFrom(ctx); ok {
+		id.Kind, id.Strength = a.Kind, a.Strength
+	}
+	return id
 }
 
 // Query invokes a registered Query: RO transaction, no dedup
@@ -171,7 +298,7 @@ func New(cfg Config) (*Executor, error) {
 // trusted binding, never the payload.
 func InvokeQuery[I, O any](ctx context.Context, e *Executor, op QueryOp[I, O], tenant, principal string, in I) (O, error) {
 	var zero O
-	reg, err := e.checkOp(op.Ref, op.Spec.Permission, sdk.OpQuery)
+	reg, err := e.checkOp(op.Ref, op.Spec.Permission, op.Spec.RequiredStrength, sdk.OpQuery)
 	if err != nil {
 		return zero, err
 	}
@@ -185,12 +312,15 @@ func InvokeQuery[I, O any](ctx context.Context, e *Executor, op QueryOp[I, O], t
 	if err := checkIngress(tenant, principal); err != nil {
 		return zero, err
 	}
-	if _, verr := tenantctx.VerifyInstall(ctx, tenant); verr != nil {
+	ctx, verr := tenantctx.VerifyInstallIdentity(ctx, tenant, principal)
+	if verr != nil {
 		return zero, fmt.Errorf("%w: %v", ErrDenied, verr)
 	}
-	ctx = installIdentity(ctx, tenant, principal)
 	if err := authz.Check(ctx, e.auth, permission(principal, op.Ref.Name(), op.Spec.Permission)); err != nil {
 		return zero, mapAuthz(err)
+	}
+	if err := requireStrength(ctx, reg.RequiredStrength); err != nil {
+		return zero, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, e.pol.ClassATxDefault)
 	defer cancel()
@@ -206,7 +336,13 @@ func InvokeQuery[I, O any](ctx context.Context, e *Executor, op QueryOp[I, O], t
 	if err != nil {
 		return zero, timeoutOr(ctx, err)
 	}
-	out, err := op.Handler(sdk.NewReader(ctx, pgxadapt.New(tx), now), in)
+	if refusal, derr := e.authorizeDomain(ctx, tenant, principal, op.Ref.Name(), in, pgxadapt.New(tx), ""); derr != nil {
+		return zero, derr
+	} else if refusal != nil {
+		return zero, e.denyAfterRollback(ctx, tx, *refusal)
+	}
+	out, err := op.Handler(sdk.NewReaderWithIdentity(ctx, pgxadapt.New(tx), now,
+		invocationIdentity(ctx, tenant, principal)), in)
 	if err != nil {
 		return zero, mapHandlerErr(ctx, err)
 	}
@@ -221,7 +357,7 @@ func InvokeQuery[I, O any](ctx context.Context, e *Executor, op QueryOp[I, O], t
 // same-key convergence + conflict rejection (v3 §2.1/§4.4).
 func InvokeCommand[I, O any](ctx context.Context, e *Executor, op CommandOp[I, O], tenant, principal string, in I) (O, error) {
 	var zero O
-	reg, err := e.checkOp(op.Ref, op.Spec.Permission, sdk.OpCommand)
+	reg, err := e.checkOp(op.Ref, op.Spec.Permission, op.Spec.RequiredStrength, sdk.OpCommand)
 	if err != nil {
 		return zero, err
 	}
@@ -243,12 +379,15 @@ func InvokeCommand[I, O any](ctx context.Context, e *Executor, op CommandOp[I, O
 	if err != nil {
 		return zero, fmt.Errorf("%w: input not fingerprintable: %v", ErrInternal, err)
 	}
-	if _, verr := tenantctx.VerifyInstall(ctx, tenant); verr != nil {
+	ctx, verr := tenantctx.VerifyInstallIdentity(ctx, tenant, principal)
+	if verr != nil {
 		return zero, fmt.Errorf("%w: %v", ErrDenied, verr)
 	}
-	ctx = installIdentity(ctx, tenant, principal)
 	if err := authz.Check(ctx, e.auth, permission(principal, op.Ref.Name(), op.Spec.Permission)); err != nil {
 		return zero, mapAuthz(err)
+	}
+	if err := requireStrength(ctx, reg.RequiredStrength); err != nil {
+		return zero, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, e.pol.ClassATxDefault)
 	defer cancel()
@@ -286,6 +425,14 @@ func InvokeCommand[I, O any](ctx context.Context, e *Executor, op CommandOp[I, O
 		if err := agglock.Lock(ctx, tx, tenant, agg.Type, agg.ID); err != nil {
 			return zero, timeoutOr(ctx, err)
 		}
+	}
+	// Domain authorization runs under the identity/aggregate locks: it may
+	// read (and even lock) grant rows without inverting the documented lock
+	// order against a concurrent same-key Command.
+	if refusal, derr := e.authorizeDomain(ctx, tenant, principal, op.Ref.Name(), in, pgxadapt.New(tx), key); derr != nil {
+		return zero, derr
+	} else if refusal != nil {
+		return zero, e.denyAfterRollback(ctx, tx, *refusal)
 	}
 	now, err := txTime(ctx, tx)
 	if err != nil {
@@ -343,7 +490,8 @@ WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`,
 			return zero, fmt.Errorf("%w: approval: %v", ErrDenied, err)
 		}
 	}
-	w := sdk.NewWriter(ctx, pgxadapt.New(tx), now)
+	w := sdk.NewWriterWithIdentity(ctx, pgxadapt.New(tx), now,
+		invocationIdentity(ctx, tenant, principal))
 	sdk.BindExecution(w, e.StartHook(tenant, principal, op.Ref.Name(), key))
 	if e.deliver != nil {
 		sdk.BindDelivery(w, e.deliver(tx, tenant, principal))
@@ -414,7 +562,7 @@ WHERE tenant_id = $1 AND operation = $2 AND logical_key = $3`, tenant, op, key).
 // (a hand-built spec never widens authority).
 func (e *Executor) checkOp(ref interface {
 	Name() string
-}, perm string, kind sdk.OpKind,
+}, perm, requiredStrength string, kind sdk.OpKind,
 ) (sdk.Registration, error) {
 	if ref == nil {
 		return sdk.Registration{}, fmt.Errorf("%w: nil operation ref", ErrInternal)
@@ -429,7 +577,31 @@ func (e *Executor) checkOp(ref interface {
 	if reg.Permission != perm {
 		return sdk.Registration{}, fmt.Errorf("%w: permission mismatch for %q", ErrInternal, ref.Name())
 	}
+	// A hand-built Spec can never widen or drop the registered strength
+	// requirement: the registry is the authority.
+	if reg.RequiredStrength != requiredStrength {
+		return sdk.Registration{}, fmt.Errorf("%w: strength requirement mismatch for %q (registry %q, op %q)",
+			ErrInternal, ref.Name(), reg.RequiredStrength, requiredStrength)
+	}
 	return reg, nil
+}
+
+// requireStrength enforces the declared exact authentication strength on the
+// trusted invocation context. Empty means no additional requirement. Missing
+// or unequal strength denies through the authorization-refusal path; it never
+// invents an ordering between Miniapp-defined strength tokens.
+func requireStrength(ctx context.Context, want string) error {
+	if want == "" {
+		return nil
+	}
+	got := ""
+	if a, ok := tenantctx.AssuranceFrom(ctx); ok {
+		got = a.Strength
+	}
+	if got != want {
+		return fmt.Errorf("%w: authentication strength %q required (got %q)", ErrDenied, want, got)
+	}
+	return nil
 }
 
 // permission maps (principal, op, spec.Permission) onto K3.

@@ -1,0 +1,5 @@
+task: [runtime:test] test -z "$(gofmt -l .)"
+task: [runtime:test] go vet ./...
+task: [runtime:test] go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label runtime --expect-pass 118 --expect-skip 307 --expect-pkskip 5
+countcheck[runtime]: pass=118 skip=307 pkskip=5 (expected pass=118 skip=307 pkskip=5)
+countcheck[runtime]: clean

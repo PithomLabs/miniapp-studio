@@ -1,0 +1,21 @@
+# command: task dev:conformance:runtime:db
+# sha: 7fb0460d37e9cf72fbe68f84ec7ed2589845159d (dirty: re-review fixes uncommitted)
+# date: 2026-12-22T12:46:22Z
+task: [dev:conformance:runtime:db] ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL
+ok  	github.com/PithomLabs/miniapp-studio/runtime	3.488s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/acc	4.617s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/agentchannel	1.081s
+?   	github.com/PithomLabs/miniapp-studio/runtime/cmd/studio-migrate	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/runtime/cmd/studio-op	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execa	3.904s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execb	186.539s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/fx	17.982s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/ingress	1.616s
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/agglock	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/internal/ids	1.015s
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/mtest	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/runtime/internal/pgxadapt	[no test files]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/internal/tenantctx	1.014s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/migrate	1.495s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/operator	7.456s
+# exit: 0

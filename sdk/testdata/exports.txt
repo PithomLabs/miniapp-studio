@@ -48,6 +48,11 @@ var (
 )
     Sentinel errors (frozen shapes).
 
+var ErrDomainDenied = errors.New("sdk: business authorization denied")
+    ErrDomainDenied marks a domain-authorization refusal. A host authorizer
+    wraps it to deny; any other error is an infrastructure failure (fail
+    closed).
+
 
 FUNCTIONS
 
@@ -116,8 +121,9 @@ func NoExpiry() any
 func Once() any
     Once marks a one-shot signal declaration.
 
-func PrincipalOf(t Task) string
-    PrincipalOf returns the Task's executing principal.
+func PrincipalOf(v any) string
+    PrincipalOf returns the executing principal of an SDK execution context
+    (Reader, Writer, Task or Item), or "" when absent or foreign.
 
 func RecordOf(c Item) string
     RecordOf returns the Item's Record.ID (runtime-set; empty for foreign Items,
@@ -155,9 +161,10 @@ func Start[I any](w Writer, site string, target AsyncOperationRef[I], in I) (str
     silent no-op — an unhosted Start would disconnect the business decision from
     its continuation).
 
-func TenantOf(t Task) string
-    TenantOf returns the Task's trusted tenant (runtime-set; empty for foreign
-    Tasks, which fail closed at dispatch anyway).
+func TenantOf(v any) string
+    TenantOf returns the trusted tenant of an SDK execution context (Reader,
+    Writer, Task or Item), or "" when absent or foreign. It is execution
+    context, never authorization.
 
 func Tx(ctx any, site string, fn any) (any, error)
     Tx runs fn in one atomic business transaction with a recorded result
@@ -383,6 +390,39 @@ func AsDivergence(err error) (*DivergenceError, bool)
 
 func (e *DivergenceError) Error() string
 
+type DomainAuthorizer interface {
+	AuthorizeDomain(ctx context.Context, req DomainRequest) error
+}
+    DomainAuthorizer is implemented by the host (deployment wiring). It runs
+    inside the executor, before the approval consume and the handler.
+
+type DomainRefusal struct {
+	Tenant     string
+	Principal  string
+	Kind       string
+	Strength   string
+	Operation  string
+	LogicalKey string
+	Reason     string
+}
+    DomainRefusal is the provenance of a denied domain-authorization decision:
+    enough to identify the tenant, principal, assurance, operation, logical
+    attempt identity and refusal reason in the canonical receipt.
+
+type DomainRequest struct {
+	Tenant    string
+	Principal string
+	Kind      string
+	Strength  string
+	Operation string
+	Input     any
+	DB        Queryer
+}
+    DomainRequest is the domain-authorization input for one invocation.
+    Every identity field is runtime-derived (never request text); Input is the
+    validated typed operation input, and DB is the executor's own transaction
+    handle so the domain check runs on the same connection and snapshot.
+
 type EffectID string
     EffectID is one logical external mutation identity (hex).
 
@@ -402,7 +442,28 @@ type IdempotencyRetention struct {
     IdempotencyRetention pairs the kind with its window (positive only for
     RetentionFinite).
 
+type InvocationIdentity struct {
+	Tenant    string
+	Principal string
+	Kind      string
+	Strength  string
+}
+    InvocationIdentity is the trusted identity of one invocation. The runtime
+    supplies it from its already-verified identity; Miniapp code can read it but
+    never set or override it. Kind and Strength are assurance attributes (e.g.
+    "workload"/"oidc"); empty means unknown. It is execution context and
+    attribution, never a grant: when an operation declares RequiredStrength
+    the assurance can only deny, and grants plus the tenant transaction context
+    (RLS) remain independently authoritative.
+
+func (i InvocationIdentity) Present() bool
+    Present reports whether the identity itself (tenant and principal) was
+    supplied. Absence is distinguishable so identity-dependent handlers can fail
+    closed. Assurance attributes are separate and may be empty.
+
 type Item interface {
+	// Identity is the trusted runtime-supplied invocation identity.
+	Identity() InvocationIdentity
 	// Context returns the invocation context (deadline/
 	// cancellation for handler-side waits — verb internals
 	// manage their own bounded contexts).
@@ -553,6 +614,9 @@ type ReadOnlyDB interface {
 type Reader interface {
 	DB() ReadOnlyDB
 	Now() time.Time
+	// Identity is the trusted runtime-supplied invocation identity.
+	// Zero when constructed without one; never application-supplied.
+	Identity() InvocationIdentity
 	// Context returns the invocation context (deadline/
 	// cancellation). Handlers pass it to DB calls — the ONLY
 	// cancellation source in handler code (v3 contexts carry
@@ -566,13 +630,26 @@ type Reader interface {
 func NewReader(ctx context.Context, db ReadOnlyDB, now time.Time) Reader
     NewReader builds a Query context. The executor calls this with its tx
     adapter + invocation ctx; Miniapp unit tests may call it with fakes (nil ctx
-    becomes Background).
+    becomes Background). Identity is absent: use NewReaderWithIdentity when the
+    runtime has verified identity.
+
+func NewReaderWithIdentity(ctx context.Context, db ReadOnlyDB, now time.Time, id InvocationIdentity) Reader
+    NewReaderWithIdentity builds a Query context carrying the trusted invocation
+    identity. The runtime is the only supplier, from values it already verified;
+    handlers read it via TenantOf/PrincipalOf.
 
 type Record[T any] struct {
 	ID    string
 	Value T
 }
     Record is one source record with stable identity (v3 §12).
+
+type RefusalRecorder interface {
+	RecordRefusal(ctx context.Context, refusal DomainRefusal) error
+}
+    RefusalRecorder persists one canonical refusal receipt in its own
+    transaction AFTER the denied business transaction has rolled back. The
+    executor returns the denial only once this succeeds; a failure is a hold.
 
 type Registration struct {
 	Kind       OpKind
@@ -582,6 +659,10 @@ type Registration struct {
 	Keyed      bool
 	Unkeyed    bool
 	Uses       []CapabilityRef
+	// RequiredStrength is the declared exact authentication
+	// strength (empty = none). The executor enforces it before the
+	// handler; a hand-built Spec can never widen it.
+	RequiredStrength string
 	// Signals lists WithSignals subscriptions (Flow-only —
 	// the delivery-membership allowlist the host enforces).
 	Signals []string
@@ -778,6 +859,13 @@ type Spec[I any] struct {
 	Uses []CapabilityRef
 	// Version routes async compatibility (positive for async).
 	Version int
+	// RequiredStrength, when non-empty, is the exact authentication
+	// strength the invocation must present (e.g. "oidc"). It is an
+	// exact token: the framework infers no ordering between values.
+	// It supplements canonical grants and can only deny: it never
+	// grants access, and grants remain the authorization authority.
+	// Class A (Query/Command) only.
+	RequiredStrength string
 }
     Spec declares one operation (frozen §3.1). I is the input type.
 
@@ -817,6 +905,8 @@ func Query[I, O any](app *App, name string, spec Spec[I], optsAndHandler ...any)
     Query declares a read-only operation.
 
 type Task interface {
+	// Identity is the trusted runtime-supplied invocation identity.
+	Identity() InvocationIdentity
 	// Context returns the invocation context (deadline/
 	// cancellation for handler-side waits — verb internals
 	// manage their own bounded contexts).
@@ -913,6 +1003,8 @@ const (
 type Writer interface {
 	DB() TransactionDB
 	Now() time.Time
+	// Identity is the trusted runtime-supplied invocation identity.
+	Identity() InvocationIdentity
 	// Context returns the invocation context (see Reader).
 	Context() context.Context
 	// Has unexported methods.
@@ -920,7 +1012,12 @@ type Writer interface {
     Writer serves Command handlers (single atomic transaction).
 
 func NewWriter(ctx context.Context, db TransactionDB, now time.Time) Writer
-    NewWriter builds a Command context (see NewReader).
+    NewWriter builds a Command context (see NewReader). Identity is absent:
+    use NewWriterWithIdentity when the runtime has verified identity.
+
+func NewWriterWithIdentity(ctx context.Context, db TransactionDB, now time.Time, id InvocationIdentity) Writer
+    NewWriterWithIdentity builds a Command context carrying the trusted
+    invocation identity (runtime-supplied, never application-supplied).
 
 ===== PACKAGE ./policy =====
 package policy // import "github.com/PithomLabs/miniapp-studio/sdk/policy"

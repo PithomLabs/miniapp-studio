@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // AdapterLifecycleProvider implements the SDK-supported LifecycleProvider
@@ -131,4 +132,48 @@ func boundLifecycleOutput(s string) string {
 		return string(r[:max]) + "…[truncated]"
 	}
 	return s
+}
+
+// --- GG-24-1 optional capabilities (AR-05) ---
+//
+// Checkpoint/restore are real API calls forwarded from SpriteAdapter.
+// Fork has no provider mechanism in sprites-go v0.2.2 and is deliberately
+// NOT implemented: ForkProvider stays fake-only and Lifecycle.Fork refuses
+// with *UnsupportedError against this adapter.
+
+// CreateCheckpoint forwards one checkpoint creation to the Sprite API.
+func (p *AdapterLifecycleProvider) CreateCheckpoint(ctx context.Context, sprite, comment string) (string, error) {
+	return p.inner.CreateCheckpoint(ctx, sprite, comment)
+}
+
+// RestoreCheckpoint forwards one checkpoint restore to the Sprite API.
+func (p *AdapterLifecycleProvider) RestoreCheckpoint(ctx context.Context, sprite, checkpointID string) error {
+	return p.inner.RestoreCheckpoint(ctx, sprite, checkpointID)
+}
+
+// VerifyIsolation attests what this provider can actually establish after a
+// restore: the sprite's labels carry no secret-shaped keys, and its network
+// policy is readable and valid. It does NOT prove credential-file absence or
+// permission inheritance (the adapter has no filesystem enumeration or
+// permission model) - callers must not read it as more. Any unreadable fact
+// fails closed.
+func (p *AdapterLifecycleProvider) VerifyIsolation(ctx context.Context, name string) error {
+	sp, err := p.inner.GetSprite(ctx, name)
+	if err != nil {
+		return fmt.Errorf("fly: isolation %q: %w", name, err)
+	}
+	for _, kv := range sp.Labels {
+		k, _, _ := strings.Cut(kv, "=")
+		if isSecretShapedKey(k) {
+			return fmt.Errorf("fly: isolation %q: secret-shaped label %q (labels never carry credentials)", name, k)
+		}
+	}
+	pol, err := p.inner.GetNetworkPolicy(ctx, name)
+	if err != nil {
+		return fmt.Errorf("fly: isolation %q: network policy unreadable: %w", name, err)
+	}
+	if err := ValidateNetworkPolicy(pol); err != nil {
+		return fmt.Errorf("fly: isolation %q: %w", name, err)
+	}
+	return nil
 }

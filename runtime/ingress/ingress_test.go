@@ -131,7 +131,9 @@ func TestBodyIdentityIgnored(t *testing.T) {
 			func(ctx sdk.Reader, in identIn) (echoOut, error) { return echoOut{}, nil })
 	})
 	var handlerTenant string
+	var handlerIdentity sdk.InvocationIdentity
 	h := func(ctx sdk.Reader, in identIn) (echoOut, error) {
+		handlerIdentity = ctx.Identity()
 		if err := ctx.DB().QueryRow(ctx.Context(),
 			`SELECT current_setting('app.tenant_id', true)`).Scan(&handlerTenant); err != nil {
 			return echoOut{}, err
@@ -139,14 +141,30 @@ func TestBodyIdentityIgnored(t *testing.T) {
 		return echoOut{Msg: in.Tenant + "|" + in.Principal}, nil
 	}
 	mux := http.NewServeMux()
-	HandleQuery(mux, "/ident", e, execa.QueryOp[identIn, echoOut]{Ref: q, Spec: spec, Handler: h},
-		fixedResolver("ten1", "u1", nil))
+	HandleQueryWithIdentity(mux, "/ident", e, execa.QueryOp[identIn, echoOut]{Ref: q, Spec: spec, Handler: h},
+		func(*http.Request) (Identity, error) {
+			return Identity{Tenant: "ten1", Principal: "u1", Kind: "workload", Strength: "oidc"}, nil
+		})
 	rec := post(t, mux, "/ident", `{"tenant":"t-evil","principal":"p-evil"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code = %d body = %s", rec.Code, rec.Body.String())
 	}
 	if handlerTenant != "ten1" {
 		t.Fatalf("handler tx tenant = %q, want the resolver's ten1 (body said t-evil)", handlerTenant)
+	}
+	if handlerIdentity.Tenant != "ten1" || handlerIdentity.Principal != "u1" ||
+		handlerIdentity.Kind != "workload" || handlerIdentity.Strength != "oidc" {
+		t.Fatalf("handler identity = %+v, want the resolver's full identity", handlerIdentity)
+	}
+	// The legacy resolver keeps assurance unknown (empty), never invented.
+	legacy := http.NewServeMux()
+	HandleQuery(legacy, "/ident", e, execa.QueryOp[identIn, echoOut]{Ref: q, Spec: spec, Handler: h},
+		fixedResolver("ten1", "u1", nil))
+	if rec := post(t, legacy, "/ident", `{}`); rec.Code != http.StatusOK {
+		t.Fatalf("legacy code = %d", rec.Code)
+	}
+	if handlerIdentity.Kind != "" || handlerIdentity.Strength != "" {
+		t.Fatalf("legacy resolver invented assurance: %+v", handlerIdentity)
 	}
 }
 

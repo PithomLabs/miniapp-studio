@@ -20,7 +20,6 @@ tasks:
     cmds:
       - go test ./durable/ ./river/ ./approvals/ ./evidence/ -race -count=1 -v
 
-  test:db:neon:
-    desc: R3-NEON T1 live leg (policy derived from task dev:bind files; versioned transcript) — OWNER TERMINAL ONLY
-    cmds:
-      - ./scripts/mompop/neon-t1.sh
+  # test:db:neon was removed in v0.2.4: it invoked a script that never existed
+  # in this repository. The T1 live leg is `task t1:test:db` (testdb derives the
+  # endpoint policy from the dev:bind files and skips without a DSN).
