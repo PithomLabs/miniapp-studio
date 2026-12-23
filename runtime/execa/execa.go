@@ -123,6 +123,11 @@ type Config struct {
 	App     *sdk.App
 	River   *river.Client[pgx.Tx]
 	Deliver func(tx pgx.Tx, tenant, principal string) sdk.DeliverHook
+	// Business is an optional domain-authorization extension. It runs after
+	// the canonical K3 check (and strength requirement) and before the
+	// approval consume and handler, on the executor's own transaction. It can
+	// only deny; canonical grants remain the authority.
+	Business sdk.BusinessAuthorizer
 	// Approval is an optional Class A approval policy. When set, every new
 	// Command must present an approval reference and the policy must
 	// validate + consume it inside the command transaction. Nil keeps the
@@ -142,6 +147,7 @@ type Executor struct {
 	deliver  func(tx pgx.Tx, tenant, principal string) sdk.DeliverHook
 	callees  map[string]calleeSpec
 	approval ApprovalPolicy
+	business sdk.BusinessAuthorizer
 }
 
 // New validates config + policy and fails closed. R12: no valid
@@ -163,7 +169,7 @@ func New(cfg Config) (*Executor, error) {
 	for _, r := range cfg.App.Operations() {
 		ops[r.Name] = r
 	}
-	return &Executor{pool: cfg.Pool, pol: cfg.Pol, auth: cfg.Auth, ops: ops, river: cfg.River, deliver: cfg.Deliver, approval: cfg.Approval}, nil
+	return &Executor{pool: cfg.Pool, pol: cfg.Pol, auth: cfg.Auth, ops: ops, river: cfg.River, deliver: cfg.Deliver, approval: cfg.Approval, business: cfg.Business}, nil
 }
 
 // NewGoverned is the production Class A composition (R-4/ARD-7): it
@@ -194,6 +200,27 @@ func isNilApproval(p ApprovalPolicy) bool {
 	default:
 		return false
 	}
+}
+
+// authorizeBusiness runs the host's domain-authorization extension, if any,
+// on the executor's own transaction. A refusal maps to ErrDenied; any other
+// failure maps to ErrUnavailable (fail closed, never an approval).
+func (e *Executor) authorizeBusiness(ctx context.Context, tenant, principal, op string, in any, db sdk.Queryer) error {
+	if e.business == nil {
+		return nil
+	}
+	id := invocationIdentity(ctx, tenant, principal)
+	err := e.business.AuthorizeBusiness(ctx, sdk.BusinessRequest{
+		Tenant: tenant, Principal: principal, Kind: id.Kind, Strength: id.Strength,
+		Operation: op, Input: in, DB: db,
+	})
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, sdk.ErrBusinessDenied) {
+		return fmt.Errorf("%w: %v", ErrDenied, err)
+	}
+	return fmt.Errorf("%w: %v", ErrUnavailable, err)
 }
 
 // invocationIdentity projects the trusted tenant/principal plus the
@@ -250,6 +277,9 @@ func InvokeQuery[I, O any](ctx context.Context, e *Executor, op QueryOp[I, O], t
 	now, err := txTime(ctx, tx)
 	if err != nil {
 		return zero, timeoutOr(ctx, err)
+	}
+	if berr := e.authorizeBusiness(ctx, tenant, principal, op.Ref.Name(), in, pgxadapt.New(tx)); berr != nil {
+		return zero, berr
 	}
 	out, err := op.Handler(sdk.NewReaderWithIdentity(ctx, pgxadapt.New(tx), now,
 		invocationIdentity(ctx, tenant, principal)), in)
@@ -313,6 +343,9 @@ func InvokeCommand[I, O any](ctx context.Context, e *Executor, op CommandOp[I, O
 	}()
 	if err := setupTx(ctx, tx, e.pol, tenant); err != nil {
 		return zero, timeoutOr(ctx, err)
+	}
+	if berr := e.authorizeBusiness(ctx, tenant, principal, op.Ref.Name(), in, pgxadapt.New(tx)); berr != nil {
+		return zero, berr
 	}
 	// Identity lock (engine-internal): serializes same-key Commands
 	// so check-then-insert converges instead of racing. Xact-scoped
