@@ -38,7 +38,7 @@ rule, workflow or approval.
 | Searched | Result |
 |---|---|
 | `kernel/authz.Policy` | Receives only a `Permission`; no operation input. |
-| `runtime/fx.DomainAuthorizer` | Exists for the **Effect** boundary (`fx.Driver.Business`), not Class A. |
+| `fx.BusinessAuthorizer` (Effect boundary) | Exists for the **Effect** boundary (`fx.Driver.Business`), not Class A. |
 | `runtime/execa.ApprovalPolicy` | Consumes an approval; it is not a domain-resource check. |
 | Handler-level checks | Run after the framework gate, inside the handler, typically on another connection; cannot be enforced by the framework. |
 
@@ -101,7 +101,7 @@ the host application (Oz). `kernel` and `t1` unchanged.
 | Item | Location / status |
 |---|---|
 | SDK contract | `sdk/business.go` — DONE |
-| Executor wiring | `runtime/execa/execa.go` (`authorizeBusiness` in Query and Command) — DONE |
+| Executor wiring | `runtime/execa/execa.go` (`authorizeDomain` in Query and Command) — DONE |
 | Tests | `runtime/execa/business_test.go` (PG18) — DONE |
 | Export golden | `sdk/testdata/exports.txt` regenerated deliberately |
 | Docs | this proposal; release notes at v0.2.8 |
