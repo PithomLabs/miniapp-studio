@@ -87,4 +87,41 @@ func TestRequiredStrengthRejectedOnAsyncAndMalformed(t *testing.T) {
 	if err != nil || len(findings) == 0 {
 		t.Fatalf("malformed strength accepted: %v %v", err, findings)
 	}
+
+	// NUL is malformed too (same rule as the SDK).
+	dir = writeStrengthSource(t, queryStrength(`, RequiredStrength: "oidc\x00"`))
+	if _, findings, err := DeriveContract(dir, []string{"main.go"}); err != nil || len(findings) == 0 {
+		t.Fatalf("NUL strength accepted: %v %v", err, findings)
+	}
+
+	// A computed value is present but unattestable: never silently empty.
+	dir = writeStrengthSource(t, strengthHeader+`const level = "oidc"
+
+var _ = miniapp.Query[In, string](app, "op.read",
+	miniapp.Spec[In]{Permission: "op.read", RequiredStrength: level},
+	miniapp.Unkeyed(),
+	func(ctx miniapp.Reader, in In) (string, error) { return "", nil },
+)
+`)
+	if _, findings, err := DeriveContract(dir, []string{"main.go"}); err != nil || len(findings) == 0 {
+		t.Fatalf("computed strength silently accepted: %v %v", err, findings)
+	}
+}
+
+// TestRequiredStrengthManifestComparison proves a manifest-only declaration
+// is a LOCATED finding, not a generic fingerprint error.
+func TestRequiredStrengthManifestComparison(t *testing.T) {
+	declared := &DeclaredContract{Operations: []DerivedOp{{
+		Name: "op.read", Class: "A", Permission: "op.read", RequiredStrength: "oidc"}}}
+	derived := DerivedContract{Serialization: SerializationVersion,
+		Operations: []DerivedOp{{Name: "op.read", Class: "A", Permission: "op.read"}}}
+	found := false
+	for _, f := range CompareContract(declared, derived) {
+		if strings.Contains(f.Message, "required strength") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("manifest-only RequiredStrength was not compared")
+	}
 }

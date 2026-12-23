@@ -73,9 +73,11 @@ type V3Registration struct {
 	Qualifier  string // import qualifier observed (e.g. miniapp)
 	Permission string // "" when absent (finding, except never-valid cases)
 	// RequiredStrength is the declared exact authentication strength
-	// (Class A only; "" = none).
-	RequiredStrength string
-	HasLogicalKey    bool
+	// (Class A only; "" = none). RequiredStrengthRaw records a present
+	// but non-literal value the contract cannot attest.
+	RequiredStrength    string
+	RequiredStrengthRaw bool
+	HasLogicalKey       bool
 	// LogicalKeyPure is set when the key is a func literal;
 	// LogicalKeyBody is its body for determinism scanning (nil
 	// when absent or non-literal).
@@ -500,8 +502,11 @@ func parseV3Spec(reg *V3Registration, cl *ast.CompositeLit, file *ast.File) {
 			if lit, ok := kv.Value.(*ast.BasicLit); ok && lit.Kind == token.STRING {
 				if v, err := strconv.Unquote(lit.Value); err == nil {
 					reg.RequiredStrength = v
+					continue
 				}
 			}
+			// Present but not a resolvable literal: never silently empty.
+			reg.RequiredStrengthRaw = true
 		}
 	}
 }

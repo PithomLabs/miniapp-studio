@@ -95,6 +95,33 @@ type DerivedSignal struct {
 	Approval bool `json:"-"`
 }
 
+// validateStrength is the ONE validation of a declared RequiredStrength,
+// shared by both derivation entry points: a non-literal cannot be attested,
+// async kinds carry no assurance, and the token must match the SDK's shape.
+func validateStrength(r *V3Registration) []Finding {
+	if r.RequiredStrengthRaw {
+		return []Finding{{File: r.File, Rule: "v3/required-strength",
+			Message: "RequiredStrength must be a string literal (the contract cannot attest a computed value)",
+			Fix:     "use a literal token such as oidc"}}
+	}
+	if r.RequiredStrength == "" {
+		return nil
+	}
+	var out []Finding
+	if r.Kind.V3Class() != "A" {
+		out = append(out, Finding{File: r.File, Rule: "v3/required-strength",
+			Message: "RequiredStrength is Class A only (async contexts carry no assurance)",
+			Fix:     "remove RequiredStrength from Job/Batch/Flow declarations"})
+	}
+	if len(r.RequiredStrength) > 256 || strings.ContainsAny(r.RequiredStrength, " \t\n\r") ||
+		strings.ContainsRune(r.RequiredStrength, 0) {
+		out = append(out, Finding{File: r.File, Rule: "v3/required-strength",
+			Message: "malformed RequiredStrength token",
+			Fix:     "use an opaque whitespace-free token such as oidc"})
+	}
+	return out
+}
+
 // DerivedContract is the canonical derived form.
 type DerivedContract struct {
 	Operations []DerivedOp     `json:"operations"`
@@ -225,18 +252,7 @@ func DeriveContract(srcDir string, files []string) (DerivedContract, []Finding, 
 	for _, p := range parsed {
 		for i := range p.regs {
 			r := &p.regs[i]
-			if r.RequiredStrength != "" {
-				if r.Kind.V3Class() != "A" {
-					findings = append(findings, Finding{File: r.File, Rule: "v3/required-strength",
-						Message: "RequiredStrength is Class A only (async contexts carry no assurance)",
-						Fix:     "remove RequiredStrength from Job/Batch/Flow declarations"})
-				}
-				if len(r.RequiredStrength) > 256 || strings.ContainsAny(r.RequiredStrength, " \t\n\r") {
-					findings = append(findings, Finding{File: r.File, Rule: "v3/required-strength",
-						Message: "malformed RequiredStrength token",
-						Fix:     "use an opaque whitespace-free token such as oidc"})
-				}
-			}
+			findings = append(findings, validateStrength(r)...)
 			op := DerivedOp{
 				Name: r.OpName, Class: r.Kind.V3Class(), Permission: r.Permission,
 				RequiredStrength: r.RequiredStrength,
@@ -310,6 +326,11 @@ func CompareContract(declared *DeclaredContract, derived DerivedContract) []Find
 		if want.Permission != d.Permission {
 			emit(fmt.Sprintf("operation %q permission declared %q, derived %q", d.Name, want.Permission, d.Permission),
 				"align the declaration with Spec.Permission")
+		}
+		if want.RequiredStrength != d.RequiredStrength {
+			emit(fmt.Sprintf("operation %q required strength declared %q, derived %q",
+				d.Name, want.RequiredStrength, d.RequiredStrength),
+				"align the declaration with Spec.RequiredStrength (empty means none)")
 		}
 		if want.HasLogicalKey != d.HasLogicalKey {
 			emit(fmt.Sprintf("operation %q logical-key presence declared %v, derived %v", d.Name, want.HasLogicalKey, d.HasLogicalKey),
@@ -460,18 +481,7 @@ func compareDerivedParsed(m Manifest, parsed []v3ParsedFile) []Finding {
 	for _, p := range parsed {
 		for i := range p.regs {
 			r := &p.regs[i]
-			if r.RequiredStrength != "" {
-				if r.Kind.V3Class() != "A" {
-					findings = append(findings, Finding{File: r.File, Rule: "v3/required-strength",
-						Message: "RequiredStrength is Class A only (async contexts carry no assurance)",
-						Fix:     "remove RequiredStrength from Job/Batch/Flow declarations"})
-				}
-				if len(r.RequiredStrength) > 256 || strings.ContainsAny(r.RequiredStrength, " \t\n\r") {
-					findings = append(findings, Finding{File: r.File, Rule: "v3/required-strength",
-						Message: "malformed RequiredStrength token",
-						Fix:     "use an opaque whitespace-free token such as oidc"})
-				}
-			}
+			findings = append(findings, validateStrength(r)...)
 			op := DerivedOp{
 				Name: r.OpName, Class: r.Kind.V3Class(), Permission: r.Permission,
 				RequiredStrength: r.RequiredStrength,
