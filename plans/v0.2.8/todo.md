@@ -37,21 +37,24 @@
 - [x] Commit `R`
 
 ## Phase 2 — Gates at `R`
-- [ ] `task framework:check`
-- [ ] `task release:gates:hermetic`
-- [ ] `modules-lock:verify --release v0.2.8` (worktree and archived `R` tree)
-- [ ] Framework manifest check
-- [ ] Migration compatibility re-checked at `R`
+- [x] `task framework:check` → exit 0 (`framework-check-v3.log`; root PG18 325/0/3,
+      runtime PG18 442/0/5)
+- [x] `task release:gates:hermetic` → 15/15 PASS (`release-gates-hermetic-v2.log`)
+- [x] `modules-lock:verify --release v0.2.8` (worktree and archived `R` tree)
+- [x] Framework manifest check
+- [x] Migration compatibility re-checked at `R` (no migration file differs from v0.2.7)
 
 ## Phase 3 — Final independent release review of `R`
-- [ ] Complete GG-25-4/F1 transaction and durable-receipt design
-- [ ] Findings fixed → new `R'` → affected gates and review repeated
-- [ ] Final verdict recorded in `E`
+- [x] Complete GG-25-4/F1 transaction and durable-receipt design
+- [x] Findings fixed → new `R'` → affected gates and review repeated
+      (`1e5dfbc` NOT APPROVED → `c7aff3e` → `c219d96`)
+- [x] Final verdict: **APPROVED WITH NON-BLOCKING FINDINGS** at `c219d96`
+      (`plans/v0.2.8/final-review.md`)
 
 ## Phase 4 — Release record (`E`) and STOP
-- [ ] Gate evidence, final review, manifest regenerated at `R`, release report,
+- [x] Gate evidence, final review, manifest regenerated at `R`, release report,
       residual-risk section
-- [ ] STOP: no tags, no publication (OV-28-02)
+- [x] STOP: no tags, no publication (OV-28-02)
 
 ## Activity log
 - 2026-12-23: v0.2.8 preparation opened from published v0.2.7; GG-25-4 complete
