@@ -15,6 +15,7 @@ package fx
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -86,7 +87,14 @@ func (b *brokerBudgets) Reserve(ctx context.Context, tenant, scope, reservationI
 }
 
 func (b *brokerBudgets) Settle(ctx context.Context, tenant, reservationID string, actualMinor int64) error {
-	return broker.Settle(ctx, b.pool, tenant, reservationID, actualMinor)
+	// One canonical effect identity shared with the operator path: without it
+	// a hold settled here would be invisible to the per-effect invariant.
+	ek, ok := broker.EffectKey(reservationID)
+	if !ok {
+		return fmt.Errorf("fx: reservation %q has no effect identity", reservationID)
+	}
+	_, err := broker.SettleResultForEffect(ctx, b.pool, tenant, reservationID, ek, actualMinor)
+	return err
 }
 
 func (b *brokerBudgets) Release(ctx context.Context, tenant, reservationID string) error {

@@ -6,6 +6,9 @@
 -- this under concurrency; the database can: at most ONE settled reservation
 -- per (tenant, effect_key).
 --
+-- Deployment note: the non-concurrent index build takes a SHARE lock on the
+-- reservation table for its duration; apply before deploying the binary.
+--
 -- effect_key is supplied by the settlement caller (the operator derives it
 -- from the reservation identity). Rows settled before this migration have a
 -- NULL key and are grandfathered (excluded by the partial index).
@@ -22,11 +25,15 @@ BEGIN
   END IF;
 END $$;
 
--- Postcondition: the invariant exists exactly once.
+-- Postcondition: the invariant exists with the exact predicate (a same-named
+-- index with a wrong definition must not satisfy this).
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_indexes
-    WHERE schemaname = 'studio' AND indexname = 'broker_budget_reservations_one_settlement') THEN
-    RAISE EXCEPTION 'postcondition failed: per-effect settlement index missing';
+    WHERE schemaname = 'studio' AND indexname = 'broker_budget_reservations_one_settlement'
+      AND indexdef LIKE '%(tenant_id, effect_key)%'
+      AND indexdef LIKE '%state = ''settled''%'
+      AND indexdef LIKE '%effect_key IS NOT NULL%') THEN
+    RAISE EXCEPTION 'postcondition failed: per-effect settlement index missing or malformed';
   END IF;
 END $$;

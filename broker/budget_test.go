@@ -274,21 +274,28 @@ func TestSettlementPerEffectIdentityDB(t *testing.T) {
 	// Concurrent settlement of the two holds of the same effect.
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
+	start := make(chan struct{})
 	for _, id := range []string{"eff-1/attempt-1/try-1", "eff-1/attempt-2/try-1"} {
 		id := id
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			<-start // same-round barrier
 			_, err := SettleResultForEffect(ctx, owner, tenant, id, "effect-1", 40)
 			errs <- err
 		}()
 	}
+	close(start)
 	wg.Wait()
 	close(errs)
 	settled := 0
 	for err := range errs {
 		if err == nil {
 			settled++
+			continue
+		}
+		if !errors.Is(err, ErrEffectAlreadySettled) {
+			t.Fatalf("loser err = %v, want ErrEffectAlreadySettled", err)
 		}
 	}
 	var spent, reserved int64
@@ -296,8 +303,8 @@ func TestSettlementPerEffectIdentityDB(t *testing.T) {
 WHERE tenant_id = $1 AND scope = $2`, tenant, scope).Scan(&spent, &reserved); err != nil {
 		t.Fatal(err)
 	}
-	if settled != 1 || spent != 40 {
-		t.Fatalf("settled=%d spent=%d reserved=%d, want exactly one settlement and spent 40 (double-charge reproduced)",
+	if settled != 1 || spent != 40 || reserved != 100 {
+		t.Fatalf("settled=%d spent=%d reserved=%d, want exactly one settlement, spent 40, one hold still reserved",
 			settled, spent, reserved)
 	}
 	// Whichever hold is still reserved is refused by the same identity (the

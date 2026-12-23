@@ -306,6 +306,17 @@ func Settle(ctx context.Context, pool *pgxpool.Pool, tenant, reservationID strin
 	return err
 }
 
+// EffectKey derives the canonical effect identity from a reservation id
+// (tenant/namespace/key/attempt-N/try-M): everything before the final
+// /attempt- segment. Every settlement path shares this one derivation.
+func EffectKey(reservationID string) (string, bool) {
+	i := strings.LastIndex(reservationID, "/attempt-")
+	if i <= 0 {
+		return "", false
+	}
+	return reservationID[:i], true
+}
+
 // ErrEffectAlreadySettled reports a second settlement for one effect identity
 // (the database-enforced at-most-once invariant).
 var ErrEffectAlreadySettled = errors.New("broker: effect already settled by another hold")
@@ -324,8 +335,9 @@ func SettleResult(ctx context.Context, pool *pgxpool.Pool, tenant, reservationID
 // ErrEffectAlreadySettled and its whole transaction (including the budget
 // update) rolls back.
 func SettleResultForEffect(ctx context.Context, pool *pgxpool.Pool, tenant, reservationID, effectKey string, actualMinor int64) (SettlementResult, error) {
-	if strings.TrimSpace(effectKey) == "" {
-		return SettlementResult{}, fmt.Errorf("broker: effect identity required")
+	if strings.TrimSpace(effectKey) == "" || len(effectKey) > 512 ||
+		strings.ContainsFunc(effectKey, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return SettlementResult{}, fmt.Errorf("broker: effect identity required (printable, bounded)")
 	}
 	return settleResult(ctx, pool, tenant, reservationID, effectKey, actualMinor)
 }

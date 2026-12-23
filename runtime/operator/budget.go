@@ -363,7 +363,12 @@ func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationI
 		o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID, map[string]string{"error": rerr.Error()})
 		return fmt.Errorf("operator: budget settle: %w", rerr)
 	} else if exists && row.State == broker.ReservationSettled {
-		res, serr := broker.SettleResultForEffect(ctx, o.pool, tenant, reservationID, effectKeyOf(site), actualMinor)
+		ek, eok := broker.EffectKey(reservationID)
+		if !eok {
+			o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID, map[string]string{"error": "unparseable reservation identity"})
+			return fmt.Errorf("operator: reservation identity %q has no effect key", reservationID)
+		}
+		res, serr := broker.SettleResultForEffect(ctx, o.pool, tenant, reservationID, ek, actualMinor)
 		if serr != nil {
 			o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID, map[string]string{"error": serr.Error()})
 			return fmt.Errorf("operator: budget settle: %w", serr)
@@ -382,7 +387,11 @@ func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationI
 			map[string]string{"effect": state, "error": "another hold for this effect is already settled"})
 		return fmt.Errorf("operator: budget settle refused (another hold for this effect is already settled; one settlement per effect)")
 	}
-	res, err := broker.SettleResultForEffect(ctx, o.pool, tenant, reservationID, effectKeyOf(site), actualMinor)
+	ek, eok := broker.EffectKey(reservationID)
+	if !eok {
+		return fmt.Errorf("operator: reservation identity %q has no effect key", reservationID)
+	}
+	res, err := broker.SettleResultForEffect(ctx, o.pool, tenant, reservationID, ek, actualMinor)
 	if err != nil {
 		o.audit(ctx, tenant, actor, "budgetsettle", "refused", reservationID,
 			map[string]string{"effect": state, "error": err.Error()})
@@ -398,10 +407,6 @@ func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationI
 		map[string]string{"effect": state, "actual": strconv.FormatInt(actualMinor, 10), "evidence": evidence})
 	return nil
 }
-
-// effectKeyOf names one effect identity for settlement: the reservation site
-// (namespace + logical key) is the same identity the journal correlates.
-func effectKeyOf(site reservationSite) string { return site.Namespace + "\x1f" + site.Key }
 
 // BudgetVoid releases a DUPLICATE hold for an effect that is already settled
 // exactly once. It records no spend and refuses unless the correlated effect is
@@ -456,11 +461,16 @@ func (o *Operator) BudgetVoid(ctx context.Context, tenant, actor, reservationID,
 			map[string]string{"effect": state, "error": fmt.Sprintf("settled holds = %d, want exactly 1", settled)})
 		return fmt.Errorf("operator: budget void refused (exactly one settled hold required, have %d)", settled)
 	}
-	if _, rerr := broker.ReleaseResult(ctx, o.pool, tenant, reservationID); rerr != nil {
+	rel, rerr := broker.ReleaseResult(ctx, o.pool, tenant, reservationID)
+	if rerr != nil {
 		o.audit(ctx, tenant, actor, "budgetvoid", "refused", reservationID, map[string]string{"error": rerr.Error()})
 		return fmt.Errorf("operator: budget void: %w", rerr)
 	}
-	o.audit(ctx, tenant, actor, "budgetvoid", "ok", reservationID,
+	outcome := "ok"
+	if rel.Already {
+		outcome = "already-released" // a concurrent void won; never claim ours
+	}
+	o.audit(ctx, tenant, actor, "budgetvoid", outcome, reservationID,
 		map[string]string{"effect": state, "evidence": evidence})
 	return nil
 }
