@@ -23,9 +23,14 @@ business entity, rule, workflow or approval.
 
 ## Criterion 2 — Evidence of repeated need
 
-- Oz (the reference Miniapp at `/home/chaschel/Documents/go/worktrees/oz-v025-day0`)
-  imports `sdk` and `kernel` only. `go list -m all` contains the Studio root
-  `v0.2.5`; `go list -deps ./...` does not. Release admission refuses.
+- Oz's **admitted Miniapp module** (`miniapp/` in the Oz checkout) imports
+  `sdk` and `kernel` only. `go list -m all` contains the Studio root
+  `v0.2.5`; `go list -deps ./...` does not. Release admission refuses. (The
+  surrounding Oz application host imports other Studio packages such as
+  `grants`, `pgutil` and `dbenv`; that is outside the admitted Miniapp
+  target.) The root module must be downloaded (`go mod download`) before
+  admission: an unimported module has no `Sum`/`Dir` in `go list -m` output
+  until its zip is in the module cache.
 - `AGENTS_FRAMEWORK` §11.5 states the general rule: "Do not require every
   Miniapp to directly import every Studio module."
 - Any Miniapp that follows the handoff boundary has the same shape, so this is

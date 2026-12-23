@@ -315,11 +315,21 @@ func TestReleaseRootFromModuleGraph(t *testing.T) {
 		"wrong version": {mods: []listModule{{Path: frameworkModule, Version: "v0.2.0", Sum: "h1:root", Dir: root}}},
 		"wrong sum":     {mods: []listModule{{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:evil", Dir: root}}},
 		"absent":        {mods: []listModule{{Path: kernelModule, Version: "v0.2.1", Sum: "h1:kernel"}}},
-		"graph error":   {err: errors.New("go list failed")},
+		"empty dir":     {mods: []listModule{{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:root"}}},
+		// Same path twice: the last (unreplaced) entry must not silently
+		// discard the replaced first entry.
+		"duplicate identity": {mods: []listModule{
+			{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:root", Dir: root, Replace: &listModule{Path: "./fake", Dir: root}},
+			{Path: frameworkModule, Version: "v0.2.1", Sum: "h1:root", Dir: root}}},
+		"graph error": {err: errors.New("go list failed")},
 	} {
 		listModuleGraph = func(string) ([]listModule, error) { return tc.mods, tc.err }
-		if _, fs := provenanceFor(pkgs, "/app", CheckOptions{ReleaseLock: op}); len(fs) == 0 {
+		_, fs := provenanceFor(pkgs, "/app", CheckOptions{ReleaseLock: op})
+		if len(fs) == 0 {
 			t.Fatalf("%s: accepted", name)
+		}
+		if name == "graph error" && !strings.Contains(fs[0].Message, "module graph unreadable") {
+			t.Fatalf("graph error finding = %q", fs[0].Message)
 		}
 	}
 }

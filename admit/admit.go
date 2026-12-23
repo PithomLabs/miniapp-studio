@@ -1637,8 +1637,10 @@ func provenanceFor(pkgs []depPackage, srcDir string, o CheckOptions) (provenance
 			if m.Path != frameworkModule {
 				continue
 			}
-			if rootMod != nil && (rootMod.Dir != m.Dir || rootMod.Version != m.Version || rootMod.Sum != m.Sum) {
-				return fail("framework/identity", "ambiguous Studio root module identity in the module graph",
+			// The go command guarantees one entry per module path; a
+			// duplicate is an abnormal graph and never silently merged.
+			if rootMod != nil {
+				return fail("framework/identity", "duplicate Studio root module identity in the module graph",
 					"resolve the graph to exactly one root module")
 			}
 			mm := m
