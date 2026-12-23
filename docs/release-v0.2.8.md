@@ -87,6 +87,34 @@ and verified (`task release:modules-lock:verify -- --release v0.2.8`).
 - RG-1 package-level role admission and deployed-host adoption remain
   deferred.
 
+### Release-review residuals (non-blocking, recorded)
+
+The final independent review recorded these; they are visible here deliberately
+and are not claimed fixed:
+
+- **Refusal provenance:** the canonical `grant.refused` receipt records
+  tenant, principal, operation, attempt and reason, but not the assurance
+  `Kind`/`Strength` (NB-1).
+- **Host-trusted transaction seam:** the domain authorizer receives the live
+  executor transaction; "authorization only" is a host convention, not an
+  enforced property (in a Command the dynamic handle also exposes `Exec`).
+- **Host error mapping (NB-8):** a host authorizer must map
+  `grants.DeniedError` to `sdk.ErrDomainDenied`; otherwise the invocation
+  becomes a 503 with no refusal receipt.
+- **Refusal-receipt volume:** every domain denial appends to the per-tenant
+  receipts chain and serializes on its head; no rate limit is part of this
+  delta.
+- **Error passthrough:** the host reason is returned unbounded in the error
+  text; only the receipt copy is bounded and redacted.
+- **Test discrimination gaps (NB-2…NB-6):** the tenant-GUC equality check and
+  the no-receipt property of `EvaluateTx` are not mutation-pinned; the
+  fail-closed constructor and typed-nil wiring have no dedicated tests;
+  Command-side ordering and the canceled-context receipt path are
+  code-verified only.
+- **Convergence semantics (NB-7):** the domain check runs before dedup
+  convergence, so a same-key retry after revocation is refused rather than
+  replayed (safe direction, documented here).
+
 ## Verification
 
 The v0.2.8 evidence package records the exact runs against the verified source
