@@ -2,7 +2,7 @@
 
 - **Release:** v0.2.9 (framework contract `v0.2.9`)
 - **Verified source commit `R`:** `f080c2cd2d3b2a3e99b7bad72ae77f851adb7b3b`
-- **Release-record commit `E`:** the commit carrying this report and the manifest regenerated at `R`. `E` differs from `R` only in documentation, evidence and the manifest's `source_commit`/self-digest.
+- **Release-record commit `E`:** the commit carrying this report, the manifest regenerated at `R` and the final `modules.lock`. `E` differs from `R` only in documentation, evidence, the manifest's `source_commit`/self-digest and `modules.lock` (release metadata regenerated after the source gate because the runtime export golden changed; the lock was verified against the module content of BOTH archived `R` and `E` trees).
 - **Tags:** **NONE created.** v0.2.9 tags/publication require separate owner authorization.
 - **Baseline:** v0.2.8 tag commit `ed4115f` (published; immutable). Previous public release: v0.2.8.
 - **Worktree:** `/home/chaschel/Documents/go/worktrees/studio-v0.2.9-impl`
