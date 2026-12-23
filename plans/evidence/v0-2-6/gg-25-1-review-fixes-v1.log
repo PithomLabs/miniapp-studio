@@ -1,0 +1,94 @@
+# command: admit tests + dev:check + policy:check + dev:test:hermetic
+# sha: c67112be681f8f2ae87868a0b58626cb1ec70875
+# tree: clean (no tracked modifications: 1)
+# date: 2026-12-23T01:11:04Z
+ok  	github.com/PithomLabs/miniapp-studio/admit	18.984s
+task: [dev:check] test -z "$(gofmt -l .)"
+task: [dev:check] go vet ./...
+task: [dev:check] go build ./...
+task: [dev:check] go -C runtime build ./...
+task: [policy:check] go test ./policy/... -count=1
+ok  	github.com/PithomLabs/miniapp-studio/policy	3.392s
+ok  	github.com/PithomLabs/miniapp-studio/policy/cmd/check	0.287s
+?   	github.com/PithomLabs/miniapp-studio/policy/cmd/exregistry	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/policy/cmd/skillsgen	[no test files]
+task: [policy:check] go run ./policy/cmd/check --root .
+policy: deps+boundary+endpoint gates passed
+task: [dev:test:hermetic] ./scripts/ci/hermetic-gate.sh
+== ALLOWED SKIPS (69, reported separately from passes) ==
+  ok-skip github.com/PithomLabs/miniapp-studio/admit TestAgentConsistencyAgainstRuntimeDump :: AGENT_CONSISTENCY_DUMP not set: AST half verified; runtime comparison requires the Docker PG18 lane (scripts/admit/consistency.sh)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerConcurrentMintRevokeStaysTyped :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerConsumeRefusals :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerEmitsReceipts :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerFailedMintEmitsNothing :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerKEKRotationDualRead :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerMintConsumeLifecycle :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerMintRefreshRotationPersists :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerMintValidation :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerReceiptAttributionAndFailures :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerReenrollRetiresOldLease :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerRevocationAndInvalidGrant :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerRevokeBeforeConsumeRetiresLease :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerRevokeDuringExchangeFailsMint :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerRotationCASPins :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerRowsHoldNoSecrets :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBrokerStaleInvalidGrantKeepsReenrollment :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBudgetAbsentIsUnbounded :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBudgetCapPauses :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBudgetConcurrency :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBudgetListReservations :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBudgetNegativeRefusals :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBudgetReholdAfterRelease :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBudgetSettlementResults :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/broker TestBudgetTenantsSeparate :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestCollisionRefusesLive :: needs local gate binding (collision drill needs real orchestration)
+  ok-skip github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestConcurrentRunsIsolated :: needs local gate binding (concurrency drill needs real orchestration)
+  ok-skip github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestGreenRunLeavesNothing :: needs local gate binding (green drill needs real orchestration)
+  ok-skip github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestKeepSurvivesSafeReconciliation :: needs local gate binding (keep drill needs real orchestration)
+  ok-skip github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestReapsSigkilledOrphan :: needs local gate binding (SIGKILL regression needs real orchestration)
+  ok-skip github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestRedGateReapsContainer :: needs local gate binding (red-gate drill needs real orchestration)
+  ok-skip github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestRepeatedKillsDoNotAccumulate :: needs local gate binding (repetition drill needs real orchestration)
+  ok-skip github.com/PithomLabs/miniapp-studio/cmd/studio TestDevTestSigintReapsAndReports :: needs local gate binding (signal drill needs real orchestration)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantActorAuditDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantAuditCleanDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantAuthenticatedActorDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantCeremonyDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantCeremonyPrivilegeDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantCeremonyRaceDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantCeremonyTenantDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantConcurrencyDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantCrossTenantDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantDeterministicDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantExpiryDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantIllegalTransitionsDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantLifecycleDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantLifecycleShapesDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantMultiGrantDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantRefusedDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/grants TestGrantVerifierTenantDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/pgutil TestGoldenSchemaEquivalence :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/receipts TestChainAppRoleCannotRewriteDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/receipts TestChainAppendAndVerifyDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/receipts TestChainAppendAtomicWithAuditDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/receipts TestChainAppendRequiresTenantContextDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/receipts TestChainCheckpointDetectsCoordinatedRewriteDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/receipts TestChainConcurrentAppendsSerializedDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/receipts TestChainDetectsDeleteDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/receipts TestChainDetectsUpdateDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/receipts TestChainSecondTenantIndependentDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/testdb TestClosureProbe_CatchesEscapee :: needs local gate binding (closure probe needs the gate cluster)
+  ok-skip github.com/PithomLabs/miniapp-studio/testdb TestGrantRefusesNonRunDB :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/testdb TestLiveBranchBindingDB :: T2: live hosted proof needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/testdb TestLiveSuspendScopeDocuments :: T2: live hosted proof needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/testdb TestLiveTLSVerifiedConnectionDB :: T2: live hosted proof needs a bound Neon branch: dbenv: Neon branch metadata unset: NEON_PROJECT_ID (no project binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/testdb TestPinnedTLSRefusesPlaintext :: needs local gate binding (TLS probe needs the gate cluster)
+  ok-skip github.com/PithomLabs/miniapp-studio/testdb TestProvisionFromTemplate_RefusesMissingTemplate :: needs local gate binding (template-existence refusal needs the gate cluster)
+  ok-skip github.com/PithomLabs/miniapp-studio/testdb TestRunDSNRejectsUnapprovedChild :: no database binding (need local Docker gate or Neon binding)
+  ok-skip github.com/PithomLabs/miniapp-studio/testdb TestRunDSNSingleton :: no database binding (need local Docker gate or Neon binding)
+  ok-pkg-skip github.com/PithomLabs/miniapp-studio (no test files)
+  ok-pkg-skip github.com/PithomLabs/miniapp-studio/cmd/frameworkgen (no test files)
+  ok-pkg-skip github.com/PithomLabs/miniapp-studio/internal/schemaeval (no test files)
+  ok-pkg-skip github.com/PithomLabs/miniapp-studio/policy/cmd/exregistry (no test files)
+  ok-pkg-skip github.com/PithomLabs/miniapp-studio/policy/cmd/skillsgen (no test files)
+skipcheck: clean (69 classified skips, 0 failures)
+# exit: 0
