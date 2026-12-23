@@ -408,6 +408,28 @@ func (o *Operator) BudgetSettle(ctx context.Context, tenant, actor, reservationI
 	return nil
 }
 
+// BudgetPreflight reports the legacy-data disposition for R25-01 (read-only):
+// grandfathered settled rows, live holds, unparseable reservation ids and any
+// duplicate effect identities. It never rewrites data.
+func (o *Operator) BudgetPreflight(ctx context.Context, tenant, actor string) (broker.EffectIdentityPreflight, error) {
+	var zero broker.EffectIdentityPreflight
+	if err := o.authorize(ctx, actor, "budgetpreflight"); err != nil {
+		return zero, err
+	}
+	rep, err := broker.PreflightEffectIdentity(ctx, o.pool, tenant)
+	if err != nil {
+		o.audit(ctx, tenant, actor, "budgetpreflight", "refused", tenant, map[string]string{"error": err.Error()})
+		return zero, err
+	}
+	o.audit(ctx, tenant, actor, "budgetpreflight", "ok", tenant, map[string]string{
+		"settled_legacy": strconv.FormatInt(rep.SettledLegacy, 10),
+		"reserved":       strconv.FormatInt(rep.Reserved, 10),
+		"unparseable":    strconv.FormatInt(rep.Unparseable, 10),
+		"duplicates":     strconv.FormatInt(rep.DuplicateEffects, 10),
+	})
+	return rep, nil
+}
+
 // BudgetVoid releases a DUPLICATE hold for an effect that is already settled
 // exactly once. It records no spend and refuses unless the correlated effect is
 // CONFIRMED and exactly one other hold for it is settled. Evidence is required

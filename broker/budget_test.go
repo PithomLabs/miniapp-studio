@@ -8,9 +8,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -368,5 +372,106 @@ WHERE tenant_id = $1 AND scope = $2`, tenant, scope).Scan(&reserved, &spent); er
 	}
 	if wins != 3 || reserved != 90 || spent != 0 {
 		t.Fatalf("wins=%d reserved=%d spent=%d, want 3/90/0 (cap never oversubscribed)", wins, reserved, spent)
+	}
+}
+
+// brokerFSThrough stages only migrations up to max, so a test can create a
+// v4 database with pre-existing data and then upgrade it.
+func brokerFSThrough(t *testing.T, max uint) fstest.MapFS {
+	t.Helper()
+	entries, err := fs.ReadDir(migrationFiles, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := fstest.MapFS{}
+	for _, e := range entries {
+		name := e.Name()
+		n, err := strconv.ParseUint(name[:6], 10, 32)
+		if err != nil || uint(n) > max {
+			continue
+		}
+		raw, err := fs.ReadFile(migrationFiles, "migrations/"+name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out["migrations/"+name] = &fstest.MapFile{Data: raw}
+	}
+	return out
+}
+
+// TestEffectIdentityUpgradePathDB stages a v4 broker database with legacy
+// settled rows, unparseable ids and live holds, runs the preflight, upgrades to
+// v5 and proves the disposition: nothing is invented, the legacy settled row
+// is grandfathered, and new settlement of one effect is unique.
+func TestEffectIdentityUpgradePathDB(t *testing.T) {
+	dsn := testdb.ScratchDSN(t)
+	ctx := context.Background()
+	pol := testdb.Policy(t)
+	if err := pgutil.MigrateOnceFS(ctx, dsn, pol, "broker", brokerFSThrough(t, 4),
+		"migrations", MigrationsTable); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := pgutil.NewPool(ctx, dsn, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	const tenant, scope = "upgrade-tenant", "upgrade-scope"
+	if _, err := pool.Exec(ctx, `INSERT INTO studio.broker_budgets
+(tenant_id, scope, cap_minor, spent_minor, reserved_minor) VALUES ($1,$2,1000,40,300)`, tenant, scope); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO studio.broker_budget_reservations
+(tenant_id, reservation_id, scope, amount_minor, state, settled_minor) VALUES
+($1,'legacy-settled',$2,40,'settled',40),
+($1,'ten/ns/k/attempt-1/try-1',$2,100,'reserved',NULL),
+($1,'unparseable-id',$2,10,'reserved',NULL)`, tenant, scope); err != nil {
+		t.Fatal(err)
+	}
+
+	// Preflight BEFORE the migration: the effect_key column is absent.
+	rep, err := PreflightEffectIdentity(ctx, pool, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.SettledLegacy != 1 || rep.Reserved != 2 || rep.Unparseable != 2 || rep.DuplicateEffects != 0 {
+		t.Fatalf("preflight = %+v", rep)
+	}
+
+	// Upgrade to v5.
+	if err := pgutil.MigrateFS(ctx, dsn, pol, "broker", migrationFiles, "migrations", MigrationsTable); err != nil {
+		t.Fatal(err)
+	}
+	var def string
+	if err := pool.QueryRow(ctx, `SELECT indexdef FROM pg_indexes
+WHERE schemaname='studio' AND indexname='broker_budget_reservations_one_settlement'`).Scan(&def); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(def, "(tenant_id, effect_key)") || !strings.Contains(def, "state = 'settled'") ||
+		!strings.Contains(def, "effect_key IS NOT NULL") {
+		t.Fatalf("indexdef = %s", def)
+	}
+	// The legacy settled row is untouched (grandfathered, not backfilled).
+	var effect *string
+	if err := pool.QueryRow(ctx, `SELECT effect_key FROM studio.broker_budget_reservations
+WHERE tenant_id=$1 AND reservation_id='legacy-settled'`, tenant).Scan(&effect); err != nil || effect != nil {
+		t.Fatalf("legacy effect_key = %v, %v (want NULL: never invented)", effect, err)
+	}
+	// The parseable live hold settles through its identity...
+	if _, err := SettleResultForEffect(ctx, pool, tenant, "ten/ns/k/attempt-1/try-1", "ten/ns/k", 100); err != nil {
+		t.Fatal(err)
+	}
+	// ...and a second hold of the same effect is refused by the invariant.
+	if _, err := pool.Exec(ctx, `INSERT INTO studio.broker_budget_reservations
+(tenant_id, reservation_id, scope, amount_minor, state) VALUES ($1,'ten/ns/k/attempt-2/try-1',$2,100,'reserved')`, tenant, scope); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SettleResultForEffect(ctx, pool, tenant, "ten/ns/k/attempt-2/try-1", "ten/ns/k", 100); !errors.Is(err, ErrEffectAlreadySettled) {
+		t.Fatalf("second settlement err = %v, want ErrEffectAlreadySettled", err)
+	}
+	// Post-migration preflight: the legacy row is still reported, no duplicate.
+	rep, err = PreflightEffectIdentity(ctx, pool, tenant)
+	if err != nil || rep.SettledLegacy != 1 || rep.DuplicateEffects != 0 {
+		t.Fatalf("post-upgrade preflight = %+v, %v", rep, err)
 	}
 }

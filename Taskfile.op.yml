@@ -116,6 +116,14 @@ tasks:
     cmds:
       - go run ./cmd/studio-op -actor '{{.ACTOR}}' budget-release -tenant '{{.TENANT}}' -id '{{.ID}}' -evidence '{{.EVIDENCE}}'
 
+  budget-preflight:
+    desc: Legacy-data disposition before/after the settlement-identity migration (read-only JSON)
+    dir: runtime
+    requires:
+      vars: [TENANT, ACTOR]
+    cmds:
+      - go run ./cmd/studio-op -actor '{{.ACTOR}}' budget-preflight -tenant '{{.TENANT}}'
+
   budget-void:
     desc: Void a DUPLICATE reserved hold after one hold of the same confirmed effect settled (no spend)
     dir: runtime

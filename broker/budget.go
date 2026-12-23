@@ -530,3 +530,75 @@ FROM studio.broker_budget_reservations WHERE tenant_id = $1`
 	}
 	return out, nil
 }
+
+// EffectIdentityPreflight is the read-only migration preflight for 000005.
+// It runs safely BEFORE and AFTER the migration (the effect_key column is
+// detected, never assumed) and never rewrites data: a legacy identity that
+// cannot be reconstructed is reported, not invented.
+type EffectIdentityPreflight struct {
+	Tenant string `json:"tenant"`
+	// SettledLegacy are settled holds without an effect identity
+	// (grandfathered by the partial index).
+	SettledLegacy int64 `json:"settled_legacy"`
+	// Reserved are live holds; settlement through EffectKey covers them.
+	Reserved int64 `json:"reserved"`
+	// Unparseable are reservation ids with no /attempt- segment: their effect
+	// identity cannot be derived, so they are reported for manual handling.
+	Unparseable int64 `json:"unparseable"`
+	// DuplicateEffects are settled rows sharing one effect identity. The
+	// unique index makes this impossible after 000005; a non-zero value
+	// before the migration blocks it and needs reconciliation.
+	DuplicateEffects int64 `json:"duplicate_effects"`
+}
+
+// PreflightEffectIdentity reports the legacy-data disposition for R25-01.
+func PreflightEffectIdentity(ctx context.Context, pool *pgxpool.Pool, tenant string) (EffectIdentityPreflight, error) {
+	rep := EffectIdentityPreflight{Tenant: tenant}
+	err := pgutil.InTenantTx(ctx, pool, tenant, func(tx pgx.Tx) error {
+		var hasEffect bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+WHERE table_schema = 'studio' AND table_name = 'broker_budget_reservations' AND column_name = 'effect_key')`).Scan(&hasEffect); err != nil {
+			return err
+		}
+		q := `SELECT reservation_id, state, NULL::text FROM studio.broker_budget_reservations WHERE tenant_id = $1`
+		if hasEffect {
+			q = `SELECT reservation_id, state, effect_key FROM studio.broker_budget_reservations WHERE tenant_id = $1`
+		}
+		rows, err := tx.Query(ctx, q, tenant)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		seen := map[string]int64{}
+		for rows.Next() {
+			var id, state string
+			var effect *string
+			if err := rows.Scan(&id, &state, &effect); err != nil {
+				return err
+			}
+			if _, ok := EffectKey(id); !ok {
+				rep.Unparseable++
+			}
+			switch state {
+			case ReservationReserved:
+				rep.Reserved++
+			case ReservationSettled:
+				if effect == nil || *effect == "" {
+					rep.SettledLegacy++
+				} else {
+					seen[*effect]++
+				}
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, n := range seen {
+			if n > 1 {
+				rep.DuplicateEffects++
+			}
+		}
+		return nil
+	})
+	return rep, err
+}
