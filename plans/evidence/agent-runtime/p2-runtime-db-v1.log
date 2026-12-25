@@ -1,0 +1,15 @@
+== p2-runtime-db-v1 ==
+date: 2026-12-24T20:35:44Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+cmd: task runtime:test:db
+task: [runtime:test:db] RUNTIME_DB_COUNT=1 RUNTIME_DB_EXPECT_PASS=449 RUNTIME_DB_EXPECT_SKIP=0 RUNTIME_DB_EXPECT_PKGSKIP=5 ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL
+countcheck[runtime-db]: pass=457 skip=0 pkskip=5 (expected pass=449 skip=0 pkskip=5)
+countcheck[runtime-db]: FAILURES (must be zero)
+  FAIL github.com/PithomLabs/miniapp-studio/runtime/execb TestAgentTurnEffectTool
+  FAIL github.com/PithomLabs/miniapp-studio/runtime/execb TestAgentTurnEffectWithoutGrantFailsClosed
+  FAIL github.com/PithomLabs/miniapp-studio/runtime/execb TestAgentTurnReadTool
+  FAIL github.com/PithomLabs/miniapp-studio/runtime/execb TestAgentTurnUnknownToolDenied
+  PKG-FAIL github.com/PithomLabs/miniapp-studio/runtime/execb
+countcheck[runtime-db]: COUNT DRIFT (curate the pins or fix the suite)
+countcheck[runtime-db]: GATE FAILED
+task: Failed to run task "runtime:test:db": exit status 1

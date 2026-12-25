@@ -1,0 +1,13 @@
+== p2-gates-v1 ==
+date: 2026-12-24T20:47:11Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+task: [sdk:test] test -z "$(gofmt -l .)"
+task: [sdk:test] go vet ./...
+task: [sdk:test] go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label sdk --expect-pass 39 --expect-skip 0 --expect-pkskip 0
+countcheck[sdk]: pass=38 skip=0 pkskip=0 (expected pass=39 skip=0 pkskip=0)
+countcheck[sdk]: FAILURES (must be zero)
+  FAIL github.com/PithomLabs/miniapp-studio/sdk TestExportFreeze
+  PKG-FAIL github.com/PithomLabs/miniapp-studio/sdk
+countcheck[sdk]: COUNT DRIFT (curate the pins or fix the suite)
+countcheck[sdk]: GATE FAILED
+task: Failed to run task "sdk:test": exit status 1

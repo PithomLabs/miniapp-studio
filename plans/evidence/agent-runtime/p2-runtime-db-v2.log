@@ -1,0 +1,8 @@
+== p2-runtime-db-v2 ==
+date: 2026-12-24T20:41:59Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+cmd: task runtime:test:db
+note: v1 failed on test bugs (client timeout, idempotency decl) + undercounted pin; fixed, see activity log
+task: [runtime:test:db] RUNTIME_DB_COUNT=1 RUNTIME_DB_EXPECT_PASS=461 RUNTIME_DB_EXPECT_SKIP=0 RUNTIME_DB_EXPECT_PKGSKIP=5 ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL
+countcheck[runtime-db]: pass=461 skip=0 pkskip=5 (expected pass=461 skip=0 pkskip=5)
+countcheck[runtime-db]: clean

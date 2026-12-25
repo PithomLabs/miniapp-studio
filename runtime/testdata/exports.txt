@@ -23,6 +23,238 @@ const APIVersion = 3
 ===== PACKAGE ./acc =====
 package acc // import "github.com/PithomLabs/miniapp-studio/runtime/acc"
 
+===== PACKAGE ./agent =====
+package agent // import "github.com/PithomLabs/miniapp-studio/runtime/agent"
+
+Package agent is the Studio Agent Runtime engine (ADR-0024): the Eino-backed
+implementation behind the sdk agent verbs. It owns the agent execution loop,
+model interaction, descriptor-mediated tool dispatch, bounded execution,
+and event mapping. Eino is an engine-internal detail: no other runtime package
+imports it (eino_boundary_test.go), and Miniapp code never sees it.
+
+CONSTANTS
+
+const (
+	DefaultMaxTurns     = 20
+	DefaultMaxToolCalls = 20
+	DefaultTimeout      = 120 * time.Second
+)
+    Engine defaults (overridable per request when > 0).
+
+const (
+	EnvModelAPIKey  = "MODEL_API_KEY"
+	EnvModelName    = "MODEL_MODEL"
+	EnvModelBaseURL = "MODEL_BASE_URL"
+	EnvModelTimeout = "MODEL_TIMEOUT"
+)
+    Live model environment. Keys travel env-only and are never logged,
+    persisted, or embedded in errors.
+
+const (
+	ProviderOpenAI     = "openai"
+	ProviderAnthropic  = "anthropic"
+	ProviderGoogle     = "google"
+	ProviderOpenRouter = "openrouter"
+	ProviderMeta       = "meta"
+	ProviderSubQ       = "subq"
+)
+    Provider names for MODEL_PROVIDER. The default is ProviderOpenAI.
+
+const DefaultModelName = "gpt-4o-mini"
+    DefaultModelName is the cost-conscious default live model.
+
+const DefaultProvider = ProviderOpenAI
+    DefaultProvider is used when MODEL_PROVIDER is unset.
+
+const EnvModelProvider = "MODEL_PROVIDER"
+    EnvModelProvider selects the live model provider.
+
+
+VARIABLES
+
+var Providers = []Provider{
+	{
+		Name: "openai", BaseURLDefault: "", ModelDefault: "gpt-4o-mini",
+		build: func(ctx context.Context, key, model, baseURL string, timeout time.Duration) (Model, error) {
+			cfg := &einoopenai.ChatModelConfig{APIKey: key, Model: model, Timeout: timeout}
+			if baseURL != "" {
+				cfg.BaseURL = baseURL
+			}
+			return einoopenai.NewChatModel(ctx, cfg)
+		},
+	},
+	{
+		Name: "anthropic", BaseURLDefault: "", ModelDefault: "claude-3-5-haiku-20241022",
+		build: func(ctx context.Context, key, model, baseURL string, timeout time.Duration) (Model, error) {
+			cfg := &einoclaude.Config{APIKey: key, Model: model}
+			if baseURL != "" {
+				cfg.BaseURL = &baseURL
+			}
+			_ = timeout
+			return einoclaude.NewChatModel(ctx, cfg)
+		},
+	},
+	{
+		Name: "google", BaseURLDefault: "", ModelDefault: "gemini-2.0-flash",
+		build: func(ctx context.Context, key, model, _ string, _ time.Duration) (Model, error) {
+			client, err := genai.NewClient(ctx, &genai.ClientConfig{APIKey: key})
+			if err != nil {
+				return nil, err
+			}
+			return einogemini.NewChatModel(ctx, &einogemini.Config{Client: client, Model: model})
+		},
+	},
+	{
+		Name: "openrouter", BaseURLDefault: "https://openrouter.ai/api/v1", ModelDefault: "openrouter/auto",
+		build: func(ctx context.Context, key, model, baseURL string, timeout time.Duration) (Model, error) {
+			cfg := &einoopenai.ChatModelConfig{APIKey: key, Model: model, Timeout: timeout, BaseURL: baseURL}
+			return einoopenai.NewChatModel(ctx, cfg)
+		},
+	},
+	{
+		Name: "subq", BaseURLDefault: "https://api.subq.ai/v1", ModelDefault: "subq-savant-latest",
+		build: func(ctx context.Context, key, model, baseURL string, timeout time.Duration) (Model, error) {
+			cfg := &einoopenai.ChatModelConfig{APIKey: key, Model: model, Timeout: timeout, BaseURL: baseURL}
+			return einoopenai.NewChatModel(ctx, cfg)
+		},
+	},
+	{
+		Name: "meta", BaseURLDefault: "https://api.meta.ai/v1", ModelDefault: "muse-spark-1.3",
+		build: func(ctx context.Context, key, model, baseURL string, timeout time.Duration) (Model, error) {
+			cfg := &einoopenai.ChatModelConfig{APIKey: key, Model: model, Timeout: timeout, BaseURL: baseURL}
+			return einoopenai.NewChatModel(ctx, cfg)
+		},
+	},
+}
+    Providers is the supported live-model catalog, in prompt order.
+
+
+TYPES
+
+type Config struct {
+	Model       Model
+	Tools       ToolExecutor
+	Descriptors map[string]connector.Descriptor
+	Role        connector.CapRole
+	Tenant      string
+	Principal   string
+
+	MaxTurns     int
+	MaxToolCalls int
+	Timeout      time.Duration
+}
+    Config builds an Engine. Descriptors is the tool catalog: every name a turn
+    may call must resolve here or the turn fails closed before the first model
+    call.
+
+type Engine struct {
+	// Has unexported fields.
+}
+    Engine executes bounded agent turns for one tenant/principal. It is
+    stateless across turns (conversation state travels in the request) and safe
+    for concurrent use.
+
+func NewEngine(cfg Config) (*Engine, error)
+    NewEngine validates the config and catalog. Every descriptor must pass
+    connector validation: an unverifiable catalog fails the engine, not the
+    turn.
+
+func (e *Engine) Turn(ctx context.Context, site string, req sdk.AgentRequest) (sdk.AgentResult, error)
+    Turn runs one bounded turn to completion.
+
+func (e *Engine) TurnStream(ctx context.Context, site string, req sdk.AgentRequest, emit func(sdk.AgentChunk) error) error
+    TurnStream runs one bounded turn, emitting text and tool chunks. The caller
+    emits the terminal done chunk after a nil return.
+
+type ExecContext struct {
+	Tenant    string
+	Principal string
+	Site      string
+}
+    ExecContext carries the trusted invocation identity for one tool call.
+
+type FakeCall struct {
+	ID   string
+	Name string
+	Args string
+}
+    FakeCall is one scripted tool call.
+
+type FakeModel struct {
+	Tools []*schema.ToolInfo
+	// Has unexported fields.
+}
+    FakeModel is a scripted ToolCallingChatModel for hermetic tests. Steps play
+    in order; the last step repeats. WithTools records bindings on the shared
+    script. Not for production use.
+
+func NewFakeModel(steps ...FakeStep) *FakeModel
+    NewFakeModel builds a scripted model. Empty steps yield empty text.
+
+func (m *FakeModel) Generate(_ context.Context, _ []*schema.Message, _ ...einomodel.Option) (*schema.Message, error)
+    Generate implements model.BaseChatModel.
+
+func (m *FakeModel) Stream(_ context.Context, _ []*schema.Message, _ ...einomodel.Option) (*schema.StreamReader[*schema.Message], error)
+    Stream implements model.BaseChatModel by splitting the step text and
+    carrying any tool calls on a final chunk.
+
+func (m *FakeModel) WithTools(tools []*schema.ToolInfo) (Model, error)
+    WithTools implements model.ToolCallingChatModel.
+
+type FakeStep struct {
+	Text  string
+	Calls []FakeCall
+}
+    FakeStep is one scripted model generation: tool calls or final text.
+
+type Model = einomodel.ToolCallingChatModel
+    Model is the chat-model contract the engine drives. It aliases the Eino
+    tool-calling model so executors can name the type without importing Eino
+    (eino stays confined to this package).
+
+func ChatModelFromEnv(ctx context.Context) (Model, error)
+    ChatModelFromEnv builds the live model for MODEL_PROVIDER (default openai)
+    from memory-only env secrets: MODEL_API_KEY is required; MODEL_MODEL /
+    MODEL_BASE_URL override the provider defaults; MODEL_TIMEOUT (Go duration)
+    bounds OpenAI-compatible API calls.
+
+func OpenAIChatModel(ctx context.Context) (Model, error)
+    OpenAIChatModel builds the default live model from a memory-only env secret.
+    MODEL_API_KEY is required (supplied by the owner's env or the live task's
+    secure prompt — never a file, never logged); MODEL_MODEL overrides the
+    default name; MODEL_BASE_URL points the adapter at an OpenAI-compatible
+    endpoint (e.g. Meta's Llama compat API) instead of api.openai.com;
+    MODEL_TIMEOUT (Go duration) bounds calls.
+
+type ModelFactory func(ctx context.Context) (Model, error)
+    ModelFactory builds the turn's model. Production factories read env-only
+    secrets; tests substitute scripted fakes.
+
+type Provider struct {
+	Name string
+	// BaseURLDefault is the OpenAI-compatible endpoint override ("" =
+	// the adapter's own default, e.g. api.openai.com).
+	BaseURLDefault string
+	// ModelDefault is the cost-conscious default model id.
+	ModelDefault string
+
+	// Has unexported fields.
+}
+    Provider describes one live model backend: its sane defaults and how to
+    build it. Defaults are best-effort and always overridable via MODEL_MODEL /
+    MODEL_BASE_URL.
+
+func ProviderByName(name string) (Provider, error)
+    ProviderByName resolves a provider or fails with the valid list.
+
+type ToolExecutor interface {
+	Execute(ctx context.Context, exec ExecContext, tool string, argsJSON string) (resultJSON string, routed string, err error)
+}
+    ToolExecutor runs one mediated tool. It returns the result payload and
+    how the call routed ("inline" or "durable"). Authorization, budgets,
+    and journaling are the executor's responsibility; the engine gates unknown
+    tools, roles, and effect classes before calling it.
+
 ===== PACKAGE ./agentchannel =====
 package agentchannel // import "github.com/PithomLabs/miniapp-studio/runtime/agentchannel"
 
@@ -520,6 +752,12 @@ var ErrSubjectRowMissing = fmt.Errorf("execb: approval subject row missing")
 
 FUNCTIONS
 
+func BindAgentToolDescriptors(h *Host, descs map[string]connector.Descriptor) error
+    BindAgentToolDescriptors registers the agent-callable tool catalog:
+    one validated descriptor per tool name. This catalog is separate from the
+    fx credentialed-send descriptors (G2-03): agent tools gate Role 2a callers,
+    credentialed sends gate Role 2b dispatch.
+
 func BindApproval[I, D, V any](h *Host, op string, b ApprovalBinding[I, D, V]) error
     BindApproval registers an approval signal (same mirror discipline + binder
     presence enforced).
@@ -852,6 +1090,14 @@ func (h *Host) OutputFor(ctx context.Context, tenant, op, key string) ([]byte, b
     OutputFor reads one execution's recorded output (return-marker truth —
     survives mixed-length record aliasing; absent ⟹ the return never ran).
 
+func (h *Host) SetAgentModelFactory(f agent.ModelFactory)
+    SetAgentModelFactory overrides the turn's model factory (tests inject
+    scripted fakes; production defaults to the env-keyed live model).
+
+func (h *Host) SetVoiceFactory(f VoiceFactory)
+    SetVoiceFactory overrides provider construction (tests inject fakes;
+    production defaults to env-keyed live providers).
+
 func (h *Host) WrappedRuntime() FlowRuntime
     WrappedRuntime exposes the facade wrapper for T1 delivery (ResumeWorker
     drives turns through the same mapping).
@@ -964,6 +1210,9 @@ func NewTriggerWorker(host *Host, exec *execa.Executor) (*TriggerWorker, error)
 
 func (w *TriggerWorker) Work(ctx context.Context, job *river.Job[TriggerFireArgs]) error
     Work fires one trigger occurrence.
+
+type VoiceFactory func(provider string) (voice.Voice, error)
+    VoiceFactory builds a provider bundle. Tests override it with fakes.
 
 type WebhookConfig struct {
 	HookID   string
@@ -2312,4 +2561,167 @@ type StudioApprovalEvidence struct {
 }
     StudioApprovalEvidence is one Studio control-plane approval request (only
     when that database is reachable).
+
+===== PACKAGE ./voice =====
+package voice // import "github.com/PithomLabs/miniapp-studio/runtime/voice"
+
+Package voice is the provider-agnostic voice layer (ADR-0024): audio in/out
+around the runtime-owned agent loop. Providers adapt media transport only;
+reasoning and tool execution stay in runtime/agent. Deepgram and ElevenLabs each
+implement both slots, so either provider proves a swappable option for the same
+voice slot.
+
+Audio interchange: STT input is linear PCM16 mono 16kHz bytes; TTS output is
+provider-encoded bytes with a format label (e.g. "mp3").
+
+CONSTANTS
+
+const (
+	EnvDeepgramAPIKey = "DEEPGRAM_API_KEY"
+	// EnvDeepgramHost overrides the Deepgram API host (regions, proxies,
+	// hermetic fakes). Empty selects the SDK default; "ws://..." targets
+	// a local fake for streaming.
+	EnvDeepgramHost = "DEEPGRAM_HOST"
+
+	DeepgramDefaultSTTModel = "nova-3"
+	DeepgramDefaultTTSModel = "aura-asteria-en"
+)
+    Deepgram environment + defaults. Models are best-effort and always
+    overridable; the live proof arbitrates them.
+
+const (
+	EnvElevenLabsAPIKey = "ELEVENLABS_API_KEY"
+
+	ElevenLabsDefaultSTTModel = "scribe_v2"
+	ElevenLabsDefaultTTSModel = "eleven_multilingual_v2"
+	// ElevenLabsDefaultVoiceID is the long-stable premade "Adam" voice,
+	// verified present in the public /v1/voices lineup (the older Rachel
+	// id has rotated out of the catalog).
+	ElevenLabsDefaultVoiceID = "pNInz6obpgDQGcFmaJgB"
+)
+    ElevenLabs environment + defaults. Models are best-effort and always
+    overridable; the live proof arbitrates them. The default voice is a
+    documented premade voice usable without a paid plan; the owner may override
+    it with any dashboard voice id.
+
+const (
+	FormatMP3   = "mp3"
+	FormatPCM16 = "pcm16"
+)
+    TTS output formats.
+
+const MaxAudioBytes = 8 << 20
+    MaxAudioBytes bounds one voice payload in either direction (8 MiB ≈ 90s of
+    mp3 speech, ≈ 4min of PCM16 mono 16kHz).
+
+
+FUNCTIONS
+
+func JoinSegments(segs []TranscriptSegment) string
+    JoinSegments concatenates final segment texts.
+
+
+TYPES
+
+type AudioStream interface {
+	Chunks() <-chan []byte
+	Close() error
+}
+    AudioStream is an interruptible TTS session: Chunks yields audio bytes until
+    the channel closes; Close stops synthesis early.
+
+type FakeSynthesizer struct{ Format string }
+    FakeSynthesizer renders deterministic bytes framing the input text.
+
+func (f *FakeSynthesizer) Synthesize(ctx context.Context, text string, _ SynthesizeOptions) ([]byte, string, error)
+    Synthesize implements Synthesizer.
+
+func (f *FakeSynthesizer) SynthesizeStream(ctx context.Context, text string, opts SynthesizeOptions) (AudioStream, error)
+    SynthesizeStream implements Synthesizer by splitting the rendering.
+
+type FakeTranscriber struct {
+	// Has unexported fields.
+}
+    FakeTranscriber is a scripted Transcriber for hermetic tests: each
+    Transcribe call consumes the next script entry (last repeats).
+
+func NewFakeTranscriber(script ...[]TranscriptSegment) *FakeTranscriber
+    NewFakeTranscriber builds a scripted transcriber. Each argument is one
+    call's segments.
+
+func (f *FakeTranscriber) Transcribe(ctx context.Context, pcm16 []byte, _ TranscribeOptions) ([]TranscriptSegment, error)
+    Transcribe implements Transcriber.
+
+func (f *FakeTranscriber) TranscribeStream(ctx context.Context, _ TranscribeOptions) (TranscriptionStream, error)
+    TranscribeStream implements Transcriber: segments emit on Close.
+
+type SynthesizeOptions struct {
+	Voice  string `json:"voice,omitempty"`
+	Model  string `json:"model,omitempty"`
+	Format string `json:"format,omitempty"`
+}
+    SynthesizeOptions tunes one synthesis. Empty fields select provider
+    defaults, except Voice, which providers requiring explicit voices reject
+    when empty. Format is "mp3" (default) or "pcm16" for raw PCM16 mono 16kHz
+    bytes that feed Transcribe directly.
+
+type Synthesizer interface {
+	// Synthesize renders complete audio for text.
+	Synthesize(ctx context.Context, text string, opts SynthesizeOptions) (audio []byte, format string, err error)
+	// SynthesizeStream renders incrementally.
+	SynthesizeStream(ctx context.Context, text string, opts SynthesizeOptions) (AudioStream, error)
+}
+    Synthesizer turns text into speech.
+
+type TranscribeOptions struct {
+	Model    string `json:"model,omitempty"`
+	Language string `json:"language,omitempty"`
+}
+    TranscribeOptions tunes one transcription. Empty Model/Language select
+    provider defaults.
+
+type Transcriber interface {
+	// Transcribe converts one complete utterance.
+	Transcribe(ctx context.Context, pcm16 []byte, opts TranscribeOptions) ([]TranscriptSegment, error)
+	// TranscribeStream opens a streaming session.
+	TranscribeStream(ctx context.Context, opts TranscribeOptions) (TranscriptionStream, error)
+}
+    Transcriber turns speech into text.
+
+type TranscriptSegment struct {
+	Text    string `json:"text"`
+	Final   bool   `json:"final"`
+	StartMs int64  `json:"start_ms,omitempty"`
+	EndMs   int64  `json:"end_ms,omitempty"`
+}
+    TranscriptSegment is one STT result unit. Partial segments (Final=false)
+    stream during transcription; the terminal segment has Final=true.
+
+type TranscriptionStream interface {
+	WritePCM16(pcm []byte) error
+	Segments() <-chan TranscriptSegment
+	Close() error
+}
+    TranscriptionStream is an interruption-aware STT session: writes carry
+    audio, Segments yields partials then finals, Close flushes. Context
+    cancellation aborts the session; Close after cancel is a no-op success.
+
+type Voice struct {
+	Name string
+	STT  Transcriber
+	TTS  Synthesizer
+}
+    Voice bundles one provider's slots: the interchangeable unit the live proof
+    runs end to end.
+
+func DeepgramVoice(apiKey, sttModel, ttsModel string) (Voice, error)
+    DeepgramVoice builds the Deepgram slot pair. Empty models select provider
+    defaults.
+
+func ElevenLabsVoice(apiKey, sttModel, ttsModel string) (Voice, error)
+    ElevenLabsVoice builds the ElevenLabs slot pair. Empty models select
+    provider defaults.
+
+func FakeVoice(name string, stt *FakeTranscriber, tts *FakeSynthesizer) Voice
+    FakeVoice bundles scripted slots under a provider name.
 

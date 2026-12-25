@@ -1,0 +1,15 @@
+== live-model-v9 ==
+date: 2026-12-25T00:58:51Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+cmd: go test -tags live ./agent/ -run TestLive -count=1 -v (dir: runtime)
+keys: per-provider 0600 bind under ~/.config/miniapp-studio; env wins; FORCE=1 rotates
+WARNING: sonic/ast only supports (go1.17~1.26 and amd64 CPU) or (go1.20~1.26 and arm64 CPU), but your environment is not suitable and will fallback to encoding/json
+=== RUN   TestLiveModelTurn
+    live_test.go:26: MODEL_API_KEY unset: live model leg NOT RUN (not a pass)
+--- SKIP: TestLiveModelTurn (0.00s)
+=== RUN   TestLiveModelToolTurn
+    live_test.go:57: MODEL_API_KEY unset: live model leg NOT RUN (not a pass)
+--- SKIP: TestLiveModelToolTurn (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/runtime/agent	0.009s
+exit: 0

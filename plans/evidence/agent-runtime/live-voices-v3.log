@@ -1,0 +1,5 @@
+== live-voices-v3 ==
+date: 2026-12-25T01:26:43Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+cmd: GET https://api.elevenlabs.io/v1/voices (key from bind/env)
+test-live-voices: upstream error (curl_exit=0 http=401): {"detail":{"type":"authentication_error","code":"unauthorized","message":"The API key you used is missing the permission voices_read to execute this operation.","status":"missing_permissions","request_id":"3ee34a72e314f08200411e92344bcdfc"}}

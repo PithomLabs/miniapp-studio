@@ -1,0 +1,20 @@
+== live-model-v4 ==
+date: 2026-12-24T22:14:30Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+cmd: go test -tags live ./agent/ -run TestLive -count=1 -v (dir: runtime)
+keys: owner env or secure prompt; memory-only, never recorded
+WARNING: sonic/ast only supports (go1.17~1.26 and amd64 CPU) or (go1.20~1.26 and arm64 CPU), but your environment is not suitable and will fallback to encoding/json
+=== RUN   TestLiveOpenAITurn
+    live_test.go:45: agent: run: [NodeRunError] error, status code: 401, status: 401 Unauthorized, message: Incorrect API key provided: LLM_2200************************************4wm8. You can find your API key at https://platform.openai.com/account/api-keys.
+        ------------------------
+        node path: [node_1]
+--- FAIL: TestLiveOpenAITurn (0.80s)
+=== RUN   TestLiveOpenAIToolTurn
+    live_test.go:79: agent: run: [NodeRunError] error, status code: 401, status: 401 Unauthorized, message: Incorrect API key provided: LLM_2200************************************4wm8. You can find your API key at https://platform.openai.com/account/api-keys.
+        ------------------------
+        node path: [node_1, ChatModel]
+--- FAIL: TestLiveOpenAIToolTurn (0.67s)
+FAIL
+FAIL	github.com/PithomLabs/miniapp-studio/runtime/agent	1.477s
+FAIL
+exit: 1

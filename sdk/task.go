@@ -26,6 +26,24 @@ type TaskHooks struct {
 	// only in flow Run contexts (jobs/items leave it nil and
 	// TxApproval panics there — fail loud at authoring).
 	TxApproval func(site, signal string, fn any) ([]byte, error)
+	// Agent runs one bounded agent turn to completion
+	// (ADR-0024). Nil panics on use (unbound executor).
+	Agent func(site string, req AgentRequest) (AgentResult, error)
+	// AgentStream runs one bounded turn emitting chunks
+	// (ADR-0024). Nil panics on use (unbound executor).
+	AgentStream func(site string, req AgentRequest, emit func(AgentChunk) error) error
+	// VoiceTranscribe converts one utterance (ADR-0024 voice).
+	// Nil panics on use (unbound executor).
+	VoiceTranscribe func(site string, req VoiceTranscribeRequest) ([]VoiceSegment, error)
+	// VoiceTranscribeStream converts with streaming partials.
+	// Nil panics on use (unbound executor).
+	VoiceTranscribeStream func(site string, req VoiceTranscribeRequest, emit func(VoiceSegment) error) error
+	// VoiceSynthesize renders complete audio (ADR-0024 voice).
+	// Nil panics on use (unbound executor).
+	VoiceSynthesize func(site string, req VoiceSynthesizeRequest) (VoiceAudio, error)
+	// VoiceSynthesizeStream renders incremental audio chunks.
+	// Nil panics on use (unbound executor).
+	VoiceSynthesizeStream func(site string, req VoiceSynthesizeRequest, emit func(chunk []byte) error) error
 }
 
 // taskCtx is the engine Task context.

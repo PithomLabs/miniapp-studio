@@ -27,6 +27,33 @@ compatibility WITHIN a generation and MUST NOT scope invocation digests
 
 CONSTANTS
 
+const (
+	AgentRoleSystem    = "system"
+	AgentRoleUser      = "user"
+	AgentRoleAssistant = "assistant"
+	AgentRoleTool      = "tool"
+)
+    Agent roles for conversation messages.
+
+const (
+	AgentChunkText = "text"
+	AgentChunkTool = "tool"
+	AgentChunkDone = "done"
+)
+    Agent chunk kinds for streamed output.
+
+const (
+	VoiceDeepgram   = "deepgram"
+	VoiceElevenLabs = "elevenlabs"
+)
+    Voice providers.
+
+const (
+	VoiceFormatMP3   = "mp3"
+	VoiceFormatPCM16 = "pcm16"
+)
+    Voice audio formats.
+
 const APIVersion = 3
     APIVersion is the implemented API contract generation (3 = API v3,
     interface_consolidated_v3.md). Framework modules (sdk, t1, runtime) evolve
@@ -55,6 +82,10 @@ var ErrDomainDenied = errors.New("sdk: business authorization denied")
 
 
 FUNCTIONS
+
+func AgentTurnStream(ctx any, site string, req AgentRequest, emit func(AgentChunk) error) error
+    AgentTurnStream runs one bounded turn, emitting chunks until done.
+    The terminal chunk has Kind AgentChunkDone; hook errors abort the stream.
 
 func Approval[I, D, V any](name string, opts ...any) string
     Approval declares a human decision point. I is the input, D the decision,
@@ -200,6 +231,13 @@ func ValidateLimits(lim Limits) error
     non-empty, separator-free scope and positive values; unspecified limits
     claim nothing.
 
+func VoiceSynthesizeStream(ctx any, site string, req VoiceSynthesizeRequest, emit func(chunk []byte) error) error
+    VoiceSynthesizeStream renders incrementally, emitting audio chunks.
+
+func VoiceTranscribeStream(ctx any, site string, req VoiceTranscribeRequest, emit func(VoiceSegment) error) error
+    VoiceTranscribeStream converts one utterance, emitting partials then finals
+    through provider streaming underneath.
+
 func Wait(ctx any, site string, signal any) (any, error)
     Wait blocks durably for a declared signal (runtime dispatch; the P3 stub in
     sites.go now forwards here — signatures identical, frozen shapes kept).
@@ -218,6 +256,63 @@ func WithTriggers(trigs ...Trigger) any
 
 
 TYPES
+
+type AgentChunk struct {
+	Kind string         `json:"kind"`
+	Text string         `json:"text,omitempty"`
+	Tool *AgentToolCall `json:"tool,omitempty"`
+}
+    AgentChunk is one streamed unit of a turn.
+
+type AgentMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+	// ToolCallID/ToolName correlate tool-role messages with the
+	// assistant call they answer (empty for other roles).
+	ToolCallID string `json:"tool_call_id,omitempty"`
+	ToolName   string `json:"tool_name,omitempty"`
+}
+    AgentMessage is one conversation turn supplied or returned.
+
+type AgentRequest struct {
+	// Agent names the Miniapp-declared agent (required).
+	Agent string `json:"agent"`
+	// Input is the user text for this turn. Required unless Messages
+	// carries the turn content.
+	Input string `json:"input,omitempty"`
+	// Messages carries prior conversation context (oldest first).
+	Messages []AgentMessage `json:"messages,omitempty"`
+	// Tools names the Layer 2 capabilities the agent may call. Unknown
+	// names fail closed at dispatch.
+	Tools []string `json:"tools,omitempty"`
+	// MaxTurns bounds model generations (<=0 selects the engine default).
+	MaxTurns int `json:"max_turns,omitempty"`
+	// MaxToolCalls bounds tool executions (<=0 selects the default).
+	MaxToolCalls int `json:"max_tool_calls,omitempty"`
+	// Timeout bounds the turn wall-clock (<=0 selects the default).
+	Timeout time.Duration `json:"timeout,omitempty"`
+}
+    AgentRequest is one bounded agent turn.
+
+type AgentResult struct {
+	Text      string          `json:"text"`
+	ToolCalls []AgentToolCall `json:"tool_calls,omitempty"`
+	Turns     int             `json:"turns"`
+}
+    AgentResult is the completed turn outcome.
+
+func AgentTurn(ctx any, site string, req AgentRequest) (AgentResult, error)
+    AgentTurn runs one bounded agent turn to completion.
+
+type AgentToolCall struct {
+	Name   string `json:"name"`
+	Args   string `json:"args"`
+	Result string `json:"result"`
+	// Routed is "inline" for bounded-sync capabilities and "durable"
+	// for Layer 3-routed effects.
+	Routed string `json:"routed"`
+}
+    AgentToolCall records one mediated tool execution.
 
 type Aggregate struct {
 	Type string
@@ -933,6 +1028,24 @@ type TaskHooks struct {
 	// only in flow Run contexts (jobs/items leave it nil and
 	// TxApproval panics there — fail loud at authoring).
 	TxApproval func(site, signal string, fn any) ([]byte, error)
+	// Agent runs one bounded agent turn to completion
+	// (ADR-0024). Nil panics on use (unbound executor).
+	Agent func(site string, req AgentRequest) (AgentResult, error)
+	// AgentStream runs one bounded turn emitting chunks
+	// (ADR-0024). Nil panics on use (unbound executor).
+	AgentStream func(site string, req AgentRequest, emit func(AgentChunk) error) error
+	// VoiceTranscribe converts one utterance (ADR-0024 voice).
+	// Nil panics on use (unbound executor).
+	VoiceTranscribe func(site string, req VoiceTranscribeRequest) ([]VoiceSegment, error)
+	// VoiceTranscribeStream converts with streaming partials.
+	// Nil panics on use (unbound executor).
+	VoiceTranscribeStream func(site string, req VoiceTranscribeRequest, emit func(VoiceSegment) error) error
+	// VoiceSynthesize renders complete audio (ADR-0024 voice).
+	// Nil panics on use (unbound executor).
+	VoiceSynthesize func(site string, req VoiceSynthesizeRequest) (VoiceAudio, error)
+	// VoiceSynthesizeStream renders incremental audio chunks.
+	// Nil panics on use (unbound executor).
+	VoiceSynthesizeStream func(site string, req VoiceSynthesizeRequest, emit func(chunk []byte) error) error
 }
     TaskHooks carries the runtime's Task-verb implementations. Nil hooks panic
     on use (unbound Task). Load/Tx hooks return result BYTES (recorded-or-fresh
@@ -1000,6 +1113,46 @@ const (
 	// complete-from-recorded) and END the step.
 	VisitExecute
 )
+type VoiceAudio struct {
+	Audio  []byte `json:"audio"`
+	Format string `json:"format"`
+}
+    VoiceAudio is rendered speech with its format label.
+
+func VoiceSynthesize(ctx any, site string, req VoiceSynthesizeRequest) (VoiceAudio, error)
+    VoiceSynthesize renders complete audio for text.
+
+type VoiceSegment struct {
+	Text    string `json:"text"`
+	Final   bool   `json:"final"`
+	StartMs int64  `json:"start_ms,omitempty"`
+	EndMs   int64  `json:"end_ms,omitempty"`
+}
+    VoiceSegment is one transcript unit. Streaming yields partials (Final=false)
+    then finals.
+
+func VoiceTranscribe(ctx any, site string, req VoiceTranscribeRequest) ([]VoiceSegment, error)
+    VoiceTranscribe converts one complete utterance to segments.
+
+type VoiceSynthesizeRequest struct {
+	Provider string `json:"provider"`
+	Text     string `json:"text"`
+	Voice    string `json:"voice,omitempty"`
+	Model    string `json:"model,omitempty"`
+	Format   string `json:"format,omitempty"`
+}
+    VoiceSynthesizeRequest is one TTS call. Empty Model/Format select provider
+    defaults ("mp3"); Voice is required by providers without a default voice.
+
+type VoiceTranscribeRequest struct {
+	Provider string `json:"provider"`
+	Audio    []byte `json:"audio"`
+	Language string `json:"language,omitempty"`
+	Model    string `json:"model,omitempty"`
+}
+    VoiceTranscribeRequest is one STT call over complete PCM16 mono 16kHz audio.
+    Empty Model/Language select provider defaults.
+
 type Writer interface {
 	DB() TransactionDB
 	Now() time.Time

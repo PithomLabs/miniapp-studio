@@ -776,6 +776,9 @@ func TestM13Completeness(t *testing.T) {
 		"admit": true, "agentenv": true, "broker": true,
 		"cmd": true, "connector": true, "dapr": true,
 		"dbenv": true, "deploy": true, "fly": true,
+		// v0.2.10: runnable examples (main packages) are not Miniapp-
+		// importable API surface.
+		"examples":      true,
 		"flowtranslate": true, "gateway": true, "grants": true,
 		"internal": true, "migratedb": true, "pgutil": true,
 		"receipts": true, "scripts": true, "secrets": true,

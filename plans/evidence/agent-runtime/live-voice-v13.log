@@ -1,0 +1,24 @@
+== live-voice-v13 ==
+date: 2026-12-25T01:52:58Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+cmd: go test -tags live ./voice/ -run TestLive -count=1 -v (dir: runtime)
+keys: per-provider 0600 binds under ~/.config/miniapp-studio; env wins; FORCE=1 rotates
+WARNING: sonic/ast only supports (go1.17~1.26 and amd64 CPU) or (go1.20~1.26 and arm64 CPU), but your environment is not suitable and will fallback to encoding/json
+=== RUN   TestLiveVoiceRoundTrip
+    live_test.go:93: DEEPGRAM_API_KEY unset: deepgram leg NOT RUN (not a pass)
+--- SKIP: TestLiveVoiceRoundTrip (0.00s)
+=== RUN   TestLiveVoiceStreaming
+    live_test.go:115: DEEPGRAM_API_KEY unset: deepgram leg NOT RUN (not a pass)
+--- SKIP: TestLiveVoiceStreaming (0.00s)
+=== RUN   TestLiveVoiceCancel
+    live_test.go:160: DEEPGRAM_API_KEY unset: deepgram leg NOT RUN (not a pass)
+--- SKIP: TestLiveVoiceCancel (0.00s)
+=== RUN   TestLiveVoiceCrossProvider
+    live_test.go:182: DEEPGRAM_API_KEY unset: cross-provider leg NOT RUN (not a pass)
+--- SKIP: TestLiveVoiceCrossProvider (0.00s)
+=== RUN   TestLiveVoiceAgentScenario
+    live_test.go:231: DEEPGRAM_API_KEY unset: deepgram leg NOT RUN (not a pass)
+--- SKIP: TestLiveVoiceAgentScenario (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/runtime/voice	0.008s
+exit: 0

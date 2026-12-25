@@ -13,8 +13,12 @@ The intended value is verifiable applications: every Miniapp is
 admitted against canonical policy, executes through the durable
 runtime with reconciled outcomes, and produces evidence its owner
 can inspect — without surrendering control to an opaque agent or
-hosted product. v0.2.9 status: the agent-ready line is integrated and
-the framework contract is frozen at v0.2.9. v0.2.9 closes the R25 production
+hosted product. v0.2.10 status: the agent-ready line is integrated and
+the framework contract is frozen at v0.2.10. v0.2.10 ships the Go-native
+Agent Runtime: an Eino-backed bounded agent engine with a six-provider model
+catalog, a provider-agnostic voice layer (Deepgram live-proven 5/5,
+ElevenLabs REST accepted, streaming deferred), and owner-terminal live gates
+with leak-checked evidence. v0.2.9 closed the R25 production
 safeguards: per-effect reservation settlement identity (database-enforced) with
 a duplicate-hold recovery verb, and the credential-minter clearing invariant.
 v0.2.8 added a domain-authorization seam to the Class A executor,
@@ -32,7 +36,7 @@ v0.2.5 was the corrected release carrying the post-v0.2.4 remediation.
 Remaining production-activation items (deployed-host
 adoption of the governed constructors, RG-1 package-level role admission,
 kernel audit hash chaining, effect-grant projection expiry) are deferred and
-listed in [docs/release-v0.2.9.md](docs/release-v0.2.9.md).
+listed in [docs/release-v0.2.10.md](docs/release-v0.2.10.md).
 
 ## Binding application invariant
 

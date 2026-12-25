@@ -1,0 +1,15 @@
+== live-model-v3 ==
+date: 2026-12-24T22:13:32Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+cmd: go test -tags live ./agent/ -run TestLive -count=1 -v (dir: runtime)
+keys: owner env or secure prompt; memory-only, never recorded
+WARNING: sonic/ast only supports (go1.17~1.26 and amd64 CPU) or (go1.20~1.26 and arm64 CPU), but your environment is not suitable and will fallback to encoding/json
+=== RUN   TestLiveOpenAITurn
+    live_test.go:26: MODEL_API_KEY unset: live model leg NOT RUN (not a pass)
+--- SKIP: TestLiveOpenAITurn (0.00s)
+=== RUN   TestLiveOpenAIToolTurn
+    live_test.go:57: MODEL_API_KEY unset: live model leg NOT RUN (not a pass)
+--- SKIP: TestLiveOpenAIToolTurn (0.00s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/runtime/agent	0.004s
+exit: 0

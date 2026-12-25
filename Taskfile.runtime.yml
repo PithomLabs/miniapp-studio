@@ -12,12 +12,37 @@ tasks:
     cmds:
       - test -z "$(gofmt -l .)"
       - go vet ./...
-      - go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label runtime --expect-pass 119 --expect-skip 316 --expect-pkskip 5
+      - go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label runtime --expect-pass 158 --expect-skip 323 --expect-pkskip 5 # +17 agent, +1 quoting, +8 voice, +4 voice hooks, +6 execb adapter, +1 voice flow (DB-skipped), +1 deepgram local stream, +1 sender race, +1 cancel-close subtest, +1 honest turns, +2 reliable emit, +3 reader lifecycle
 
   test:db:
     desc: Runtime-module suites on disposable Docker PG18 (-race), with exact pass/skip pins (a silent skip fails)
     cmds:
-      - RUNTIME_DB_COUNT=1 RUNTIME_DB_EXPECT_PASS=443 RUNTIME_DB_EXPECT_SKIP=0 RUNTIME_DB_EXPECT_PKGSKIP=5 ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL
+      - RUNTIME_DB_COUNT=1 RUNTIME_DB_EXPECT_PASS=489 RUNTIME_DB_EXPECT_SKIP=0 RUNTIME_DB_EXPECT_PKGSKIP=5 ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL # +16 agent hermetic +6 execb adapter +1 deepgram local stream +1 sender race +1 cancel-close subtest +1 honest turns +2 reliable emit +3 reader lifecycle
+
+  test:live:
+    desc: Agent live model legs — OWNER TERMINAL ONLY (one-time model key bind to 0600 file + remembered answers; FORCE=1 rotates; spend-bearing; self-capturing leak-checked transcript)
+    cmds:
+      - ./scripts/runtime/test-live.sh
+
+  test:live:voice:
+    desc: Voice live legs per provider + cross-provider interchange — OWNER TERMINAL ONLY (one-time per-provider key binds (deepgram/elevenlabs, separate from model) + remembered answers; FORCE=1 rotates; spend-bearing; self-capturing leak-checked transcript)
+    cmds:
+      - ./scripts/runtime/test-live-voice.sh
+
+  test:live:voices:
+    desc: List your ElevenLabs voices (name|id|category; no spend) and remember the first premade (free-tier-usable) voice id — OWNER TERMINAL ONLY (key from bind/env, never printed)
+    cmds:
+      - ./scripts/runtime/test-live-voices.sh
+
+  test:live:forget:voice:
+    desc: Forget the remembered ElevenLabs voice id only (keys untouched; next voice run uses the verified premade default)
+    cmds:
+      - FILE=$HOME/.config/miniapp-studio/agent-live-config.env; if [ -f "$FILE" ]; then sed -i '/^ELEVENLABS_VOICE_ID=/d' "$FILE"; fi; echo "voice id forgotten (keys untouched)"
+
+  test:live:forget:
+    desc: Wipe all live-test binds (model/deepgram/elevenlabs 0600 key files + remembered answers; next live run re-prompts once)
+    cmds:
+      - rm -f $HOME/.config/miniapp-studio/agent-live-model.key $HOME/.config/miniapp-studio/agent-live-deepgram.key $HOME/.config/miniapp-studio/agent-live-elevenlabs.key $HOME/.config/miniapp-studio/agent-live-config.env
 
   migrate:up:
     desc: release migration apply via studio-migrate (DSN from MIGRATE_DSN env; Miniapp DBs only, never shared)

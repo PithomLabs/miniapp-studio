@@ -466,6 +466,9 @@ ON CONFLICT DO NOTHING`, tenant, principal, obj, minirun.OpBatchExecute)
 			return fmt.Errorf("execb: item %q not in materialized snapshot", it.ID)
 		}
 		recID := it.ID
+		itemAgentTurn, itemAgentStream := w.host.agentHookFuncs(hctx, op, tenant, principal, perm,
+			boundHandler{spec: b.spec}, key, &recID)
+		itemVTranscribe, itemVTranscribeStream, itemVSynth, itemVSynthStream := w.host.voiceHookFuncs(hctx)
 		item := sdk.NewItemCtx(hctx, tenant, principal, it.ID, sdk.TaskHooks{
 			Effect: func(site string, ref sdk.CapabilityRef, rin any) (any, error) {
 				return w.host.effect(hctx, op, tenant, principal, perm,
@@ -477,6 +480,12 @@ ON CONFLICT DO NOTHING`, tenant, principal, obj, minirun.OpBatchExecute)
 			Tx: func(site string, fn any) ([]byte, error) {
 				return w.host.txVerb(hctx, tenant, principal, op, key, site, &recID, fn)
 			},
+			Agent:                 itemAgentTurn,
+			AgentStream:           itemAgentStream,
+			VoiceTranscribe:       itemVTranscribe,
+			VoiceTranscribeStream: itemVTranscribeStream,
+			VoiceSynthesize:       itemVSynth,
+			VoiceSynthesizeStream: itemVSynthStream,
 		})
 		return b.handle(item, it.ID, val)
 	}

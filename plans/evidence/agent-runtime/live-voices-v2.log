@@ -1,0 +1,5 @@
+== live-voices-v2 ==
+date: 2026-12-25T01:23:36Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+cmd: GET https://api.elevenlabs.io/v1/voices (key from bind/env)
+test-live-voices: upstream error from /v1/voices

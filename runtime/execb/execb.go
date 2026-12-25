@@ -24,6 +24,7 @@ import (
 	"github.com/PithomLabs/miniapp-studio/kernel/authz"
 	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
 	"github.com/PithomLabs/miniapp-studio/pgutil"
+	"github.com/PithomLabs/miniapp-studio/runtime/agent"
 	"github.com/PithomLabs/miniapp-studio/runtime/execa"
 	"github.com/PithomLabs/miniapp-studio/runtime/fx"
 	"github.com/PithomLabs/miniapp-studio/runtime/internal/agglock"
@@ -60,6 +61,9 @@ type boundCapability struct {
 	call      func(ctx context.Context, conn *fx.Conn, req any, id sdk.EffectID) (any, error)
 	reconcile func(ctx context.Context, conn *fx.Conn, req any, id sdk.EffectID) (any, sdk.Outcome, error)
 	classify  func(err error) sdk.Outcome
+	// decode re-inflates JSON tool args into Req (built generically
+	// at Bind time, mirroring boundHandler.decode for River input).
+	decode func(json.RawMessage) (any, error)
 }
 
 // boundHandler is a type-erased Job handler. decode re-inflates
@@ -100,6 +104,13 @@ type Host struct {
 	ops       map[string]boundHandler
 	uses      map[string][]sdk.CapabilityRef // op → allowlist (from spec)
 	declOf    map[string]sdk.CapabilityDeclaration
+	// agentDescs is the agent-callable tool catalog (ADR-0024),
+	// written under bindMu at wire-up, read lock-free after.
+	agentDescs map[string]connector.Descriptor
+	// agentModel builds turn models (tests override with fakes).
+	agentModel agent.ModelFactory
+	// voiceFactory builds voice providers (tests override with fakes).
+	voiceFactory VoiceFactory
 	// boundGen records the deployment generation each capability was
 	// bound in; deployGen is the current generation, advanced only by the
 	// trusted lifecycle seam. bindMu serializes both.
@@ -161,6 +172,7 @@ func NewHost(driver *fx.Driver, pool *pgxpool.Pool, k6 idempotency.Store, pol po
 		readCaps: map[string]readCapability{},
 		ops:      map[string]boundHandler{}, uses: map[string][]sdk.CapabilityRef{},
 		declOf:        map[string]sdk.CapabilityDeclaration{},
+		agentDescs:    map[string]connector.Descriptor{},
 		boundGen:      map[string]uint64{},
 		triggers:      map[string]triggerBinding{},
 		triggerInputs: map[string]func(occurrence string) (any, error){},
@@ -295,6 +307,13 @@ func BindCapability[Req, Resp any](h *Host, cap sdk.Capability[Req, Resp], decl 
 			return cap.Reconcile(ctx, c, typed, eid)
 		},
 		classify: cap.Classify,
+		decode: func(raw json.RawMessage) (any, error) {
+			var v Req
+			if err := json.Unmarshal(raw, &v); err != nil {
+				return nil, err
+			}
+			return v, nil
+		},
 	}
 	h.conns[id] = conn
 	h.declOf[id] = decl
@@ -473,6 +492,8 @@ func (h *Host) Invoke(ctx context.Context, op, tenant, principal string, perm au
 	if err != nil {
 		return err
 	}
+	agentTurn, agentStream := h.agentHookFuncs(ctx, op, tenant, principal, perm, b, key, nil)
+	vTranscribe, vTranscribeStream, vSynth, vSynthStream := h.voiceHookFuncs(ctx)
 	task := sdk.NewTaskCtx(ctx, tenant, principal, sdk.TaskHooks{
 		Effect: func(site string, ref sdk.CapabilityRef, rin any) (any, error) {
 			return h.effect(ctx, op, tenant, principal, perm, b, key, nil, site, ref, rin)
@@ -483,6 +504,12 @@ func (h *Host) Invoke(ctx context.Context, op, tenant, principal string, perm au
 		Tx: func(site string, fn any) ([]byte, error) {
 			return h.txVerb(ctx, tenant, principal, op, key, site, nil, fn)
 		},
+		Agent:                 agentTurn,
+		AgentStream:           agentStream,
+		VoiceTranscribe:       vTranscribe,
+		VoiceTranscribeStream: vTranscribeStream,
+		VoiceSynthesize:       vSynth,
+		VoiceSynthesizeStream: vSynthStream,
 	})
 	// Aggregate serialization (v3 §4.6, per-delivery scope): the
 	// aggregate lock rides its own holder tx around the handler

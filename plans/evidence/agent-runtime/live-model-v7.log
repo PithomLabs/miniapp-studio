@@ -1,0 +1,15 @@
+== live-model-v7 ==
+date: 2026-12-24T22:52:59Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+cmd: go test -tags live ./agent/ -run TestLive -count=1 -v (dir: runtime)
+keys: owner env or secure prompt; memory-only, never recorded
+WARNING: sonic/ast only supports (go1.17~1.26 and amd64 CPU) or (go1.20~1.26 and arm64 CPU), but your environment is not suitable and will fallback to encoding/json
+=== RUN   TestLiveModelTurn
+    live_test.go:53: live turn ok: turns=1 text="live-ok"
+--- PASS: TestLiveModelTurn (2.27s)
+=== RUN   TestLiveModelToolTurn
+    live_test.go:87: live tool turn ok: {Name:demo.lookup Args:{"q": "live"} Result:{"ok":true} Routed:inline}
+--- PASS: TestLiveModelToolTurn (6.93s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/runtime/agent	9.211s
+exit: 0

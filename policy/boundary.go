@@ -63,6 +63,17 @@ func DefaultBoundaryConfig() BoundaryConfig {
 			"github.com/box/box-go-sdk",
 			"github.com/intercom/intercom-go/",
 			"github.com/hubspot/hubspot-api-go/",
+			// ADR-0024: agent framework + model provider integrations
+			// stay out of core. The eino prefix also matches
+			// eino-ext/* provider paths; eino-contrib lives under
+			// its own org and needs its own entry (F-003).
+			"github.com/cloudwego/eino",
+			"github.com/eino-contrib",
+			"github.com/meguminnnnnnnnn/go-openai",
+			"github.com/anthropics/",
+			"google.golang.org/genai",
+			"github.com/deepgram/deepgram-go-sdk",
+			"github.com/elevenlabs/elevenlabs-go",
 		},
 		DriverSegments: []string{
 			"sqlite", "sqlite3", "mysql", "mariadb", "pq", "mssql",
