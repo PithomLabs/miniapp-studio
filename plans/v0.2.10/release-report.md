@@ -2,7 +2,11 @@
 
 - **Release:** v0.2.10 (Agent Runtime, ADR-0024)
 - **Branch:** `feat/agent-runtime-v0.2.10` (base `6934183`, post-v0.2.9
-  mainline); **all work uncommitted by owner agreement, no tags.**
+  mainline).
+- **R (verified source):** `ba8ac50224bcecdd7b479519f5c05d560f7b7b1b`
+  (implementation + evidence; full battery green on this tree).
+- **E (this record):** release-record commit (contract with
+  `source_commit=R`, refreshed lock, final gate logs).
 - **Baseline:** v0.2.9 tag `37ac905` (published; immutable).
 - **Worktree:** `/home/chaschel/Documents/go/worktrees/miniapp-studio-agent-runtime`
 - **Date:** 2026-12-25

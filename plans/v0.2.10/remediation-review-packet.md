@@ -2,7 +2,8 @@
 
 Scope: F-001–F-003 fixes, voice session-authorization verification,
 F-004 improvement. No architecture change, no new features, no live
-reruns. Branch `feat/agent-runtime-v0.2.10`, uncommitted.
+reruns. Branch `feat/agent-runtime-v0.2.10`; verified at R
+`ba8ac50224bcecdd7b479519f5c05d560f7b7b1b`.
 
 ## 0. Review-identity integrity (prompt4 §evidence-integrity)
 
