@@ -875,6 +875,27 @@ func (h *Host) flowHooks(fc *flowStepCtx) sdk.RunHooks {
 				}
 				return raw, nil
 			},
+			// Agent turns refuse in Flow: model output is non-deterministic
+			// and replay needs a record-once adapter (residual). Tools
+			// stay durable through fx; only turn orchestration waits.
+			Agent: func(site string, req sdk.AgentRequest) (sdk.AgentResult, error) {
+				return sdk.AgentResult{}, fmt.Errorf("execb: agent turns unsupported in Flow (record-once pending)")
+			},
+			AgentStream: func(site string, req sdk.AgentRequest, emit func(sdk.AgentChunk) error) error {
+				return fmt.Errorf("execb: agent turns unsupported in Flow (record-once pending)")
+			},
+			VoiceTranscribe: func(site string, req sdk.VoiceTranscribeRequest) ([]sdk.VoiceSegment, error) {
+				return nil, fmt.Errorf("execb: voice turns unsupported in Flow (record-once pending)")
+			},
+			VoiceTranscribeStream: func(site string, req sdk.VoiceTranscribeRequest, emit func(sdk.VoiceSegment) error) error {
+				return fmt.Errorf("execb: voice turns unsupported in Flow (record-once pending)")
+			},
+			VoiceSynthesize: func(site string, req sdk.VoiceSynthesizeRequest) (sdk.VoiceAudio, error) {
+				return sdk.VoiceAudio{}, fmt.Errorf("execb: voice turns unsupported in Flow (record-once pending)")
+			},
+			VoiceSynthesizeStream: func(site string, req sdk.VoiceSynthesizeRequest, emit func(chunk []byte) error) error {
+				return fmt.Errorf("execb: voice turns unsupported in Flow (record-once pending)")
+			},
 			TxApproval: func(site, signal string, fn any) ([]byte, error) {
 				mode, err := cursor.Visit(site, "Tx")
 				if err != nil {

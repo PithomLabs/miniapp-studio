@@ -1,0 +1,11 @@
+== p1-policycheck-v1 ==
+date: 2026-12-24T20:19:49Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+cmd: task policy:check
+task: [policy:check] go test ./policy/... -count=1
+ok  	github.com/PithomLabs/miniapp-studio/policy	3.445s
+ok  	github.com/PithomLabs/miniapp-studio/policy/cmd/check	0.275s
+?   	github.com/PithomLabs/miniapp-studio/policy/cmd/exregistry	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/policy/cmd/skillsgen	[no test files]
+task: [policy:check] go run ./policy/cmd/check --root .
+policy: deps+boundary+endpoint gates passed

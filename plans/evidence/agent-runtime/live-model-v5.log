@@ -1,0 +1,20 @@
+== live-model-v5 ==
+date: 2026-12-24T22:36:49Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+cmd: go test -tags live ./agent/ -run TestLive -count=1 -v (dir: runtime)
+keys: owner env or secure prompt; memory-only, never recorded
+WARNING: sonic/ast only supports (go1.17~1.26 and amd64 CPU) or (go1.20~1.26 and arm64 CPU), but your environment is not suitable and will fallback to encoding/json
+=== RUN   TestLiveModelTurn
+    live_test.go:45: agent: run: [NodeRunError] error, status code: 402, status: 402 Payment Required, message: Billing verification failed. Billing Issue. To use this API key, your team needs to resolve a billing issue first. To resolve this issue, go here: https://dev.meta.ai/billing/?team_id=28826238870363108
+        ------------------------
+        node path: [node_1]
+--- FAIL: TestLiveModelTurn (1.08s)
+=== RUN   TestLiveModelToolTurn
+    live_test.go:79: agent: run: [NodeRunError] error, status code: 402, status: 402 Payment Required, message: Billing verification failed. Billing Issue. To use this API key, your team needs to resolve a billing issue first. To resolve this issue, go here: https://dev.meta.ai/billing/?team_id=28826238870363108
+        ------------------------
+        node path: [node_1, ChatModel]
+--- FAIL: TestLiveModelToolTurn (0.20s)
+FAIL
+FAIL	github.com/PithomLabs/miniapp-studio/runtime/agent	1.289s
+FAIL
+exit: 1

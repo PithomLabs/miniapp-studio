@@ -1,0 +1,13 @@
+== p2-sdk-gates-v1 ==
+date: 2026-12-24T20:25:04Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+task: [sdk:test] test -z "$(gofmt -l .)"
+task: [sdk:test] go vet ./...
+task: [sdk:test] go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label sdk --expect-pass 39 --expect-skip 0 --expect-pkskip 0
+countcheck[sdk]: pass=39 skip=0 pkskip=0 (expected pass=39 skip=0 pkskip=0)
+countcheck[sdk]: clean
+task: [sdk:offline] GOMODCACHE="$(mktemp -d)" GOPROXY=off go build ./...
+task: [sdk:offline] GOMODCACHE="$(mktemp -d)" GOPROXY=off go vet ./...
+task: [sdk:offline] GOMODCACHE="$(mktemp -d)" GOPROXY=off go test ./... -count=1
+ok  	github.com/PithomLabs/miniapp-studio/sdk	0.331s
+ok  	github.com/PithomLabs/miniapp-studio/sdk/policy	0.003s

@@ -1,0 +1,9 @@
+== p2-runtime-hermetic-v1 ==
+date: 2026-12-24T20:35:30Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+cmd: task runtime:test
+task: [runtime:test] test -z "$(gofmt -l .)"
+task: [runtime:test] go vet ./...
+task: [runtime:test] go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label runtime --expect-pass 131 --expect-skip 322 --expect-pkskip 5
+countcheck[runtime]: pass=131 skip=322 pkskip=5 (expected pass=131 skip=322 pkskip=5)
+countcheck[runtime]: clean

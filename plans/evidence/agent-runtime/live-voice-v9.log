@@ -1,0 +1,24 @@
+== live-voice-v9 ==
+date: 2026-12-25T01:48:01Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+cmd: go test -tags live ./voice/ -run TestLive -count=1 -v (dir: runtime)
+keys: per-provider 0600 binds under ~/.config/miniapp-studio; env wins; FORCE=1 rotates
+WARNING: sonic/ast only supports (go1.17~1.26 and amd64 CPU) or (go1.20~1.26 and arm64 CPU), but your environment is not suitable and will fallback to encoding/json
+=== RUN   TestLiveVoiceRoundTrip
+    live_test.go:110: elevenlabs round trip ok: 92136 bytes -> "The quick brown fox jumps over the sleepy dog"
+--- PASS: TestLiveVoiceRoundTrip (1.87s)
+=== RUN   TestLiveVoiceStreaming
+    live_test.go:154: elevenlabs stream transcript "" lacks 'fox'
+--- FAIL: TestLiveVoiceStreaming (2.08s)
+=== RUN   TestLiveVoiceCancel
+--- PASS: TestLiveVoiceCancel (0.37s)
+=== RUN   TestLiveVoiceCrossProvider
+    live_test.go:213: cross-provider interchange ok in both directions
+--- PASS: TestLiveVoiceCrossProvider (4.56s)
+=== RUN   TestLiveVoiceAgentScenario
+    live_test.go:291: elevenlabs scenario ok: heard "Look up Acme Corporation", tool demo.lookup, answered 93622 bytes
+--- PASS: TestLiveVoiceAgentScenario (1.26s)
+FAIL
+FAIL	github.com/PithomLabs/miniapp-studio/runtime/voice	10.145s
+FAIL
+exit: 1

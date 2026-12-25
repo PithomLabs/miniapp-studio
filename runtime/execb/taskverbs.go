@@ -106,6 +106,9 @@ func (r *loadReader) ctx() context.Context {
 type readCapability struct {
 	decl sdk.CapabilityDeclaration
 	read func(ctx context.Context, conn *fx.Conn, req any) (any, error)
+	// decode re-inflates JSON tool args into Req (built generically
+	// at Bind time, mirroring boundHandler.decode for River input).
+	decode func(json.RawMessage) (any, error)
 }
 
 // BindReadCapability registers a read-only adapter (ReadOnly decl
@@ -148,6 +151,13 @@ func BindReadCapability[Req, Resp any](h *Host, cap sdk.ReadCapability[Req, Resp
 				return nil, fmt.Errorf("execb: request type mismatch for %q", id)
 			}
 			return cap.Read(ctx, c, typed)
+		},
+		decode: func(raw json.RawMessage) (any, error) {
+			var v Req
+			if err := json.Unmarshal(raw, &v); err != nil {
+				return nil, err
+			}
+			return v, nil
 		},
 	}
 	// Invocation stays in readCaps; declOf is the complete descriptive

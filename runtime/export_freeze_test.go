@@ -8,7 +8,7 @@ package runtime
 // diff (every hunk intended + compat-analyzed), then commit golden
 // + code together. Never regenerate blindly to silence red.
 //
-// Frozen set: the 7 API packages plus the module root, which
+// Frozen set: the 9 API packages plus the module root, which
 // exports the G1-10 contract-generation const (APIVersion).
 // Deliberately excluded: internal/* (non-public by
 // construction — G1-05 internal map) and cmd/* (operator CLIs,
@@ -33,6 +33,7 @@ import (
 var frozenExportPackages = []string{
 	".",
 	"./acc",
+	"./agent",
 	"./agentchannel",
 	"./execa",
 	"./execb",
@@ -40,6 +41,7 @@ var frozenExportPackages = []string{
 	"./ingress",
 	"./migrate",
 	"./operator",
+	"./voice",
 }
 
 func TestExportFreeze(t *testing.T) {

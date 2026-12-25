@@ -1,0 +1,5 @@
+== live-voices-v1 ==
+date: 2026-12-25T01:22:52Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+cmd: GET https://api.elevenlabs.io/v1/voices (key from bind/env)
+test-live-voices: REFUSED — no ElevenLabs key (bind it via the live voice gate first)

@@ -1,0 +1,20 @@
+== p2-gates-v3 ==
+date: 2026-12-24T22:33:41Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+scope: provider catalog (5) + task UX + boundary ext + quoting test
+task: [runtime:test] test -z "$(gofmt -l .)"
+task: [runtime:test] go vet ./...
+task: [runtime:test] go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label runtime --expect-pass 136 --expect-skip 322 --expect-pkskip 5
+countcheck[runtime]: pass=136 skip=322 pkskip=5 (expected pass=136 skip=322 pkskip=5)
+countcheck[runtime]: clean
+task: [policy:check] go test ./policy/... -count=1
+ok  	github.com/PithomLabs/miniapp-studio/policy	3.582s
+ok  	github.com/PithomLabs/miniapp-studio/policy/cmd/check	0.279s
+?   	github.com/PithomLabs/miniapp-studio/policy/cmd/exregistry	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/policy/cmd/skillsgen	[no test files]
+task: [policy:check] go run ./policy/cmd/check --root .
+policy: deps+boundary+endpoint gates passed
+task: [dev:check] test -z "$(gofmt -l .)"
+task: [dev:check] go vet ./...
+task: [dev:check] go build ./...
+task: [dev:check] go -C runtime build ./...

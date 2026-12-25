@@ -1,0 +1,24 @@
+== live-voice-v7 ==
+date: 2026-12-25T01:19:06Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+cmd: go test -tags live ./voice/ -run TestLive -count=1 -v (dir: runtime)
+keys: per-provider 0600 binds under ~/.config/miniapp-studio; env wins; FORCE=1 rotates
+WARNING: sonic/ast only supports (go1.17~1.26 and amd64 CPU) or (go1.20~1.26 and arm64 CPU), but your environment is not suitable and will fallback to encoding/json
+=== RUN   TestLiveVoiceRoundTrip
+    live_test.go:99: voice: elevenlabs synthesize: 402: {"detail":{"type":"payment_required","code":"paid_plan_required","message":"Free users cannot use library voices via the API. Please upgrade your subscription to use this voice.","status":"payment_required","request_id":"93507719c6cda898c034f5fac79988e3"}}
+--- FAIL: TestLiveVoiceRoundTrip (0.26s)
+=== RUN   TestLiveVoiceStreaming
+    live_test.go:122: voice: elevenlabs stream: 402: {"detail":{"type":"payment_required","code":"paid_plan_required","message":"Free users cannot use library voices via the API. Please upgrade your subscription to use this voice.","status":"payment_required","request_id":"9e79fe4d164c345ec034f5fac7998286"}}
+--- FAIL: TestLiveVoiceStreaming (0.09s)
+=== RUN   TestLiveVoiceCancel
+--- PASS: TestLiveVoiceCancel (0.34s)
+=== RUN   TestLiveVoiceCrossProvider
+    live_test.go:206: voice: elevenlabs synthesize: 402: {"detail":{"type":"payment_required","code":"paid_plan_required","message":"Free users cannot use library voices via the API. Please upgrade your subscription to use this voice.","status":"payment_required","request_id":"0bad5caaf56858a7401fe74bb5ae2ae1"}}
+--- FAIL: TestLiveVoiceCrossProvider (1.96s)
+=== RUN   TestLiveVoiceAgentScenario
+    live_test.go:238: voice: elevenlabs synthesize: 402: {"detail":{"type":"payment_required","code":"paid_plan_required","message":"Free users cannot use library voices via the API. Please upgrade your subscription to use this voice.","status":"payment_required","request_id":"33e2de711fdf9dbc401fe74bb5ae2132"}}
+--- FAIL: TestLiveVoiceAgentScenario (0.10s)
+FAIL
+FAIL	github.com/PithomLabs/miniapp-studio/runtime/voice	2.752s
+FAIL
+exit: 1

@@ -1,0 +1,23 @@
+== live-voice-v14 ==
+date: 2026-12-25T02:05:09Z
+sha: 693418341a7504010fdee16259ba4c892c0d8992
+cmd: go test -tags live ./voice/ -run TestLive -count=1 -v (dir: runtime)
+keys: per-provider 0600 binds under ~/.config/miniapp-studio; env wins; FORCE=1 rotates
+WARNING: sonic/ast only supports (go1.17~1.26 and amd64 CPU) or (go1.20~1.26 and arm64 CPU), but your environment is not suitable and will fallback to encoding/json
+=== RUN   TestLiveVoiceRoundTrip
+    live_test.go:110: deepgram round trip ok: 92924 bytes -> "The quick brown fox jumps over the sleepy dog."
+--- PASS: TestLiveVoiceRoundTrip (2.70s)
+=== RUN   TestLiveVoiceStreaming
+    live_test.go:155: deepgram streaming ok: 67 tts chunks, 3 stt segments -> "The quick brownfox jumps over the sleepy dog."
+--- PASS: TestLiveVoiceStreaming (4.83s)
+=== RUN   TestLiveVoiceCancel
+--- PASS: TestLiveVoiceCancel (0.80s)
+=== RUN   TestLiveVoiceCrossProvider
+    live_test.go:213: cross-provider interchange ok in both directions
+--- PASS: TestLiveVoiceCrossProvider (3.58s)
+=== RUN   TestLiveVoiceAgentScenario
+    live_test.go:291: deepgram scenario ok: heard "We'll cut acne corporation.", tool demo.lookup, answered 82892 bytes
+--- PASS: TestLiveVoiceAgentScenario (4.91s)
+PASS
+ok  	github.com/PithomLabs/miniapp-studio/runtime/voice	16.826s
+exit: 0

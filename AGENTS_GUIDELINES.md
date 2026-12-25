@@ -503,7 +503,7 @@ Before reporting completion, confirm every applicable item:
 - [ ] Summary of changes by finding/invariant.
 - [ ] Root cause and ownership boundary for each fix.
 - [ ] Red/green test evidence and exact commands/exit codes.
-- [ ] PostgreSQL 19 version evidence and isolation method.
+- [ ] PG18 version evidence and isolation method (PG19 deferred per §8.3).
 - [ ] Evidence classification for each acceptance claim.
 - [ ] Residual risks, deferred work, and live checks still required.
 - [ ] Explicit statement of what was not done and the exact stop point.
