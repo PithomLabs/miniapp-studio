@@ -1,0 +1,953 @@
+===== PACKAGE ./agent =====
+package agent // import "github.com/PithomLabs/miniapp-studio/runtime/agent"
+
+Package agent is the Studio Agent Runtime engine (ADR-0024): the Eino-backed
+implementation behind the sdk agent verbs. It owns the agent execution loop,
+model interaction, descriptor-mediated tool dispatch, bounded execution,
+and event mapping. Eino is an engine-internal detail: no other runtime package
+imports it (eino_boundary_test.go), and Miniapp code never sees it.
+
+CONSTANTS
+
+const (
+	DefaultMaxTurns     = 20
+	DefaultMaxToolCalls = 20
+	DefaultTimeout      = 120 * time.Second
+)
+    Engine defaults (overridable per request when > 0).
+
+const (
+	EnvModelAPIKey  = "MODEL_API_KEY"
+	EnvModelName    = "MODEL_MODEL"
+	EnvModelBaseURL = "MODEL_BASE_URL"
+	EnvModelTimeout = "MODEL_TIMEOUT"
+)
+    Live model environment. Keys travel env-only and are never logged,
+    persisted, or embedded in errors.
+
+const (
+	ProviderOpenAI     = "openai"
+	ProviderAnthropic  = "anthropic"
+	ProviderGoogle     = "google"
+	ProviderOpenRouter = "openrouter"
+	ProviderMeta       = "meta"
+	ProviderSubQ       = "subq"
+)
+    Provider names for MODEL_PROVIDER. The default is ProviderOpenAI.
+
+const DefaultModelName = "gpt-4o-mini"
+    DefaultModelName is the cost-conscious default live model.
+
+const DefaultProvider = ProviderOpenAI
+    DefaultProvider is used when MODEL_PROVIDER is unset.
+
+const EnvModelProvider = "MODEL_PROVIDER"
+    EnvModelProvider selects the live model provider.
+
+
+VARIABLES
+
+var Providers = []Provider{
+	{
+		Name: "openai", BaseURLDefault: "", ModelDefault: "gpt-4o-mini",
+		build: func(ctx context.Context, key, model, baseURL string, timeout time.Duration) (Model, error) {
+			cfg := &einoopenai.ChatModelConfig{APIKey: key, Model: model, Timeout: timeout}
+			if baseURL != "" {
+				cfg.BaseURL = baseURL
+			}
+			return einoopenai.NewChatModel(ctx, cfg)
+		},
+	},
+	{
+		Name: "anthropic", BaseURLDefault: "", ModelDefault: "claude-3-5-haiku-20241022",
+		build: func(ctx context.Context, key, model, baseURL string, timeout time.Duration) (Model, error) {
+			cfg := &einoclaude.Config{APIKey: key, Model: model}
+			if baseURL != "" {
+				cfg.BaseURL = &baseURL
+			}
+			_ = timeout
+			return einoclaude.NewChatModel(ctx, cfg)
+		},
+	},
+	{
+		Name: "google", BaseURLDefault: "", ModelDefault: "gemini-2.0-flash",
+		build: func(ctx context.Context, key, model, _ string, _ time.Duration) (Model, error) {
+			client, err := genai.NewClient(ctx, &genai.ClientConfig{APIKey: key})
+			if err != nil {
+				return nil, err
+			}
+			return einogemini.NewChatModel(ctx, &einogemini.Config{Client: client, Model: model})
+		},
+	},
+	{
+		Name: "openrouter", BaseURLDefault: "https://openrouter.ai/api/v1", ModelDefault: "openrouter/auto",
+		build: func(ctx context.Context, key, model, baseURL string, timeout time.Duration) (Model, error) {
+			cfg := &einoopenai.ChatModelConfig{APIKey: key, Model: model, Timeout: timeout, BaseURL: baseURL}
+			return einoopenai.NewChatModel(ctx, cfg)
+		},
+	},
+	{
+		Name: "subq", BaseURLDefault: "https://api.subq.ai/v1", ModelDefault: "subq-savant-latest",
+		build: func(ctx context.Context, key, model, baseURL string, timeout time.Duration) (Model, error) {
+			cfg := &einoopenai.ChatModelConfig{APIKey: key, Model: model, Timeout: timeout, BaseURL: baseURL}
+			return einoopenai.NewChatModel(ctx, cfg)
+		},
+	},
+	{
+		Name: "meta", BaseURLDefault: "https://api.meta.ai/v1", ModelDefault: "muse-spark-1.3",
+		build: func(ctx context.Context, key, model, baseURL string, timeout time.Duration) (Model, error) {
+			cfg := &einoopenai.ChatModelConfig{APIKey: key, Model: model, Timeout: timeout, BaseURL: baseURL}
+			return einoopenai.NewChatModel(ctx, cfg)
+		},
+	},
+}
+    Providers is the supported live-model catalog, in prompt order.
+
+
+TYPES
+
+type Config struct {
+	Model       Model
+	Tools       ToolExecutor
+	Descriptors map[string]connector.Descriptor
+	Role        connector.CapRole
+	Tenant      string
+	Principal   string
+
+	MaxTurns     int
+	MaxToolCalls int
+	Timeout      time.Duration
+}
+    Config builds an Engine. Descriptors is the tool catalog: every name a turn
+    may call must resolve here or the turn fails closed before the first model
+    call.
+
+type Engine struct {
+	// Has unexported fields.
+}
+    Engine executes bounded agent turns for one tenant/principal. It is
+    stateless across turns (conversation state travels in the request) and safe
+    for concurrent use.
+
+func NewEngine(cfg Config) (*Engine, error)
+    NewEngine validates the config and catalog. Every descriptor must pass
+    connector validation: an unverifiable catalog fails the engine, not the
+    turn.
+
+func (e *Engine) Turn(ctx context.Context, site string, req sdk.AgentRequest) (sdk.AgentResult, error)
+    Turn runs one bounded turn to completion.
+
+func (e *Engine) TurnStream(ctx context.Context, site string, req sdk.AgentRequest, emit func(sdk.AgentChunk) error) error
+    TurnStream runs one bounded turn, emitting text and tool chunks. The caller
+    emits the terminal done chunk after a nil return.
+
+type ExecContext struct {
+	Tenant    string
+	Principal string
+	Site      string
+}
+    ExecContext carries the trusted invocation identity for one tool call.
+
+type FakeCall struct {
+	ID   string
+	Name string
+	Args string
+}
+    FakeCall is one scripted tool call.
+
+type FakeModel struct {
+	Tools []*schema.ToolInfo
+	// Has unexported fields.
+}
+    FakeModel is a scripted ToolCallingChatModel for hermetic tests. Steps play
+    in order; the last step repeats. WithTools records bindings on the shared
+    script. Not for production use.
+
+func NewFakeModel(steps ...FakeStep) *FakeModel
+    NewFakeModel builds a scripted model. Empty steps yield empty text.
+
+func (m *FakeModel) Generate(_ context.Context, _ []*schema.Message, _ ...einomodel.Option) (*schema.Message, error)
+    Generate implements model.BaseChatModel.
+
+func (m *FakeModel) Stream(_ context.Context, _ []*schema.Message, _ ...einomodel.Option) (*schema.StreamReader[*schema.Message], error)
+    Stream implements model.BaseChatModel by splitting the step text and
+    carrying any tool calls on a final chunk.
+
+func (m *FakeModel) WithTools(tools []*schema.ToolInfo) (Model, error)
+    WithTools implements model.ToolCallingChatModel.
+
+type FakeStep struct {
+	Text  string
+	Calls []FakeCall
+}
+    FakeStep is one scripted model generation: tool calls or final text.
+
+type Model = einomodel.ToolCallingChatModel
+    Model is the chat-model contract the engine drives. It aliases the Eino
+    tool-calling model so executors can name the type without importing Eino
+    (eino stays confined to this package).
+
+func ChatModelFromEnv(ctx context.Context) (Model, error)
+    ChatModelFromEnv builds the live model for MODEL_PROVIDER (default openai)
+    from memory-only env secrets: MODEL_API_KEY is required; MODEL_MODEL /
+    MODEL_BASE_URL override the provider defaults; MODEL_TIMEOUT (Go duration)
+    bounds OpenAI-compatible API calls.
+
+func OpenAIChatModel(ctx context.Context) (Model, error)
+    OpenAIChatModel builds the default live model from a memory-only env secret.
+    MODEL_API_KEY is required (supplied by the owner's env or the live task's
+    secure prompt — never a file, never logged); MODEL_MODEL overrides the
+    default name; MODEL_BASE_URL points the adapter at an OpenAI-compatible
+    endpoint (e.g. Meta's Llama compat API) instead of api.openai.com;
+    MODEL_TIMEOUT (Go duration) bounds calls.
+
+type ModelFactory func(ctx context.Context) (Model, error)
+    ModelFactory builds the turn's model. Production factories read env-only
+    secrets; tests substitute scripted fakes.
+
+type Provider struct {
+	Name string
+	// BaseURLDefault is the OpenAI-compatible endpoint override ("" =
+	// the adapter's own default, e.g. api.openai.com).
+	BaseURLDefault string
+	// ModelDefault is the cost-conscious default model id.
+	ModelDefault string
+
+	// Has unexported fields.
+}
+    Provider describes one live model backend: its sane defaults and how to
+    build it. Defaults are best-effort and always overridable via MODEL_MODEL /
+    MODEL_BASE_URL.
+
+func ProviderByName(name string) (Provider, error)
+    ProviderByName resolves a provider or fails with the valid list.
+
+type ToolExecutor interface {
+	Execute(ctx context.Context, exec ExecContext, tool string, argsJSON string) (resultJSON string, routed string, err error)
+}
+    ToolExecutor runs one mediated tool. It returns the result payload and
+    how the call routed ("inline" or "durable"). Authorization, budgets,
+    and journaling are the executor's responsibility; the engine gates unknown
+    tools, roles, and effect classes before calling it.
+
+===== PACKAGE ./execb =====
+package execb // import "github.com/PithomLabs/miniapp-studio/runtime/execb"
+
+Package execb is the Miniapp-side Class B host (plan AP1-B1): Task contexts
+bound to the fx driver, Job handler bindings, capability bindings, and the River
+worker. Single-effect slice: Task exposes Effect ONLY (Load/Tx arrive with
+AP1-B step journaling); the worker executes at-most-once per logical Job with
+held/terminal redelivery discipline.
+
+CONSTANTS
+
+const (
+	QueueResumes = "resumes"
+	QueueSweep   = "sweep"
+)
+    D sweep queues (see topology above; flows queue lives with FlowArgs in execa
+    — single definition per value).
+
+const (
+	// SweepInterval paces the periodic sweep job (expiry-wake
+	// latency bound ≈ interval + turn time).
+	SweepInterval = 30 * time.Second
+	// SweepStuckAfter bounds stuck-turn redrive lag (RUNNING
+	// untouched longer than this gets a driver).
+	SweepStuckAfter = 5 * time.Minute
+	// SweepBatchLimit caps candidates per sweep tick (bounded
+	// work per tick; the next tick continues).
+	SweepBatchLimit = 100
+)
+    Provisional sweep numerics (guard-pinned; deployment-tuned later).
+
+const FacadeProtocolVersion = "facade/1"
+    FacadeProtocolVersion stamps T1 definitions + rows (D-04): T1's version
+    check guards FACADE-PROTOCOL skew across processes (its documented purpose
+    — duplicate defs fail, skewed rows hold). FLOW versions route ENTIRELY in
+    the facade via the intake pin (multi-version registry below) — T1 never sees
+    them, so one def serves all bound versions and frozen T1 needs no change.
+    NEVER derive this from a flow version (that reintroduces T1-level flow holds
+    and breaks multi-version routing).
+
+const JobSnooze = 30 * time.Second
+    JobSnooze bounds held-work rechecks. MUST exceed the fx K6 lease
+    (DefaultLeaseTTL) by a wide margin: a snoozed wake before lease lapse just
+    re-holds (correct but noisy); the guard test pins the coupling (fails loudly
+    if the lease ever grows near).
+
+const MaxWebhookBody = 1 << 20
+    MaxWebhookBody caps webhook request bodies (1MiB, mirrors the ingress input
+    cap — same rationale).
+
+const StepKeyNamespace = "v3step"
+    StepKeyNamespace is the K6 namespace for step claims (constant — the StepID
+    hex already binds tenant/op/key/site).
+
+const VersionHoldSnooze = 5 * time.Minute
+    VersionHoldSnooze parks version-skewed jobs (v3 §20.7 hold).
+
+
+VARIABLES
+
+var ErrSubjectRowMissing = fmt.Errorf("execb: approval subject row missing")
+    ErrSubjectRowMissing reports a lock target with no row (the subject vanished
+    — approving nothing is fail-closed reject).
+
+
+FUNCTIONS
+
+func BindAgentToolDescriptors(h *Host, descs map[string]connector.Descriptor) error
+    BindAgentToolDescriptors registers the agent-callable tool catalog:
+    one validated descriptor per tool name. This catalog is separate from the
+    fx credentialed-send descriptors (G2-03): agent tools gate Role 2a callers,
+    credentialed sends gate Role 2b dispatch.
+
+func BindApproval[I, D, V any](h *Host, op string, b ApprovalBinding[I, D, V]) error
+    BindApproval registers an approval signal (same mirror discipline + binder
+    presence enforced).
+
+func BindBatch[I, Q, T any](h *Host, app *sdk.App, op BatchBinding[I, Q, T]) error
+    BindBatch registers a Batch operation + its source. Admission (v3 §12.1):
+    registry + permission + LogicalKey re-verified; the source declaration
+    re-admitted (sdk admitted it at registration; the host re-admits the
+    BOUND value — the two may differ by operator error, and the bound one is
+    what reads); every declared connection must resolve (factory bound via
+    BindSourceConn — unresolvable refs refuse here, not mid-run).
+
+func BindCapability[Req, Resp any](h *Host, cap sdk.Capability[Req, Resp], decl sdk.CapabilityDeclaration, conn *fx.Conn) error
+    BindCapability registers a capability implementation with its declaration
+    (fail-fast on declaration violations).
+
+func BindFlow[I, O any](h *Host, app *sdk.App, op FlowBinding[I, O]) error
+    intake-pinned binding per step (see DefinitionFor). Bind all versions BEFORE
+    DefinitionFor (later binds are refused).
+
+func BindJob[I any](h *Host, app *sdk.App, op JobBinding[I]) error
+    BindJob registers a Job handler (fail-fast on spec mismatch).
+
+func BindReadCapability[Req, Resp any](h *Host, cap sdk.ReadCapability[Req, Resp], decl sdk.CapabilityDeclaration, conn *fx.Conn) error
+    BindReadCapability registers a read-only adapter (ReadOnly decl enforced —
+    mutating adapters rejected at bind time, not call).
+
+func BindSchedule(h *Host, client *river.Client[pgx.Tx], id, tenant, target string, sched river.PeriodicSchedule, inputFn func(occurrence string) (any, error)) error
+    BindSchedule declares a schedule trigger (tenant-bound, static config).
+    The River periodic loop enqueues fire jobs; the trigger worker starts the
+    target per fire.
+
+func BindSignal[T any](h *Host, op string, b SignalBinding[T]) error
+    BindSignal registers a general signal (mirror-checked against the sdk
+    declaration: mode/permission/expiry/authorizer-identity MUST match — fail
+    closed on operator drift (a wrong authorizer is an access-control bypass
+    risk, so this check is load-bearing)).
+
+func BindSourceConn(h *Host, name string, f sourceConnFactory) error
+    BindSourceConn registers a connection factory under a declared name (called
+    before BindBatch for every declared ref).
+
+func CompleteStep(ctx context.Context, k6 idempotency.Store, key idempotency.Key) error
+    CompleteStep marks the K6 claim terminal after the marker commit.
+    Convergence is STATE-based (Lookup shows Completed), not string- based:
+    duplicate Complete has no exported sentinel, so on ANY Complete error
+    we re-read — Completed ⇒ success (somebody's marker commit won; ours is
+    identical by PK), else the error stands (redelivery converges on the
+    marker — present ⇒ skip — so a Complete failure degrades to adopt-churn,
+    never incorrectness).
+
+func HandleWebhook(mux *http.ServeMux, pattern string, h *Host, exec *execa.Executor, cfg WebhookConfig) error
+    HandleWebhook routes POST pattern → authenticated StartDetached. 202 +
+    exec ref on success (replays converge: same ref); 401 bad/ missing token;
+    400 missing occurrence or undecodable body; 409 same-occurrence conflicting
+    body; 405 otherwise.
+
+func MigrateTestDB(ctx context.Context, pool *pgxpool.Pool) error
+    MigrateTestDB applies the embedded DDL idempotently. TEST-ONLY.
+
+func MigrationFiles() embed.FS
+    MigrationFiles exposes the versioned migration dir for the release migrator
+    (runtime/migrate). Single source: the same files MigrateTestDB applies.
+
+func Schema() string
+    Schema returns the embedded DDL text (release tooling copies it).
+
+func StepKey(tenant, op, logicalKey, site string, recordID *string) (idempotency.Key, string)
+    StepKey derives the K6 claim key for one step. recordID must be present for
+    Batch items and nil otherwise (ids record discipline — per-item SG-1 markers
+    share this ONE protocol).
+
+func SweepPeriodicJob(sched river.PeriodicSchedule) *river.PeriodicJob
+    SweepPeriodicJob builds the River periodic entry (ops client).
+
+func ValidateDeclaration(d sdk.CapabilityDeclaration) error
+    ValidateDeclaration enforces v3 §11.1–11.3 declaration rules (fail-fast
+    at host wiring, never at call time). Thin wrapper over the SDK's canonical
+    validator: admission calls the same function.
+
+
+TYPES
+
+type ApprovalBinding[I, D, V any] struct {
+	Name       string
+	Permission string
+	Binder     sdk.ApprovalBinder[I, V]
+	Authorize  sdk.SignalAuthorizer[D]
+	Expiry     time.Duration
+	NoExpiry   bool
+}
+    ApprovalBinding is the host-side approval mirror.
+
+type ApprovalInadmissibleError struct{ Reason string }
+    ApprovalInadmissibleError reports an approval that cannot meet the
+    serialization contract (no lockable subject row — terminal at wait-park;
+    a deterministic Miniapp bug, never self-healing).
+
+func (e *ApprovalInadmissibleError) Error() string
+
+type ApprovalVoidError struct{ Reason string }
+    ApprovalVoidError reports a stale approval at apply time: the subject moved
+    after acceptance, so the accepted decision authorizes nothing (terminal —
+    the flow must obtain a new approval; redriving the same decision is futile,
+    never retried).
+
+func (e *ApprovalVoidError) Error() string
+
+type BatchBinding[I, Q, T any] struct {
+	Ref     sdk.AsyncOperationRef[I]
+	Spec    sdk.Spec[I]
+	Source  sdk.Source[Q, T]
+	QueryOf func(I) Q
+	Handler func(sdk.Item, sdk.Record[T]) error
+}
+    BatchBinding[I, Q, T] is the host-side Batch wiring: the typed source, the
+    input→query mapping, and the item handler. I is the Start input (LogicalKey
+    derives from it); Q is the source query; T is the record value.
+
+type BatchWorker struct {
+	river.WorkerDefaults[execa.BatchArgs]
+
+	// Has unexported fields.
+}
+    BatchWorker executes Batch runs (miniapp.batch kind).
+
+func NewBatchWorker(host *Host, pool *pgxpool.Pool, stores *minirun.Stores) (*BatchWorker, error)
+    NewBatchWorker builds the worker. stores MUST carry Cursors + Lifecycle
+    (kernel fails those paths loudly without them); the operator builds them
+    from the kernel store alongside the fx driver stores.
+
+func (w *BatchWorker) Work(ctx context.Context, job *river.Job[execa.BatchArgs]) error
+    Work executes one Batch run: intake/version gates, source materialization,
+    RunBatch, disposition mapping.
+
+type DeliveryConflict struct{ Reason string }
+    DeliveryConflict reports same-identity/different-value (repeat) or
+    already-consumed (one-shot scope hit).
+
+func (e *DeliveryConflict) Error() string
+
+type DeliveryHeld struct{ Reason string }
+    DeliveryHeld reports a transient hold (policy mismatch — retry after
+    alignment; D-04's registry routes these).
+
+func (e *DeliveryHeld) Error() string
+
+type DeliveryRejected struct{ Reason string }
+    DeliveryRejected reports a terminal validation refusal (revalidate on
+    redelivery — rejections record nothing).
+
+func (e *DeliveryRejected) Error() string
+
+type FlowBinding[I, O any] struct {
+	Ref      sdk.AsyncOperationRef[I]
+	Spec     sdk.Spec[I]
+	Manifest flowtranslate.Manifest
+	Handler  func(sdk.Run, I) (O, error)
+}
+    FlowBinding[I, O] is the host-side Flow wiring: the verified manifest +
+    the handler value. I is the Start input (LogicalKey derives from it);
+    O is the workflow output (JSON-encoded by the return step, bounded like verb
+    results).
+
+type FlowRuntime interface {
+	Register(d tdurable.Definition) error
+	Resume(ctx context.Context, tenant, id string) error
+	Create(ctx context.Context, tenant, kind, id string, input []byte) error
+}
+    FlowRuntime is the narrow durable-runtime surface the facade drives
+    (interface keeps the facade testable; *tdurable.Runtime satisfies it —
+    asserted below).
+
+type FlowStore interface {
+	GetWorkflow(ctx context.Context, tenant, id string) (tdurable.Workflow, error)
+	ListSteps(ctx context.Context, tenant, id string) ([]tdurable.StepRecord, error)
+	CompareAndSwapStatus(ctx context.Context, tenant, id string, fence int64, from []tdurable.Status, to tdurable.Status) error
+}
+    FlowStore is the narrow durable-store surface the facade uses (reads +
+    supervisory transitions; turns stay runtime-owned).
+
+type FlowWorker struct {
+	river.WorkerDefaults[execa.FlowArgs]
+
+	// Has unexported fields.
+}
+    FlowWorker executes Flow turns (miniapp.flow kind): intake gates (Start-only
+    ingress, fingerprint, §20.7 version hold), CreateWorkflow-if-absent-converge
+    (durable ID = intake key), DriveFlow, disposition mapping (nil → ack;
+    Held → snooze; BusyError/transient → River redelivery).
+
+func NewFlowWorker(host *Host, pool *pgxpool.Pool) (*FlowWorker, error)
+    NewFlowWorker builds the worker (flow runtime must already be bound — turns
+    cannot drive without the engine).
+
+func (w *FlowWorker) Work(ctx context.Context, job *river.Job[execa.FlowArgs]) error
+    Work executes one Flow turn for the River job.
+
+type HMACConfig struct {
+	Secret []byte
+	// Header carries the signature ("X-Sig" style). Scheme selects
+	// the construction: "plain" signs the raw body (hex, optional
+	// "sha256=" prefix tolerated — GitHub shape); "timestamped"
+	// signs "<unix-seconds>.<body>" with value "t=<ts>,v1=<hex>"
+	// (Stripe shape) and enforces Tolerance on |now-ts|.
+	Header string
+	Scheme string // "plain" | "timestamped"
+	// Now overrides wall-clock (tests pin time; nil ⟹ time.Now).
+	Now       func() time.Time
+	Tolerance time.Duration // timestamped replay window (required then)
+}
+    HMACConfig verifies provider webhook signatures (D-04 callback registry
+    — schemes are config, not code: domain-agnostic). Secret is static here
+    (tests) / secrets-loaded in production (same precedent as Tokens — never
+    logged, never echoed).
+
+type Host struct {
+	// Has unexported fields.
+}
+    Host wires Jobs + capabilities to the fx driver (River worker entry +
+    direct invocation for tests). pol is the validated runtime profile (verb
+    bounds/timeouts); k6 fences steps; commander (optional) enables same-tx
+    Start from Task transactions (nil ⇒ Start panics loudly — no delivery).
+
+func NewGovernedHost(driver *fx.Driver, pool *pgxpool.Pool, k6 idempotency.Store, pol policy.Profile) (*Host, error)
+    NewGovernedHost is the production composition path (R-1/ARD-11):
+    NewHost with the broker-backed budget authority bound by construction, so a
+    provider-calling host cannot forget the mandatory pre-send reservation gate.
+    Tests and deliberately budget-less tooling keep using NewHost.
+
+func NewHost(driver *fx.Driver, pool *pgxpool.Pool, k6 idempotency.Store, pol policy.Profile) (*Host, error)
+    NewHost builds the host (policy validated — R12 everywhere).
+
+func (h *Host) AdoptVersion(ctx context.Context, tenant, op, key string, fromVer, toVer int, actor, reason string) error
+    AdoptVersion migrates one execution's pin (see package doc for the full
+    contract). Resumable + idempotent (see above).
+
+func (h *Host) BindBudgets(pool *pgxpool.Pool)
+    BindBudgets arms the effect-time hard-budget gate: every fx provider send
+    checks (tenant, capability) against the broker budget rows on pool (absent
+    row = unbounded; spent >= cap = hold, never send). Unbound Hosts skip the
+    gate (nil checker).
+
+func (h *Host) BindBusinessAuthorizer(b fx.BusinessAuthorizer)
+    BindBusinessAuthorizer arms the G2-08 business-authorization seam on the fx
+    driver (nil clears it back to no-op).
+
+func (h *Host) BindCommander(e *execa.Executor)
+    BindCommander enables Start from Task transactions (same delivery semantics
+    as Command Start, same-tx for B targets).
+
+func (h *Host) BindConnections(r connector.Registry)
+    BindConnections arms the G2-03 connection registry cross-check.
+
+func (h *Host) BindCredentials(minter fx.CredentialMinter, bindings map[string]fx.CredentialBinding) error
+    BindCredentials arms credentialed dispatch (G2-02): registers the
+    per-capability credential bindings and the minter on the fx driver
+    (fail-fast validation). Hosts that never call it keep the legacy
+    unauthenticated path; hosts that bind a minter fail closed for any
+    capability without an explicit binding (credentialed or explicitly
+    uncredentialed).
+
+func (h *Host) BindDescriptors(descriptors map[string]connector.Descriptor) error
+    BindDescriptors registers connector descriptors for the G2-03 runtime gate
+    (fx.Driver.BindDescriptors).
+
+func (h *Host) BindFlowRuntime(rt *tdurable.Runtime, store FlowStore, au audit.Sink)
+    BindFlowRuntime attaches the durable engine (runtime + the SAME store handle
+    — the facade reads ListSteps/GetWorkflow and transitions divergence/failure
+    through it; no second store, no second engine). Mirrors BindCommander.
+
+func (h *Host) BindGrants(g *fx.GrantStore)
+    BindGrants installs the K3 policy delivery permission checks evaluate
+    against (in-tx, row-locked — the revocation linearization peer). Required
+    before any guarded delivery.
+
+func (h *Host) BindRiverClient(c *river.Client[pgx.Tx])
+    BindRiverClient enables Deliver from Task/Run transactions (the client is
+    transport for the atomic resume enqueue — River's delivery authority, not a
+    second one; nil leaves Tx writers delivery-unbound — Deliver panics loudly).
+
+func (h *Host) DeclaredCapabilities() map[string]sdk.CapabilityDeclaration
+    DeclaredCapabilities returns the validated declarations bound to this host,
+    keyed by capability ID, for every operation class (A–D) alike: the map
+    is keyed by capability, not by the class of the operation that uses it,
+    so no class is filtered out. The returned map is a copy.
+
+func (h *Host) DefinitionFor(op string) (tdurable.Definition, error)
+    DefinitionFor builds the durable Definition for a bound flow: one RESOLVING
+    step per longest-version site + one resolving return slot. Each closure
+    resolves the PINNED binding per step from the intake pin (multi-version
+    routing — D-04): idx < len(pinned) runs the pinned verb; idx == len runs
+    the pinned return; idx > len pads (framed no-op — mixed-length completion,
+    see padStep). T1 drives positionally; the facade maps position ⟷ pinned
+    meaning per step (D1 composition). Call AFTER binding all versions (later
+    binds are refused — the def length freezes at define time; re-registering
+    would fork T1 positional truth).
+
+func (h *Host) DeliverHookFor(tx pgx.Tx, client *river.Client[pgx.Tx], tenant, principal string) sdk.DeliverHook
+    DeliverHookFor builds the sdk.DeliverHook over one caller tx (tenant +
+    principal from the trusted invocation; river client for the atomic resume
+    enqueue). All validation reads run in tx (consistent snapshot; the tx
+    holds the approval subject row FOR SHARE via binder-declared coordinates —
+    engine-held, not Miniapp-held).
+
+func (h *Host) DriveFlow(ctx context.Context, tenant, id string) error
+    DriveFlow resumes one workflow through the facade wrapper (single
+    outcome mapping — see flowRuntime; nil covers parked, held, completed,
+    and recorded-terminal outcomes; BusyError and other turn errors propagate
+    for the D worker to map).
+
+func (h *Host) DurableRuntimeForRiver() t1river.DurableRuntime
+    DurableRuntimeForRiver exposes the wrapper as T1's delivery seam (production
+    wiring: t1river.ResumeWorker{Runtime: ...} over a fenced client).
+
+func (h *Host) EnqueueResumeFor(client *river.Client[pgx.Tx]) func(ctx context.Context, tenant, id string) error
+    EnqueueResumeFor builds the durable Config.EnqueueResume closure over
+    client: enqueues a T1 durable-resume job (NOT a FlowArgs — wakes are T1
+    delivery; starts are facade delivery; the kind split keeps exactly one
+    worker per role). The tenant stamps from the WORKFLOW ROW (trusted store
+    read, never caller input). InsertSignal stays committed if the enqueue fails
+    (loud error; the sweep converges the wake later).
+
+func (h *Host) Invoke(ctx context.Context, op, tenant, principal string, perm authz.Permission, in any) error
+    Invoke runs one Job locally (worker entry + tests): resolves the binding,
+    builds the bound Task, and runs the handler. Tenant/ principal/authority
+    arrive per invocation (worker: from the intake row; tests: explicit).
+
+func (h *Host) OutputFor(ctx context.Context, tenant, op, key string) ([]byte, bool, error)
+    OutputFor reads one execution's recorded output (return-marker truth —
+    survives mixed-length record aliasing; absent ⟹ the return never ran).
+
+func (h *Host) SetAgentModelFactory(f agent.ModelFactory)
+    SetAgentModelFactory overrides the turn's model factory (tests inject
+    scripted fakes; production defaults to the env-keyed live model).
+
+func (h *Host) SetVoiceFactory(f VoiceFactory)
+    SetVoiceFactory overrides provider construction (tests inject fakes;
+    production defaults to env-keyed live providers).
+
+func (h *Host) WrappedRuntime() FlowRuntime
+    WrappedRuntime exposes the facade wrapper for T1 delivery (ResumeWorker
+    drives turns through the same mapping).
+
+type JobBinding[I any] struct {
+	Ref     sdk.AsyncOperationRef[I]
+	Spec    sdk.Spec[I]
+	Handler TaskHandler[I]
+}
+    JobBinding binds a registered Job to its spec + handler.
+
+type SignalBinding[T any] struct {
+	Name       string
+	Mode       sdk.DeliveryMode
+	Permission string
+	Authorize  sdk.SignalAuthorizer[T]
+	Expiry     time.Duration
+	NoExpiry   bool
+}
+    SignalBinding is the host-side signal declaration mirror (values MUST equal
+    the sdk-registered decl — BindSignal enforces).
+
+type StepClaim struct {
+	Outcome    StepOutcome
+	Recorded   []byte // valid iff Outcome == StepRecorded
+	Key        idempotency.Key
+	Generation int64
+}
+    StepClaim is the fencing prologue's verdict. Generation is valid iff Outcome
+    == StepExecute (the caller renews it during work).
+
+func ClaimStep(ctx context.Context, k6 idempotency.Store, pool *pgxpool.Pool, key idempotency.Key, stepID string, ttl time.Duration) (*StepClaim, error)
+    ClaimStep runs the fencing prologue: MARKER FIRST, then K6. Committed truth
+    short-circuits fencing entirely (a recorded marker returns regardless of
+    lease state — the business outcome is durable, so who holds the lease
+    is irrelevant). Unrecorded steps fence via claim/adopt/decided lookup.
+    Infra failures return (nil, err) — NEVER mapped to StepHeld (a store
+    outage is not a live lease). On StepExecute the caller MUST run renewWhile
+    during execution and Complete after the marker commits. Complete itself
+    is best-effort everywhere (marker-first makes redelivery converge with or
+    without it — wait/load/tx share this rule, M-02).
+
+type StepOutcome int
+    StepOutcome is the claim protocol's verdict for one step.
+
+const (
+	// StepExecute means this worker owns the step (held or adopted).
+	StepExecute StepOutcome = iota
+	// StepRecorded means a marker row already exists (return it).
+	StepRecorded
+	// StepHeld means another live lease owns it (timed redelivery).
+	StepHeld
+)
+type SweepArgs struct{}
+    SweepArgs is the periodic sweep job (system-wide, tenantless by design —
+    runs on the UNFENCED client (the fencing middleware would cancel unstamped
+    jobs); it only reads + unique-enqueues tenant-stamped resumes, which
+    re-fence at consumption).
+
+func (SweepArgs) Kind() string
+
+type SweepWorker struct {
+	river.WorkerDefaults[SweepArgs]
+
+	// Has unexported fields.
+}
+    SweepWorker runs one sweep tick (see package doc).
+
+func NewSweepWorker(host *Host, client *river.Client[pgx.Tx]) (*SweepWorker, error)
+    NewSweepWorker builds the worker (host for store+versions, client for resume
+    enqueue — any client on the shared DB).
+
+func (w *SweepWorker) Work(ctx context.Context, job *river.Job[SweepArgs]) error
+    Work sweeps the three wake sources (errors retry via River; periodic ticks
+    make every sweep redundant-safe). M-17: each source progresses independently
+    — one source's failure is collected, never starves the others; per-resume
+    failures likewise collect. Partial ticks report what ran (enqueued count
+    + per-source errors); everything retried is idempotent (unique resumes
+    converge), and River stays the sole scheduling authority (the sweep only
+    enqueues).
+
+type TaskHandler[I any] func(ctx sdk.Task, in I) error
+    TaskHandler is Miniapp Job logic (B1: single Effect site).
+
+type TriggerFireArgs struct {
+	TriggerID  string `json:"trigger_id"`
+	Source     string `json:"source"` // "schedule" | "webhook"
+	Tenant     string `json:"tenant"`
+	Target     string `json:"target"`
+	Occurrence string `json:"occurrence"`
+}
+    TriggerFireArgs is the River payload for one trigger fire (kind
+    miniapp.trigger.fire). The trigger worker resolves the binding and calls
+    StartDetached — the intake row (not this job) is the convergence record.
+
+func (TriggerFireArgs) Kind() string
+    Kind is the single trigger-fire kind (routing by TriggerID).
+
+type TriggerWorker struct {
+	river.WorkerDefaults[TriggerFireArgs]
+
+	// Has unexported fields.
+}
+    TriggerWorker executes trigger fires: resolve binding → build input →
+    StartDetached. Unknown trigger (binding removed) fails terminally — a fire
+    for a deleted trigger is a wiring bug, and retrying it cannot help.
+
+func NewTriggerWorker(host *Host, exec *execa.Executor) (*TriggerWorker, error)
+    NewTriggerWorker builds the trigger worker.
+
+func (w *TriggerWorker) Work(ctx context.Context, job *river.Job[TriggerFireArgs]) error
+    Work fires one trigger occurrence.
+
+type VoiceFactory func(provider string) (voice.Voice, error)
+    VoiceFactory builds a provider bundle. Tests override it with fakes.
+
+type WebhookConfig struct {
+	HookID   string
+	Tenant   string
+	Target   string
+	Tokens   map[string]bool // valid bearer tokens (static in B scope)
+	HMAC     *HMACConfig     // provider-signature arm (nil ⟺ bearer)
+	Header   string          // occurrence header (exactly one of Header/BodyPath)
+	BodyPath string          // dot-separated JSON path to occurrence string
+}
+    WebhookConfig binds one webhook route (static token map for B scope —
+    production loads tokens from secrets; the constant-time compare + 401 shape
+    are identical either way). D-04 adds the HMAC arm (provider callbacks —
+    Stripe/GitHub schemes) + Flow targets: exactly one of Tokens/HMAC (ambiguous
+    auth fails closed at bind).
+
+type Worker struct {
+	river.WorkerDefaults[execa.JobArgs]
+
+	// Has unexported fields.
+}
+    Worker is the River worker for v3 Jobs (kind miniapp.job).
+
+func NewWorker(host *Host, pool *pgxpool.Pool) (*Worker, error)
+    NewWorker builds the River worker (intake checks need pool).
+
+func (w *Worker) Work(ctx context.Context, job *river.Job[execa.JobArgs]) error
+    Work executes one Job: intake-gated, handler-bound, with River disposition
+    mapping (nil=ack, snooze=held, cancel=terminal, error=transient redelivery).
+
+===== PACKAGE ./voice =====
+package voice // import "github.com/PithomLabs/miniapp-studio/runtime/voice"
+
+Package voice is the provider-agnostic voice layer (ADR-0024): audio in/out
+around the runtime-owned agent loop. Providers adapt media transport only;
+reasoning and tool execution stay in runtime/agent. Deepgram and ElevenLabs each
+implement both slots, so either provider proves a swappable option for the same
+voice slot.
+
+Audio interchange: STT input is linear PCM16 mono 16kHz bytes; TTS output is
+provider-encoded bytes with a format label (e.g. "mp3").
+
+CONSTANTS
+
+const (
+	EnvDeepgramAPIKey = "DEEPGRAM_API_KEY"
+	// EnvDeepgramHost overrides the Deepgram API host (regions, proxies,
+	// hermetic fakes). Empty selects the SDK default; "ws://..." targets
+	// a local fake for streaming.
+	EnvDeepgramHost = "DEEPGRAM_HOST"
+
+	DeepgramDefaultSTTModel = "nova-3"
+	DeepgramDefaultTTSModel = "aura-asteria-en"
+)
+    Deepgram environment + defaults. Models are best-effort and always
+    overridable; the live proof arbitrates them.
+
+const (
+	EnvElevenLabsAPIKey = "ELEVENLABS_API_KEY"
+
+	ElevenLabsDefaultSTTModel = "scribe_v2"
+	ElevenLabsDefaultTTSModel = "eleven_multilingual_v2"
+	// ElevenLabsDefaultVoiceID is the long-stable premade "Adam" voice,
+	// verified present in the public /v1/voices lineup (the older Rachel
+	// id has rotated out of the catalog).
+	ElevenLabsDefaultVoiceID = "pNInz6obpgDQGcFmaJgB"
+)
+    ElevenLabs environment + defaults. Models are best-effort and always
+    overridable; the live proof arbitrates them. The default voice is a
+    documented premade voice usable without a paid plan; the owner may override
+    it with any dashboard voice id.
+
+const (
+	FormatMP3   = "mp3"
+	FormatPCM16 = "pcm16"
+)
+    TTS output formats.
+
+const MaxAudioBytes = 8 << 20
+    MaxAudioBytes bounds one voice payload in either direction (8 MiB ≈ 90s of
+    mp3 speech, ≈ 4min of PCM16 mono 16kHz).
+
+
+FUNCTIONS
+
+func JoinSegments(segs []TranscriptSegment) string
+    JoinSegments concatenates final segment texts.
+
+
+TYPES
+
+type AudioStream interface {
+	Chunks() <-chan []byte
+	Close() error
+}
+    AudioStream is an interruptible TTS session: Chunks yields audio bytes until
+    the channel closes; Close stops synthesis early.
+
+type FakeSynthesizer struct{ Format string }
+    FakeSynthesizer renders deterministic bytes framing the input text.
+
+func (f *FakeSynthesizer) Synthesize(ctx context.Context, text string, _ SynthesizeOptions) ([]byte, string, error)
+    Synthesize implements Synthesizer.
+
+func (f *FakeSynthesizer) SynthesizeStream(ctx context.Context, text string, opts SynthesizeOptions) (AudioStream, error)
+    SynthesizeStream implements Synthesizer by splitting the rendering.
+
+type FakeTranscriber struct {
+	// Has unexported fields.
+}
+    FakeTranscriber is a scripted Transcriber for hermetic tests: each
+    Transcribe call consumes the next script entry (last repeats).
+
+func NewFakeTranscriber(script ...[]TranscriptSegment) *FakeTranscriber
+    NewFakeTranscriber builds a scripted transcriber. Each argument is one
+    call's segments.
+
+func (f *FakeTranscriber) Transcribe(ctx context.Context, pcm16 []byte, _ TranscribeOptions) ([]TranscriptSegment, error)
+    Transcribe implements Transcriber.
+
+func (f *FakeTranscriber) TranscribeStream(ctx context.Context, _ TranscribeOptions) (TranscriptionStream, error)
+    TranscribeStream implements Transcriber: segments emit on Close.
+
+type SynthesizeOptions struct {
+	Voice  string `json:"voice,omitempty"`
+	Model  string `json:"model,omitempty"`
+	Format string `json:"format,omitempty"`
+}
+    SynthesizeOptions tunes one synthesis. Empty fields select provider
+    defaults, except Voice, which providers requiring explicit voices reject
+    when empty. Format is "mp3" (default) or "pcm16" for raw PCM16 mono 16kHz
+    bytes that feed Transcribe directly.
+
+type Synthesizer interface {
+	// Synthesize renders complete audio for text.
+	Synthesize(ctx context.Context, text string, opts SynthesizeOptions) (audio []byte, format string, err error)
+	// SynthesizeStream renders incrementally.
+	SynthesizeStream(ctx context.Context, text string, opts SynthesizeOptions) (AudioStream, error)
+}
+    Synthesizer turns text into speech.
+
+type TranscribeOptions struct {
+	Model    string `json:"model,omitempty"`
+	Language string `json:"language,omitempty"`
+}
+    TranscribeOptions tunes one transcription. Empty Model/Language select
+    provider defaults.
+
+type Transcriber interface {
+	// Transcribe converts one complete utterance.
+	Transcribe(ctx context.Context, pcm16 []byte, opts TranscribeOptions) ([]TranscriptSegment, error)
+	// TranscribeStream opens a streaming session.
+	TranscribeStream(ctx context.Context, opts TranscribeOptions) (TranscriptionStream, error)
+}
+    Transcriber turns speech into text.
+
+type TranscriptSegment struct {
+	Text    string `json:"text"`
+	Final   bool   `json:"final"`
+	StartMs int64  `json:"start_ms,omitempty"`
+	EndMs   int64  `json:"end_ms,omitempty"`
+}
+    TranscriptSegment is one STT result unit. Partial segments (Final=false)
+    stream during transcription; the terminal segment has Final=true.
+
+type TranscriptionStream interface {
+	WritePCM16(pcm []byte) error
+	Segments() <-chan TranscriptSegment
+	Close() error
+}
+    TranscriptionStream is an interruption-aware STT session: writes carry
+    audio, Segments yields partials then finals, Close flushes. Context
+    cancellation aborts the session; Close after cancel is a no-op success.
+
+type Voice struct {
+	Name string
+	STT  Transcriber
+	TTS  Synthesizer
+}
+    Voice bundles one provider's slots: the interchangeable unit the live proof
+    runs end to end.
+
+func DeepgramVoice(apiKey, sttModel, ttsModel string) (Voice, error)
+    DeepgramVoice builds the Deepgram slot pair. Empty models select provider
+    defaults.
+
+func ElevenLabsVoice(apiKey, sttModel, ttsModel string) (Voice, error)
+    ElevenLabsVoice builds the ElevenLabs slot pair. Empty models select
+    provider defaults.
+
+func FakeVoice(name string, stt *FakeTranscriber, tts *FakeSynthesizer) Voice
+    FakeVoice bundles scripted slots under a provider name.
+

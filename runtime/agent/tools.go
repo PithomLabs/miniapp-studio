@@ -48,16 +48,13 @@ type einoTool struct {
 	exec   ExecContext
 	name   string
 	desc   connector.Descriptor
+	params map[string]*schema.ParameterInfo
 }
 
 func (t *einoTool) Info(_ context.Context) (*schema.ToolInfo, error) {
-	// Always present an object schema: a nil ParamsOneOf serializes
-	// to `"parameters":null`, which strict providers (SubQ) reject
-	// with "must be object". Parameter shapes per descriptor are a
-	// follow-up; no-param tools carry the empty object today.
 	return &schema.ToolInfo{
 		Name: t.name, Desc: t.desc.Purpose,
-		ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{}),
+		ParamsOneOf: schema.NewParamsOneOfByParams(t.params),
 	}, nil
 }
 
@@ -68,11 +65,18 @@ func (t *einoTool) Run(ctx context.Context, argsJSON string) (string, error) {
 	if !t.state.allowTool() {
 		return "", fmt.Errorf("agent: tool budget exhausted at %d calls", t.state.maxCalls)
 	}
-	result, routed, err := t.engine.tools.Execute(ctx, t.exec, t.name, argsJSON)
+	if len(argsJSON) > sdk.MaxAgentToolArgsBytes {
+		return "", fmt.Errorf("agent: tool %q arguments exceed byte bound %d", t.name, sdk.MaxAgentToolArgsBytes)
+	}
+	exec := t.exec
+	exec.CallID = fmt.Sprintf("%s-%d", exec.CallPrefix, t.state.callID.Add(1))
+	result, routed, err := t.engine.tools.Execute(ctx, exec, t.name, argsJSON)
 	if err != nil {
 		return "", err
 	}
-	t.state.addCall(sdk.AgentToolCall{Name: t.name, Args: argsJSON, Result: result, Routed: routed})
+	if err := t.state.addCall(sdk.AgentToolCall{Name: t.name, Args: argsJSON, Result: result, Routed: routed}); err != nil {
+		return "", err
+	}
 	return result, nil
 }
 

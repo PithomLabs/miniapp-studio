@@ -1,0 +1,14 @@
+SerializationVersion="json/v1"
+Node fields=8
+Node.0 name=Kind type=string tag=json:"kind"
+Node.1 name=Nullable type=bool tag=json:"nullable,omitempty"
+Node.2 name=StringNums type=bool tag=json:"stringNums,omitempty"
+Node.3 name=Len type=int tag=json:"len,omitempty"
+Node.4 name=Fields type=[]wireschema.Node tag=json:"fields,omitempty"
+Node.5 name=Elem type=*wireschema.Node tag=json:"elem,omitempty"
+Node.6 name=Opaque type=string tag=json:"opaque,omitempty"
+Node.7 name=Name type=string tag=json:"name,omitempty"
+Schema fields=2
+Schema.0 name=Version type=string tag=json:"version"
+Schema.1 name=Root type=wireschema.Node tag=json:"root"
+verify-api OK

@@ -12,6 +12,8 @@ import (
 	"github.com/PithomLabs/miniapp-studio/connector"
 	"github.com/PithomLabs/miniapp-studio/runtime/agent"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
+	"github.com/PithomLabs/miniapp-studio/wireschema"
+	"reflect"
 )
 
 // Live voice environment: VOICE_PROVIDER selects deepgram|elevenlabs;
@@ -250,7 +252,13 @@ func TestLiveVoiceAgentScenario(t *testing.T) {
 	}
 	// Deterministic brain + tool call through the Studio engine.
 	ex := &liveStubExecutor{}
-	eng, err := agent.NewEngine(agent.Config{
+	shape, err := wireschema.OfV2(reflect.TypeOf(struct {
+		Q string `json:"q"`
+	}{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng, err := agent.NewEngineWithToolSchemas(agent.Config{
 		Model: agent.NewFakeModel(
 			agent.FakeStep{Calls: []agent.FakeCall{{ID: "c1", Name: "demo.lookup", Args: `{"q":"acme"}`}}},
 			agent.FakeStep{Text: "Acme Corporation: active account, tier two."},
@@ -258,15 +266,20 @@ func TestLiveVoiceAgentScenario(t *testing.T) {
 		Tools: ex,
 		Descriptors: map[string]connector.Descriptor{
 			"demo.lookup": {
-				ID: "demo.area.lookup", APIVersion: 1, Purpose: "scenario lookup",
+				ID: "demo.lookup", APIVersion: 1, Purpose: "scenario lookup",
 				Roles: []connector.CapRole{connector.CapRole2a}, Grants: "demo:read",
 				Effect: connector.EffectBoundedSync, Outcomes: "result or denial",
 				Policy: []string{"EX-13"}, Verification: "live voice scenario",
 				Owner: "agent-runtime",
 			},
 		},
-		Role: connector.CapRole2a, Tenant: "voice-ten", Principal: "voice-user",
-	})
+		Agent: sdk.AgentDefinition{
+			Name: "voice-agent", SystemPrompt: "Use only the declared lookup tool.",
+			Tools: []string{"demo.lookup"},
+		},
+		TurnPrefix: "voice-turn",
+		Role:       connector.CapRole2a, Tenant: "voice-ten", Principal: "voice-user",
+	}, map[string]wireschema.SchemaV2{"demo.lookup": shape})
 	if err != nil {
 		t.Fatal(err)
 	}

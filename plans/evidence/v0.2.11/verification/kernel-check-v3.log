@@ -1,0 +1,16 @@
+== v0.2.11 kernel-check verification (clean R e4b5971) ==
+date: 20261226T031242Z
+command: task kernel:check
+target_sha: e4b597196dc7ff450e24dba86b874dc951493ee3
+target_tree_state: clean
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
+task: [kernel:check] test -z "$(gofmt -l .)"
+task: [kernel:check] go vet ./...
+task: [kernel:check] test -z "$(go list -m all | grep miniapp-studio | grep -v '^github.com/PithomLabs/miniapp-studio/kernel$')" && echo MODULE-BOUNDARY-OK
+MODULE-BOUNDARY-OK
+
+exit=0
+RESULT: PASS

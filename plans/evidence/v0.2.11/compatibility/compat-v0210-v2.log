@@ -1,0 +1,570 @@
+== v0.2.11 additive compatibility proof vs published v0.2.10 ==
+date: 20261226T022342Z
+command: task release:compat:v0210
+target_sha: 0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3
+target_tree_state: dirty(worktree-or-untracked)
+baseline_source_ref: origin/main@0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+module: github.com/PithomLabs/miniapp-studio@v0.2.10
+goproxy: https://proxy.golang.org
+gosumdb: sum.golang.org
+evidence_log: /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.log
+
+ M Taskfile.release.yml
+ M Taskfile.runtime.yml
+ M Taskfile.sdk.yml
+ M runtime/agent/agent.go
+ M runtime/agent/agent_test.go
+ M runtime/agent/live_test.go
+ M runtime/agent/providers.go
+ M runtime/agent/tools.go
+ M runtime/execb/agent.go
+ M runtime/execb/agent_test.go
+ M runtime/execb/execb.go
+ M runtime/execb/taskverbs.go
+ M runtime/testdata/exports.txt
+ M runtime/voice/live_test.go
+ M sdk/agent.go
+ M sdk/agent_test.go
+ M sdk/template_test.go
+ M sdk/testdata/exports.txt
+ M wireschema/wireschema.go
+ M wireschema/wireschema_test.go
+?? plans/evidence/v0.2.11/
+?? scripts/release/compat-v0210.sh
+?? scripts/release/compat/
+
+== 1. published module provenance and checksum ==
++ go -C /tmp/v0210-compat.Tns8lS/old mod download -json github.com/PithomLabs/miniapp-studio@v0.2.10 > /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.module.json
+{
+	"Path": "github.com/PithomLabs/miniapp-studio",
+	"Version": "v0.2.10",
+	"Info": "/tmp/v0210-compat.Tns8lS/modcache/cache/download/github.com/!pithom!labs/miniapp-studio/@v/v0.2.10.info",
+	"GoMod": "/tmp/v0210-compat.Tns8lS/modcache/cache/download/github.com/!pithom!labs/miniapp-studio/@v/v0.2.10.mod",
+	"Zip": "/tmp/v0210-compat.Tns8lS/modcache/cache/download/github.com/!pithom!labs/miniapp-studio/@v/v0.2.10.zip",
+	"Dir": "/tmp/v0210-compat.Tns8lS/modcache/github.com/!pithom!labs/miniapp-studio@v0.2.10",
+	"Sum": "h1:w3p3zSXq3puYwfbBym4iu5BkA4WWKuQCTqmVPAtKfhU=",
+	"GoModSum": "h1:GuFbX3aTZcS6FP0mzRp1CAFcpWZzYe4m9RNWr3eHNVk=",
+	"Origin": {
+		"VCS": "git",
+		"URL": "https://github.com/PithomLabs/miniapp-studio",
+		"Hash": "bad74433b25cc4e6899310eaa04d5e46a1969428",
+		"Ref": "refs/tags/v0.2.10"
+	}
+}
+module_dir: /tmp/v0210-compat.Tns8lS/modcache/github.com/!pithom!labs/miniapp-studio@v0.2.10
+module_zip: /tmp/v0210-compat.Tns8lS/modcache/cache/download/github.com/!pithom!labs/miniapp-studio/@v/v0.2.10.zip
+module_go_mod: /tmp/v0210-compat.Tns8lS/modcache/cache/download/github.com/!pithom!labs/miniapp-studio/@v/v0.2.10.mod
+module_sum: h1:w3p3zSXq3puYwfbBym4iu5BkA4WWKuQCTqmVPAtKfhU=
+module_go_mod_sum: h1:GuFbX3aTZcS6FP0mzRp1CAFcpWZzYe4m9RNWr3eHNVk=
+published fingerprint: /tmp/v0210-compat.Tns8lS/modcache/github.com/!pithom!labs/miniapp-studio@v0.2.10/wireschema/wireschema.go
++ sha256sum /tmp/v0210-compat.Tns8lS/modcache/github.com/!pithom!labs/miniapp-studio@v0.2.10/wireschema/wireschema.go /tmp/v0210-compat.Tns8lS/modcache/github.com/!pithom!labs/miniapp-studio@v0.2.10/wireschema/wireschema_test.go /tmp/v0210-compat.Tns8lS/modcache/cache/download/github.com/!pithom!labs/miniapp-studio/@v/v0.2.10.zip /tmp/v0210-compat.Tns8lS/modcache/cache/download/github.com/!pithom!labs/miniapp-studio/@v/v0.2.10.mod
+025c2da3df00c787bcc45ed3578c3dded70e22d681f0ed1d9a2d97b2b324ec9e  /tmp/v0210-compat.Tns8lS/modcache/github.com/!pithom!labs/miniapp-studio@v0.2.10/wireschema/wireschema.go
+1096bfa20e947a0d132e15cf7292c4a5d83e86b1efa3e104f1998669e34e431c  /tmp/v0210-compat.Tns8lS/modcache/github.com/!pithom!labs/miniapp-studio@v0.2.10/wireschema/wireschema_test.go
+836a0c5b49b94e2a94df7191f97c9927ba72b0e8188a90f5064c46551af4dc54  /tmp/v0210-compat.Tns8lS/modcache/cache/download/github.com/!pithom!labs/miniapp-studio/@v/v0.2.10.zip
+e4b1d8a98ab1dd159a1dc5b5598ef895eaf986079f6f1389ffc86b28c5e98e04  /tmp/v0210-compat.Tns8lS/modcache/cache/download/github.com/!pithom!labs/miniapp-studio/@v/v0.2.10.mod
+cache_ziphash: h1:w3p3zSXq3puYwfbBym4iu5BkA4WWKuQCTqmVPAtKfhU=
+probe sdk binding: replace github.com/PithomLabs/miniapp-studio/sdk => /tmp/v0210-compat.Tns8lS/modcache/github.com/!pithom!labs/miniapp-studio@v0.2.10/sdk (unused by wireschema import graph)
++ go -C /tmp/v0210-compat.Tns8lS/old mod tidy
+
+== 2. unchanged consumer compiles against v0.2.10 and candidate ==
++ go -C /tmp/v0210-compat.Tns8lS/cand mod tidy
++ go -C /tmp/v0210-compat.Tns8lS/old build -o /tmp/v0210-compat.Tns8lS/oldprobe .
++ go -C /tmp/v0210-compat.Tns8lS/cand build -o /tmp/v0210-compat.Tns8lS/candprobe .
++ /tmp/v0210-compat.Tns8lS/oldprobe verify-api > /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.old-api.txt
+SerializationVersion="json/v1"
+Node fields=8
+Node.0 name=Kind type=string tag=json:"kind"
+Node.1 name=Nullable type=bool tag=json:"nullable,omitempty"
+Node.2 name=StringNums type=bool tag=json:"stringNums,omitempty"
+Node.3 name=Len type=int tag=json:"len,omitempty"
+Node.4 name=Fields type=[]wireschema.Node tag=json:"fields,omitempty"
+Node.5 name=Elem type=*wireschema.Node tag=json:"elem,omitempty"
+Node.6 name=Opaque type=string tag=json:"opaque,omitempty"
+Node.7 name=Name type=string tag=json:"name,omitempty"
+Schema fields=2
+Schema.0 name=Version type=string tag=json:"version"
+Schema.1 name=Root type=wireschema.Node tag=json:"root"
+verify-api OK
++ /tmp/v0210-compat.Tns8lS/candprobe verify-api > /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-api.txt
+SerializationVersion="json/v1"
+Node fields=8
+Node.0 name=Kind type=string tag=json:"kind"
+Node.1 name=Nullable type=bool tag=json:"nullable,omitempty"
+Node.2 name=StringNums type=bool tag=json:"stringNums,omitempty"
+Node.3 name=Len type=int tag=json:"len,omitempty"
+Node.4 name=Fields type=[]wireschema.Node tag=json:"fields,omitempty"
+Node.5 name=Elem type=*wireschema.Node tag=json:"elem,omitempty"
+Node.6 name=Opaque type=string tag=json:"opaque,omitempty"
+Node.7 name=Name type=string tag=json:"name,omitempty"
+Schema fields=2
+Schema.0 name=Version type=string tag=json:"version"
+Schema.1 name=Root type=wireschema.Node tag=json:"root"
+verify-api OK
++ cmp /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.old-api.txt /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-api.txt
+PASS unchanged consumer (unkeyed Node/Schema + v1 API) compiles and verifies on both
+
+== 3. real producer/reader bidirectional v1 proof ==
++ /tmp/v0210-compat.Tns8lS/oldprobe emit /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.v0210-old-v1.json
+emit version=json/v1 fingerprint=da9cb347ad8a39d24a0cfdaf1ef4613244e379249b6a85ab6e463a8dfd9990a7 schema_fields=2
++ sha256sum /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.v0210-old-v1.json
+da9cb347ad8a39d24a0cfdaf1ef4613244e379249b6a85ab6e463a8dfd9990a7  /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.v0210-old-v1.json
++ /tmp/v0210-compat.Tns8lS/candprobe emit /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-v1.json
+emit version=json/v1 fingerprint=da9cb347ad8a39d24a0cfdaf1ef4613244e379249b6a85ab6e463a8dfd9990a7 schema_fields=2
++ sha256sum /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-v1.json
+da9cb347ad8a39d24a0cfdaf1ef4613244e379249b6a85ab6e463a8dfd9990a7  /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-v1.json
++ cmp /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.v0210-old-v1.json /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-v1.json
+PASS candidate default output is byte-identical to v0.2.10 output
++ /tmp/v0210-compat.Tns8lS/candprobe read /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.v0210-old-v1.json
+read version=json/v1 fingerprint=da9cb347ad8a39d24a0cfdaf1ef4613244e379249b6a85ab6e463a8dfd9990a7 bytes=820
+PASS candidate reader accepts published v0.2.10 output
++ /tmp/v0210-compat.Tns8lS/oldprobe read /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-v1.json
+read version=json/v1 fingerprint=da9cb347ad8a39d24a0cfdaf1ef4613244e379249b6a85ab6e463a8dfd9990a7 bytes=820
+PASS real v0.2.10 reader accepts candidate default output
+
+== 4. explicit opt-in json/v2 cannot be misread by v0.2.10 ==
++ go -C /tmp/v0210-compat.Tns8lS/candv2 mod tidy
++ go -C /tmp/v0210-compat.Tns8lS/candv2 build -o /tmp/v0210-compat.Tns8lS/candv2probe .
++ /tmp/v0210-compat.Tns8lS/candv2probe emit-v2 /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-v2.json
+emit-v2 format=json/v2 fingerprint=df05b704d3d0c03e1495cecfe69d0accfc1991d0512eae03a0efcee7ffe2faf5 bytes=845
++ sha256sum /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-v2.json
+df05b704d3d0c03e1495cecfe69d0accfc1991d0512eae03a0efcee7ffe2faf5  /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-v2.json
++ /tmp/v0210-compat.Tns8lS/oldprobe check-v2-rejected /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-v2.json
+check-v2-rejected OK Parse error="wireschema: malformed schema"
+PASS real v0.2.10 reader rejects explicit json/v2 output
++ /tmp/v0210-compat.Tns8lS/candv2probe read-old-v1 /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.v0210-old-v1.json
+read-old-v1 version=json/v1 fingerprint=da9cb347ad8a39d24a0cfdaf1ef4613244e379249b6a85ab6e463a8dfd9990a7 bytes=820
+PASS candidate json/v2 parser is isolated and v1 parser reads v0.2.10 output
++ /tmp/v0210-compat.Tns8lS/candv2probe read-v2 /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-v2.json
+read-v2 format=json/v2 fingerprint=df05b704d3d0c03e1495cecfe69d0accfc1991d0512eae03a0efcee7ffe2faf5 bytes=845
++ /tmp/v0210-compat.Tns8lS/candv2probe compat
+compat OK
+
+== 5. affected exported APIs compared ==
+docs artifact: /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.v0210-wireschema.doc.txt lines=93 sha256=43bef5b82469be3e7d5743b87d95df7b685b105e1bf9f72cf073f71121aeafb8
+docs artifact: /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-wireschema.doc.txt lines=150 sha256=8cbd0a9aa38d0f6d76edbaeda4cff359b87b4be3594acc76c66042bfa99ffbdf
+diff artifact: /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.wireschema.doc.diff sha256=84999a4f58f5a053df5560abf6be7c715a39beffa4cb9e86be011a66742ae262
+--- /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.v0210-wireschema.doc.txt	2026-12-26 10:23:49.186951697 +0800
++++ /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-wireschema.doc.txt	2026-12-26 10:23:49.218953653 +0800
+@@ -7,13 +7,13 @@
+ incompatible); admission compares statically derived prints across deploys.
+ 
+ Derivation follows encoding/json field rules exactly (tags, omissions,
+-embedding/promotion, omittable empties ignored); custom marshalers and
+-unknowable shapes become OPAQUE nodes keyed by type identity (fail closed on
+-change, stable when identical). Comparison implements consumer compatibility for
+-old-bytes-into-new-type: removed fields allow (ignored), added POINTER fields
+-allow (nil is loud or handled, never silently wrong), added VALUE fields HOLD
+-(silent zero-value hazard), kind/type/attrition changes HOLD, identical opaques
+-allow.
++and embedding/promotion); agent-tool metadata uses a separate versioned
++representation. Custom marshalers and unknowable shapes become OPAQUE nodes
++keyed by type identity (fail closed on change, stable when identical).
++Comparison implements consumer compatibility for old-bytes-into-new-type:
++removed fields allow (ignored), added POINTER fields allow (nil is loud or
++handled, never silently wrong), added VALUE fields HOLD (silent zero-value
++hazard), kind/type/attrition changes HOLD, identical opaques allow.
+ 
+ CONSTANTS
+ 
+@@ -34,6 +34,12 @@
+     change fails every comparison loudly — never silently reinterprets across
+     schemes).
+ 
++const SerializationVersionV2 = "json/v2"
++    SerializationVersionV2 is the explicit format marker for the separate
++    json/v2 schema envelope. The envelope deliberately uses "format", not
++    "version": the published v0.2.10 reader accepts any non-empty version and
++    would otherwise decode json/v2 nodes while ignoring fixed-array metadata.
++
+ 
+ FUNCTIONS
+ 
+@@ -42,12 +48,21 @@
+     (consumer compatibility). ok=false names the first breaking delta (hold,
+     never silently reinterpret).
+ 
++func CompatibleV2(old, new SchemaV2) (ok bool, reason string)
++    CompatibleV2 reports json/v2 consumer compatibility. It accepts only valid
++    json/v2 inputs; callers must negotiate or explicitly convert schemas rather
++    than mixing v1 and v2 records.
++
+ func HasOpenNode(s Schema) bool
+     HasOpenNode reports whether the schema contains a node that can carry
+     undeclared data past a typed projection: `any`, an open map, or an opaque
+     custom marshaler. A closed projection (object/array/scalar of closed nodes)
+     returns false.
+ 
++func ValidateV2(s SchemaV2) error
++    ValidateV2 checks a json/v2 schema for malformed or impossible node
++    metadata. Callers must not persist an invalid schema.
++
+ 
+ TYPES
+ 
+@@ -63,6 +78,21 @@
+ }
+     Node is one canonical schema node.
+ 
++type NodeV2 struct {
++	Kind       string   `json:"kind"`
++	Nullable   bool     `json:"nullable,omitempty"`
++	Omittable  bool     `json:"-"` // runtime metadata for strict tool schemas; not part of wire identity
++	StringNums bool     `json:"stringNums,omitempty"`
++	Len        int      `json:"len,omitempty"`
++	Fixed      bool     `json:"fixed,omitempty"`
++	Fields     []NodeV2 `json:"fields,omitempty"`
++	Elem       *NodeV2  `json:"elem,omitempty"`
++	Opaque     string   `json:"opaque,omitempty"`
++	Name       string   `json:"name,omitempty"`
++}
++    NodeV2 is the json/v2 node representation. Fixed distinguishes [0]T from
++    []T, a distinction the stable json/v1 Node cannot encode.
++
+ type Schema struct {
+ 	Version string `json:"version"`
+ 	Root    Node   `json:"root"`
+@@ -81,7 +111,11 @@
+     OfValue derives from a value (nil ⟹ error).
+ 
+ func Parse(raw string) (Schema, error)
+-    Parse decodes a persisted schema (fail-closed on garbage).
++    Parse decodes a persisted json/v1 schema (fail-closed on garbage). It
++    retains v0.2.10's reader semantics: any non-empty version and root kind are
++    accepted. The opt-in json/v2 envelope deliberately has no "version" field,
++    so this reader rejects it as malformed instead of ignoring its fixed-array
++    metadata.
+ 
+ func (s Schema) Fingerprint() string
+     Fingerprint is the canonical-content digest (compare across deploys;
+@@ -91,3 +125,26 @@
+     Marshal renders the canonical JSON (persisted in intake / marker / evidence
+     records — the recorded side of worker comparisons).
+ 
++type SchemaV2 struct {
++	Format string `json:"format"`
++	Root   NodeV2 `json:"root"`
++}
++    SchemaV2 explicitly opts into fixed-array identity in persisted wire
++    schemas. It is a separate public type and uses a distinct "format" envelope
++    so v0.2.10 readers reject it at their missing-version check instead of
++    silently dropping v2-only metadata.
++
++func OfV2(t reflect.Type) (SchemaV2, error)
++    OfV2 derives an explicitly opted-in json/v2 schema. Consumers that persist
++    this result must negotiate json/v2 support; v0.2.10 readers reject the
++    separate format envelope instead of misreading [0]T as []T.
++
++func ParseV2(raw string) (SchemaV2, error)
++    ParseV2 decodes only an explicitly versioned json/v2 schema.
++
++func (s SchemaV2) Fingerprint() string
++    Fingerprint returns the canonical-content digest for a json/v2 schema.
++
++func (s SchemaV2) Marshal() string
++    Marshal renders an explicitly versioned json/v2 schema.
++
+PASS all published v0.2.10 wireschema exported signature lines retained
+docs artifact: /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.base-sdk.doc.txt lines=1232 sha256=2cc48dcc563ce3e877db55bcdfbebbb94b9f3759019d64321b4ff193e0e726dc
+docs artifact: /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-sdk.doc.txt lines=1267 sha256=f1d86eb686caa1c4d84b700cfd775715797ab9c4344100c7af7f89003c9b8d70
+diff artifact: /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.sdk.doc.diff sha256=be0928cd66a5194fb660e5d892d341cb39a78f995bfce6472ec1c7c4c8c7b095
+--- /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.base-sdk.doc.txt	2026-12-26 10:23:49.504971137 +0800
++++ /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-sdk.doc.txt	2026-12-26 10:23:49.570975172 +0800
+@@ -36,6 +36,21 @@
+     Agent roles for conversation messages.
+ 
+ const (
++	MaxAgentTurns            = 100
++	MaxAgentToolCalls        = 100
++	MaxAgentTimeout          = 10 * time.Minute
++	MaxAgentOutputTokens     = 8192
++	DefaultAgentOutputTokens = 2048
++	MaxAgentMessages         = 128
++	MaxAgentMessageBytes     = 64 << 10
++	MaxAgentToolArgsBytes    = 64 << 10
++	MaxAgentPromptBytes      = 256 << 10
++)
++    Agent execution ceilings apply even when an agent definition or request
++    asks for a larger value. Prompt limits are checked before contacting a model
++    provider.
++
++const (
+ 	AgentChunkText = "text"
+ 	AgentChunkTool = "tool"
+ 	AgentChunkDone = "done"
+@@ -221,6 +236,9 @@
+ func Unkeyed() any
+     Unkeyed marks a read-only Query with no identity needs.
+ 
++func ValidateAgentDefinition(def AgentDefinition) error
++    ValidateAgentDefinition checks static Miniapp-owned agent policy.
++
+ func ValidateCapabilityDeclaration(d CapabilityDeclaration) error
+     ValidateCapabilityDeclaration enforces the v3 §11.1–11.3 declaration rules:
+     kind required, limits coherent, idempotency/retention matched to the kind,
+@@ -264,6 +282,22 @@
+ }
+     AgentChunk is one streamed unit of a turn.
+ 
++type AgentDefinition struct {
++	Name            string        `json:"name"`
++	SystemPrompt    string        `json:"system_prompt"`
++	Model           string        `json:"model,omitempty"`
++	Tools           []string      `json:"tools"`
++	MaxTurns        int           `json:"max_turns,omitempty"`
++	MaxToolCalls    int           `json:"max_tool_calls,omitempty"`
++	Timeout         time.Duration `json:"timeout,omitempty"`
++	MaxOutputTokens int           `json:"max_output_tokens,omitempty"`
++}
++    AgentDefinition is the Miniapp-owned policy for one runtime agent.
++    The runtime resolves AgentRequest.Agent only against definitions bound by
++    the Host. Model is an optional model name within the host-selected provider;
++    it never selects a provider or credential. Tools is the maximum capability
++    set for the agent. Per-request Tools may narrow this set, never widen it.
++
+ type AgentMessage struct {
+ 	Role    string `json:"role"`
+ 	Content string `json:"content"`
+@@ -282,14 +316,15 @@
+ 	Input string `json:"input,omitempty"`
+ 	// Messages carries prior conversation context (oldest first).
+ 	Messages []AgentMessage `json:"messages,omitempty"`
+-	// Tools names the Layer 2 capabilities the agent may call. Unknown
+-	// names fail closed at dispatch.
++	// Tools may narrow the bound agent's capability set. They cannot add
++	// tools that the Miniapp did not declare for this agent.
+ 	Tools []string `json:"tools,omitempty"`
+-	// MaxTurns bounds model generations (<=0 selects the engine default).
++	// MaxTurns may lower the bound agent's generation limit.
+ 	MaxTurns int `json:"max_turns,omitempty"`
+-	// MaxToolCalls bounds tool executions (<=0 selects the default).
++	// MaxToolCalls may lower the bound agent's attempt limit. Denied and
++	// malformed attempts count because the model already spent tokens.
+ 	MaxToolCalls int `json:"max_tool_calls,omitempty"`
+-	// Timeout bounds the turn wall-clock (<=0 selects the default).
++	// Timeout may lower the bound agent's wall-clock limit.
+ 	Timeout time.Duration `json:"timeout,omitempty"`
+ }
+     AgentRequest is one bounded agent turn.
+go: downloading github.com/cloudwego/eino v0.9.24
+go: downloading github.com/cloudwego/eino-ext/components/model/gemini v0.1.37
+go: downloading github.com/cloudwego/eino-ext/components/model/openai v0.1.13
+go: downloading github.com/cloudwego/eino-ext/components/model/claude v0.1.26
+go: downloading google.golang.org/genai v1.70.0
+go: downloading github.com/meguminnnnnnnnn/go-openai v0.1.2
+go: downloading github.com/cloudwego/eino-ext/libs/acl/openai v0.1.17
+go: downloading github.com/bytedance/sonic v1.15.0
+go: downloading github.com/eino-contrib/jsonschema v1.0.3
+go: downloading github.com/anthropics/anthropic-sdk-go v1.56.0
+go: downloading github.com/aws/aws-sdk-go-v2/config v1.29.1
+go: downloading github.com/aws/aws-sdk-go-v2/credentials v1.17.54
+go: downloading github.com/aws/aws-sdk-go-v2 v1.33.0
+go: downloading golang.org/x/oauth2 v0.36.0
+go: downloading cloud.google.com/go/auth v0.20.0
+go: downloading cloud.google.com/go v0.123.0
+go: downloading github.com/google/go-cmp v0.7.0
+go: downloading github.com/gorilla/websocket v1.5.3
+go: downloading github.com/google/uuid v1.6.0
+go: downloading github.com/wk8/go-ordered-map/v2 v2.1.8
+go: downloading github.com/tidwall/sjson v1.2.5
+go: downloading github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.6.3
+go: downloading github.com/aws/smithy-go v1.22.1
+go: downloading github.com/tidwall/gjson v1.20.0
+go: downloading github.com/invopop/jsonschema v0.14.0
+go: downloading github.com/pb33f/ordered-map/v2 v2.3.1
+go: downloading github.com/standard-webhooks/standard-webhooks/libraries v0.0.1
+go: downloading golang.org/x/sync v0.25.0
+go: downloading google.golang.org/api v0.287.0
+go: downloading github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.16.24
+go: downloading github.com/aws/aws-sdk-go-v2/service/sso v1.24.11
+go: downloading github.com/aws/aws-sdk-go-v2/service/ssooidc v1.28.10
+go: downloading github.com/aws/aws-sdk-go-v2/service/sts v1.33.9
+go: downloading github.com/aws/aws-sdk-go-v2/internal/ini v1.8.1
+go: downloading github.com/evanphx/json-patch v0.5.2
+go: downloading cloud.google.com/go/compute/metadata v0.9.0
+go: downloading github.com/googleapis/gax-go/v2 v2.22.0
+go: downloading go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.69.0
+go: downloading go.opentelemetry.io/otel v1.48.0
+go: downloading go.opentelemetry.io/otel/trace v1.48.0
+go: downloading golang.org/x/net v0.61.0
+go: downloading github.com/bahlo/generic-list-go v0.2.0
+go: downloading github.com/buger/jsonparser v1.1.2
+go: downloading github.com/mailru/easyjson v0.7.7
+go: downloading gopkg.in/yaml.v3 v3.0.1
+go: downloading github.com/nikolalohinski/gonja v1.5.3
+go: downloading github.com/slongfield/pyfmt v0.0.0-20220222012616-ea85ff4c361f
+go: downloading github.com/tidwall/match v1.2.0
+go: downloading github.com/tidwall/pretty v1.2.1
+go: downloading github.com/bytedance/gopkg v0.1.3
+go: downloading github.com/googleapis/enterprise-certificate-proxy v0.3.17
+go: downloading github.com/google/s2a-go v0.1.9
+go: downloading google.golang.org/grpc v1.82.0
+go: downloading go.yaml.in/yaml/v4 v4.0.0-rc.2
+go: downloading github.com/aws/aws-sdk-go-v2/internal/configsources v1.3.28
+go: downloading go.opentelemetry.io/otel/metric v1.48.0
+go: downloading google.golang.org/protobuf v1.36.11
+go: downloading github.com/pkg/errors v0.9.1
+go: downloading github.com/felixge/httpsnoop v1.1.0
+go: downloading github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.12.1
+go: downloading github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.12.9
+go: downloading github.com/goph/emperror v0.17.2
+go: downloading github.com/sirupsen/logrus v1.9.3
+go: downloading github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.6.28
+go: downloading google.golang.org/genproto/googleapis/rpc v0.0.0-20260630182238-925bb5da69e7
+go: downloading github.com/go-logr/logr v1.4.4
+go: downloading go.opentelemetry.io/otel/log v1.48.0
+go: downloading golang.org/x/text v0.44.0
+go: downloading github.com/dustin/go-humanize v1.0.1
+go: downloading github.com/json-iterator/go v1.1.12
+go: downloading github.com/pelletier/go-toml/v2 v2.0.9
+go: downloading github.com/yargevad/filepathx v1.0.0
+go: downloading golang.org/x/exp v0.0.0-20230713183714-613f0c0eb8a1
+go: downloading golang.org/x/sys v0.50.0
+go: downloading github.com/cespare/xxhash/v2 v2.3.0
+go: downloading github.com/go-logr/stdr v1.2.2
+go: downloading go.opentelemetry.io/auto/sdk v1.2.2
+go: downloading golang.org/x/crypto v0.58.0
+go: downloading github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd
+go: downloading github.com/modern-go/reflect2 v1.0.2
+go: downloading go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.69.0
+go: downloading cloud.google.com/go/auth/oauth2adapt v0.2.8
+go: downloading golang.org/x/time v0.15.0
+go: downloading github.com/jackc/pgx/v5 v5.13.0
+go: downloading github.com/riverqueue/river v0.51.2
+go: downloading github.com/riverqueue/river/rivertype v0.51.2
+go: downloading github.com/golang-migrate/migrate/v4 v4.20.1
+go: downloading github.com/deepgram/deepgram-go-sdk v1.9.0
+go: downloading github.com/elevenlabs/elevenlabs-go v1.6.0
+go: downloading github.com/riverqueue/river/riverdriver/riverpgxv5 v0.51.2
+go: downloading github.com/riverqueue/river/riverdriver v0.51.2
+go: downloading github.com/riverqueue/river/rivershared v0.51.2
+go: downloading go.opentelemetry.io/otel/exporters/stdout/stdoutlog v1.48.0
+go: downloading go.opentelemetry.io/otel/exporters/stdout/stdouttrace v1.48.0
+go: downloading go.opentelemetry.io/otel/exporters/stdout/stdoutmetric v1.48.0
+go: downloading go.opentelemetry.io/otel/log/global v1.48.0
+go: downloading go.opentelemetry.io/otel/sdk/log v1.48.0
+go: downloading go.opentelemetry.io/otel/sdk/metric v1.48.0
+go: downloading go.opentelemetry.io/otel/sdk v1.48.0
+go: downloading github.com/jackc/pgpassfile v1.0.0
+go: downloading github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761
+go: downloading github.com/jackc/puddle/v2 v2.2.4
+go: downloading github.com/PithomLabs/miniapp v0.0.0-20261123181255-73351a801fc5
+go: downloading github.com/coder/websocket v1.8.13
+go: downloading k8s.io/klog/v2 v2.110.1
+go: downloading github.com/gorilla/schema v1.3.0
+go: downloading github.com/dvonthenen/websocket v1.5.1-dyv.2
+go: downloading github.com/hokaccha/go-prettyjson v0.0.0-20211117102719-0474bc63780f
+go: downloading github.com/fatih/color v1.15.0
+go: downloading github.com/mattn/go-isatty v0.0.17
+go: downloading github.com/mattn/go-colorable v0.1.13
+docs artifact: /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.base-runtime.doc.txt lines=953 sha256=6980d50aa1cb540ef52a28618552eee58598b58d20fa59bb4740811f35d6b7d4
+docs artifact: /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-runtime.doc.txt lines=973 sha256=23906bfe243a5c517a9cbdeef13077958141957c8f86900ebcc4a5fa3f321f0e
+diff artifact: /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.runtime.doc.diff sha256=1d2d4ff5369e4dfea999dbee6de47931cfda51eaed8d7dd7602325566d7f9f74
+--- /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.base-runtime.doc.txt	2026-12-26 10:24:29.122370862 +0800
++++ /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-runtime.doc.txt	2026-12-26 10:24:29.366385511 +0800
+@@ -14,7 +14,8 @@
+ 	DefaultMaxToolCalls = 20
+ 	DefaultTimeout      = 120 * time.Second
+ )
+-    Engine defaults (overridable per request when > 0).
++    Engine defaults. Definitions and requests may lower these values; the SDK
++    ceilings are enforced at construction and turn admission.
+ 
+ const (
+ 	EnvModelAPIKey  = "MODEL_API_KEY"
+@@ -61,18 +62,18 @@
+ 	{
+ 		Name: "anthropic", BaseURLDefault: "", ModelDefault: "claude-3-5-haiku-20241022",
+ 		build: func(ctx context.Context, key, model, baseURL string, timeout time.Duration) (Model, error) {
+-			cfg := &einoclaude.Config{APIKey: key, Model: model}
++			cfg := &einoclaude.Config{APIKey: key, Model: model, RequestTimeout: timeout}
+ 			if baseURL != "" {
+ 				cfg.BaseURL = &baseURL
+ 			}
+-			_ = timeout
+ 			return einoclaude.NewChatModel(ctx, cfg)
+ 		},
+ 	},
+ 	{
+ 		Name: "google", BaseURLDefault: "", ModelDefault: "gemini-2.0-flash",
+-		build: func(ctx context.Context, key, model, _ string, _ time.Duration) (Model, error) {
+-			client, err := genai.NewClient(ctx, &genai.ClientConfig{APIKey: key})
++		build: func(ctx context.Context, key, model, baseURL string, timeout time.Duration) (Model, error) {
++			cfg := googleClientConfig(key, baseURL, timeout)
++			client, err := genai.NewClient(ctx, cfg)
+ 			if err != nil {
+ 				return nil, err
+ 			}
+@@ -110,6 +111,9 @@
+ 	Model       Model
+ 	Tools       ToolExecutor
+ 	Descriptors map[string]connector.Descriptor
++	Agent       sdk.AgentDefinition
++	Schemas     map[string]wireschema.Schema
++	TurnPrefix  string
+ 	Role        connector.CapRole
+ 	Tenant      string
+ 	Principal   string
+@@ -134,6 +138,11 @@
+     connector validation: an unverifiable catalog fails the engine, not the
+     turn.
+ 
++func NewEngineWithToolSchemas(cfg Config, schemas map[string]wireschema.SchemaV2) (*Engine, error)
++    NewEngineWithToolSchemas constructs an engine using the separate, versioned
++    tool-shape representation. The existing Config and Node APIs remain
++    unchanged for source and persisted-wire compatibility.
++
+ func (e *Engine) Turn(ctx context.Context, site string, req sdk.AgentRequest) (sdk.AgentResult, error)
+     Turn runs one bounded turn to completion.
+ 
+@@ -142,9 +151,12 @@
+     emits the terminal done chunk after a nil return.
+ 
+ type ExecContext struct {
+-	Tenant    string
+-	Principal string
+-	Site      string
++	Tenant     string
++	Principal  string
++	Site       string
++	Agent      string
++	CallID     string
++	CallPrefix string
+ }
+     ExecContext carries the trusted invocation identity for one tool call.
+ 
+@@ -193,6 +205,10 @@
+     MODEL_BASE_URL override the provider defaults; MODEL_TIMEOUT (Go duration)
+     bounds OpenAI-compatible API calls.
+ 
++func ChatModelFromEnvModel(ctx context.Context, modelOverride string) (Model, error)
++    ChatModelFromEnvModel builds the host-selected provider with an optional
++    Miniapp-declared model name. Provider and credentials remain operator-owned.
++
+ func OpenAIChatModel(ctx context.Context) (Model, error)
+     OpenAIChatModel builds the default live model from a memory-only env secret.
+     MODEL_API_KEY is required (supplied by the owner's env or the live task's
+@@ -297,11 +313,15 @@
+ 
+ FUNCTIONS
+ 
++func BindAgentDefinitions(h *Host, defs []sdk.AgentDefinition) error
++    BindAgentDefinitions binds the Miniapp-owned agent identity and policy.
++    Each listed tool must already have a valid descriptor and typed binding.
++
+ func BindAgentToolDescriptors(h *Host, descs map[string]connector.Descriptor) error
+     BindAgentToolDescriptors registers the agent-callable tool catalog:
+-    one validated descriptor per tool name. This catalog is separate from the
+-    fx credentialed-send descriptors (G2-03): agent tools gate Role 2a callers,
+-    credentialed sends gate Role 2b dispatch.
++    one validated descriptor per tool name. This catalog is separate from the fx
++    credentialed-send descriptors (G2-03). Agent tools are invoked within this
++    Role 2b executor and must explicitly permit that role.
+ 
+ func BindApproval[I, D, V any](h *Host, op string, b ApprovalBinding[I, D, V]) error
+     BindApproval registers an approval signal (same mirror discipline + binder
+PASS all baseline sdk/runtime exported signature lines retained (additive-only; see diffs)
+
+== RESULT: PASS (published root v0.2.10 wire baseline; nested v0.2.10 tags absent, sdk/runtime baseline = tree-identical authoritative main) ==
+evidence: /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.log

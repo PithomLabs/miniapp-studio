@@ -1,0 +1,18 @@
+== v0.2.11 sdk-test verification (dirty pre-R) ==
+date: 20261226T023911Z
+command: task sdk:test
+target_sha: 0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3
+target_tree_state: dirty(worktree-or-untracked)
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
++ task sdk:test
+task: [sdk:test] test -z "$(gofmt -l .)"
+task: [sdk:test] go vet ./...
+task: [sdk:test] go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label sdk --expect-pass 43 --expect-skip 0 --expect-pkskip 0
+countcheck[sdk]: pass=43 skip=0 pkskip=0 (expected pass=43 skip=0 pkskip=0)
+countcheck[sdk]: clean
+
+exit=0
+RESULT: PASS

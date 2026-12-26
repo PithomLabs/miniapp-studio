@@ -1,0 +1,120 @@
+--- /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.v0210-wireschema.doc.txt	2026-12-26 10:23:49.186951697 +0800
++++ /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-wireschema.doc.txt	2026-12-26 10:23:49.218953653 +0800
+@@ -7,13 +7,13 @@
+ incompatible); admission compares statically derived prints across deploys.
+ 
+ Derivation follows encoding/json field rules exactly (tags, omissions,
+-embedding/promotion, omittable empties ignored); custom marshalers and
+-unknowable shapes become OPAQUE nodes keyed by type identity (fail closed on
+-change, stable when identical). Comparison implements consumer compatibility for
+-old-bytes-into-new-type: removed fields allow (ignored), added POINTER fields
+-allow (nil is loud or handled, never silently wrong), added VALUE fields HOLD
+-(silent zero-value hazard), kind/type/attrition changes HOLD, identical opaques
+-allow.
++and embedding/promotion); agent-tool metadata uses a separate versioned
++representation. Custom marshalers and unknowable shapes become OPAQUE nodes
++keyed by type identity (fail closed on change, stable when identical).
++Comparison implements consumer compatibility for old-bytes-into-new-type:
++removed fields allow (ignored), added POINTER fields allow (nil is loud or
++handled, never silently wrong), added VALUE fields HOLD (silent zero-value
++hazard), kind/type/attrition changes HOLD, identical opaques allow.
+ 
+ CONSTANTS
+ 
+@@ -34,6 +34,12 @@
+     change fails every comparison loudly — never silently reinterprets across
+     schemes).
+ 
++const SerializationVersionV2 = "json/v2"
++    SerializationVersionV2 is the explicit format marker for the separate
++    json/v2 schema envelope. The envelope deliberately uses "format", not
++    "version": the published v0.2.10 reader accepts any non-empty version and
++    would otherwise decode json/v2 nodes while ignoring fixed-array metadata.
++
+ 
+ FUNCTIONS
+ 
+@@ -42,12 +48,21 @@
+     (consumer compatibility). ok=false names the first breaking delta (hold,
+     never silently reinterpret).
+ 
++func CompatibleV2(old, new SchemaV2) (ok bool, reason string)
++    CompatibleV2 reports json/v2 consumer compatibility. It accepts only valid
++    json/v2 inputs; callers must negotiate or explicitly convert schemas rather
++    than mixing v1 and v2 records.
++
+ func HasOpenNode(s Schema) bool
+     HasOpenNode reports whether the schema contains a node that can carry
+     undeclared data past a typed projection: `any`, an open map, or an opaque
+     custom marshaler. A closed projection (object/array/scalar of closed nodes)
+     returns false.
+ 
++func ValidateV2(s SchemaV2) error
++    ValidateV2 checks a json/v2 schema for malformed or impossible node
++    metadata. Callers must not persist an invalid schema.
++
+ 
+ TYPES
+ 
+@@ -63,6 +78,21 @@
+ }
+     Node is one canonical schema node.
+ 
++type NodeV2 struct {
++	Kind       string   `json:"kind"`
++	Nullable   bool     `json:"nullable,omitempty"`
++	Omittable  bool     `json:"-"` // runtime metadata for strict tool schemas; not part of wire identity
++	StringNums bool     `json:"stringNums,omitempty"`
++	Len        int      `json:"len,omitempty"`
++	Fixed      bool     `json:"fixed,omitempty"`
++	Fields     []NodeV2 `json:"fields,omitempty"`
++	Elem       *NodeV2  `json:"elem,omitempty"`
++	Opaque     string   `json:"opaque,omitempty"`
++	Name       string   `json:"name,omitempty"`
++}
++    NodeV2 is the json/v2 node representation. Fixed distinguishes [0]T from
++    []T, a distinction the stable json/v1 Node cannot encode.
++
+ type Schema struct {
+ 	Version string `json:"version"`
+ 	Root    Node   `json:"root"`
+@@ -81,7 +111,11 @@
+     OfValue derives from a value (nil ⟹ error).
+ 
+ func Parse(raw string) (Schema, error)
+-    Parse decodes a persisted schema (fail-closed on garbage).
++    Parse decodes a persisted json/v1 schema (fail-closed on garbage). It
++    retains v0.2.10's reader semantics: any non-empty version and root kind are
++    accepted. The opt-in json/v2 envelope deliberately has no "version" field,
++    so this reader rejects it as malformed instead of ignoring its fixed-array
++    metadata.
+ 
+ func (s Schema) Fingerprint() string
+     Fingerprint is the canonical-content digest (compare across deploys;
+@@ -91,3 +125,26 @@
+     Marshal renders the canonical JSON (persisted in intake / marker / evidence
+     records — the recorded side of worker comparisons).
+ 
++type SchemaV2 struct {
++	Format string `json:"format"`
++	Root   NodeV2 `json:"root"`
++}
++    SchemaV2 explicitly opts into fixed-array identity in persisted wire
++    schemas. It is a separate public type and uses a distinct "format" envelope
++    so v0.2.10 readers reject it at their missing-version check instead of
++    silently dropping v2-only metadata.
++
++func OfV2(t reflect.Type) (SchemaV2, error)
++    OfV2 derives an explicitly opted-in json/v2 schema. Consumers that persist
++    this result must negotiate json/v2 support; v0.2.10 readers reject the
++    separate format envelope instead of misreading [0]T as []T.
++
++func ParseV2(raw string) (SchemaV2, error)
++    ParseV2 decodes only an explicitly versioned json/v2 schema.
++
++func (s SchemaV2) Fingerprint() string
++    Fingerprint returns the canonical-content digest for a json/v2 schema.
++
++func (s SchemaV2) Marshal() string
++    Marshal renders an explicitly versioned json/v2 schema.
++

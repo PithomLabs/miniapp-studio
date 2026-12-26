@@ -13,12 +13,14 @@ The intended value is verifiable applications: every Miniapp is
 admitted against canonical policy, executes through the durable
 runtime with reconciled outcomes, and produces evidence its owner
 can inspect — without surrendering control to an opaque agent or
-hosted product. v0.2.10 status: the agent-ready line is integrated and
-the framework contract is frozen at v0.2.10. v0.2.10 ships the Go-native
-Agent Runtime: an Eino-backed bounded agent engine with a six-provider model
-catalog, a provider-agnostic voice layer (Deepgram live-proven 5/5,
-ElevenLabs REST accepted, streaming deferred), and owner-terminal live gates
-with leak-checked evidence. v0.2.9 closed the R25 production
+hosted product. v0.2.11 status: the framework-freeze release candidate is
+prepared on a topic branch; the framework contract is frozen at v0.2.11 and
+external providers are delivered through library extensions rather than new
+core integrations. v0.2.11 keeps the v0.2.10 Go-native Agent Runtime: an
+Eino-backed bounded agent engine with a six-provider model catalog, a
+provider-agnostic voice layer (Deepgram live-proven 5/5, ElevenLabs REST
+accepted, streaming deferred), and owner-terminal live gates with leak-checked
+evidence. v0.2.9 closed the R25 production
 safeguards: per-effect reservation settlement identity (database-enforced) with
 a duplicate-hold recovery verb, and the credential-minter clearing invariant.
 v0.2.8 added a domain-authorization seam to the Class A executor,
@@ -214,7 +216,10 @@ were retired in v0.2.0 G0.
 - [docs/architecture/api-v3-authoring.md](docs/architecture/api-v3-authoring.md) — API v3 authoring/admission contract + responsibility table
 - [docs/architecture/ex-traceability.md](docs/architecture/ex-traceability.md) — generated LC×EX and Twelve-Factor×EX matrices
 - [docs/architecture/growth-gate-template.md](docs/architecture/growth-gate-template.md) — Framework Growth Gate proposal template
-- [framework-contract/v0.2.9.json](framework-contract/v0.2.9.json) — frozen release-contract manifest (v0.2.9); [v0.2.8.json](framework-contract/v0.2.8.json), [v0.2.7.json](framework-contract/v0.2.7.json), [v0.2.6.json](framework-contract/v0.2.6.json), [v0.2.5.json](framework-contract/v0.2.5.json), [v0.2.4.json](framework-contract/v0.2.4.json), [v0.2.3.json](framework-contract/v0.2.3.json) and [v0.2.0.json](framework-contract/v0.2.0.json) are preserved history
+- [docs/architecture/library-extensions.md](docs/architecture/library-extensions.md) — extension-only provider architecture
+- [docs/architecture/provider-integrations.md](docs/architecture/provider-integrations.md) — provider inventory and migration plan
+- [framework-contract/v0.2.11.json](framework-contract/v0.2.11.json) — frozen release-contract manifest (v0.2.11); [v0.2.10.json](framework-contract/v0.2.10.json), [v0.2.9.json](framework-contract/v0.2.9.json), [v0.2.8.json](framework-contract/v0.2.8.json), [v0.2.7.json](framework-contract/v0.2.7.json), [v0.2.6.json](framework-contract/v0.2.6.json), [v0.2.5.json](framework-contract/v0.2.5.json), [v0.2.4.json](framework-contract/v0.2.4.json), [v0.2.3.json](framework-contract/v0.2.3.json) and [v0.2.0.json](framework-contract/v0.2.0.json) are preserved history
+- [docs/release-v0.2.11.md](docs/release-v0.2.11.md) — v0.2.11 release notes, migration guide, freeze status and limitations
 - [docs/release-v0.2.9.md](docs/release-v0.2.9.md) — v0.2.9 release notes, ops pointers, migration guide and limitation disclosure
 - [docs/release-v0.2.8.md](docs/release-v0.2.8.md) — v0.2.8 release notes (historical)
 - [docs/release-v0.2.7.md](docs/release-v0.2.7.md) — v0.2.7 release notes (historical)

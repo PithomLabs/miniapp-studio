@@ -7,7 +7,7 @@ tasks:
     cmds:
       - test -z "$(gofmt -l .)"
       - go vet ./...
-      - go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label sdk --expect-pass 42 --expect-skip 0 --expect-pkskip 0 # +6 agent verbs +3 voice verbs (ADR-0024)
+      - go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label sdk --expect-pass 43 --expect-skip 0 --expect-pkskip 0 # +6 agent verbs +3 voice verbs +1 agent definition policy (ADR-0024 remediation)
   offline:
     desc: SDK offline proof (empty module cache + GOPROXY=off — stdlib-only enforced)
     dir: sdk

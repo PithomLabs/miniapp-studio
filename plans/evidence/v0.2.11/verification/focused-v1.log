@@ -1,0 +1,39 @@
+== v0.2.11 focused verification after dead-field cleanup ==
+date: 20261226T023143Z
+command: focused package tests + live-tag compile + gofmt
+target_sha: 0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3
+target_tree_state: dirty(worktree-or-untracked)
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
++ test -z 
+exit=0
+
++ go test ./wireschema/ -count=1
+ok  	github.com/PithomLabs/miniapp-studio/wireschema	0.003s
+exit=0
+
++ go -C runtime test ./agent -count=1
+ok  	github.com/PithomLabs/miniapp-studio/runtime/agent	0.393s
+exit=0
+
++ go -C runtime test ./execb -count=1
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execb	0.141s
+exit=0
+
++ go -C runtime test ./voice -count=1
+ok  	github.com/PithomLabs/miniapp-studio/runtime/voice	0.985s
+exit=0
+
++ go -C runtime test -tags live -run ^$ ./agent ./voice
+ok  	github.com/PithomLabs/miniapp-studio/runtime/agent	(cached) [no tests to run]
+ok  	github.com/PithomLabs/miniapp-studio/runtime/voice	(cached) [no tests to run]
+exit=0
+
++ go -C sdk test ./... -count=1
+ok  	github.com/PithomLabs/miniapp-studio/sdk	0.351s
+ok  	github.com/PithomLabs/miniapp-studio/sdk/policy	0.003s
+exit=0
+
+RESULT: PASS

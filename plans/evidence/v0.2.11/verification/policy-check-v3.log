@@ -1,0 +1,19 @@
+== v0.2.11 policy-check verification (clean R e4b5971) ==
+date: 20261226T031242Z
+command: task policy:check
+target_sha: e4b597196dc7ff450e24dba86b874dc951493ee3
+target_tree_state: clean
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
+task: [policy:check] go test ./policy/... -count=1
+ok  	github.com/PithomLabs/miniapp-studio/policy	3.650s
+ok  	github.com/PithomLabs/miniapp-studio/policy/cmd/check	0.261s
+?   	github.com/PithomLabs/miniapp-studio/policy/cmd/exregistry	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/policy/cmd/skillsgen	[no test files]
+task: [policy:check] go run ./policy/cmd/check --root .
+policy: deps+boundary+endpoint gates passed
+
+exit=0
+RESULT: PASS

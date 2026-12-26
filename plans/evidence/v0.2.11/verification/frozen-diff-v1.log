@@ -1,0 +1,17 @@
+== v0.2.11 frozen-diff verification (dirty pre-R) ==
+date: 20261226T023501Z
+command: task release:frozen-diff
+target_sha: 0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3
+target_tree_state: dirty(worktree-or-untracked)
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
++ task release:frozen-diff
+task: [release:frozen-diff] ./scripts/release/frozen-diff.sh
+frozen-diff: base=0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3 head=0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3
+frozen-diff: paths=kernel t1 plans/api/interface_consolidated_v3.md
+PASS frozen-diff: kernel/t1/v3 contract untouched
+
+exit=0
+RESULT: PASS

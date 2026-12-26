@@ -27,6 +27,16 @@ tasks:
     cmds:
       - ./scripts/release/catalogue-lock.sh
 
+  compat:v0210:
+    desc: Prove additive wireschema compatibility against published v0.2.10 (official proxy/sumdb; pre-publication; NOT for CI)
+    cmds:
+      - ./scripts/release/compat-v0210.sh
+
+  staged-consumer:
+    desc: Prove clean staged file-proxy consumer install from T (pre-publication; NOT official proxy/sumdb; NOT for CI)
+    cmds:
+      - ./scripts/release/staged-consumer.sh
+
   modules-lock:
     desc: Generate modules.lock from the actual root and nested module content
     cmds:

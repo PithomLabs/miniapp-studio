@@ -1,0 +1,17 @@
+== v0.2.11 sdk-test verification (clean R ca82758) ==
+date: 20261226T025620Z
+command: task sdk:test
+target_sha: ca8275884f11a298804213eb1aec3c4f8875cdf8
+target_tree_state: clean
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
+task: [sdk:test] test -z "$(gofmt -l .)"
+task: [sdk:test] go vet ./...
+task: [sdk:test] go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label sdk --expect-pass 43 --expect-skip 0 --expect-pkskip 0
+countcheck[sdk]: pass=43 skip=0 pkskip=0 (expected pass=43 skip=0 pkskip=0)
+countcheck[sdk]: clean
+
+exit=0
+RESULT: PASS

@@ -1,0 +1,117 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"reflect"
+	"strings"
+	"time"
+
+	"github.com/PithomLabs/miniapp-studio/wireschema"
+)
+
+type address struct {
+	Street string  `json:"street"`
+	Zip    *string `json:"zip,omitempty"`
+}
+
+type upper string
+
+func (u upper) MarshalJSON() ([]byte, error) {
+	return json.Marshal(strings.ToUpper(string(u)))
+}
+
+func (u *upper) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	*u = upper(strings.ToLower(s))
+	return nil
+}
+
+type fixture struct {
+	ID      string         `json:"id"`
+	Count   int            `json:"count,omitempty"`
+	Score   float64        `json:"score"`
+	Active  bool           `json:"active"`
+	Tags    []string       `json:"tags"`
+	Pair    [2]int         `json:"pair"`
+	Zero    [0]string      `json:"zero"`
+	Lookup  map[string]any `json:"lookup"`
+	When    time.Time      `json:"when"`
+	Addr    address        `json:"addr"`
+	Maybe   *address       `json:"maybe"`
+	Untyped any            `json:"untyped"`
+	Custom  upper          `json:"custom"`
+}
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, "usage: v2probe <emit-v2|read-old-v1> [path]")
+		os.Exit(2)
+	}
+	mode := os.Args[1]
+	switch mode {
+	case "emit-v2":
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "emit-v2 requires an output path")
+			os.Exit(2)
+		}
+		s, err := wireschema.OfV2(reflect.TypeOf(fixture{}))
+		if err != nil {
+			panic(err)
+		}
+		fields := map[string]wireschema.NodeV2{}
+		for _, f := range s.Root.Fields {
+			fields[f.Name] = f
+		}
+		if !fields["pair"].Fixed || fields["pair"].Len != 2 {
+			fmt.Fprintf(os.Stderr, "pair fixed identity lost: %+v\n", fields["pair"])
+			os.Exit(1)
+		}
+		if !fields["zero"].Fixed || fields["zero"].Len != 0 {
+			fmt.Fprintf(os.Stderr, "zero fixed identity lost: %+v\n", fields["zero"])
+			os.Exit(1)
+		}
+		if fields["tags"].Fixed {
+			fmt.Fprintf(os.Stderr, "slice marked fixed: %+v\n", fields["tags"])
+			os.Exit(1)
+		}
+		if err := wireschema.ValidateV2(s); err != nil {
+			fmt.Fprintf(os.Stderr, "derived tool schema invalid: %v\n", err)
+			os.Exit(1)
+		}
+		raw, err := json.Marshal(s)
+		if err != nil {
+			panic(err)
+		}
+		if err := os.WriteFile(os.Args[2], raw, 0o644); err != nil {
+			panic(err)
+		}
+		fmt.Printf("emit-v2 format=%s bytes=%d\n", s.Format, len(raw))
+	case "read-old-v1":
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "read-old-v1 requires an input path")
+			os.Exit(2)
+		}
+		raw, err := os.ReadFile(os.Args[2])
+		if err != nil {
+			panic(err)
+		}
+		parsed, err := wireschema.Parse(string(raw))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "candidate Parse rejected v0.2.10 output: %v\n", err)
+			os.Exit(1)
+		}
+		if parsed.Version != wireschema.SerializationVersion || parsed.Marshal() != string(raw) {
+			fmt.Fprintln(os.Stderr, "candidate Parse changed old json/v1 output")
+			os.Exit(1)
+		}
+		fmt.Printf("read-old-v1 version=%s fingerprint=%s bytes=%d\n", parsed.Version, parsed.Fingerprint(), len(raw))
+	default:
+		fmt.Fprintf(os.Stderr, "unknown mode %q\n", mode)
+		os.Exit(2)
+	}
+}

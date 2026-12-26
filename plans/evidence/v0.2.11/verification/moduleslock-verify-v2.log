@@ -1,0 +1,16 @@
+== v0.2.11 moduleslock-verify verification (clean R e4b5971) ==
+date: 20261226T031247Z
+command: task release:modules-lock:verify -- --release v0.2.11
+target_sha: e4b597196dc7ff450e24dba86b874dc951493ee3
+target_tree_state: clean
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
+task: [release:modules-lock:verify] go run ./scripts/release/moduleslock -verify --release v0.2.11
+moduleslock: verify: /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/modules.lock is stale; regenerate with the release:modules-lock target
+exit status 1
+task: Failed to run task "release:modules-lock:verify": exit status 1
+
+exit=201
+RESULT: FAIL

@@ -1,0 +1,20 @@
+== v0.2.11 policy-check verification (dirty pre-R) ==
+date: 20261226T023456Z
+command: task policy:check
+target_sha: 0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3
+target_tree_state: dirty(worktree-or-untracked)
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
++ task policy:check
+task: [policy:check] go test ./policy/... -count=1
+ok  	github.com/PithomLabs/miniapp-studio/policy	3.758s
+ok  	github.com/PithomLabs/miniapp-studio/policy/cmd/check	0.283s
+?   	github.com/PithomLabs/miniapp-studio/policy/cmd/exregistry	[no test files]
+?   	github.com/PithomLabs/miniapp-studio/policy/cmd/skillsgen	[no test files]
+task: [policy:check] go run ./policy/cmd/check --root .
+policy: deps+boundary+endpoint gates passed
+
+exit=0
+RESULT: PASS

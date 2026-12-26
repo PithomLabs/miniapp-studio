@@ -1,0 +1,18 @@
+== v0.2.11 kernel-test verification (dirty pre-R) ==
+date: 20261226T023447Z
+command: task kernel:test
+target_sha: 0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3
+target_tree_state: dirty(worktree-or-untracked)
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
++ task kernel:test
+task: [kernel:test] gofmt -l .
+task: [kernel:test] go vet ./...
+task: [kernel:test] go test -json ./... -race -count=1 | python3 ../scripts/ci/countcheck.py --label kernel --expect-pass 212 --expect-skip 54 --expect-pkskip 7
+countcheck[kernel]: pass=212 skip=54 pkskip=7 (expected pass=212 skip=54 pkskip=7)
+countcheck[kernel]: clean
+
+exit=0
+RESULT: PASS

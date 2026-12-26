@@ -12,12 +12,12 @@ tasks:
     cmds:
       - test -z "$(gofmt -l .)"
       - go vet ./...
-      - go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label runtime --expect-pass 158 --expect-skip 323 --expect-pkskip 5 # +17 agent, +1 quoting, +8 voice, +4 voice hooks, +6 execb adapter, +1 voice flow (DB-skipped), +1 deepgram local stream, +1 sender race, +1 cancel-close subtest, +1 honest turns, +2 reliable emit, +3 reader lifecycle
+      - go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label runtime --expect-pass 179 --expect-skip 324 --expect-pkskip 5 # +22 agent, +1 quoting, +8 voice, +4 voice hooks, +6 execb adapter, +1 voice flow (DB-skipped), +1 deepgram local stream, +1 sender race, +1 cancel-close subtest, +1 honest turns, +2 reliable emit, +3 reader lifecycle, +7 agent retry/schema/bounds/provider regressions, +12 agent compat/retry/tool-policy tests, +4 execb compat/refusal/schema tests, +3 root-modifier/omitzero agent tests, +2 stream/dispatch tests, +1 batch-item agent test (DB-skipped)
 
   test:db:
     desc: Runtime-module suites on disposable Docker PG18 (-race), with exact pass/skip pins (a silent skip fails)
     cmds:
-      - RUNTIME_DB_COUNT=1 RUNTIME_DB_EXPECT_PASS=489 RUNTIME_DB_EXPECT_SKIP=0 RUNTIME_DB_EXPECT_PKGSKIP=5 ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL # +16 agent hermetic +6 execb adapter +1 deepgram local stream +1 sender race +1 cancel-close subtest +1 honest turns +2 reliable emit +3 reader lifecycle
+      - RUNTIME_DB_COUNT=1 RUNTIME_DB_EXPECT_PASS=511 RUNTIME_DB_EXPECT_SKIP=0 RUNTIME_DB_EXPECT_PKGSKIP=5 ./scripts/runtime/test-db.sh runtime TEST_MINIAPP_DATABASE_URL # +21 agent hermetic +6 execb adapter +1 deepgram local stream +1 sender race +1 cancel-close subtest +1 honest turns +2 reliable emit +3 reader lifecycle +7 agent retry/schema/bounds/provider regressions +12 agent compat/retry/tool-policy tests, +4 execb compat/refusal/schema tests, +3 root-modifier/omitzero agent tests, +2 stream/dispatch tests, +1 batch-item agent test
 
   test:live:
     desc: Agent live model legs — OWNER TERMINAL ONLY (one-time model key bind to 0600 file + remembered answers; FORCE=1 rotates; spend-bearing; self-capturing leak-checked transcript)

@@ -1,0 +1,146 @@
+===== PACKAGE github.com/PithomLabs/miniapp-studio/wireschema =====
+package wireschema // import "github.com/PithomLabs/miniapp-studio/wireschema"
+
+Package wireschema derives canonical JSON wire schemas from Go types
+(P7-REM-F04, v3 §14.2/§14.3/§20.7). The runtime captures shapes at bind/record
+time and workers compare deployed vs recorded before executing (hold on
+incompatible); admission compares statically derived prints across deploys.
+
+Derivation follows encoding/json field rules exactly (tags, omissions,
+and embedding/promotion); agent-tool metadata uses a separate versioned
+representation. Custom marshalers and unknowable shapes become OPAQUE nodes
+keyed by type identity (fail closed on change, stable when identical).
+Comparison implements consumer compatibility for old-bytes-into-new-type:
+removed fields allow (ignored), added POINTER fields allow (nil is loud or
+handled, never silently wrong), added VALUE fields HOLD (silent zero-value
+hazard), kind/type/attrition changes HOLD, identical opaques allow.
+
+CONSTANTS
+
+const (
+	KindString = "string"
+	KindBool   = "bool"
+	KindNumber = "number" // all int/uint/float kinds on the wire
+	KindObject = "object"
+	KindArray  = "array"  // slices + arrays (Len set iff fixed)
+	KindMap    = "map"    // JSON objects with open keys
+	KindAny    = "any"    // interface{} — accepts everything
+	KindOpaque = "opaque" // custom marshaler / unknowable — type-ID keyed
+)
+    Kinds in canonical schemas.
+
+const SerializationVersion = "json/v1"
+    SerializationVersion pins the wire scheme every schema describes (a scheme
+    change fails every comparison loudly — never silently reinterprets across
+    schemes).
+
+const SerializationVersionV2 = "json/v2"
+    SerializationVersionV2 is the explicit format marker for the separate
+    json/v2 schema envelope. The envelope deliberately uses "format", not
+    "version": the published v0.2.10 reader accepts any non-empty version and
+    would otherwise decode json/v2 nodes while ignoring fixed-array metadata.
+
+
+FUNCTIONS
+
+func Compatible(old, new Schema) (ok bool, reason string)
+    Compatible reports whether old-bytes decode soundly into the new shape
+    (consumer compatibility). ok=false names the first breaking delta (hold,
+    never silently reinterpret).
+
+func CompatibleV2(old, new SchemaV2) (ok bool, reason string)
+    CompatibleV2 reports json/v2 consumer compatibility. It accepts only valid
+    json/v2 inputs; callers must negotiate or explicitly convert schemas rather
+    than mixing v1 and v2 records.
+
+func HasOpenNode(s Schema) bool
+    HasOpenNode reports whether the schema contains a node that can carry
+    undeclared data past a typed projection: `any`, an open map, or an opaque
+    custom marshaler. A closed projection (object/array/scalar of closed nodes)
+    returns false.
+
+func ValidateV2(s SchemaV2) error
+    ValidateV2 checks a json/v2 schema for malformed or impossible node
+    metadata. Callers must not persist an invalid schema.
+
+
+TYPES
+
+type Node struct {
+	Kind       string `json:"kind"`
+	Nullable   bool   `json:"nullable,omitempty"`   // pointer (absent→nil, never silently wrong)
+	StringNums bool   `json:"stringNums,omitempty"` // `,string` modifier (distinct wire form)
+	Len        int    `json:"len,omitempty"`        // fixed array length (arrays only; -1 omitted→slice)
+	Fields     []Node `json:"fields,omitempty"`     // object (sorted by Name)
+	Elem       *Node  `json:"elem,omitempty"`       // array/map element
+	Opaque     string `json:"opaque,omitempty"`     // opaque type identity (pkgpath.Name)
+	Name       string `json:"name,omitempty"`       // wire name (object fields only)
+}
+    Node is one canonical schema node.
+
+type NodeV2 struct {
+	Kind       string   `json:"kind"`
+	Nullable   bool     `json:"nullable,omitempty"`
+	Omittable  bool     `json:"-"` // runtime metadata for strict tool schemas; not part of wire identity
+	StringNums bool     `json:"stringNums,omitempty"`
+	Len        int      `json:"len,omitempty"`
+	Fixed      bool     `json:"fixed,omitempty"`
+	Fields     []NodeV2 `json:"fields,omitempty"`
+	Elem       *NodeV2  `json:"elem,omitempty"`
+	Opaque     string   `json:"opaque,omitempty"`
+	Name       string   `json:"name,omitempty"`
+}
+    NodeV2 is the json/v2 node representation. Fixed distinguishes [0]T from
+    []T, a distinction the stable json/v1 Node cannot encode.
+
+type Schema struct {
+	Version string `json:"version"`
+	Root    Node   `json:"root"`
+}
+    Schema is a versioned root node.
+
+func MustOf(t reflect.Type) Schema
+    MustOf panics on derivation failure (bind-time capture of static types — a
+    failure is a programming bug, loud at wire-up, never deferred to workers).
+
+func Of(t reflect.Type) (Schema, error)
+    Of derives the canonical schema for t (a value or pointer type; nil ⟹ error
+    — callers record NULL, never an empty).
+
+func OfValue(v any) (Schema, error)
+    OfValue derives from a value (nil ⟹ error).
+
+func Parse(raw string) (Schema, error)
+    Parse decodes a persisted schema (fail-closed on garbage).
+
+func (s Schema) Fingerprint() string
+    Fingerprint is the canonical-content digest (compare across deploys;
+    same bytes ⟺ same wire contract).
+
+func (s Schema) Marshal() string
+    Marshal renders the canonical JSON (persisted in intake / marker / evidence
+    records — the recorded side of worker comparisons).
+
+type SchemaV2 struct {
+	Format string `json:"format"`
+	Root   NodeV2 `json:"root"`
+}
+    SchemaV2 explicitly opts into fixed-array identity in persisted wire
+    schemas. It is a separate public type and uses a distinct "format" envelope
+    so v0.2.10 readers reject it at their missing-version check instead of
+    silently dropping v2-only metadata.
+
+func OfV2(t reflect.Type) (SchemaV2, error)
+    OfV2 derives an explicitly opted-in json/v2 schema. Consumers that persist
+    this result must negotiate json/v2 support; v0.2.10 readers reject the
+    separate format envelope instead of misreading [0]T as []T.
+
+func ParseV2(raw string) (SchemaV2, error)
+    ParseV2 decodes only an explicitly versioned json/v2 schema.
+
+func (s SchemaV2) Fingerprint() string
+    Fingerprint returns the canonical-content digest for a json/v2 schema.
+
+func (s SchemaV2) Marshal() string
+    Marshal renders an explicitly versioned json/v2 schema.
+

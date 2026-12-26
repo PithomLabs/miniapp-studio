@@ -58,6 +58,7 @@ type JobBinding[I any] struct {
 // its declaration (bound by the host, checked per call).
 type boundCapability struct {
 	decl      sdk.CapabilityDeclaration
+	toolShape wireschema.SchemaV2
 	call      func(ctx context.Context, conn *fx.Conn, req any, id sdk.EffectID) (any, error)
 	reconcile func(ctx context.Context, conn *fx.Conn, req any, id sdk.EffectID) (any, sdk.Outcome, error)
 	classify  func(err error) sdk.Outcome
@@ -106,7 +107,9 @@ type Host struct {
 	declOf    map[string]sdk.CapabilityDeclaration
 	// agentDescs is the agent-callable tool catalog (ADR-0024),
 	// written under bindMu at wire-up, read lock-free after.
-	agentDescs map[string]connector.Descriptor
+	agentDescs   map[string]connector.Descriptor
+	agentSchemas map[string]wireschema.SchemaV2
+	agentDefs    map[string]sdk.AgentDefinition
 	// agentModel builds turn models (tests override with fakes).
 	agentModel agent.ModelFactory
 	// voiceFactory builds voice providers (tests override with fakes).
@@ -173,6 +176,8 @@ func NewHost(driver *fx.Driver, pool *pgxpool.Pool, k6 idempotency.Store, pol po
 		ops:      map[string]boundHandler{}, uses: map[string][]sdk.CapabilityRef{},
 		declOf:        map[string]sdk.CapabilityDeclaration{},
 		agentDescs:    map[string]connector.Descriptor{},
+		agentSchemas:  map[string]wireschema.SchemaV2{},
+		agentDefs:     map[string]sdk.AgentDefinition{},
 		boundGen:      map[string]uint64{},
 		triggers:      map[string]triggerBinding{},
 		triggerInputs: map[string]func(occurrence string) (any, error){},
@@ -282,6 +287,13 @@ func BindCapability[Req, Resp any](h *Host, cap sdk.Capability[Req, Resp], decl 
 	if wireschema.HasOpenNode(rshape) {
 		return fmt.Errorf("execb: response type for %q is not a closed projection (any/map/opaque node)", id)
 	}
+	if _, serr := wireschema.Of(reflect.TypeOf((*Req)(nil)).Elem()); serr != nil {
+		return fmt.Errorf("execb: request shape for %q: %v", id, serr)
+	}
+	toolShape, serr := wireschema.OfV2(reflect.TypeOf((*Req)(nil)).Elem())
+	if serr != nil {
+		return fmt.Errorf("execb: agent tool shape for %q: %v", id, serr)
+	}
 	// Serialize the rebind decision with deployment-generation changes,
 	// then decide BEFORE any mutation: all-or-nothing.
 	h.bindMu.Lock()
@@ -291,7 +303,8 @@ func BindCapability[Req, Resp any](h *Host, cap sdk.Capability[Req, Resp], decl 
 	}
 	h.fx.BindCapResp(id, rshape)
 	h.caps[id] = boundCapability{
-		decl: decl,
+		decl:      decl,
+		toolShape: toolShape,
 		call: func(ctx context.Context, c *fx.Conn, req any, eid sdk.EffectID) (any, error) {
 			typed, ok := req.(Req)
 			if !ok {

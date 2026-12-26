@@ -9,6 +9,24 @@ import (
 	"time"
 )
 
+// v0210Schema is copied from the public json/v1 reader shape in
+// v0.2.10. Keep this fixture reader stable for producer compatibility.
+type v0210Schema struct {
+	Version string    `json:"version"`
+	Root    v0210Node `json:"root"`
+}
+
+type v0210Node struct {
+	Kind       string      `json:"kind"`
+	Nullable   bool        `json:"nullable,omitempty"`
+	StringNums bool        `json:"stringNums,omitempty"`
+	Len        int         `json:"len,omitempty"`
+	Fields     []v0210Node `json:"fields,omitempty"`
+	Elem       *v0210Node  `json:"elem,omitempty"`
+	Opaque     string      `json:"opaque,omitempty"`
+	Name       string      `json:"name,omitempty"`
+}
+
 // TestDeriveEquivMarshal: derived wire names MUST equal the
 // keys encoding/json actually emits (the derivation shadows
 // the stdlib field rules exactly — drift here is silent
@@ -90,8 +108,208 @@ func TestDeriveEquivMarshal(t *testing.T) {
 	if f := fields["arr"]; f.Kind != KindArray || f.Len != 2 {
 		t.Fatalf("arr=%+v", f)
 	}
+	if f := fields["nested"]; len(f.Fields) != 2 {
+		t.Fatalf("nested fields=%+v", f.Fields)
+	}
 	if f := fields["anything"]; f.Kind != KindAny {
 		t.Fatalf("anything=%+v", f)
+	}
+}
+
+func TestNodeUnkeyedLiteralRemainsSourceCompatible(t *testing.T) {
+	// This is the v0.2.10 exported Node field contract. Keep the
+	// unkeyed literal compiling for downstream users.
+	n := Node{KindString, false, false, 0, nil, nil, "", ""}
+	if n.Kind != KindString {
+		t.Fatalf("node=%+v", n)
+	}
+}
+
+func TestDefaultSchemaRemainsReadableByV0210(t *testing.T) {
+	// v0.2.10 published this exact json/v1 reader shape. The real
+	// published module is exercised by scripts/release/compat-v0210.sh;
+	// this unit check pins the envelope and field layout it accepts.
+	type request struct {
+		ID string `json:"id"`
+	}
+	s, err := Of(reflect.TypeOf(request{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Version != "json/v1" {
+		t.Fatalf("default schema version=%q, want json/v1", s.Version)
+	}
+	raw, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := Parse(string(raw))
+	if err != nil || parsed.Version != SerializationVersion {
+		t.Fatalf("new json/v1 reader rejected v0.2.10 output: parsed=%+v err=%v", parsed, err)
+	}
+
+	// This reader has exactly the json/v1 Node fields shipped in
+	// v0.2.10. A real old consumer can still decode new default output.
+	var old v0210Schema
+	if err := json.Unmarshal(raw, &old); err != nil {
+		t.Fatalf("v0.2.10 reader rejected default schema: %v", err)
+	}
+	if old.Version != "json/v1" || old.Root.Kind != KindObject || len(old.Root.Fields) != 1 || old.Root.Fields[0].Name != "id" {
+		t.Fatalf("decoded v0.2.10 schema=%+v", old)
+	}
+}
+
+func TestParseRetainsV0210VersionSemantics(t *testing.T) {
+	// v0.2.10 Parse accepted any non-empty version with a root kind.
+	// Retain that reader behavior for legacy json/v1 records.
+	raw := `{"version":"legacy/v0","root":{"kind":"string"}}`
+	parsed, err := Parse(raw)
+	if err != nil || parsed.Version != "legacy/v0" || parsed.Root.Kind != KindString {
+		t.Fatalf("Parse did not retain v0.2.10 version semantics: parsed=%+v err=%v", parsed, err)
+	}
+	// The in-memory SchemaV2 marker has no legacy version key, so the v1
+	// reader rejects it if accidentally marshaled.
+	inMemoryV2 := `{"format":"json/v2","root":{"kind":"string"}}`
+	if _, err := Parse(inMemoryV2); err == nil {
+		t.Fatal("Parse accepted the versionless in-memory v2 marker")
+	}
+}
+
+func TestZeroArrayMarkerIsOptInAndDoesNotChangeV0210Wire(t *testing.T) {
+	fixedWire, err := Of(reflect.TypeOf([0]string{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sliceWire, err := Of(reflect.TypeOf([]string{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fixedWire.Version != "json/v1" || sliceWire.Version != "json/v1" {
+		t.Fatalf("default versions fixed=%q slice=%q", fixedWire.Version, sliceWire.Version)
+	}
+	fixedRaw, err := json.Marshal(fixedWire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(fixedRaw), `"fixed"`) {
+		t.Fatalf("opt-in fixed marker leaked into v0.2.10 default wire: %s", fixedRaw)
+	}
+	var old v0210Schema
+	if err := json.Unmarshal(fixedRaw, &old); err != nil {
+		t.Fatalf("v0.2.10 reader rejected default fixed-array schema: %v", err)
+	}
+
+	fixedTool, err := OfV2(reflect.TypeOf([0]string{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sliceTool, err := OfV2(reflect.TypeOf([]string{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fixedTool.Format != SerializationVersionV2 || !fixedTool.Root.Fixed || sliceTool.Root.Fixed {
+		t.Fatalf("in-memory tool schemas did not preserve fixed-array identity: fixed=%+v slice=%+v", fixedTool.Root, sliceTool.Root)
+	}
+	if err := ValidateV2(fixedTool); err != nil {
+		t.Fatalf("fixed tool schema invalid: %v", err)
+	}
+	if err := ValidateV2(sliceTool); err != nil {
+		t.Fatalf("slice tool schema invalid: %v", err)
+	}
+	malformedFixed := SchemaV2{Format: SerializationVersionV2, Root: NodeV2{
+		Kind: KindArray, Len: 2, Elem: &NodeV2{Kind: KindString},
+	}}
+	if err := ValidateV2(malformedFixed); err == nil {
+		t.Fatal("validator accepted a fixed length without the fixed marker")
+	}
+	v2Raw, err := json.Marshal(fixedTool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Parse(string(v2Raw)); err == nil {
+		t.Fatal("json/v1 reader accepted the in-memory v2 marker")
+	}
+}
+
+func TestValidateV2RejectsMalformedShapes(t *testing.T) {
+	for name, root := range map[string]NodeV2{
+		"array-no-elem":            {Kind: KindArray},
+		"map-no-elem":              {Kind: KindMap},
+		"fields-on-scalar":         {Kind: KindString, Fields: []NodeV2{{Name: "x", Kind: KindString}}},
+		"opaque-no-id":             {Kind: KindOpaque},
+		"negative-len":             {Kind: KindArray, Fixed: true, Len: -1, Elem: &NodeV2{Kind: KindString}},
+		"fixed-len-without-marker": {Kind: KindArray, Len: 2, Elem: &NodeV2{Kind: KindString}},
+		"fixed-marker-on-scalar":   {Kind: KindString, Fixed: true},
+		"duplicate-fields": {Kind: KindObject, Fields: []NodeV2{
+			{Name: "x", Kind: KindString}, {Name: "x", Kind: KindNumber},
+		}},
+	} {
+		s := SchemaV2{Format: SerializationVersionV2, Root: root}
+		if err := ValidateV2(s); err == nil {
+			t.Errorf("%s: ValidateV2 accepted malformed schema", name)
+		}
+	}
+}
+
+func TestOmitzeroKeepsV1StableAndMarksV2Omittable(t *testing.T) {
+	type withOmitzero struct {
+		Required string `json:"required"`
+		Optional string `json:"optional,omitzero"`
+	}
+	type plain struct {
+		Required string `json:"required"`
+		Optional string `json:"optional"`
+	}
+	v1, err := Of(reflect.TypeOf(withOmitzero{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plainV1, err := Of(reflect.TypeOf(plain{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v1.Marshal() != plainV1.Marshal() {
+		t.Fatalf("omitzero changed json/v1 output:\n got %s\nwant %s", v1.Marshal(), plainV1.Marshal())
+	}
+	v2, err := OfV2(reflect.TypeOf(withOmitzero{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := map[string]NodeV2{}
+	for _, field := range v2.Root.Fields {
+		fields[field.Name] = field
+	}
+	if fields["required"].Omittable || !fields["optional"].Omittable {
+		t.Fatalf("omitzero was not retained as runtime omission metadata: %+v", fields)
+	}
+}
+
+func TestVersionedSchemaV2KeepsOmissionAndZeroArrayShape(t *testing.T) {
+	type request struct {
+		Required string    `json:"required"`
+		Optional string    `json:"optional,omitempty"`
+		Zero     [0]string `json:"zero"`
+		Slice    []string  `json:"slice"`
+	}
+	s, err := OfV2(reflect.TypeOf(request{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Format != SerializationVersionV2 {
+		t.Fatalf("schema format=%q, want %q", s.Format, SerializationVersionV2)
+	}
+	if err := ValidateV2(s); err != nil {
+		t.Fatalf("derived tool schema invalid: %v", err)
+	}
+	fields := map[string]NodeV2{}
+	for _, field := range s.Root.Fields {
+		fields[field.Name] = field
+	}
+	if fields["required"].Omittable || !fields["optional"].Omittable {
+		t.Fatalf("omission metadata was not preserved: %+v", fields)
+	}
+	if !fields["zero"].Fixed || fields["zero"].Len != 0 || fields["slice"].Fixed {
+		t.Fatalf("zero array/slice were conflated: %+v", fields)
 	}
 }
 
@@ -315,7 +533,7 @@ func TestCompatMatrix(t *testing.T) {
 	}
 	// Version mismatch always holds.
 	a, b := shapeOf[Base](), shapeOf[Base]()
-	b.Version = "json/v2"
+	b.Version = "json/v3"
 	if ok, _ := Compatible(a, b); ok {
 		t.Error("version mismatch ALLOWED")
 	}

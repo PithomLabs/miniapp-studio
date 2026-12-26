@@ -1,0 +1,14 @@
+== v0.2.11 skills-check verification (clean R e4b5971) ==
+date: 20261226T031247Z
+command: task skills:check
+target_sha: e4b597196dc7ff450e24dba86b874dc951493ee3
+target_tree_state: clean
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
+task: [skills:check] go run ./policy/cmd/skillsgen -root .
+skills: no drift (generated bindings match canonical sources)
+
+exit=0
+RESULT: PASS

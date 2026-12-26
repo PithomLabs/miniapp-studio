@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -58,18 +59,18 @@ var Providers = []Provider{
 	{
 		Name: "anthropic", BaseURLDefault: "", ModelDefault: "claude-3-5-haiku-20241022",
 		build: func(ctx context.Context, key, model, baseURL string, timeout time.Duration) (Model, error) {
-			cfg := &einoclaude.Config{APIKey: key, Model: model}
+			cfg := &einoclaude.Config{APIKey: key, Model: model, RequestTimeout: timeout}
 			if baseURL != "" {
 				cfg.BaseURL = &baseURL
 			}
-			_ = timeout
 			return einoclaude.NewChatModel(ctx, cfg)
 		},
 	},
 	{
 		Name: "google", BaseURLDefault: "", ModelDefault: "gemini-2.0-flash",
-		build: func(ctx context.Context, key, model, _ string, _ time.Duration) (Model, error) {
-			client, err := genai.NewClient(ctx, &genai.ClientConfig{APIKey: key})
+		build: func(ctx context.Context, key, model, baseURL string, timeout time.Duration) (Model, error) {
+			cfg := googleClientConfig(key, baseURL, timeout)
+			client, err := genai.NewClient(ctx, cfg)
 			if err != nil {
 				return nil, err
 			}
@@ -97,6 +98,15 @@ var Providers = []Provider{
 			return einoopenai.NewChatModel(ctx, cfg)
 		},
 	},
+}
+
+func googleClientConfig(key, baseURL string, timeout time.Duration) *genai.ClientConfig {
+	cfg := &genai.ClientConfig{APIKey: key}
+	cfg.HTTPOptions.BaseURL = baseURL
+	if timeout > 0 {
+		cfg.HTTPClient = &http.Client{Timeout: timeout}
+	}
+	return cfg
 }
 
 // firstNonEmpty returns the trimmed value or the fallback.
@@ -127,6 +137,12 @@ func ProviderByName(name string) (Provider, error) {
 // MODEL_MODEL / MODEL_BASE_URL override the provider defaults;
 // MODEL_TIMEOUT (Go duration) bounds OpenAI-compatible API calls.
 func ChatModelFromEnv(ctx context.Context) (Model, error) {
+	return ChatModelFromEnvModel(ctx, "")
+}
+
+// ChatModelFromEnvModel builds the host-selected provider with an optional
+// Miniapp-declared model name. Provider and credentials remain operator-owned.
+func ChatModelFromEnvModel(ctx context.Context, modelOverride string) (Model, error) {
 	prov, err := ProviderByName(firstNonEmpty(os.Getenv(EnvModelProvider), DefaultProvider))
 	if err != nil {
 		return nil, err
@@ -135,7 +151,7 @@ func ChatModelFromEnv(ctx context.Context) (Model, error) {
 	if key == "" {
 		return nil, fmt.Errorf("agent: %s not set (live model refused)", EnvModelAPIKey)
 	}
-	model := firstNonEmpty(os.Getenv(EnvModelName), prov.ModelDefault)
+	model := firstNonEmpty(modelOverride, firstNonEmpty(os.Getenv(EnvModelName), prov.ModelDefault))
 	base := firstNonEmpty(os.Getenv(EnvModelBaseURL), prov.BaseURLDefault)
 	var timeout time.Duration
 	if raw := strings.TrimSpace(os.Getenv(EnvModelTimeout)); raw != "" {

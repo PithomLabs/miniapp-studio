@@ -1,0 +1,24 @@
+== v0.2.11 admit-check verification (clean R e4b5971) ==
+date: 20261226T031248Z
+command: task dev:admit:check
+target_sha: e4b597196dc7ff450e24dba86b874dc951493ee3
+target_tree_state: clean
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
+task: [dev:admit:check] ./scripts/admit/check.sh
+== determinism ==
+== golden digest ==
+== negative runtime profile ==
+ok  	github.com/PithomLabs/miniapp-studio/admit	0.088s
+== affected packages ==
+ok  	github.com/PithomLabs/miniapp-studio/admit	20.328s
+ok  	github.com/PithomLabs/miniapp-studio/cmd/studio	12.055s
+ok  	github.com/PithomLabs/miniapp-studio/policy	6.229s
+ok  	github.com/PithomLabs/miniapp-studio/receipts	0.009s
+ok  	github.com/PithomLabs/miniapp-studio/runtime/execb	0.034s
+PASS: admit:check (deterministic, golden, profile fail-closed, affected packages)
+
+exit=0
+RESULT: PASS

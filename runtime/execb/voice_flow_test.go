@@ -49,7 +49,7 @@ func TestVoiceAgentFlowDB(t *testing.T) {
 				}
 			}
 			res, err := sdk.AgentTurn(ctx, "think", sdk.AgentRequest{
-				Agent: "a", Input: heard, Tools: []string{"test.reader"},
+				Agent: "job-agent", Input: heard, Tools: []string{"test.reader"},
 			})
 			if err != nil {
 				return err

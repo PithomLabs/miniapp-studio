@@ -1,0 +1,14 @@
+== v0.2.11 catalogue-lock verification (clean R ca82758) ==
+date: 20261226T025134Z
+command: task release:catalogue-lock
+target_sha: ca8275884f11a298804213eb1aec3c4f8875cdf8
+target_tree_state: clean
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
+task: [release:catalogue-lock] ./scripts/release/catalogue-lock.sh
+catalogue lock: 15/15 intact
+
+exit=0
+RESULT: PASS
