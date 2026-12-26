@@ -6,9 +6,13 @@
   (merged v0.2.11 release tree)
 - **Worktree:** `/home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11`
 - **Published v0.2.11 baseline preserved:** v0.2.11 tags/release remain untouched.
-- **R/T identities:** recorded after clean verification in the final release record.
-- **Status:** G-01 implementation and local verification in progress; no
-  v0.2.12 tag or publication is authorized by this report.
+- **R (verified source):**
+  `72aa3beca5278ba457bebbfdeb64ba6195fa6b9b`
+  (implementation commit `cfc6bd334c2debf9fd3a946d51c9dfd7e5bd1b1f` plus the
+  scoped ADR-0010 owner-decision record for the changed kernel files).
+- **T:** this release-record commit (generated metadata and final reports only).
+- **Status:** G-01 implementation verified locally; v0.2.12 is not tagged or
+  published, and publication requires separate owner authorization.
 
 ## 1. Root cause
 
@@ -112,7 +116,8 @@ The complete invariant-to-test matrix is in
 - `task release:gates:ci-parity` — **PASS**
 - `task release:compat:v0210` and `task release:compat:v0211` — **PASS**
 - `task release:staged-consumer` at clean T — **PASS**
-- Exact final R/T SHAs and external log paths are recorded in the final T update.
+- Evidence logs are kept outside the immutable release tree under
+  `/home/chaschel/Documents/go/worktrees/v0212-evidence/`.
 
 ## 5. Independent review
 
