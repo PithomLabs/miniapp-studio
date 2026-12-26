@@ -32,6 +32,11 @@ tasks:
     cmds:
       - ./scripts/release/compat-v0210.sh
 
+  compat:v0211:
+    desc: Prove additive wireschema compatibility against published v0.2.11 (official proxy/sumdb; pre-publication; NOT for CI)
+    cmds:
+      - 'COMPAT_VERSION=v0.2.11 COMPAT_EXPECTED_SUM=h1:1lA3X6mszfzr/FNB/fL03wQLzc+SpQPKnoOwbBoU3Jo= COMPAT_COMMAND="task release:compat:v0211" ./scripts/release/compat-v0210.sh'
+
   staged-consumer:
     desc: Prove clean staged file-proxy consumer install from T (pre-publication; NOT official proxy/sumdb; NOT for CI)
     cmds:

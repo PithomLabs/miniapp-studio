@@ -619,6 +619,14 @@ func (d delayRenewStore) Renew(ctx context.Context, k idempotency.Key, gen int64
 	return d.Store.Renew(ctx, k, gen, ttl)
 }
 
+func (d delayRenewStore) WithGeneration(ctx context.Context, k idempotency.Key, gen int64, fn func() error) error {
+	return forwardGeneration(d.Store, ctx, k, gen, fn)
+}
+
+func (d delayRenewStore) WithSendPermit(ctx context.Context, k idempotency.Key, gen int64, lease time.Duration, fn func(context.Context) error) error {
+	return forwardSendPermit(d.Store, ctx, k, gen, lease, fn)
+}
+
 // delayLoadCursorStore delays Cursor Load (RunBatch setup path).
 type delayLoadCursorStore struct {
 	minirun.CursorStore

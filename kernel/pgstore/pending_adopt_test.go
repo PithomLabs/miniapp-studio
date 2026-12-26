@@ -196,14 +196,14 @@ func (p *flipPolicy) Allows(_ context.Context, _ authz.Permission) (bool, error)
 	return true, nil
 }
 
-// flipJournal flips a hook when BeginAttempt commits.
-type flipJournal struct {
-	journal.Store
+// flipAtomic flips a hook when the fenced BeginAttemptAtomic commits.
+type flipAtomic struct {
+	*Store
 	onBegin func()
 }
 
-func (w flipJournal) BeginAttempt(ctx context.Context, k journal.Key) (journal.Attempt, error) {
-	att, err := w.Store.BeginAttempt(ctx, k)
+func (w *flipAtomic) BeginAttemptAtomic(ctx context.Context, op minirun.Key, generation int64) (journal.Attempt, error) {
+	att, err := w.Store.BeginAttemptAtomic(ctx, op, generation)
 	if err == nil && w.onBegin != nil {
 		w.onBegin()
 	}
@@ -221,7 +221,7 @@ func TestPendingAdoptAuthzRecheckPostgres(t *testing.T) {
 	fp := &flipPolicy{revoke: revoked}
 	s.Authz = fp
 	inner := s.Journal
-	s.Journal = flipJournal{Store: inner, onBegin: func() { fp.deny.Store(true) }}
+	s.Atomic = &flipAtomic{Store: st, onBegin: func() { fp.deny.Store(true) }}
 	op := minirun.Key{Tenant: "t", Namespace: "bugc-pg", Key: "pending-revoke"}
 	kkey := opKKey(op)
 	if _, _, err := s.Idempotency.Claim(ctx, kkey, time.Minute); err != nil {

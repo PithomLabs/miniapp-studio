@@ -33,6 +33,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -112,6 +113,19 @@ type Store interface {
 	// get ErrFenced (stand down); decided claims get
 	// ErrAlreadyDecided; unknown keys get ErrNoClaim.
 	Renew(ctx context.Context, k Key, generation int64, ttl time.Duration) error
+}
+
+// GenerationGuard is implemented by stores that can run a callback while
+// holding their ownership lock for one key. It is used to make a K6
+// generation check and an adjacent K5 transition atomic.
+type GenerationGuard interface {
+	WithGeneration(ctx context.Context, k Key, generation int64, fn func() error) error
+}
+
+// SendPermitGuard is implemented by stores that can serialize one external
+// send for an owned key. A takeover (Adopt) must contend on the same guard.
+type SendPermitGuard interface {
+	WithSendPermit(ctx context.Context, k Key, generation int64, lease time.Duration, fn func(context.Context) error) error
 }
 
 // ErrNoClaim reports a key with no claim.
@@ -386,14 +400,15 @@ type record struct {
 
 // Memory is a concurrency-safe in-memory Store for tests.
 type Memory struct {
-	mu      sync.Mutex
-	records map[Key]*record
-	now     func() time.Time
+	mu        sync.Mutex
+	records   map[Key]*record
+	now       func() time.Time
+	sendLocks map[Key]*sync.Mutex
 }
 
 // NewMemory returns an empty Store on the wall clock.
 func NewMemory() *Memory {
-	return &Memory{records: map[Key]*record{}, now: time.Now}
+	return &Memory{records: map[Key]*record{}, now: time.Now, sendLocks: map[Key]*sync.Mutex{}}
 }
 
 // NewMemoryWithClock returns an empty Store on an injected clock
@@ -402,7 +417,94 @@ func NewMemoryWithClock(now func() time.Time) *Memory {
 	if now == nil {
 		now = time.Now
 	}
-	return &Memory{records: map[Key]*record{}, now: now}
+	return &Memory{records: map[Key]*record{}, now: now, sendLocks: map[Key]*sync.Mutex{}}
+}
+
+// sendLock returns the per-key send permit mutex without holding m.mu.
+func (m *Memory) sendLock(k Key) *sync.Mutex {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.sendLocks == nil {
+		m.sendLocks = map[Key]*sync.Mutex{}
+	}
+	l, ok := m.sendLocks[k]
+	if !ok {
+		l = &sync.Mutex{}
+		m.sendLocks[k] = l
+	}
+	return l
+}
+
+// WithGeneration implements GenerationGuard: the generation check and fn run
+// while m.mu is held, so Adopt/Renew cannot interleave.
+func (m *Memory) WithGeneration(ctx context.Context, k Key, generation int64, fn func() error) error {
+	if err := k.Validate(); err != nil {
+		return err
+	}
+	if fn == nil {
+		return fmt.Errorf("kernel: generation guard callback required")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.records[k]
+	if !ok {
+		return ErrNoClaim
+	}
+	if r.completed || r.failed || r.generation != generation {
+		return ErrFenced
+	}
+	return fn()
+}
+
+// WithSendPermit implements SendPermitGuard. The per-key permit is acquired
+// before the generation/lease check and is held across fn. Adopt acquires the
+// same permit, so a takeover cannot race an in-flight send. The lease is
+// refreshed before the permit is released.
+func (m *Memory) WithSendPermit(ctx context.Context, k Key, generation int64, lease time.Duration, fn func(context.Context) error) error {
+	if err := k.Validate(); err != nil {
+		return err
+	}
+	if generation <= 0 {
+		return ErrFenced
+	}
+	if lease <= 0 {
+		return fmt.Errorf("kernel: send permit lease must be positive")
+	}
+	if fn == nil {
+		return fmt.Errorf("kernel: send permit callback required")
+	}
+	l := m.sendLock(k)
+	l.Lock()
+	defer l.Unlock()
+
+	m.mu.Lock()
+	r, ok := m.records[k]
+	if !ok {
+		m.mu.Unlock()
+		return ErrNoClaim
+	}
+	now := m.now().UTC()
+	if r.completed || r.failed || r.generation != generation || !r.leaseUntil.After(now) {
+		m.mu.Unlock()
+		return ErrFenced
+	}
+	m.mu.Unlock()
+
+	callErr := fn(ctx)
+
+	// Refresh the lease before releasing the permit so normal renewal has a
+	// fresh window when it resumes. If the claim became terminal or changed
+	// generation during the callback, fail as ambiguous rather than claiming
+	// a clean permit release.
+	m.mu.Lock()
+	r, ok = m.records[k]
+	if !ok || r.completed || r.failed || r.generation != generation {
+		m.mu.Unlock()
+		return errors.Join(callErr, ErrFenced)
+	}
+	r.leaseUntil = m.now().UTC().Add(lease)
+	m.mu.Unlock()
+	return callErr
 }
 
 func outcomeOf(r *record) Outcome {
@@ -490,6 +592,9 @@ func (m *Memory) Adopt(_ context.Context, k Key, ttl time.Duration) (Outcome, er
 	if ttl <= 0 {
 		return zero, fmt.Errorf("kernel: idempotency ttl must be positive")
 	}
+	permit := m.sendLock(k)
+	permit.Lock()
+	defer permit.Unlock()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r, ok := m.records[k]

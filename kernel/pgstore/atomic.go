@@ -3,6 +3,7 @@ package pgstore
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -24,6 +25,23 @@ import (
 // the bundle mid-transaction (crash-injection test — a non-nil
 // return rolls everything back).
 var beforeDecide func() error
+
+// beforeBeginAttemptCommit is the rollback-test seam for
+// BeginAttemptAtomic: it runs after the K5 state update and attempt insert,
+// immediately before commit. A non-nil return rolls the K5 writes back.
+// Production leaves it nil.
+var beforeBeginAttemptCommit func() error
+
+// lockSendPermitTx serializes external sends and ownership takeover for one
+// effect identity. Adopt takes the same advisory lock, so a takeover cannot
+// transfer generation while a send permit is held. Unlike a K6 row lock this
+// does not block healthy lease renewal. Tick/batch K6 keys are managed by the
+// lifecycle bundle under their own key identity and are not effect send keys.
+func lockSendPermitTx(ctx context.Context, tx pgx.Tx, tenant, namespace, key string) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))`,
+		"fx-send\x1f"+tenant+"\x1f"+namespace, key)
+	return err
+}
 
 // DecideAtomic implements minirun.AtomicEffectDecider: fenced
 // decide + receipt + audit as ONE transaction (the closure-1 K6↔K5
@@ -162,4 +180,148 @@ VALUES ($1, $2, 'effect.decided', 'ok', $3, now(), $4, $5, $6, $7)`,
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// BeginAttemptAtomic implements minirun.AtomicEffectBinder: verify the K6
+// ownership row and perform the K5 PENDING→ATTEMPTING transition in one
+// tenant transaction in fixed K6→K5 lock order. No schema migration is
+// required: kernel_idempotency.generation already carries ownership.
+func (s *Store) BeginAttemptAtomic(ctx context.Context, op minirun.Key, generation int64) (journal.Attempt, error) {
+	var zero journal.Attempt
+	if err := op.Validate(); err != nil {
+		return zero, err
+	}
+	if generation <= 0 {
+		return zero, idempotency.ErrFenced
+	}
+	tx, err := beginTenantTx(ctx, s.pool, op.Tenant)
+	if err != nil {
+		return zero, err
+	}
+	committed := false
+	defer func() {
+		if committed {
+			return
+		}
+		rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		_ = tx.Rollback(rbCtx)
+	}()
+
+	var gen int64
+	var completed, failed bool
+	err = tx.QueryRow(ctx, `
+SELECT generation, completed, failed FROM kernel_idempotency
+WHERE tenant = $1 AND namespace = $2 AND key = $3 FOR UPDATE`,
+		op.Tenant, op.Namespace, op.Key).Scan(&gen, &completed, &failed)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return zero, idempotency.ErrNoClaim
+		}
+		return zero, err
+	}
+	if completed || failed || gen != generation {
+		return zero, idempotency.ErrFenced
+	}
+
+	att, err := beginAttemptTx(ctx, tx, journal.Key{Tenant: op.Tenant, Namespace: op.Namespace, Key: op.Key})
+	if err != nil {
+		return zero, err
+	}
+	if beforeBeginAttemptCommit != nil {
+		if err := beforeBeginAttemptCommit(); err != nil {
+			return zero, err
+		}
+	}
+	commitCtx, cancelCommit := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancelCommit()
+	if err := tx.Commit(commitCtx); err != nil {
+		return zero, err
+	}
+	committed = true
+	return att, nil
+}
+
+// WithSendPermit implements minirun.AtomicEffectSender. It holds a
+// transaction-scoped advisory lock on the effect identity from before the
+// ownership/lease check until after the callback returns. K6 Adopt takes the
+// same advisory lock, so it cannot transfer ownership or start another send
+// while this send may still result in an external action. Renewal does not
+// take the advisory lock and can continue extending a healthy lease. Before
+// releasing the lock the transaction refreshes lease_until under the same
+// generation using clock_timestamp().
+func (s *Store) WithSendPermit(ctx context.Context, op minirun.Key, generation int64, lease time.Duration, fn func(context.Context) error) error {
+	if err := op.Validate(); err != nil {
+		return err
+	}
+	if generation <= 0 {
+		return idempotency.ErrFenced
+	}
+	if lease <= 0 {
+		return fmt.Errorf("kernel: send permit lease must be positive")
+	}
+	if fn == nil {
+		return fmt.Errorf("kernel: send permit callback required")
+	}
+	tx, err := beginTenantTx(ctx, s.pool, op.Tenant)
+	if err != nil {
+		return err
+	}
+	committed := false
+	defer func() {
+		if committed {
+			return
+		}
+		rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		_ = tx.Rollback(rbCtx)
+	}()
+	if err := lockSendPermitTx(ctx, tx, op.Tenant, op.Namespace, op.Key); err != nil {
+		return err
+	}
+
+	var gen int64
+	var completed, failed, live bool
+	err = tx.QueryRow(ctx, `
+SELECT generation, completed, failed, lease_until > clock_timestamp()
+FROM kernel_idempotency
+WHERE tenant = $1 AND namespace = $2 AND key = $3`,
+		op.Tenant, op.Namespace, op.Key).Scan(&gen, &completed, &failed, &live)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return idempotency.ErrNoClaim
+		}
+		return err
+	}
+	if completed || failed || gen != generation {
+		return fmt.Errorf("kernel: send permit refused: %w", idempotency.ErrFenced)
+	}
+	if !live {
+		return fmt.Errorf("kernel: send permit refused (lease expired): %w", idempotency.ErrFenced)
+	}
+
+	callErr := fn(ctx)
+
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	tag, rerr := tx.Exec(cleanupCtx, `
+UPDATE kernel_idempotency
+SET lease_until = clock_timestamp() + make_interval(secs => $4),
+    updated_at = clock_timestamp()
+WHERE tenant = $1 AND namespace = $2 AND key = $3 AND generation = $5
+  AND NOT completed AND NOT failed`,
+		op.Tenant, op.Namespace, op.Key, lease.Seconds(), generation)
+	if rerr != nil {
+		return errors.Join(callErr, fmt.Errorf("kernel: send permit lease refresh: %w", rerr))
+	}
+	if tag.RowsAffected() != 1 {
+		return errors.Join(callErr, idempotency.ErrFenced)
+	}
+	commitCtx, cancelCommit := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancelCommit()
+	if cerr := tx.Commit(commitCtx); cerr != nil {
+		return errors.Join(callErr, fmt.Errorf("kernel: send permit commit: %w", cerr))
+	}
+	committed = true
+	return callErr
 }

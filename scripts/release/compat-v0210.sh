@@ -1,33 +1,39 @@
 #!/usr/bin/env bash
-# Prove additive v0.2.11 wireschema compatibility against the real
-# published github.com/PithomLabs/miniapp-studio@v0.2.10 module from
-# the official Go proxy/sumdb, then compare affected exported packages.
+# Prove additive wireschema compatibility against a real published
+# github.com/PithomLabs/miniapp-studio root module from the official Go
+# proxy/sumdb, then compare affected exported packages.
 #
 # Ownership / scope:
-# - Only the actual published root module v0.2.10 is the wire baseline.
-# - Nested v0.2.10 module tags (runtime, sdk, kernel, t1) are absent on
+# - COMPAT_VERSION/COMPAT_EXPECTED_SUM select the published root wire baseline.
+# - Nested baseline module tags (runtime, sdk, kernel, t1) are absent on
 #   origin and the Go proxy; sdk/runtime export comparisons therefore use
-#   the authoritative main tree, which is tree-identical to tag v0.2.10.
+#   the authoritative main tree, which is tree-identical to the published
+#   baseline.
 # - This is pre-publication evidence only. It does not tag, publish, or
-#   verify a v0.2.11 module against proxy.golang.org.
+#   verify a candidate module against proxy.golang.org.
 #
-# Usage: task release:compat:v0210
-# Evidence: plans/evidence/v0.2.11/compatibility/compat-v0210-vN.log
+# Usage: task release:compat:v0210  (or task release:compat:v0211)
+# Evidence: plans/evidence/<candidate>/compatibility/compat-<baseline>-vN.log
 #           plus versioned fixture/API artifacts beside that log.
 set -euo pipefail
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 cd "$ROOT"
 
-EVDIR="${COMPAT_EVIDENCE_DIR:-$ROOT/plans/evidence/v0.2.11/compatibility}"
+VERSION="${COMPAT_VERSION:-v0.2.10}"
+EXPECTED_SUM="${COMPAT_EXPECTED_SUM:-h1:w3p3zSXq3puYwfbBym4iu5BkA4WWKuQCTqmVPAtKfhU=}"
+CANDIDATE="${COMPAT_CANDIDATE_RELEASE:-v0.2.12}"
+LABEL="v$(printf '%s' "$VERSION" | tr -d 'v.')"
+
+EVDIR="${COMPAT_EVIDENCE_DIR:-$ROOT/plans/evidence/${CANDIDATE}/compatibility}"
 mkdir -p "$EVDIR"
 N=1
-while [ -e "$EVDIR/compat-v0210-v$N.log" ]; do N=$((N + 1)); done
-STEM="$EVDIR/compat-v0210-v$N"
+while [ -e "$EVDIR/compat-$LABEL-v$N.log" ]; do N=$((N + 1)); done
+STEM="$EVDIR/compat-$LABEL-v$N"
 LOG="$STEM.log"
 LOG_REL="${LOG#$ROOT/}"
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/v0210-compat.XXXXXX")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/compat-${LABEL#v}.XXXXXX")"
 cleanup() {
   chmod -R u+w "$WORK" 2>/dev/null || true
   rm -rf "$WORK" 2>/dev/null || true
@@ -46,8 +52,6 @@ BASE_SHA="$(git rev-parse "$BASE_REF" 2>/dev/null || echo unknown)"
 GO_VERSION="$(go version)"
 GOOS_GOARCH="$(go env GOOS)/$(go env GOARCH)"
 MODULE="github.com/PithomLabs/miniapp-studio"
-VERSION="v0.2.10"
-EXPECTED_SUM="h1:w3p3zSXq3puYwfbBym4iu5BkA4WWKuQCTqmVPAtKfhU="
 
 export GOMODCACHE="$WORK/modcache"
 export GOPROXY="${COMPAT_GOPROXY:-https://proxy.golang.org}"
@@ -116,7 +120,7 @@ run_diff() { # run_diff <artifact> <old> <new>
   return 0
 }
 
-log "== v0.2.11 additive compatibility proof vs published v0.2.10 =="
+log "== $CANDIDATE additive compatibility proof vs published $VERSION =="
 log "date: $(date -u +%Y%m%dT%H%M%SZ)"
 log "command: ${COMPAT_COMMAND:-task release:compat:v0210}"
 log "target_sha: $TARGET_SHA"
@@ -187,12 +191,12 @@ run sha256sum \
   "$MOD_DIR/wireschema/wireschema_test.go" \
   "$MOD_ZIP" \
   "$MOD_GOMOD"
-if [ -f "$WORK/modcache/cache/download/github.com/!pithom!labs/miniapp-studio/@v/v0.2.10.ziphash" ]; then
-  log "cache_ziphash: $(cat "$WORK/modcache/cache/download/github.com/!pithom!labs/miniapp-studio/@v/v0.2.10.ziphash")"
+if [ -f "$WORK/modcache/cache/download/github.com/!pithom!labs/miniapp-studio/@v/${VERSION}.ziphash" ]; then
+  log "cache_ziphash: $(cat "$WORK/modcache/cache/download/github.com/!pithom!labs/miniapp-studio/@v/${VERSION}.ziphash")"
 fi
 # The published root module go.mod requires miniapp-studio/sdk v0.0.0 and
 # replaces it with ./sdk. Replace directives in dependencies are ignored by
-# the main module, and nested v0.2.10 tags are absent from the proxy, so bind
+# the main module, and nested baseline tags are absent from the proxy, so bind
 # that otherwise-unused require to the sdk tree inside the same published zip.
 # The wire probe imports only wireschema, which has stdlib-only imports.
 log "probe sdk binding: replace github.com/PithomLabs/miniapp-studio/sdk => $MOD_DIR/sdk (unused by wireschema import graph)"
@@ -200,7 +204,7 @@ printf '\nreplace github.com/PithomLabs/miniapp-studio/sdk => %s/sdk\n' "$MOD_DI
 run go -C "$WORK/old" mod tidy
 log
 
-log "== 2. unchanged consumer compiles against v0.2.10 and candidate =="
+log "== 2. unchanged consumer compiles against $VERSION and candidate =="
 mkdir -p "$WORK/cand"
 cp "$ROOT/scripts/release/compat/v0210-v1probe.go.tmpl" "$WORK/cand/main.go"
 cat >"$WORK/cand/go.mod" <<EOF
@@ -224,19 +228,19 @@ log "PASS unchanged consumer (unkeyed Node/Schema + v1 API) compiles and verifie
 log
 
 log "== 3. real producer/reader bidirectional v1 proof =="
-run "$WORK/oldprobe" emit "$STEM.v0210-old-v1.json"
-run sha256sum "$STEM.v0210-old-v1.json"
+run "$WORK/oldprobe" emit "$STEM.$LABEL-old-v1.json"
+run sha256sum "$STEM.$LABEL-old-v1.json"
 run "$WORK/candprobe" emit "$STEM.candidate-v1.json"
 run sha256sum "$STEM.candidate-v1.json"
-run cmp "$STEM.v0210-old-v1.json" "$STEM.candidate-v1.json"
-log "PASS candidate default output is byte-identical to v0.2.10 output"
-run "$WORK/candprobe" read "$STEM.v0210-old-v1.json"
-log "PASS candidate reader accepts published v0.2.10 output"
+run cmp "$STEM.$LABEL-old-v1.json" "$STEM.candidate-v1.json"
+log "PASS candidate default output is byte-identical to $VERSION output"
+run "$WORK/candprobe" read "$STEM.$LABEL-old-v1.json"
+log "PASS candidate reader accepts published $VERSION output"
 run "$WORK/oldprobe" read "$STEM.candidate-v1.json"
-log "PASS real v0.2.10 reader accepts candidate default output"
+log "PASS real $VERSION reader accepts candidate default output"
 log
 
-log "== 4. in-memory tool schema envelope cannot be misread by v0.2.10 if accidentally marshaled =="
+log "== 4. in-memory tool schema envelope cannot be misread by $VERSION if accidentally marshaled =="
 mkdir -p "$WORK/candv2"
 cp "$ROOT/scripts/release/compat/v0210-v2probe.go.tmpl" "$WORK/candv2/main.go"
 cat >"$WORK/candv2/go.mod" <<EOF
@@ -255,18 +259,18 @@ run go -C "$WORK/candv2" build -o "$WORK/candv2probe" .
 run "$WORK/candv2probe" emit-v2 "$STEM.candidate-v2.json"
 run sha256sum "$STEM.candidate-v2.json"
 run "$WORK/oldprobe" check-v2-rejected "$STEM.candidate-v2.json"
-log "PASS real v0.2.10 reader rejects the versionless in-memory v2 envelope"
+log "PASS real $VERSION reader rejects the versionless in-memory v2 envelope"
 run "$WORK/candprobe" check-v2-rejected "$STEM.candidate-v2.json"
 log "PASS candidate v1 parser rejects the versionless in-memory v2 envelope"
-run "$WORK/candv2probe" read-old-v1 "$STEM.v0210-old-v1.json"
-log "PASS candidate v1 parser reads v0.2.10 output"
+run "$WORK/candv2probe" read-old-v1 "$STEM.$LABEL-old-v1.json"
+log "PASS candidate v1 parser reads $VERSION output"
 log
 
 log "== 5. affected exported APIs compared =="
-# wireschema: actual published v0.2.10 module vs candidate package.
-capture_docs "$STEM.v0210-wireschema.doc.txt" "$WORK/old" "$MODULE/wireschema"
+# wireschema: actual published $VERSION module vs candidate package.
+capture_docs "$STEM.$LABEL-wireschema.doc.txt" "$WORK/old" "$MODULE/wireschema"
 capture_docs "$STEM.candidate-wireschema.doc.txt" "$WORK/cand" "$MODULE/wireschema"
-run_diff "$STEM.wireschema.doc.diff" "$STEM.v0210-wireschema.doc.txt" "$STEM.candidate-wireschema.doc.txt"
+run_diff "$STEM.wireschema.doc.diff" "$STEM.$LABEL-wireschema.doc.txt" "$STEM.candidate-wireschema.doc.txt"
 # Old exported func/type/const signature lines must all survive. (Doc prose
 # and additive declarations are allowed; review the full diff artifact.)
 missing=0
@@ -279,12 +283,12 @@ while IFS= read -r line; do
       fi
       ;;
   esac
-done <"$STEM.v0210-wireschema.doc.txt"
+done <"$STEM.$LABEL-wireschema.doc.txt"
 if [ "$missing" -ne 0 ]; then exit 1; fi
-log "PASS all published v0.2.10 wireschema exported signature lines retained"
+log "PASS all published $VERSION wireschema exported signature lines retained"
 
-# sdk/runtime: nested v0.2.10 tags are absent remotely; compare against
-# authoritative main (tree-identical to tag v0.2.10).
+# sdk/runtime: nested baseline tags are absent remotely; compare against
+# authoritative main (tree-identical to the published baseline).
 if [ "$BASE_SHA" = "unknown" ]; then
   log "FAIL cannot resolve baseline ref $BASE_REF"
   exit 1
@@ -314,5 +318,5 @@ if [ "$missing" -ne 0 ]; then exit 1; fi
 log "PASS all baseline sdk/runtime exported signature lines retained (additive-only; see diffs)"
 log
 log "exit=0"
-log "== RESULT: PASS (published root v0.2.10 wire baseline; nested v0.2.10 tags absent, sdk/runtime baseline = tree-identical authoritative main) =="
+log "== RESULT: PASS (published root $VERSION wire baseline; nested $VERSION tags absent, sdk/runtime baseline = tree-identical authoritative main) =="
 log "evidence: $LOG_REL"

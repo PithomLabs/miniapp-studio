@@ -2,20 +2,22 @@
 
 How the framework contract freezes, how changes are classified after
 freeze, and how coding agents work within it. Normative sources:
-V3 §§25–27, the current `framework-contract/v0.2.11.json`,
+V3 §§25–27, the current `framework-contract/v0.2.12.json`,
 `docs/architecture/api-v3-authoring.md`,
 `docs/architecture/growth-gate-template.md`,
 `docs/architecture/library-extensions.md`, and
 `docs/architecture/provider-integrations.md`.
 
-## v0.2.11 framework freeze (current)
+## v0.2.12 framework freeze (current)
 
-Miniapp Studio v0.2.11 is frozen as the current framework baseline. The
-freeze covers Kernel, Runtime, SDK, T1, core lifecycle, authorization,
-effects and execution machinery, existing provider-neutral APIs, and
-extension boundaries.
+Miniapp Studio v0.2.12 is frozen as the current framework baseline,
+superseding the v0.2.11 freeze. v0.2.12 closes G-01 (stale `PENDING`
+effect ownership) within the existing K5/K6 contracts; see
+`docs/release-v0.2.12.md`. The freeze covers Kernel, Runtime, SDK, T1,
+core lifecycle, authorization, effects and execution machinery, existing
+provider-neutral APIs, and extension boundaries.
 
-After the v0.2.11 freeze, core changes are accepted only for:
+After the v0.2.12 freeze, core changes are accepted only for:
 
 1. reproducible bug fixes;
 2. security fixes;

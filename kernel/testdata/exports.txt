@@ -461,6 +461,13 @@ func (f Fence) Check(ctx context.Context) error
 func (f Fence) Generation() int64
     Generation returns the bound generation (test introspection).
 
+type GenerationGuard interface {
+	WithGeneration(ctx context.Context, k Key, generation int64, fn func() error) error
+}
+    GenerationGuard is implemented by stores that can run a callback while
+    holding their ownership lock for one key. It is used to make a K6 generation
+    check and an adjacent K5 transition atomic.
+
 type IdempotencyKeys int
     IdempotencyKeys declares a provider adapter's idempotency-key support.
     The zero value is None (fail closed): undeclared providers are treated as
@@ -519,6 +526,16 @@ func (m *Memory) Renew(_ context.Context, k Key, generation int64, ttl time.Dura
 func (m *Memory) Snapshot() []SnapshotEntry
     Snapshot returns every claim with its result (dev/dry-run observability;
     not part of the Store contract).
+
+func (m *Memory) WithGeneration(ctx context.Context, k Key, generation int64, fn func() error) error
+    WithGeneration implements GenerationGuard: the generation check and fn run
+    while m.mu is held, so Adopt/Renew cannot interleave.
+
+func (m *Memory) WithSendPermit(ctx context.Context, k Key, generation int64, lease time.Duration, fn func(context.Context) error) error
+    WithSendPermit implements SendPermitGuard. The per-key permit is acquired
+    before the generation/lease check and is held across fn. Adopt acquires
+    the same permit, so a takeover cannot race an in-flight send. The lease is
+    refreshed before the permit is released.
 
 type Outcome struct {
 	Completed  bool
@@ -592,6 +609,12 @@ type ReconcileInput struct {
     the exact operation, the adapter's key-support declaration, the exact
     effect params, the current attempt number, and the quiescence state (fence
     advancement + grant expiry).
+
+type SendPermitGuard interface {
+	WithSendPermit(ctx context.Context, k Key, generation int64, lease time.Duration, fn func(context.Context) error) error
+}
+    SendPermitGuard is implemented by stores that can serialize one external
+    send for an owned key. A takeover (Adopt) must contend on the same guard.
 
 type SnapshotEntry struct {
 	Key        Key
@@ -1473,6 +1496,14 @@ type AtomicDecision struct {
     the atomic step needs, as data (no store handles cross the boundary — the
     decider owns its stores).
 
+type AtomicEffectBinder interface {
+	BeginAttemptAtomic(ctx context.Context, op Key, generation int64) (journal.Attempt, error)
+}
+    AtomicEffectBinder performs the fenced PENDING → ATTEMPTING transition in
+    the same atomic step that verifies the caller still holds the K6 generation.
+    PG: lock K6 then K5 in one transaction. Memory: check and transition while
+    holding the K6 store's generation guard.
+
 type AtomicEffectDecider interface {
 	DecideAtomic(ctx context.Context, d AtomicDecision) error
 }
@@ -1487,6 +1518,13 @@ func NewMemoryDecider(s *Stores) AtomicEffectDecider
     NewMemoryDecider builds the memory bundle decider over one Stores.
     Assemblies that need it (tests wiring Stores literally) call this;
     MemoryStores wires it automatically.
+
+type AtomicEffectSender interface {
+	WithSendPermit(ctx context.Context, op Key, generation int64, lease time.Duration, fn func(context.Context) error) error
+}
+    AtomicEffectSender serializes one external send under an exclusive permit
+    bound to the caller's live K6 generation. A takeover must contend on the
+    same permit. The lease is refreshed before the permit is released.
 
 type AtomicLifecycle interface {
 	// RequestTickCancel authorizes (TxPolicy, in-bundle) and records
@@ -1603,6 +1641,11 @@ func (a AttemptCtx) HTTP() AttemptHTTP
 
 func (a AttemptCtx) IdempotencyKey() string
     IdempotencyKey returns the stable key injected into provider calls.
+
+func (a AttemptCtx) WithSendPermit(ctx context.Context, fn func(context.Context) error) error
+    WithSendPermit runs fn under the attempt's exclusive durable send permit.
+    Nested calls made from an already-permitted attempt run directly under the
+    outer permit.
 
 type AttemptFunc func(AttemptCtx) (outcome, evidence string, err error)
     AttemptFunc is one effect attempt: it receives the sealed attempt context
@@ -2485,6 +2528,12 @@ func (s *Store) AdoptTickGated(ctx context.Context, key idempotency.Key, ctl min
     (cancel states refuse before any K6 touch; completed/ failed replay via K6
     truth with Adopt's already-decided shape).
 
+func (s *Store) BeginAttemptAtomic(ctx context.Context, op minirun.Key, generation int64) (journal.Attempt, error)
+    BeginAttemptAtomic implements minirun.AtomicEffectBinder: verify the K6
+    ownership row and perform the K5 PENDING→ATTEMPTING transition in one tenant
+    transaction in fixed K6→K5 lock order. No schema migration is required:
+    kernel_idempotency.generation already carries ownership.
+
 func (s *Store) CancelBatch(ctx context.Context, pol authz.TxPolicy, req minirun.BatchCancelRequest) error
     CancelBatch implements minirun.AtomicLifecycle: grant check + cursor
     transition as one transaction (item K6 rows deliberately untouched —
@@ -2579,6 +2628,16 @@ func (s *Store) Sink() *AuditSink
 
 func (s *Store) TickControls() *TickControlStore
     TickControls returns the tick-control store over this handle.
+
+func (s *Store) WithSendPermit(ctx context.Context, op minirun.Key, generation int64, lease time.Duration, fn func(context.Context) error) error
+    WithSendPermit implements minirun.AtomicEffectSender. It holds a
+    transaction-scoped advisory lock on the effect identity from before the
+    ownership/lease check until after the callback returns. K6 Adopt takes
+    the same advisory lock, so it cannot transfer ownership or start another
+    send while this send may still result in an external action. Renewal does
+    not take the advisory lock and can continue extending a healthy lease.
+    Before releasing the lock the transaction refreshes lease_until under the
+    same generation using clock_timestamp().
 
 type TickControlStore struct {
 	// Has unexported fields.

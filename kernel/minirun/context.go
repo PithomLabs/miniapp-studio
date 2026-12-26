@@ -174,21 +174,25 @@ const maxResponseBody = 4 << 20
 // (pre-call Check) and cannot outlive fence loss (the lease context
 // cancels on renewal failure).
 type attemptHTTP struct {
-	client *http.Client
-	key    string
-	fence  Checker
-	record func(CallRecord)
+	client     *http.Client
+	key        string
+	fence      Checker
+	record     func(CallRecord)
+	withPermit func(context.Context, func(context.Context) error) error
+	ambiguous  func(error)
 }
 
 // newAttemptHTTP builds the instrumented client over a default
 // transport. The transport is framework-owned and unreachable from
 // handlers (unexported field behind the narrow interface).
-func newAttemptHTTP(key string, fence Checker, record func(CallRecord)) *attemptHTTP {
+func newAttemptHTTP(key string, fence Checker, record func(CallRecord), withPermit func(context.Context, func(context.Context) error) error, ambiguous func(error)) *attemptHTTP {
 	return &attemptHTTP{
-		client: &http.Client{},
-		key:    key,
-		fence:  fence,
-		record: record,
+		client:     &http.Client{},
+		key:        key,
+		fence:      fence,
+		record:     record,
+		withPermit: withPermit,
+		ambiguous:  ambiguous,
 	}
 }
 
@@ -203,38 +207,63 @@ func (c *attemptHTTP) Do(ctx context.Context, req HTTPRequest) (HTTPResponse, er
 			return zero, fmt.Errorf("kernel: provider call refused (fence lost): %w", err)
 		}
 	}
-	var body io.Reader
-	if len(req.Body) > 0 {
-		body = bytes.NewReader(req.Body)
+	var (
+		status  int
+		headers map[string]string
+		raw     []byte
+	)
+	send := func(sendCtx context.Context) error {
+		var body io.Reader
+		if len(req.Body) > 0 {
+			body = bytes.NewReader(req.Body)
+		}
+		hreq, err := http.NewRequestWithContext(sendCtx, req.Method, req.URL, body)
+		if err != nil {
+			return fmt.Errorf("kernel: instrumented request: %w", err)
+		}
+		for k, v := range req.Headers {
+			hreq.Header.Set(k, v)
+		}
+		hreq.Header.Set("Idempotency-Key", c.key)
+		if c.record != nil {
+			c.record(CallRecord{Method: req.Method, Host: hreq.URL.Host})
+		}
+		resp, err := c.client.Do(hreq)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		b, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody+1))
+		if err != nil {
+			return fmt.Errorf("kernel: instrumented response: %w", err)
+		}
+		if len(b) > maxResponseBody {
+			return fmt.Errorf("kernel: instrumented response exceeds %d bytes", maxResponseBody)
+		}
+		status = resp.StatusCode
+		raw = b
+		headers = map[string]string{}
+		for k := range resp.Header {
+			headers[k] = resp.Header.Get(k)
+		}
+		return nil
 	}
-	hreq, err := http.NewRequestWithContext(ctx, req.Method, req.URL, body)
-	if err != nil {
-		return zero, fmt.Errorf("kernel: instrumented request: %w", err)
-	}
-	for k, v := range req.Headers {
-		hreq.Header.Set(k, v)
-	}
-	hreq.Header.Set("Idempotency-Key", c.key)
-	if c.record != nil {
-		c.record(CallRecord{Method: req.Method, Host: hreq.URL.Host})
-	}
-	resp, err := c.client.Do(hreq)
-	if err != nil {
+	if c.withPermit != nil {
+		var sendErr error
+		permitErr := c.withPermit(ctx, func(sendCtx context.Context) error {
+			sendErr = send(sendCtx)
+			return sendErr
+		})
+		if permitErr != nil {
+			if sendErr == nil && c.ambiguous != nil {
+				c.ambiguous(permitErr)
+			}
+			return zero, permitErr
+		}
+	} else if err := send(ctx); err != nil {
 		return zero, err
 	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody+1))
-	if err != nil {
-		return zero, fmt.Errorf("kernel: instrumented response: %w", err)
-	}
-	if len(raw) > maxResponseBody {
-		return zero, fmt.Errorf("kernel: instrumented response exceeds %d bytes", maxResponseBody)
-	}
-	out := HTTPResponse{Status: resp.StatusCode, Body: raw, Headers: map[string]string{}}
-	for k := range resp.Header {
-		out.Headers[k] = resp.Header.Get(k)
-	}
-	return out, nil
+	return HTTPResponse{Status: status, Body: raw, Headers: headers}, nil
 }
 
 // callLog is the attempt's counted-call record, shared by value
@@ -250,11 +279,53 @@ type callLog struct {
 // the instrumented HTTP capability. It embeds context.Context.
 type AttemptCtx struct {
 	context.Context
-	checker  Checker
-	key      string
-	deadline time.Time
-	http     *attemptHTTP
-	log      *callLog
+	checker    Checker
+	key        string
+	deadline   time.Time
+	http       *attemptHTTP
+	log        *callLog
+	sender     AtomicEffectSender
+	op         Key
+	generation int64
+	lease      time.Duration
+	sendState  *attemptSendState
+}
+
+// attemptSendState records a provider call whose send permit could not be
+// committed. The attempt must then be treated as ambiguous, never no-send.
+type attemptSendState struct {
+	mu     sync.Mutex
+	err    error
+	nested bool
+}
+
+func (s *attemptSendState) set(err error) {
+	if err == nil {
+		return
+	}
+	s.mu.Lock()
+	if s.err == nil {
+		s.err = err
+	}
+	s.mu.Unlock()
+}
+
+func (s *attemptSendState) get() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.err
+}
+
+func (s *attemptSendState) isNested() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.nested
+}
+
+func (s *attemptSendState) setNested(v bool) {
+	s.mu.Lock()
+	s.nested = v
+	s.mu.Unlock()
 }
 
 // newAttemptCtx builds the per-attempt context. key is the stable
@@ -262,14 +333,49 @@ type AttemptCtx struct {
 // never a bare operation key); deadline is the fence grant at
 // attempt start (informational for adapters sizing timeouts;
 // enforcement is live ownership, so renewal never stale-aborts).
-func newAttemptCtx(ctx context.Context, checker Checker, key string, deadline time.Time) *AttemptCtx {
-	a := &AttemptCtx{Context: ctx, checker: checker, key: key, deadline: deadline, log: &callLog{}}
+func newAttemptCtx(ctx context.Context, checker Checker, key string, deadline time.Time, sender AtomicEffectSender, op Key, generation int64, lease time.Duration) *AttemptCtx {
+	a := &AttemptCtx{
+		Context: ctx, checker: checker, key: key, deadline: deadline, log: &callLog{},
+		sender: sender, op: op, generation: generation, lease: lease,
+		sendState: &attemptSendState{},
+	}
 	a.http = newAttemptHTTP(key, checker, func(r CallRecord) {
 		a.log.mu.Lock()
 		defer a.log.mu.Unlock()
 		a.log.calls = append(a.log.calls, r)
-	})
+	}, a.WithSendPermit, a.sendState.set)
 	return a
+}
+
+// WithSendPermit runs fn under the attempt's exclusive durable send permit.
+// Nested calls made from an already-permitted attempt run directly under the
+// outer permit.
+func (a AttemptCtx) WithSendPermit(ctx context.Context, fn func(context.Context) error) error {
+	if fn == nil {
+		return fmt.Errorf("kernel: send permit callback required")
+	}
+	if a.sendState != nil && a.sendState.isNested() {
+		return fn(ctx)
+	}
+	if a.sender == nil {
+		return fmt.Errorf("kernel: send permit unavailable (fail closed)")
+	}
+	a.sendState.setNested(true)
+	defer a.sendState.setNested(false)
+
+	var (
+		called bool
+		fnErr  error
+	)
+	err := a.sender.WithSendPermit(ctx, a.op, a.generation, a.lease, func(sendCtx context.Context) error {
+		called = true
+		fnErr = fn(sendCtx)
+		return fnErr
+	})
+	if err != nil && called && fnErr == nil {
+		a.sendState.set(err)
+	}
+	return err
 }
 
 // Checker returns the cooperative stand-down handle.

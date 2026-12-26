@@ -51,10 +51,11 @@ testing, one tracker).
   connector/operator boundary); agents never self-approve;
   clarification, proposal, and authorization stay distinct
   operations.
-- **Open decisions:** F1 (operator sessions) and G-01 (stale
-  `PENDING` ownership) stay open — no consequential business
-  writes, no F1/G-01 bypass. Class D (WU-RTD) is separately
-  gated; do not start it from unrelated work.
+- **Open decisions:** F1 (operator sessions) stays open — no F1 bypass.
+  G-01 (stale `PENDING` ownership) is remediated in v0.2.12 with fenced
+  K5/K6 ownership and durable send permits; preserve its evidence and
+  the remaining MiniappSpec read-only gate unless separately authorized.
+  Class D (WU-RTD) is separately gated; do not start it from unrelated work.
 - **Domain-agnostic Studio:** Studio owns generic
   development infrastructure only (intent/contracts, API
   v3/classes, skills, capabilities/authorization,

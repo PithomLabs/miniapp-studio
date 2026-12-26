@@ -59,6 +59,12 @@
   "source": "v3",
   "unknown": false
  },
+ "TestBeginAttemptAtomicRollbackPostgres": {
+  "est_s": 0.075,
+  "measured_s": 0.05,
+  "source": "local-pg18-2026-12-27",
+  "unknown": false
+ },
  "TestBundleHookErrorRollsBack": {
   "est_s": 42.195,
   "measured_s": 28.13,
@@ -251,6 +257,12 @@
   "source": "v3+v2",
   "unknown": false
  },
+ "TestPendingBeginCanceledPostgres": {
+  "est_s": 0.06,
+  "measured_s": 0.04,
+  "source": "local-pg18-2026-12-27",
+  "unknown": false
+ },
  "TestPendingConcurrentAdoptersPostgres": {
   "est_s": 48.03,
   "measured_s": 32.02,
@@ -287,10 +299,34 @@
   "source": "v3",
   "unknown": false
  },
+ "TestSendPermitHeldBeyondLeaseThirdPostgres": {
+  "est_s": 1.53,
+  "measured_s": 1.02,
+  "source": "local-pg18-2026-12-27",
+  "unknown": false
+ },
  "TestSplitDSNRefuses": {
   "est_s": 0.15000000000000002,
   "measured_s": 0.1,
   "source": "local-unit",
+  "unknown": false
+ },
+ "TestStaleAttemptingOwnerCannotResumePostgres": {
+  "est_s": 0.075,
+  "measured_s": 0.05,
+  "source": "local-pg18-2026-12-27",
+  "unknown": false
+ },
+ "TestStaleOwnerCannotAcquireSendPermitAfterTakeoverPostgres": {
+  "est_s": 0.075,
+  "measured_s": 0.05,
+  "source": "local-pg18-2026-12-27",
+  "unknown": false
+ },
+ "TestStalePendingOwnerCannotBeginPostgres": {
+  "est_s": 0.09,
+  "measured_s": 0.06,
+  "source": "local-pg18-2026-12-27",
   "unknown": false
  },
  "TestStampScratchIdentity": {
@@ -303,6 +339,12 @@
   "est_s": 95.775,
   "measured_s": 63.85,
   "source": "v3+v2",
+  "unknown": false
+ },
+ "TestTakeoverCannotRaceBetweenPermitAndCallbackPostgres": {
+  "est_s": 0.915,
+  "measured_s": 0.61,
+  "source": "local-pg18-2026-12-27",
   "unknown": false
  },
  "TestTickAuthzPostgres": {
@@ -345,6 +387,12 @@
   "est_s": 115.64999999999999,
   "measured_s": 77.1,
   "source": "v3+v2",
+  "unknown": false
+ },
+ "TestWithSendPermitBlocksTakeoverAndRefreshesLeasePostgres": {
+  "est_s": 0.99,
+  "measured_s": 0.66,
+  "source": "local-pg18-2026-12-27",
   "unknown": false
  }
 }

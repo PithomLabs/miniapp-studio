@@ -73,6 +73,14 @@
 "TestPendingLiveLeasePostgres",
 "TestK4AuditPostgres",
 "TestCheckConstraintsEnforced",
-"TestMigrateIdempotent"
+"TestMigrateIdempotent",
+"TestStalePendingOwnerCannotBeginPostgres",
+"TestStaleAttemptingOwnerCannotResumePostgres",
+"TestPendingBeginCanceledPostgres",
+"TestBeginAttemptAtomicRollbackPostgres",
+"TestWithSendPermitBlocksTakeoverAndRefreshesLeasePostgres",
+"TestSendPermitHeldBeyondLeaseThirdPostgres",
+"TestTakeoverCannotRaceBetweenPermitAndCallbackPostgres",
+"TestStaleOwnerCannotAcquireSendPermitAfterTakeoverPostgres"
 ]
 ]

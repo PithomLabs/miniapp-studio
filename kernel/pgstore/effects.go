@@ -70,6 +70,19 @@ func (st *JournalStore) BeginAttempt(ctx context.Context, k journal.Key) (journa
 		return zero, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	att, err := beginAttemptTx(ctx, tx, k)
+	if err != nil {
+		return zero, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return zero, err
+	}
+	return att, nil
+}
+
+// beginAttemptTx performs the K5 PENDING → ATTEMPTING transition inside tx.
+func beginAttemptTx(ctx context.Context, tx pgx.Tx, k journal.Key) (journal.Attempt, error) {
+	var zero journal.Attempt
 	var state string
 	var version int64
 	if err := tx.QueryRow(ctx, `
@@ -90,18 +103,19 @@ WHERE tenant = $1 AND namespace = $2 AND op = $3 FOR UPDATE`,
 		k.Tenant, k.Namespace, k.Key).Scan(&number); err != nil {
 		return zero, err
 	}
-	if _, err := tx.Exec(ctx, `
+	tag, err := tx.Exec(ctx, `
 UPDATE kernel_effects SET state = 'ATTEMPTING', version = version + 1, updated_at = now()
 WHERE tenant = $1 AND namespace = $2 AND op = $3 AND state = 'PENDING' AND version = $4`,
-		k.Tenant, k.Namespace, k.Key, version); err != nil {
+		k.Tenant, k.Namespace, k.Key, version)
+	if err != nil {
 		return zero, err
+	}
+	if tag.RowsAffected() != 1 {
+		return zero, journal.ErrFenced
 	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO kernel_attempts (tenant, namespace, op, attempt, state) VALUES ($1, $2, $3, $4, 'ATTEMPTING')`,
 		k.Tenant, k.Namespace, k.Key, number); err != nil {
-		return zero, err
-	}
-	if err := tx.Commit(ctx); err != nil {
 		return zero, err
 	}
 	return journal.Attempt{Number: number, State: journal.StateAttempting}, nil

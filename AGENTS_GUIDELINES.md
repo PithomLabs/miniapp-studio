@@ -106,7 +106,7 @@ Agent instructions alone are not enforcement. Enforce the exclusive Go/Miniapp a
 
 ### 2.4 Current restrictions to preserve
 
-- F1 operator session issuance and G-01 stale `PENDING` invocation ownership remain deferred/open as documented. Consequential Miniapp business writes remain disabled until G-01 is fixed and accepted.
+- F1 operator session issuance remains deferred/open as documented. G-01 stale `PENDING` invocation ownership is remediated in v0.2.12; preserve the fenced ownership and send-permit evidence in `plans/v0.2.12/` and `docs/release-v0.2.12.md`. The declarative MiniappSpec read-only/write-admission gate remains a separate owner policy decision.
 - P5 golden-path scope remains unchanged; do not expand the current roadmap into unrelated application examples or generalized task-management functionality.
 - Do not introduce DBOS or another workflow engine without a demonstrated need and authorization.
 - Do not change frozen plans or accepted architecture documents unless explicitly instructed.

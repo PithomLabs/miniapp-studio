@@ -366,12 +366,14 @@ func CheckAuthorizedLifecycle(t *testing.T, name string, newStores func() *minir
 	})
 
 	// unknownOp quarantines via a SHORT lease so the Adopt-based
-	// quiescence proof can run after a beat (live K6 refuses fast).
+	// quiescence proof can run after the lease lapses (live K6
+	// refuses fast). Keep the lease long enough for the fenced send
+	// permit's live-lease check under loaded race/DB runners.
 	unknownOp := func(t *testing.T, s *minirun.Stores, key string) minirun.EffectSpec {
 		t.Helper()
-		spec := newSpec(key, 5*time.Millisecond)
+		spec := newSpec(key, 500*time.Millisecond)
 		quarantineEffect(t, ctx, s, spec)
-		time.Sleep(10 * time.Millisecond)
+		time.Sleep(550 * time.Millisecond)
 		spec.Lease = time.Minute
 		return spec
 	}

@@ -224,6 +224,14 @@ func (w *renewFailStore) Renew(ctx context.Context, k idempotency.Key, gen int64
 	return w.Store.Renew(ctx, k, gen, ttl)
 }
 
+func (w *renewFailStore) WithGeneration(ctx context.Context, k idempotency.Key, gen int64, fn func() error) error {
+	return forwardGeneration(w.Store, ctx, k, gen, fn)
+}
+
+func (w *renewFailStore) WithSendPermit(ctx context.Context, k idempotency.Key, gen int64, lease time.Duration, fn func(context.Context) error) error {
+	return forwardSendPermit(w.Store, ctx, k, gen, lease, fn)
+}
+
 // renewCountStore counts successful Renew calls (keep-alive
 // engagement proof: a passing slow-tick must show renewals ran).
 type renewCountStore struct {
@@ -237,6 +245,14 @@ func (w *renewCountStore) Renew(ctx context.Context, k idempotency.Key, gen int6
 	}
 	w.count.Add(1)
 	return nil
+}
+
+func (w *renewCountStore) WithGeneration(ctx context.Context, k idempotency.Key, gen int64, fn func() error) error {
+	return forwardGeneration(w.Store, ctx, k, gen, fn)
+}
+
+func (w *renewCountStore) WithSendPermit(ctx context.Context, k idempotency.Key, gen int64, lease time.Duration, fn func(context.Context) error) error {
+	return forwardSendPermit(w.Store, ctx, k, gen, lease, fn)
 }
 
 // wedgeTickClaimLifecycle wedges ClaimTickGated until ctx ends (a

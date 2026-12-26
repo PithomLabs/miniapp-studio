@@ -385,7 +385,9 @@ func TestFxAttemptDenyAfterEntryCheck(t *testing.T) {
 	}
 	cap := &scriptCap{id: "fx.test"}
 	call := w.call(cap, testEffectID(t, "s1"))
-	_, outcome, evidence, err := w.driver.runAttemptLoop(ctx, w.conn, call, op)
+	_, outcome, evidence, err := w.driver.runAttemptLoop(ctx, nil,
+		func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
+		w.conn, call, op)
 	if err != nil {
 		t.Fatalf("loop err = %v", err)
 	}

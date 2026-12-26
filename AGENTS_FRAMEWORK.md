@@ -56,13 +56,14 @@ Before adding a framework abstraction, apply the A–E filter in ADR-0017:
 
 A one-Miniapp requirement is not sufficient justification for a Studio-wide abstraction. Missing generic framework functionality must go through the Framework Growth Gate; it must not be hidden in a private Miniapp workaround.
 
-### 1.2.1 v0.2.11 framework freeze and extension-only providers
+### 1.2.1 v0.2.12 framework freeze and extension-only providers
 
-The v0.2.11 framework is frozen: Kernel, Runtime, SDK, T1, core lifecycle,
+The v0.2.12 framework is frozen: Kernel, Runtime, SDK, T1, core lifecycle,
 authorization, effects, execution machinery, existing provider-neutral APIs,
 and extension boundaries accept only reproducible bug fixes, security fixes,
 necessary reliability/compatibility corrections, and documentation corrections
-that match behavior. Every future core change must have a demonstrated defect
+that match behavior. v0.2.12 closes G-01 (stale `PENDING` effect ownership)
+within the existing K5/K6 contracts. Every future core change must have a demonstrated defect
 or regression, a reproduction test, a focused correction, regression coverage,
 and relevant compatibility and release-gate evidence.
 

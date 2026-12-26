@@ -304,8 +304,8 @@ func execute[Req, Resp any](ctx context.Context, d *Driver, conn *Conn, call Cal
 	if gerr := dispatchGate(ctx, d.Pool, call.Tenant, call.Op, call.Key, call.Actor); gerr != nil {
 		return zero, gerr
 	}
-	attempt := func(minirun.AttemptCtx) (string, string, error) {
-		_, outcome, evidence, err := d.runAttemptLoop(ctx, conn, call, op)
+	attempt := func(actx minirun.AttemptCtx) (string, string, error) {
+		_, outcome, evidence, err := d.runAttemptLoop(actx, actx.Checker(), actx.WithSendPermit, conn, call, op)
 		return outcome, evidence, err
 	}
 	derr := minirun.DoEffect(ctx, d.Stores, spec, attempt)
@@ -564,7 +564,7 @@ func (d *Driver) recordedResponse[Resp any](ctx context.Context, op minirun.Key)
 // UNKNOWN stops into reconcile-or-hold; terminal failures record;
 // retryables continue within budget; exhaustion records the last
 // try's evidence as terminal FAILED.
-func (d *Driver) runAttemptLoop[Req, Resp any](ctx context.Context, conn *Conn, call Call[Req, Resp], op minirun.Key) (resp []byte, outcome, evidence string, err error) {
+func (d *Driver) runAttemptLoop[Req, Resp any](ctx context.Context, fence minirun.Checker, permit func(context.Context, func(context.Context) error) error, conn *Conn, call Call[Req, Resp], op minirun.Key) (resp []byte, outcome, evidence string, err error) {
 	var (
 		finalResp     []byte
 		finalOutcome  string
@@ -609,7 +609,7 @@ func (d *Driver) runAttemptLoop[Req, Resp any](ctx context.Context, conn *Conn, 
 			finalOutcome, finalEvidence = journal.StateUnknown, why
 			return retry.Ambiguous, 0, fmt.Errorf("fx: retention window elapsed")
 		}
-		r, o, e := d.oneProviderTry(ctx, conn, call, op, try)
+		r, o, e := d.oneProviderTry(ctx, fence, permit, conn, call, op, try)
 		finalResp = r
 		if !hasNoSendMarker(e) {
 			sentThisLoop = true
@@ -651,6 +651,10 @@ func (d *Driver) runAttemptLoop[Req, Resp any](ctx context.Context, conn *Conn, 
 	}
 	return nil, journal.StateFailed, finalEvidence, nil
 }
+
+// beforeProviderCall is a test seam invoked immediately before Cap.Call while
+// the durable send permit is held. Production leaves it nil.
+var beforeProviderCall func()
 
 // noSendMarker tags evidence from tries that provably never sent
 // (denied pre-send, authz infra failure). Retention accounting
@@ -744,12 +748,20 @@ const (
 // would poison-redeliver; held-with-evidence is strictly safer).
 // Infra failures (authz store down) map to tryUnknown (held +
 // redelivered — never terminal-failed on infrastructure).
-func (d *Driver) oneProviderTry[Req, Resp any](ctx context.Context, conn *Conn, call Call[Req, Resp], op minirun.Key, try int) (resp []byte, outcome tryOutcome, evidence string) {
+func (d *Driver) oneProviderTry[Req, Resp any](ctx context.Context, fence minirun.Checker, permit func(context.Context, func(context.Context) error) error, conn *Conn, call Call[Req, Resp], op minirun.Key, try int) (resp []byte, outcome tryOutcome, evidence string) {
 	defer func() {
 		if r := recover(); r != nil {
 			resp, outcome, evidence = nil, tryUnknown, fmt.Sprintf("adapter panic: %v", r)
 		}
 	}()
+	if fence != nil {
+		if err := fence.Check(ctx); err != nil {
+			return nil, tryUnknown, fmt.Sprintf("fx: ownership lost before attempt: %v; %s", err, noSendMarker)
+		}
+	}
+	if permit == nil {
+		return nil, tryUnknown, "fx: send permit unavailable (fail closed); " + noSendMarker
+	}
 	// Two budget authorities must never be armed at once: the legacy
 	// per-attempt closure and the reservation authority would charge the
 	// same send twice (AR-09). Refuse before any provider work.
@@ -867,7 +879,35 @@ func (d *Driver) oneProviderTry[Req, Resp any](ctx context.Context, conn *Conn, 
 		return d.Budgets.(BudgetAuthority).Release(ctx, call.Tenant, reservationID)
 	}
 	eid := sdk.EffectID(call.Key)
-	got, cerr := call.Cap.Call(ctx, conn, call.Req, eid)
+	var (
+		got    Resp
+		cerr   error
+		called bool
+	)
+	permitErr := permit(ctx, func(permitCtx context.Context) error {
+		if beforeProviderCall != nil {
+			beforeProviderCall()
+		}
+		if err := permitCtx.Err(); err != nil {
+			return err
+		}
+		called = true
+		got, cerr = call.Cap.Call(permitCtx, conn, call.Req, eid)
+		return nil
+	})
+	if permitErr != nil {
+		if !called {
+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+			defer cancel()
+			if reservationID != "" {
+				if rerr := d.Budgets.(BudgetAuthority).Release(cleanupCtx, call.Tenant, reservationID); rerr != nil {
+					return nil, tryUnknown, fmt.Sprintf("fx: send permit refused: %v; budget release failed: %v; %s", permitErr, rerr, noSendMarker)
+				}
+			}
+			return nil, tryUnknown, fmt.Sprintf("fx: send permit refused: %v; %s", permitErr, noSendMarker)
+		}
+		return nil, tryUnknown, fmt.Sprintf("fx: send permit failed after provider call: %v", permitErr)
+	}
 	if cerr != nil {
 		switch call.Cap.Classify(cerr) {
 		case sdk.OutcomeNotApplied:

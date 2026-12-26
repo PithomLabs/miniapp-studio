@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/PithomLabs/miniapp-studio/kernel/idempotency"
+	"github.com/PithomLabs/miniapp-studio/kernel/journal"
 )
 
 // AtomicDecision is one fenced decide + receipt + audit bundle: every
@@ -36,6 +37,21 @@ type AtomicEffectDecider interface {
 	DecideAtomic(ctx context.Context, d AtomicDecision) error
 }
 
+// AtomicEffectBinder performs the fenced PENDING → ATTEMPTING transition in
+// the same atomic step that verifies the caller still holds the K6 generation.
+// PG: lock K6 then K5 in one transaction. Memory: check and transition while
+// holding the K6 store's generation guard.
+type AtomicEffectBinder interface {
+	BeginAttemptAtomic(ctx context.Context, op Key, generation int64) (journal.Attempt, error)
+}
+
+// AtomicEffectSender serializes one external send under an exclusive permit
+// bound to the caller's live K6 generation. A takeover must contend on the
+// same permit. The lease is refreshed before the permit is released.
+type AtomicEffectSender interface {
+	WithSendPermit(ctx context.Context, op Key, generation int64, lease time.Duration, fn func(context.Context) error) error
+}
+
 // memoryDecider is the memory AtomicEffectDecider: one mutex
 // serializes concurrent bundle decisions (the production race shape
 // — concurrent DoEffects). Scope, stated plainly: direct store
@@ -59,23 +75,48 @@ func (d *memoryDecider) DecideAtomic(ctx context.Context, dec AtomicDecision) er
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	kkey := idempotency.Key{Tenant: dec.Op.Tenant, Namespace: dec.Op.Namespace, Key: dec.Op.Key}
-	out, err := d.stores.Idempotency.Lookup(ctx, kkey)
-	if err != nil {
-		return err
+	guard, ok := d.stores.Idempotency.(idempotency.GenerationGuard)
+	if !ok {
+		return fmt.Errorf("kernel: in-memory idempotency store lacks generation guard (fail closed)")
 	}
-	if out.Completed || out.Failed || out.Generation != dec.FenceGeneration {
-		return idempotency.ErrFenced
+	return guard.WithGeneration(ctx, kkey, dec.FenceGeneration, func() error {
+		if err := d.stores.Journal.Decide(ctx, dec.Op, dec.Attempt, dec.Outcome, dec.Evidence); err != nil {
+			return err
+		}
+		digest := EffectDigest(dec.Op, dec.Attempt, dec.Outcome, dec.Evidence)
+		if err := d.stores.Receipts.Append(ctx, receiptKeyFor(dec.Op, dec.Attempt),
+			receiptFor(dec.Actor, dec.Outcome, dec.Evidence, digest)); err != nil {
+			return fmt.Errorf("receipt: %w", err)
+		}
+		dec.Audit.Digest = digest
+		return emitFull(ctx, d.stores, dec.Op.Tenant, dec.Actor, "effect.decided", "ok", dec.AuditDetails, dec.Audit)
+	})
+}
+
+// BeginAttemptAtomic implements AtomicEffectBinder for the memory stores.
+func (d *memoryDecider) BeginAttemptAtomic(ctx context.Context, op Key, generation int64) (journal.Attempt, error) {
+	kkey := idempotency.Key{Tenant: op.Tenant, Namespace: op.Namespace, Key: op.Key}
+	guard, ok := d.stores.Idempotency.(idempotency.GenerationGuard)
+	if !ok {
+		return journal.Attempt{}, fmt.Errorf("kernel: in-memory idempotency store lacks generation guard (fail closed)")
 	}
-	if err := d.stores.Journal.Decide(ctx, dec.Op, dec.Attempt, dec.Outcome, dec.Evidence); err != nil {
-		return err
+	var att journal.Attempt
+	err := guard.WithGeneration(ctx, kkey, generation, func() error {
+		var beginErr error
+		att, beginErr = d.stores.Journal.BeginAttempt(ctx, op)
+		return beginErr
+	})
+	return att, err
+}
+
+// WithSendPermit implements AtomicEffectSender for the memory stores.
+func (d *memoryDecider) WithSendPermit(ctx context.Context, op Key, generation int64, lease time.Duration, fn func(context.Context) error) error {
+	kkey := idempotency.Key{Tenant: op.Tenant, Namespace: op.Namespace, Key: op.Key}
+	guard, ok := d.stores.Idempotency.(idempotency.SendPermitGuard)
+	if !ok {
+		return fmt.Errorf("kernel: in-memory idempotency store lacks send permit guard (fail closed)")
 	}
-	digest := EffectDigest(dec.Op, dec.Attempt, dec.Outcome, dec.Evidence)
-	if err := d.stores.Receipts.Append(ctx, receiptKeyFor(dec.Op, dec.Attempt),
-		receiptFor(dec.Actor, dec.Outcome, dec.Evidence, digest)); err != nil {
-		return fmt.Errorf("receipt: %w", err)
-	}
-	dec.Audit.Digest = digest
-	return emitFull(ctx, d.stores, dec.Op.Tenant, dec.Actor, "effect.decided", "ok", dec.AuditDetails, dec.Audit)
+	return guard.WithSendPermit(ctx, kkey, generation, lease, fn)
 }
 
 // receiptKeyFor derives a receipt key (single construction site).

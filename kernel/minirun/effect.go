@@ -134,6 +134,10 @@ func DoEffect(ctx context.Context, s *Stores, spec EffectSpec, attempt AttemptFu
 // decide boundary (DoEffect passes s.Authz; adoption passes through
 // the caller's explicit policy).
 func doEffectOwned(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Policy, attempt AttemptFunc, kkey idempotency.Key, kout idempotency.Outcome) error {
+	fence := idempotency.NewFence(s.Idempotency, kkey, kout.Generation)
+	if err := fence.Check(ctx); err != nil {
+		return fmt.Errorf("kernel: effect fenced before journal access: %w", err)
+	}
 	eff, err := s.Journal.Open(ctx, spec.Op)
 	if err != nil {
 		return err
@@ -151,15 +155,23 @@ func doEffectOwned(ctx context.Context, s *Stores, spec EffectSpec, policy authz
 		// adopt-and-decide under our own new fence.
 		return AdoptAndDecideOwned(ctx, s, spec, policy, eff.Attempts, kout, attempt)
 	case journal.StatePending:
-		// proceed below
+		if eff.Attempts != 0 {
+			return &EffectInProgressError{Op: spec.Op}
+		}
 	default:
 		return fmt.Errorf("kernel: effect in unknown state %q", eff.State)
 	}
-	att, err := s.Journal.BeginAttempt(ctx, spec.Op)
+	binder, ok := s.Atomic.(AtomicEffectBinder)
+	if !ok {
+		return fmt.Errorf("kernel: no atomic effect binder configured (build Stores via MemoryStores/pgstore assembly)")
+	}
+	att, err := binder.BeginAttemptAtomic(ctx, spec.Op, kout.Generation)
 	if err != nil {
+		if errors.Is(err, idempotency.ErrFenced) {
+			return fmt.Errorf("kernel: effect fenced before provider call: %w", err)
+		}
 		return err
 	}
-	fence := idempotency.NewFence(s.Idempotency, kkey, kout.Generation)
 	if err := fence.Check(ctx); err != nil {
 		return fmt.Errorf("kernel: effect fenced before provider call: %w", err)
 	}
@@ -167,10 +179,27 @@ func doEffectOwned(ctx context.Context, s *Stores, spec EffectSpec, policy authz
 	defer cancel()
 	r := startRenewal(s.Idempotency, kkey, kout.Generation, spec.Lease, cancel)
 	defer r.Stop()
-	actx := newAttemptCtx(leaseCtx, fence, idempotency.ProviderKey(spec.Op.Tenant, spec.Op.Namespace, spec.Op.Key), kout.LeaseUntil)
-	outcome, evidence, err := attempt(*actx)
-	if err != nil {
-		outcome, evidence = journal.StateFailed, err.Error()
+	sender, _ := s.Atomic.(AtomicEffectSender)
+	actx := newAttemptCtx(leaseCtx, fence, idempotency.ProviderKey(spec.Op.Tenant, spec.Op.Namespace, spec.Op.Key), kout.LeaseUntil, sender, spec.Op, kout.Generation, spec.Lease)
+
+	var (
+		outcome, evidence string
+		attemptErr        error
+		attemptRan        bool
+	)
+	permitErr := actx.WithSendPermit(ctx, func(context.Context) error {
+		attemptRan = true
+		outcome, evidence, attemptErr = attempt(*actx)
+		return nil
+	})
+	if permitErr != nil && !attemptRan {
+		return fmt.Errorf("kernel: effect fenced before attempt: %w", permitErr)
+	}
+	if attemptErr != nil {
+		outcome, evidence = journal.StateFailed, attemptErr.Error()
+	}
+	if amb := actx.sendState.get(); amb != nil {
+		outcome, evidence = journal.StateUnknown, fmt.Sprintf("kernel: send permit failed after provider call: %v", amb)
 	}
 	switch outcome {
 	case journal.StateConfirmed, journal.StateFailed, journal.StateUnknown:
@@ -202,7 +231,7 @@ func doEffectOwned(ctx context.Context, s *Stores, spec EffectSpec, policy authz
 	// Renew, which the tx subsumes).
 	if err := recordDecision(ctx, s, spec, policy, att.Number, outcome, evidence, kout.Generation, len(actx.Calls())); err != nil {
 		if errors.Is(err, idempotency.ErrFenced) {
-			return mapKnownState(ctx, s, spec)
+			return fmt.Errorf("kernel: effect fenced before decision: %w", err)
 		}
 		if errors.Is(err, journal.ErrFenced) {
 			return mapKnownState(ctx, s, spec)
@@ -336,22 +365,43 @@ func AdoptAndDecide(ctx context.Context, s *Stores, spec EffectSpec, policy auth
 func AdoptAndDecideOwned(ctx context.Context, s *Stores, spec EffectSpec, policy authz.Policy, attemptNum int, lease idempotency.Outcome, outcomeFn AttemptFunc) error {
 	kkey := opClaimKey(spec.Op)
 	fence := idempotency.NewFence(s.Idempotency, kkey, lease.Generation)
-	// Adopted but unaudited: fail before deciding (the lease
-	// expires and a later duplicate resumes — never execute
-	// without the adoption record).
-	if aerr := emit(ctx, s, spec.Op.Tenant, spec.Actor, "effect.adopted", "ok", map[string]string{
-		"op": spec.Op.Key, "generation": fmt.Sprintf("%d", lease.Generation),
-	}); aerr != nil {
-		return aerr
-	}
 	leaseCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	r := startRenewal(s.Idempotency, kkey, lease.Generation, spec.Lease, cancel)
 	defer r.Stop()
-	actx := newAttemptCtx(leaseCtx, fence, idempotency.ProviderKey(spec.Op.Tenant, spec.Op.Namespace, spec.Op.Key), lease.LeaseUntil)
-	outcome, evidence, err := outcomeFn(*actx)
-	if err != nil {
-		outcome, evidence = journal.StateFailed, err.Error()
+	sender, _ := s.Atomic.(AtomicEffectSender)
+	actx := newAttemptCtx(leaseCtx, fence, idempotency.ProviderKey(spec.Op.Tenant, spec.Op.Namespace, spec.Op.Key), lease.LeaseUntil, sender, spec.Op, lease.Generation, spec.Lease)
+
+	var (
+		outcome, evidence string
+		attemptErr        error
+		callbackRan       bool
+	)
+	permitErr := actx.WithSendPermit(ctx, func(context.Context) error {
+		// Adopted but unaudited: fail before deciding (the lease
+		// expires and a later duplicate resumes — never execute
+		// without the adoption record). This audit is inside the
+		// ownership permit so a stale generation cannot emit it.
+		if aerr := emit(ctx, s, spec.Op.Tenant, spec.Actor, "effect.adopted", "ok", map[string]string{
+			"op": spec.Op.Key, "generation": fmt.Sprintf("%d", lease.Generation),
+		}); aerr != nil {
+			return aerr
+		}
+		callbackRan = true
+		outcome, evidence, attemptErr = outcomeFn(*actx)
+		return nil
+	})
+	if permitErr != nil && !callbackRan {
+		if errors.Is(permitErr, idempotency.ErrFenced) {
+			return fmt.Errorf("kernel: effect fenced before adoption: %w", permitErr)
+		}
+		return permitErr
+	}
+	if attemptErr != nil {
+		outcome, evidence = journal.StateFailed, attemptErr.Error()
+	}
+	if amb := actx.sendState.get(); amb != nil {
+		outcome, evidence = journal.StateUnknown, fmt.Sprintf("kernel: send permit failed after provider call: %v", amb)
 	}
 	switch outcome {
 	case journal.StateConfirmed, journal.StateFailed, journal.StateUnknown:
@@ -371,7 +421,7 @@ func AdoptAndDecideOwned(ctx context.Context, s *Stores, spec EffectSpec, policy
 	}
 	if err := recordDecision(ctx, s, spec, policy, attemptNum, outcome, evidence, lease.Generation, len(actx.Calls())); err != nil {
 		if errors.Is(err, idempotency.ErrFenced) {
-			return mapKnownState(ctx, s, spec)
+			return fmt.Errorf("kernel: effect fenced before decision: %w", err)
 		}
 		if errors.Is(err, journal.ErrFenced) {
 			return mapKnownState(ctx, s, spec)

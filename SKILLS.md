@@ -76,7 +76,7 @@ Miniapp Studio is an AI-native software engineering framework (libraries, contra
 8. **Execution state is not durable truth.** Filesystems, terminals, running processes, Sprite disks, and agent-native sessions are execution resources. Each Miniapp must retain the durable identities, checkpoints, state transitions, receipts, and references needed to recover the workflow.
 9. **Runtime consumes an exact approved artifact.** A deployed application must not depend on a mutable development workspace, a coding-agent process, or development credentials.
 10. **Human authority is distinct from agent execution.** An agent may prepare, test, recommend, and request approval; it cannot authorize its own consequential action.
-11. **G-01 remains binding:** use synthetic data and simulated approval effects for the constrained demo/workflow; do not perform consequential external business writes unless a later, explicit product decision changes this boundary.
+11. **Consequential writes remain owner-gated:** G-01 stale `PENDING` ownership is remediated in v0.2.12, but consequential external business writes still require explicit product/owner authorization and must respect the remaining MiniappSpec write-admission policy; F1 remains open.
 12. **Provider neutrality is an architectural direction, not a reason to overbuild early.** Do not bind the product permanently to one agent runtime, model provider, database provider, or deployment provider. Implement only the abstractions justified by a real boundary or near-term use case.
 
 ### 2.2 Keep four concepts separate
@@ -638,7 +638,7 @@ Security must be enforced at the correct system boundary, not by relying on UI v
 | Infrastructure operations are scoped | Controlled adapter, server authorization, CLI/API operation policy |
 | Generated/untrusted code is isolated | Sprite or equivalent sandbox, process/resource/network controls |
 | No arbitrary browser-to-cloud control | Server-side execution and authorization; no direct browser CLI access |
-| G-01 synthetic-data/no-consequential-write boundary | Application policy, tools, credentials, server-side checks, tests |
+| Consequential-write owner authorization boundary | Application policy, tools, credentials, server-side checks, tests; G-01 ownership is fenced in v0.2.12 |
 
 ### 13.1 Agent access is not user authorization
 

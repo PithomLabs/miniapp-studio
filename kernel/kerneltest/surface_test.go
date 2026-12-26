@@ -109,7 +109,7 @@ func TestBundleSealedSurface(t *testing.T) {
 			t.Fatalf("HandlerCtx exposes unexpected method %s", name)
 		}
 	}
-	attemptWant := map[string]bool{"Checker": true, "IdempotencyKey": true, "GrantDeadline": true, "HTTP": true, "Calls": true}
+	attemptWant := map[string]bool{"Checker": true, "IdempotencyKey": true, "GrantDeadline": true, "HTTP": true, "Calls": true, "WithSendPermit": true}
 	for i := 0; i < reflect.TypeOf(a).NumMethod(); i++ {
 		name := reflect.TypeOf(a).Method(i).Name
 		if name == "Deadline" || name == "Done" || name == "Err" || name == "Value" {

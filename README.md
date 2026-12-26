@@ -13,10 +13,10 @@ The intended value is verifiable applications: every Miniapp is
 admitted against canonical policy, executes through the durable
 runtime with reconciled outcomes, and produces evidence its owner
 can inspect — without surrendering control to an opaque agent or
-hosted product. v0.2.11 status: the framework-freeze release candidate is
-prepared on a topic branch; the framework contract is frozen at v0.2.11 and
+hosted product. v0.2.12 status: the G-01 stale-`PENDING` ownership remediation
+is prepared on a topic branch; the framework contract is frozen at v0.2.12 and
 external providers are delivered through library extensions rather than new
-core integrations. v0.2.11 keeps the v0.2.10 Go-native Agent Runtime: an
+core integrations. v0.2.12 keeps the v0.2.10 Go-native Agent Runtime: an
 Eino-backed bounded agent engine with a six-provider model catalog, a
 provider-agnostic voice layer (Deepgram live-proven 5/5, ElevenLabs REST
 accepted, streaming deferred), and owner-terminal live gates with leak-checked
@@ -132,9 +132,10 @@ tracker remains the historical record of that construction
 - Class D durable execution runs in `t1/durable` + the
   reference Miniapp; DBOS-backed D remains a separately gated
   option, not the reference path.
-- Operator session issuance (F1) and stale-`PENDING` ownership
-  (G-01) remain open; consequential Miniapp business writes stay
-  disabled until G-01 is fixed and accepted.
+- Operator session issuance (F1) remains open. G-01 stale-`PENDING`
+  ownership is remediated in v0.2.12 through fenced K6↔K5 transitions and
+  durable send permits; the declarative MiniappSpec read-only write gate
+  remains a separate owner decision. See `docs/release-v0.2.12.md`.
 - Live Neon, Fly, and credential operations run only in the
   owner's terminal with explicit authorization — never from an
   unattended agent session.
@@ -218,7 +219,8 @@ were retired in v0.2.0 G0.
 - [docs/architecture/growth-gate-template.md](docs/architecture/growth-gate-template.md) — Framework Growth Gate proposal template
 - [docs/architecture/library-extensions.md](docs/architecture/library-extensions.md) — extension-only provider architecture
 - [docs/architecture/provider-integrations.md](docs/architecture/provider-integrations.md) — provider inventory and migration plan
-- [framework-contract/v0.2.11.json](framework-contract/v0.2.11.json) — frozen release-contract manifest (v0.2.11); [v0.2.10.json](framework-contract/v0.2.10.json), [v0.2.9.json](framework-contract/v0.2.9.json), [v0.2.8.json](framework-contract/v0.2.8.json), [v0.2.7.json](framework-contract/v0.2.7.json), [v0.2.6.json](framework-contract/v0.2.6.json), [v0.2.5.json](framework-contract/v0.2.5.json), [v0.2.4.json](framework-contract/v0.2.4.json), [v0.2.3.json](framework-contract/v0.2.3.json) and [v0.2.0.json](framework-contract/v0.2.0.json) are preserved history
+- [framework-contract/v0.2.12.json](framework-contract/v0.2.12.json) — frozen release-contract manifest (v0.2.12); [v0.2.11.json](framework-contract/v0.2.11.json), [v0.2.10.json](framework-contract/v0.2.10.json), [v0.2.9.json](framework-contract/v0.2.9.json), [v0.2.8.json](framework-contract/v0.2.8.json), [v0.2.7.json](framework-contract/v0.2.7.json), [v0.2.6.json](framework-contract/v0.2.6.json), [v0.2.5.json](framework-contract/v0.2.5.json), [v0.2.4.json](framework-contract/v0.2.4.json), [v0.2.3.json](framework-contract/v0.2.3.json) and [v0.2.0.json](framework-contract/v0.2.0.json) are preserved history
+- [docs/release-v0.2.12.md](docs/release-v0.2.12.md) — v0.2.12 G-01 ownership release notes, compatibility, freeze status and limitations
 - [docs/release-v0.2.11.md](docs/release-v0.2.11.md) — v0.2.11 release notes, migration guide, freeze status and limitations
 - [docs/release-v0.2.9.md](docs/release-v0.2.9.md) — v0.2.9 release notes, ops pointers, migration guide and limitation disclosure
 - [docs/release-v0.2.8.md](docs/release-v0.2.8.md) — v0.2.8 release notes (historical)

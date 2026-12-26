@@ -1,0 +1,49 @@
+# G-01 evidence matrix (v0.2.12)
+
+**Target:** Miniapp Studio v0.2.12  
+**Branch:** `feat/v0.2.12-g01-pending-ownership`  
+**Authority:** `adv_review3.md`, `writeup.md`, `extension.md`, and `prompt9.md`  
+**Status:** implementation evidence; final R/T identities and clean-gate results are recorded in the v0.2.12 release report.
+
+## 1. Ownership invariants
+
+| Invariant | Implementation location | Test(s) | Result / evidence | Conclusion |
+|---|---|---|---|---|
+| Active operation has one authoritative owner; K6 generation is that owner | `kernel/idempotency/idempotency.go` (`Memory.WithGeneration`, `WithSendPermit`), `kernel/minirun/atomic.go` (`AtomicEffectBinder`, `AtomicEffectSender`), `kernel/pgstore/atomic.go` (`BeginAttemptAtomic`, `WithSendPermit`) | `TestStaleOwnerCannotBeginPending`, `TestStalePendingOwnerCannotBeginPostgres`, `TestStaleOwnerCannotAcquireSendPermitAfterTakeoverPostgres` | `task kernel:test`; `task kernel:test:db` on PG18 | PASS (final clean run recorded below) |
+| Ownership acquisition/transfer is atomic | `kernel/pgstore/atomic.go:BeginAttemptAtomic` (K6→K5 tx), `kernel/minirun/atomic.go:memoryDecider` (`WithGeneration`), `kernel/pgstore/pgstore.go:Adopt` (advisory send lock) | `TestStalePendingOwnerCannotBeginPostgres`, `TestTakeoverCannotRaceBetweenPermitAndCallbackPostgres` | PG18 shard suite | PASS |
+| Lost owner cannot mutate/finalize | `kernel/minirun/effect.go:doEffectOwned` (pre-open fence, `Attempts != 0` check, fenced begin, ownership-loss errors), `AdoptAndDecideOwned` (permit wraps audit + callback), `recordDecision` uses `DecideAtomic` | `TestStaleOwnerCannotResumeAttempting`, `TestStaleOwnerCannotFinalizeAfterTakeover`, `TestStaleAttemptingOwnerCannotResumePostgres`, existing `CheckAtomicRace/stale-gen-refused` | `task kernel:test`; `task kernel:test:db` | PASS |
+| Stale detection is defined and testable | Live K6 `generation` + `lease_until`; `WithSendPermit` checks `lease_until > clock_timestamp()`; `Adopt` expiry uses DB time | `TestWithSendPermitBlocksTakeoverAndRefreshesLeasePostgres`, `TestSendPermitHeldBeyondLeaseThirdPostgres`, `TestAdoptSQLUsesDBTime` | PG18 tests | PASS |
+| Reclamation cannot create two owners | `pgstore.IdempotencyStore.Adopt` conditional generation bump + `Runtime`/`Memory` claim fences; `BeginAttemptAtomic` verifies generation under lock | `TestPendingConcurrentAdoptersPostgres`, `TestTakeoverCannotRaceBetweenPermitAndCallbackPostgres` | PG18 tests | PASS |
+| Previously stalled owner cannot overwrite new state | `doEffectOwned`/`AdoptAndDecideOwned` fence checks; `BeginAttemptAtomic` K6 generation condition; `DecideAtomic` generation condition | `TestStaleOwnerCannotBeginPending`, `TestStalePendingOwnerCannotBeginPostgres`, `TestStaleOwnerCannotFinalizeAfterTakeover` | Memory + PG18 tests | PASS |
+| Recovery safe under concurrent workers, crashes, retries | Existing BUG-C/K6/K5 suites plus new stale-owner, rollback, cancellation, replay tests | `TestPendingAdoptExpired`, `TestPendingAdoptPostgres`, `TestPendingConcurrentAdoptersPostgres`, `TestBeginAttemptAtomicRollbackPostgres`, `TestPendingBeginCanceledPostgres`, `TestFxUnknownHeldNoResend`, `TestFxKeylessKillAdoptHolds` | `task kernel:test:db`; runtime PG18 lane | PASS |
+| Consequential send cannot race a final check | `kernel/minirun/AttemptCtx.WithSendPermit`; `kernel/pgstore.Store.WithSendPermit` (advisory permit + generation/live lease check + lease refresh); `runtime/fx.oneProviderTry` wraps `Cap.Call`; `runtime/fx` uses supplied AttemptCtx | `TestTakeoverCannotRaceBetweenPermitAndCallbackPostgres`, `TestSendPermitBlocksTakeoverAndRenewalStaysHealthyPostgres`, `TestProviderTryPermitCommitFailureIsAmbiguous` | PG18 tests | PASS |
+| Renewal does not falsely fail while permit held | `kernel/minirun/lease.go:startRenewal`; PG advisory lock does not block `Renew`; permit refresh uses `clock_timestamp()` | `TestSendPermitHeldBeyondLeaseThirdPostgres` (holds beyond lease/3 and old lease; asserts lease remains live while permit held, B blocked, A completes, B replays with zero calls) | PG18 test | PASS |
+| Live lease verified and refreshed before permit release | `kernel/pgstore/atomic.go:WithSendPermit` (`lease_until > clock_timestamp()`, refresh under generation), `kernel/idempotency/idempotency.go:Memory.WithSendPermit` | `TestWithSendPermitBlocksTakeoverAndRefreshesLeasePostgres`, `TestMemorySendPermitRefreshesLeaseAndRefusesExpired`, `TestSendPermitHeldBeyondLeaseThirdPostgres` | Memory + PG18 tests | PASS |
+| Provider success + permit commit failure is ambiguous, never no-send | `kernel/minirun/context.go:AttemptCtx.WithSendPermit` (`sendState.set` when sender fails after callback success), `attemptHTTP.Do` (`ambiguous` callback), `kernel/minirun/effect.go` outcome override; `runtime/fx.oneProviderTry` `called` branch | `TestNativeHTTPPermitCommitFailureIsAmbiguous`, `TestDirectWithSendPermitCommitFailureIsAmbiguous`, `TestProviderTryPermitCommitFailureIsAmbiguous` | `task kernel:test`; runtime PG18 test | PASS |
+| Ambiguous external outcomes fail closed / reconcile | Existing K5 UNKNOWN + `recordDecision`/`DoReconcile`; `runtime/fx` unknown/held paths; keyless re-call gate; send state preserves ambiguity | `TestFxUnknownHeldNoResend`, `TestFxKeylessAdoptReentryHolds`, `TestFxKeylessKillAdoptHolds`, `TestFKillAmbiguousEffect`, `TestProviderTryPermitCommitFailureIsAmbiguous` | Existing runtime PG18 suite + new tests | PASS |
+| TxPolicy/authorization/tenant preserved | Existing K6/K5 tenant-armed transactions and K3 checks unchanged; `DecideAtomic` remains K6→K5; new `BeginAttemptAtomic` follows same lock order; no new authorization path | `TestAuthorizedLifecyclePostgres`, `TestDecideRecheckPostgres`, `TestKernelRLSAppRoleIsolation`, `TestAtomicRacePostgres`, `TestPendingAdoptAuthzRecheckPostgres` | PG18 kernel shards | PASS |
+| No schema migration required | Existing `kernel_idempotency.generation` / `lease_until` and `kernel_effects`/`kernel_attempts` from migrations `000001`, `000002`, `000004`; no new migration | `TestMigrateIdempotent`, `TestDownThenMigrateConverges` | PG18 kernel shards | PASS |
+
+## 2. Prompt9 15 adversarial cases
+
+| # | Case | Test coverage | Result |
+|---|---|---|---|
+| 1 | Normal acquisition and completion | `TestPendingAdoptExpired`, `TestPendingAdoptPostgres`, `TestStalePendingOwnerCannotBeginPostgres` (winner B), existing `CheckDoEffect*` | PASS |
+| 2 | Two workers concurrently acquire same PENDING | `TestPendingConcurrentAdopters`, `TestPendingConcurrentAdoptersPostgres`, `TestDoEffectFences*/key-honoring-single-charge` | PASS |
+| 3 | Worker stale, another safely reclaims | `TestStaleOwnerCannotBeginPending`, `TestStalePendingOwnerCannotBeginPostgres`, `TestPendingAdoptPostgres` | PASS |
+| 4 | Original resumes after ownership transfer | `TestStaleOwnerCannotBeginPending`, `TestPendingBeginCanceledDuringTransfer`, new PG blocking A/B test `TestStalePendingOwnerCannotBeginPostgres`; runtime `TestSendPermitBlocksTakeoverAndRenewalStaysHealthyPostgres` | PASS |
+| 5 | Stale original attempts finalize | `TestStaleOwnerCannotFinalizeAfterTakeover`, `TestStaleOwnerCannotResumeAttempting`, `TestStaleAttemptingOwnerCannotResumePostgres`, existing `TestAtomicRacePostgres/stale-gen-refused` | PASS |
+| 6 | Process crashes before consequential action | Existing `TestPendingAdoptExpired`, `TestNoRowAdoptExpired`, PG mirrors `TestPendingAdoptPostgres`, `TestNoRowAdoptPostgres` | PASS |
+| 7 | Crash after external action may have occurred, before durable result | Existing `TestFxUnknownHeldNoResend`, `TestFxKeylessAdoptReentryHolds`, `TestFxKeylessKillAdoptHolds`, `TestFKillAmbiguousEffect`, `TestDoEffectFences*/keyless-unknown-zero-refire` | PASS |
+| 8 | Duplicate requests and retries | Existing `TestK6FencesPostgres`, `TestDoEffectPostgres`, `TestFxConfirmAndReplay`, `TestFxKeylessNotAppliedVerdictRetries` | PASS |
+| 9 | Concurrent renewal, expiry, ownership transfer | `TestSendPermitHeldBeyondLeaseThirdPostgres`, `TestTakeoverCannotRaceBetweenPermitAndCallbackPostgres`, existing `TestPauseBetweenVerifyAndDecide` | PASS |
+| 10 | Cancellation while ownership changing | `TestPendingBeginCanceledDuringTransfer`, `TestPendingBeginCanceledPostgres`, existing `TestCancelLifecyclePostgres` | PASS |
+| 11 | DB transaction rollback during acquisition/finalization | `TestBeginAttemptAtomicRollbackPostgres` (failure after K5 update + attempt insert; K5/K6 rollback; detached cleanup), existing `TestBundleHookErrorRollsBack` | PASS |
+| 12 | Multiple workers/processes racing same operation | Existing PG concurrency tests + `TestStalePendingOwnerCannotBeginPostgres` + real child-process crash/restart tests (`TestFKillAmbiguousEffect`, `TestFxKeylessKillAdoptHolds`) | PASS |
+| 13 | Repeated recovery after partial failures | Existing redrive/reconcile suites (`TestConflictRedriveConvergePostgres`, `TestBatchResumeParksCursor`, `TestSweepStuckRedrive`), repeated stale owner refusal in new tests | PASS |
+| 14 | Read-only operations retain behavior | Existing `TestLoadTxRefusesWrite`, `TestQueryCommitReadOnly`, `TestReadCapabilityHappyAndBounds`, `TestAgentTurnReadTool` | PASS |
+| 15 | Mutating operations disabled where record-once/replay absent | Existing `TestAgentTurnEffectTool`, `TestRetryableAgentTurnRefusesDurableToolBeforeModelGeneration`, `TestRetryableAgentStreamRefusesDurableToolBeforeModelGeneration`, `TestAgentCallDispatchRefusesMutatingCapability`, `TestRetryableBatchItemRefusesDurableToolBeforeModelGeneration`; spec gates remain unchanged | PASS |
+
+## 3. Exact verification commands and results
+
+To be populated with the final clean-R and clean-T commands and outputs in the v0.2.12 release report. Evidence will be stored outside the immutable release tree under `/home/chaschel/Documents/go/worktrees/v0212-evidence/` (final path recorded in the release report).

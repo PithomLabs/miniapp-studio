@@ -300,6 +300,9 @@ func (st *IdempotencyStore) Adopt(ctx context.Context, k idempotency.Key, ttl ti
 		return zero, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockSendPermitTx(ctx, tx, k.Tenant, k.Namespace, k.Key); err != nil {
+		return zero, err
+	}
 	var out idempotency.Outcome
 	err = tx.QueryRow(ctx, `
 UPDATE kernel_idempotency AS k

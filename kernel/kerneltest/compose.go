@@ -1085,6 +1085,14 @@ func (d delayIdempotencyStore) Renew(ctx context.Context, k idempotency.Key, gen
 	return d.Store.Renew(ctx, k, generation, ttl)
 }
 
+func (d delayIdempotencyStore) WithGeneration(ctx context.Context, k idempotency.Key, gen int64, fn func() error) error {
+	return forwardGeneration(d.Store, ctx, k, gen, fn)
+}
+
+func (d delayIdempotencyStore) WithSendPermit(ctx context.Context, k idempotency.Key, gen int64, lease time.Duration, fn func(context.Context) error) error {
+	return forwardSendPermit(d.Store, ctx, k, gen, lease, fn)
+}
+
 // delayJournalStore delays every journal op (architect §1).
 type delayJournalStore struct {
 	journal.Store
