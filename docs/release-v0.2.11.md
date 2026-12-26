@@ -280,7 +280,7 @@ goldens:
 
 | Module | Frozen packages / golden |
 |---|---|
-| root `github.com/PithomLabs/miniapp-studio` | `spec`, `connector` — `policy/export_freeze_test.go`, `policy/testdata/exports.txt`; `wireschema` v1 API is additionally checked against published v0.2.10 by `scripts/release/compat-v0210.sh` |
+| root `github.com/PithomLabs/miniapp-studio` | `spec`, `connector` — `policy/export_freeze_test.go`, `policy/testdata/exports.txt`; `wireschema` — standalone `wireschema/export_freeze_test.go`, `wireschema/testdata/exports.txt` (leaves historical manifests and `policy/testdata/exports.txt` untouched); v1 wire compatibility is additionally checked against published v0.2.10 by `scripts/release/compat-v0210.sh` |
 | `sdk` | `.`, `./policy` — `sdk/export_freeze_test.go`, `sdk/testdata/exports.txt` |
 | `kernel` | `.`, `./audit`, `./authz`, `./dryrun`, `./idempotency`, `./identity`, `./journal`, `./kerneltest`, `./minirun`, `./pgstore`, `./receipts`, `./retry`, `./tenant` — `kernel/export_freeze_test.go`, `kernel/testdata/exports.txt` |
 | `t1` | `.`, `./approvals`, `./config`, `./durable`, `./evalkit`, `./evidence`, `./httpbound`, `./identity`, `./lifecycle`, `./observe`, `./policy`, `./providerkit`, `./resilience`, `./river`, `./runlib`, `./webauth` — `t1/export_freeze_test.go`, `t1/testdata/exports.txt` |
