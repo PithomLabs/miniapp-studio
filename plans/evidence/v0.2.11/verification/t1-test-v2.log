@@ -1,0 +1,17 @@
+== v0.2.11 t1-test verification (clean R ca82758) ==
+date: 20261226T025612Z
+command: task t1:test
+target_sha: ca8275884f11a298804213eb1aec3c4f8875cdf8
+target_tree_state: clean
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
+task: [t1:test] test -z "$(gofmt -l .)"
+task: [t1:test] go vet ./...
+task: [t1:test] go test -json ./... -race -count=1 | python3 ../scripts/ci/countcheck.py --label t1 --expect-pass 217 --expect-skip 22 --expect-pkskip 0
+countcheck[t1]: pass=217 skip=22 pkskip=0 (expected pass=217 skip=22 pkskip=0)
+countcheck[t1]: clean
+
+exit=0
+RESULT: PASS

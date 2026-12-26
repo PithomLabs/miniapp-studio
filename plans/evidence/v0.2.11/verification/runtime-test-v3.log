@@ -1,0 +1,17 @@
+== v0.2.11 runtime-test verification (clean R ca82758) ==
+date: 20261226T025621Z
+command: task runtime:test
+target_sha: ca8275884f11a298804213eb1aec3c4f8875cdf8
+target_tree_state: clean
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
+task: [runtime:test] test -z "$(gofmt -l .)"
+task: [runtime:test] go vet ./...
+task: [runtime:test] go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label runtime --expect-pass 174 --expect-skip 323 --expect-pkskip 5
+countcheck[runtime]: pass=174 skip=323 pkskip=5 (expected pass=174 skip=323 pkskip=5)
+countcheck[runtime]: clean
+
+exit=0
+RESULT: PASS

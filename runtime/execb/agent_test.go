@@ -196,8 +196,8 @@ func TestAgentTurnUnknownToolDenied(t *testing.T) {
 	if err := w.host.Invoke(context.Background(), "t.agentjob", "ten1", "u1", perm, verbIn{ID: "d1"}); err != nil {
 		t.Fatal(err)
 	}
-	if *runErr == nil || !strings.Contains((*runErr).Error(), "unknown tool") {
-		t.Fatalf("expected unknown-tool denial, got %v", *runErr)
+	if *runErr == nil || !strings.Contains((*runErr).Error(), "not in operation Uses") {
+		t.Fatalf("expected unknown-tool refusal before generation, got %v", *runErr)
 	}
 	if w.hits.Load() != before {
 		t.Fatal("denied turn reached the provider")

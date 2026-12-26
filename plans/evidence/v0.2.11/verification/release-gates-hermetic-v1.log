@@ -1,0 +1,36 @@
+== v0.2.11 release-gates-hermetic verification (clean R ca82758) ==
+date: 20261226T025808Z
+command: task release:gates:hermetic
+target_sha: ca8275884f11a298804213eb1aec3c4f8875cdf8
+target_tree_state: clean
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
+task: [release:gates:hermetic] ./scripts/release/gates.sh
+== release gates ==
+date: 20261226T025808Z head: ca82758
+
+PASS fmt
+PASS vet
+PASS build
+PASS unit-root
+PASS race-kernel
+PASS race-t1
+PASS runtime-unit
+PASS receipts
+PASS policy
+PASS scripts
+PASS admit
+PASS admit-check
+PASS catalogue-lock
+PASS frozen-diff
+PASS deploy
+
+--- database lane (NOT RUN here; separate verdict) ---
+db: task release:gates:db (local PG18 gate; hosted legs stay owner-terminal)
+evidence: /tmp/opencode/v0211-clean-r-evidence/hermetic-umbrella/gates-20261226T025808Z.log
+gates: all green
+
+exit=0
+RESULT: PASS

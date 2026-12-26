@@ -1,0 +1,16 @@
+== v0.2.11 dev-check verification (clean R ca82758) ==
+date: 20261226T025126Z
+command: task dev:check
+target_sha: ca8275884f11a298804213eb1aec3c4f8875cdf8
+target_tree_state: clean
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
+task: [dev:check] test -z "$(gofmt -l .)"
+task: [dev:check] go vet ./...
+task: [dev:check] go build ./...
+task: [dev:check] go -C runtime build ./...
+
+exit=0
+RESULT: PASS
