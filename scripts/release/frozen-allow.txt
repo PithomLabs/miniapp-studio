@@ -4,3 +4,24 @@
 # An entry approves that path (or everything under that directory prefix).
 # No approvals are recorded by default.
 plans/api/interface_consolidated_v3.md # Owner-approved GG-25-3 F6 amendment (2026-12-23): RequiredStrength documented as additive
+# Owner-authorized v0.2.12 G-01 remediation (prompt9, 2026-12-26): fenced K6/K5
+# ownership and durable send-permit serialization. Exact files changed by the
+# G-01 correction; no other kernel paths are approved.
+kernel/idempotency/idempotency.go # Owner-authorized v0.2.12 G-01 (prompt9, 2026-12-26)
+kernel/kerneltest/bounds.go # Owner-authorized v0.2.12 G-01 (prompt9, 2026-12-26)
+kernel/kerneltest/compose.go # Owner-authorized v0.2.12 G-01 (prompt9, 2026-12-26)
+kernel/kerneltest/fences.go # Owner-authorized v0.2.12 G-01 (prompt9, 2026-12-26)
+kernel/kerneltest/idempotency_guard.go # Owner-authorized v0.2.12 G-01 (prompt9, 2026-12-26)
+kernel/kerneltest/lifecycle.go # Owner-authorized v0.2.12 G-01 (prompt9, 2026-12-26)
+kernel/kerneltest/surface_test.go # Owner-authorized v0.2.12 G-01 (prompt9, 2026-12-26)
+kernel/minirun/atomic.go # Owner-authorized v0.2.12 G-01 (prompt9, 2026-12-26)
+kernel/minirun/context.go # Owner-authorized v0.2.12 G-01 (prompt9, 2026-12-26)
+kernel/minirun/effect_detach_test.go # Owner-authorized v0.2.12 G-01 (prompt9, 2026-12-26)
+kernel/minirun/effect.go # Owner-authorized v0.2.12 G-01 (prompt9, 2026-12-26)
+kernel/minirun/g01_ownership_test.go # Owner-authorized v0.2.12 G-01 (prompt9, 2026-12-26)
+kernel/pgstore/atomic.go # Owner-authorized v0.2.12 G-01 (prompt9, 2026-12-26)
+kernel/pgstore/effects.go # Owner-authorized v0.2.12 G-01 (prompt9, 2026-12-26)
+kernel/pgstore/g01_ownership_test.go # Owner-authorized v0.2.12 G-01 (prompt9, 2026-12-26)
+kernel/pgstore/pending_adopt_test.go # Owner-authorized v0.2.12 G-01 (prompt9, 2026-12-26)
+kernel/pgstore/pgstore.go # Owner-authorized v0.2.12 G-01 (prompt9, 2026-12-26)
+kernel/testdata/exports.txt # Owner-authorized v0.2.12 G-01 (prompt9, 2026-12-26)
