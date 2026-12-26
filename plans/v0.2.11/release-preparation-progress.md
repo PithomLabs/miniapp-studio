@@ -1,96 +1,77 @@
 # Miniapp Studio v0.2.11 release preparation progress
 
-- **Status:** IN PROGRESS — integrated candidate on a genuine checkout;
-  clean-R verification and final release-record metadata remain.
+- **Status:** CLEAN-R VERIFIED; T release record prepared; staged-consumer proof
+  is run against clean T and stored externally so T stays immutable.
 - **Branch:** `fix/v0.2.11-agent-runtime-compat`
-- **Authoritative base:** `main` = `0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3`
-  (v0.2.10 merge; fetch verified from `origin`)
+- **Authoritative base:** `origin/main` `0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3`
+  (v0.2.10 merge; fetched from `origin`)
 - **Checkout:** `/home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11`
+- **R (verified source):** `8b14f9c18ca4d9231991ccf6ee2add18c2825b06`
+- **T (release record):** the commit carrying
+  `framework-contract/v0.2.11.json` (`source_commit` = R), v0.2.11
+  `modules.lock`, `plans/v0.2.11/release-report.md`, and this tracker.
+  No implementation changes are in T.
 - **Toolchain:** Go 1.27.3 (`GOFLAGS=-buildvcs=false`)
 - **Date:** 2026-12-26
-- **Authority boundary:** topic branch + draft PR only; no merge, tag,
-  publication, live credentials, or hosted production operation.
-  Owner retains merge/tag/publication/hosted authority.
+- **Authority boundary:** topic branch only. No push, draft PR, merge, tag,
+  publication, live credentials, or hosted production operation is authorized.
 
 ## Phase status
 
 | Phase | Status | Evidence / notes |
 |---|---|---|
-| A. Published-baseline compatibility proof | DONE pre-R; clean-R rerun pending | `task release:compat:v0210` against real published root `github.com/PithomLabs/miniapp-studio@v0.2.10` (proxy.golang.org/sum.golang.org; sum `h1:w3p3zSXq3puYwfbBym4iu5BkA4WWKuQCTqmVPAtKfhU=`). Pre-R dirty logs `plans/evidence/v0.2.11/compatibility/compat-v0210-v1..v2.*`. Nested v0.2.10 tags absent remotely/proxy; sdk/runtime export baseline uses tree-identical authoritative main. |
-| B. Additive compatibility redesign | DONE pre-R; clean-R rerun pending | Stable `Node`/`Schema`/json/v1 default and v0.2.10 `Parse` semantics restored; separate opt-in `SchemaV2`/`NodeV2`/`OfV2`/`ParseV2`/`ValidateV2`/`CompatibleV2`; old reader rejects json/v2; unkeyed Node literal compatibility test. Dirty pre-R focused run `plans/evidence/v0.2.11/verification/focused-v1.log`. |
-| C. Agent runtime hardening + docs/metadata | DONE pre-R | Agent definitions/policy bounds, typed v2 tool schemas, reject unrepresentable modifiers, durable tools fail-closed in retryable turns, provider timeout/base URL fixes; `docs/release-v0.2.11.md`; frameworkgen defaults now v0.2.11; `framework-contract/v0.2.11.json` generated; `modules.lock` regenerated for v0.2.11; staged file-proxy consumer script/target added. |
-| D. Clean-R gates and evidence | NOT STARTED | R not committed yet. Must rerun static/unit/hermetic, local Docker PG18 DB lane, compat proof, and staged-consumer at clean R; no pre-R dirty log counts as final gate evidence. |
-| E. Independent review | NOT STARTED | Focused compatibility review + final review required at exact R. |
-| F. T release record + draft PR | NOT STARTED | Refresh manifest source_commit/digest to R, write release report/review record, stage T consumer proof from final tree, push topic branch and open draft PR for owner go/no-go. |
+| A. Published-baseline compatibility proof | **PASS at clean R** | `task release:compat:v0210` against actual published root `github.com/PithomLabs/miniapp-studio@v0.2.10` (`h1:w3p3zSXq3puYwfbBym4iu5BkA4WWKuQCTqmVPAtKfhU=`): default v1 byte-identical, old reader accepts candidate v1, and old reader rejects the versionless `format: json/v2` envelope. Log: `/home/chaschel/Documents/go/worktrees/v0211-release-evidence/clean-R/compat/compat-v0210-v1.log`. Nested v0.2.10 tags are absent; sdk/runtime doc comparison uses authoritative `main` and is labelled. |
+| B. Additive compatibility redesign | **PASS** | Stable `Node`/`Schema`/json/v1 default and v0.2.10 `Parse` semantics; separate opt-in `SchemaV2`/`NodeV2`/`OfV2`/`ParseV2`/`ValidateV2`/`CompatibleV2`; `format: json/v2` envelope with no `version`; root and nested tool modifiers rejected; `omitzero` treated as omission metadata. |
+| C. Agent hardening, docs, and metadata | **PASS** | Root modifiers, `omitzero`, malformed fixed-array metadata, directional `CompatibleV2`, permanent dispatch/stream/batch safety tests; runtime pins `179/324/5` and `511/0/5`; runtime DB failures fixed; docs and migration/rollback notes completed; frameworkgen defaults v0.2.11. |
+| D. Clean-R gates and evidence | **PASS** | See clean-R gate table below. |
+| E. Independent review | **NOT STARTED** | Clean-R implementation candidate has not been independently re-reviewed after the final commit. |
+| F. T release record and draft PR | **IN PROGRESS** | T metadata/report prepared. Clean-T staged-consumer and compatibility logs are kept externally under `/home/chaschel/Documents/go/worktrees/v0211-release-evidence/clean-T/`. Push/draft PR is not authorized. |
 
-## Pre-R (dirty) evidence retained, not final
+## Clean-R gate results
 
-- `plans/evidence/v0.2.11/verification/dev-check-v1.log` — PASS (dirty)
-- `plans/evidence/v0.2.11/verification/focused-v1.log` — PASS (dirty)
-- `plans/evidence/v0.2.11/verification/kernel-check-v1.log` — PASS (dirty)
-- `plans/evidence/v0.2.11/verification/kernel-test-v1.log` — PASS (dirty)
-- `plans/evidence/v0.2.11/verification/t1-test-v1.log` — PASS (dirty)
-- `plans/evidence/v0.2.11/verification/sdk-test-v1.log` — PASS (dirty)
-- `plans/evidence/v0.2.11/verification/sdk-offline-v1.log` — PASS (dirty)
-- `plans/evidence/v0.2.11/verification/policy-check-v1.log` — PASS (dirty)
-- `plans/evidence/v0.2.11/verification/skills-check-v1.log` — PASS (dirty)
-- `plans/evidence/v0.2.11/verification/frameworkgen-check-v1.log` — PASS (dirty, checked v0.2.10 before default change)
-- `plans/evidence/v0.2.11/verification/ci-parity-v1.log` — PASS (dirty)
-- `plans/evidence/v0.2.11/verification/catalogue-lock-v1.log` — PASS (dirty)
-- `plans/evidence/v0.2.11/verification/frozen-diff-v1.log` — PASS (dirty)
-- `plans/evidence/v0.2.11/verification/admit-check-v1.log` — PASS (dirty)
-- `plans/evidence/v0.2.11/verification/runtime-test-v1.log` — FAIL (preserved: stale count pin before curation; not weakened)
-- `plans/evidence/v0.2.11/verification/runtime-test-v2.log` — PASS 174/323/5 (dirty)
-- `plans/evidence/v0.2.11/verification/dev-test-hermetic-v2.log` — PASS 72 classified skips (dirty)
-- `plans/evidence/v0.2.11/compatibility/compat-v0210-v1.*` — PASS (dirty)
-- `plans/evidence/v0.2.11/compatibility/compat-v0210-v2.*` — PASS (dirty)
-- `plans/evidence/v0.2.11/staged-consumer/staged-consumer-v1.log` — FAIL (preserved: modules.lock still v0.2.10 before regeneration)
+| Gate | Result | Evidence |
+|---|---|---|
+| `task runtime:test` | **PASS** — `179/324/5` | `.../v0211-release-evidence/clean-R/runtime-test.log` |
+| `task runtime:test:db` | **PASS** — `511/0/5` | `.../v0211-release-evidence/clean-R/runtime-test-db.log` |
+| Full runtime race | **PASS** | `.../v0211-release-evidence/clean-R/runtime-race.log` |
+| `task release:compat:v0210` | **PASS** | `.../v0211-release-evidence/clean-R/compat/compat-v0210-v1.log` |
+| `task release:gates:hermetic` | **PASS — all green** | `.../v0211-release-evidence/clean-R/release-gates-hermetic.log` |
+| `task release:gates:db` | **PASS** — root `328/0/3`, runtime `511/0/5` | `.../v0211-release-evidence/clean-R/release-gates-db.log` |
+| `task framework:check` | **PASS (exit 0)** | `.../v0211-release-evidence/clean-R/framework-check.log` |
 
-All pre-R logs record `target_sha: 0369cb28...` and
-`target_tree_state: dirty(worktree-or-untracked)`; they are development
-evidence only and do not satisfy final clean-R verification.
+`...` expands to `/home/chaschel/Documents/go/worktrees`.
 
-## Verified environment facts
+## Pre-R development evidence retained (not final)
 
-- Docker 29.5.2 is available locally; PG18 image digest
-  `postgres@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71`
-  is present (same canonical digest as `testlifecycle.PostgresImage`).
-- `origin` = `https://github.com/PithomLabs/miniapp-studio.git`;
-  authoritative `main` resolved at `0369cb2`.
-- `gh` is available; no branch push, PR, tag, or release has been
-  created yet.
+- `plans/evidence/v0.2.11/verification/` — pre-R dirty/commit logs,
+  including the preserved runtime pin failure before count correction.
+- `plans/evidence/v0.2.11/compatibility/` — pre-R published-v0.2.10
+  compatibility logs.
+- `plans/evidence/v0.2.11/staged-consumer/staged-consumer-v1.log` —
+  preserved pre-R failure caused by the pre-regeneration modules.lock.
+- `plans/evidence/test-overhaul/` — existing historical local-gate
+  evidence; the clean-R framework run evidence is copied to
+  `.../v0211-release-evidence/clean-R/dev-test-proof/`.
 
-## Accepted behavior changes to document/review (not behavior-identical)
+## Accepted behavior changes
 
-1. `agent.NewEngine` rejects any non-empty legacy `Config.Schemas` with
-   `agent: legacy json/v1 tool schemas cannot establish required versus
-   omittable fields; use NewEngineWithToolSchemas and wireschema.OfV2`.
-   Use `NewEngineWithToolSchemas` + `wireschema.OfV2`.
-2. Mutating/durable agent tools are disabled in retryable Task/Item
-   turns until record-once replay exists; only read-only tools admitted
-   in retryable turns. Refusal happens before model construction.
-3. Agent tool request schemas reject nullable, omittable/`omitempty`,
-   `,string`, fixed arrays (`[0]T` included), maps, interfaces/`any`,
-   opaque types, and unsupported kinds at bind time.
-4. Bound agent definitions and request narrowing/bounds are enforced;
-   system-role request messages are rejected.
+1. `agent.NewEngine` rejects every non-empty legacy `Config.Schemas`
+   map with the migration error; use `NewEngineWithToolSchemas` and
+   `wireschema.OfV2`.
+2. Durable/mutating agent tools are disabled in retryable Task/Item
+   turns until model tool plans have record-once replay; read-only tools
+   remain usable.
+3. Agent tool schemas reject nullable, omittable/`omitempty`/`omitzero`,
+   `,string`, fixed arrays (including `[0]T`), maps, interfaces/`any`,
+   and opaque shapes at bind time. Root modifiers are rejected too.
+4. Bound agent identities, tool narrowing, and bounds are enforced.
 
 ## Known blockers / not run
 
-- No clean-R or final T evidence exists yet.
-- Full local Docker PG18 DB gate and live hosted/Neon checks have not
-  run for this candidate; hosted Neon/Fly stays `NOT RUN` (owner
-  terminal).
 - Official `proxy.golang.org`/`sum.golang.org` verification of v0.2.11
-  is post-publication and owner-run (`NOT RUN`); staged file-proxy
-  proof is labelled staged only.
-- Nested v0.2.10 tags are absent on GitHub/proxy; recorded discrepancy
-  from v0.2.10 `modules.lock`, no synthetic nested baseline used.
-- No push/draft PR yet.
-
-## Next action
-
-Commit R on the topic branch, rerun the full clean-R battery with
-versioned evidence (no overwrite), obtain independent review at R,
-then generate T metadata/reports/evidence, run the staged-consumer
-proof from the final tree, and open the draft PR for owner go/no-go.
+  is post-publication and owner-run (NOT RUN).
+- Hosted Fly/Neon acceptance and live provider/voice tests are NOT RUN;
+  ElevenLabs streaming remains deferred.
+- Nested v0.2.10 module tags are absent on the proxy; only the root
+  module is a published v0.2.10 baseline.
+- No push, draft PR, merge, tag, or publication has been performed.
