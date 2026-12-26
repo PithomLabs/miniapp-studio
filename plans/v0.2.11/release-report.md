@@ -5,44 +5,46 @@
 - **Authoritative base:** `origin/main` `0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3`
   (v0.2.10 merge)
 - **Worktree:** `/home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11`
-- **Prior verified candidate superseded:** R
-  `8b14f9c18ca4d9231991ccf6ee2add18c2825b06`, T
-  `ce64b60c95bab4b7b2f20987401878838ed030b3`
-- **R (verified source for this follow-up):**
-  `7dfe98fa5c02278b8c9ec2bc44ad008e2d41f910`
-  (`feat: freeze v0.2.11 and make agent tool schemas in-memory only`)
+- **Superseded candidate:** R
+  `7dfe98fa5c02278b8c9ec2bc44ad008e2d41f910`, T
+  `ef7d49af28830c01005a461ed5f312550f619ad1`
+- **R (verified source):**
+  `b5348ac7698c6f0c098b48a8879c14d91752577f`
+  (`test: freeze wireschema public exports for v0.2.11`)
 - **T (this release record):** the commit containing this report,
   `plans/v0.2.11/adv-review3-remediation-matrix.md`, the updated
-  `framework-contract/v0.2.11.json` with `source_commit` = R, and the regenerated
-  v0.2.11 `modules.lock`. T adds metadata/reports only; it changes no implementation
-  source or tests.
+  `framework-contract/v0.2.11.json` with `source_commit` = R, and the current
+  v0.2.11 `modules.lock`. T adds metadata/reports only; it changes no
+  implementation source or tests.
 - **Go toolchain:** Go 1.27.3, `GOFLAGS=-buildvcs=false`
-- **Status:** locally verified on the topic branch; **not pushed, not merged,
-  not tagged, not published**. Hosted Fly/Neon and live provider/voice checks
-  are NOT RUN. Owner retains merge, tag, publication, and hosted-operation
-  authority.
+- **Status:** locally verified release candidate on the topic branch.
+  Official v0.2.11 proxy/sumdb verification is post-publication and owner-run;
+  hosted Fly/Neon and live provider/voice checks are NOT RUN.
+- **Independent review verdict:** ACCEPT; closeout condition was to include the
+  post-T `wireschema` export-freeze files in a new R, regenerate T metadata,
+  and verify the exact final tree before release.
 
 ## 1. Clean-R verification results
 
 All results were produced on a clean tree at R
-`7dfe98fa5c02278b8c9ec2bc44ad008e2d41f910`. Verification logs naming R are kept
+`b5348ac7698c6f0c098b48a8879c14d91752577f`. Verification logs naming R are kept
 outside the release tree so T remains immutable.
 
 | Gate | Result | Evidence |
 |---|---|---|
-| `task runtime:test` | **PASS** — `pass=179 skip=324 pkskip=5` | `/home/chaschel/Documents/go/worktrees/v0211-freeze-evidence/clean-R/runtime-test.log` |
-| `task runtime:test:db` | **PASS** — `pass=511 skip=0 pkskip=5` on Docker PG18 | `/home/chaschel/Documents/go/worktrees/v0211-freeze-evidence/clean-R/runtime-test-db.log` |
-| Full runtime race (`go test -race ./...`) | **PASS** | `/home/chaschel/Documents/go/worktrees/v0211-freeze-evidence/clean-R/runtime-race.log` |
-| `task release:compat:v0210` | **PASS** — actual published root `github.com/PithomLabs/miniapp-studio@v0.2.10`, sum `h1:w3p3zSXq3puYwfbBym4iu5BkA4WWKuQCTqmVPAtKfhU=`; default v1 byte-identical; real v0.2.10 reader accepts default v1 and rejects the versionless in-memory v2 envelope; candidate v1 parser reads v0.2.10 output | `/home/chaschel/Documents/go/worktrees/v0211-freeze-evidence/clean-R/compat/compat-v0210-v1.log` |
-| `task release:gates:hermetic` | **PASS — all 15 gates green** | `/home/chaschel/Documents/go/worktrees/v0211-freeze-evidence/clean-R/release-gates-hermetic.log` |
-| `task release:gates:db` | **PASS** — root local gate `pass=328 fail=0 skip=3`; runtime PG18 `pass=511 skip=0 pkskip=5` | `/home/chaschel/Documents/go/worktrees/v0211-freeze-evidence/clean-R/release-gates-db.log` |
-| `task framework:check` | **PASS (exit 0)** | `/home/chaschel/Documents/go/worktrees/v0211-freeze-evidence/clean-R/framework-check.log` |
-| `task release:gates:ci-parity` | **PASS** | `/home/chaschel/Documents/go/worktrees/v0211-freeze-evidence/clean-R/ci-parity.log` |
+| `task runtime:test` | **PASS** — `pass=179 skip=324 pkskip=5` | `/home/chaschel/Documents/go/worktrees/v0211-final-release-evidence/clean-R/runtime-test.log` |
+| `task runtime:test:db` | **PASS** — `pass=511 skip=0 pkskip=5` on Docker PG18 | `/home/chaschel/Documents/go/worktrees/v0211-final-release-evidence/clean-R/runtime-test-db.log` |
+| Full runtime race (`go test -race ./...`) | **PASS** | `/home/chaschel/Documents/go/worktrees/v0211-final-release-evidence/clean-R/runtime-race.log` |
+| `task release:compat:v0210` | **PASS** — actual published root `github.com/PithomLabs/miniapp-studio@v0.2.10`, sum `h1:w3p3zSXq3puYwfbBym4iu5BkA4WWKuQCTqmVPAtKfhU=`; default v1 byte-identical; real v0.2.10 reader accepts default v1 and rejects the versionless in-memory v2 envelope; candidate v1 parser reads v0.2.10 output | `/home/chaschel/Documents/go/worktrees/v0211-final-release-evidence/clean-R/compat/compat-v0210-v2.log` |
+| `task release:gates:hermetic` | **PASS — all 15 gates green** | `/home/chaschel/Documents/go/worktrees/v0211-final-release-evidence/clean-R/release-gates-hermetic.log` |
+| `task release:gates:db` | **PASS** — root local gate `pass=328 fail=0 skip=3`; runtime PG18 `pass=511 skip=0 pkskip=5` | `/home/chaschel/Documents/go/worktrees/v0211-final-release-evidence/clean-R/release-gates-db.log` |
+| `task framework:check` | **PASS (exit 0)** | `/home/chaschel/Documents/go/worktrees/v0211-final-release-evidence/clean-R/framework-check.log` |
+| `task release:gates:ci-parity` | **PASS** | `/home/chaschel/Documents/go/worktrees/v0211-final-release-evidence/clean-R/ci-parity.log` |
 
 Clean-R compatibility log header:
 
 ```text
-target_sha: 7dfe98fa5c02278b8c9ec2bc44ad008e2d41f910
+target_sha: b5348ac7698c6f0c098b48a8879c14d91752577f
 target_tree_state: clean
 PASS candidate default output is byte-identical to v0.2.10 output
 PASS candidate reader accepts published v0.2.10 output
@@ -56,7 +58,7 @@ PASS candidate v1 parser reads v0.2.10 output
 ## 2. T verification (external to T)
 
 Because T is immutable and verification logs name it, clean-T logs are kept under
-`/home/chaschel/Documents/go/worktrees/v0211-freeze-evidence/clean-T/`.
+`/home/chaschel/Documents/go/worktrees/v0211-final-release-evidence/clean-T/`.
 Commands executed after the T commit:
 
 - `task release:compat:v0210`
@@ -73,10 +75,10 @@ Commands executed after the T commit:
 | Deliverable | Status | Location |
 |---|---|---|
 | Exact adversarial-finding remediation matrix | **Complete** | `plans/v0.2.11/adv-review3-remediation-matrix.md` |
-| Verified R/T identities and history relationship | **Complete** | This report; framework contract `source_commit` = R; branch starts from prior T on authoritative `origin/main` |
+| Verified R/T identities and history relationship | **Complete** | This report; framework contract `source_commit` = R; branch descends from authoritative `origin/main` |
 | Final v0.2.11 release-gate report | **Complete** | This file plus external clean-R/T evidence |
 | v0.2.11 framework freeze policy in canonical guidance | **Complete** | `docs/architecture/freeze-guidance.md`, `AGENTS_FRAMEWORK.md` §1.2.1, `docs/release-v0.2.11.md`, `README.md` |
-| v0.2.11 public API inventory | **Complete** | `docs/release-v0.2.11.md` “Public API inventory (v0.2.11)” and module export goldens |
+| v0.2.11 public API inventory | **Complete** | `docs/release-v0.2.11.md` “Public API inventory (v0.2.11)”; module export goldens including new `wireschema/export_freeze_test.go` and `wireschema/testdata/exports.txt` |
 | Provider integration inventory | **Complete (inventory)** | `docs/architecture/provider-integrations.md` |
 | Library-extension architecture specification | **Complete (specification only)** | `docs/architecture/library-extensions.md` |
 | Representative working extension library | **Deferred by owner scope** | Owner selected freeze-only + spec/inventory only; not implemented |
@@ -103,6 +105,11 @@ Commands executed after the T commit:
   `Len`.
 - `wireschema.structFields` treats both `omitempty` and `omitzero` as omission
   metadata; agent tool schemas reject the resulting `Omittable` nodes.
+- Standalone export freeze: `wireschema/export_freeze_test.go` pins
+  `wireschema/testdata/exports.txt`, including explicit absence checks for the
+  removed v2 APIs. It is independent of `policy/testdata/exports.txt`, so
+  historical `framework-contract/v0.2.0.json` through `v0.2.10.json` remain
+  valid and unchanged.
 
 ### 4.2 Execution safety
 
@@ -119,10 +126,10 @@ Unchanged production boundary and permanent tests:
 
 ### 4.3 Framework freeze and extension-only policy
 
-- `docs/architecture/freeze-guidance.md` now states the v0.2.11 freeze:
-  accepted core changes are limited to reproducible bug fixes, security fixes,
-  necessary reliability/compatibility corrections, and documentation
-  corrections matching behavior.
+- `docs/architecture/freeze-guidance.md` states the v0.2.11 freeze: accepted
+  core changes are limited to reproducible bug fixes, security fixes, necessary
+  reliability/compatibility corrections, and documentation corrections matching
+  behavior.
 - Core changes require a demonstrable defect/regression, reproduction test,
   focused correction, regression coverage, and compatibility/release-gate
   evidence.
@@ -148,7 +155,9 @@ Unchanged production boundary and permanent tests:
   proof is genuine for `wireschema`; sdk/runtime API comparisons use the
   tree-identical authoritative `main` and are labelled.
 - Official v0.2.11 `proxy.golang.org`/`sum.golang.org` verification is
-  post-publication and owner-run (**NOT RUN**).
+  post-publication and owner-run.
 - Hosted Fly/Neon acceptance, live provider/voice tests, and ElevenLabs
   streaming are **NOT RUN** or deferred.
-- No push, draft PR, merge, tag, or publication was performed.
+- Tagging and publication follow merge of the verified topic branch; merge,
+  tagging, and publication were explicitly authorized by the owner for this
+  release sequence.
