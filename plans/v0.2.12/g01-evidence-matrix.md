@@ -46,4 +46,40 @@
 
 ## 3. Exact verification commands and results
 
-To be populated with the final clean-R and clean-T commands and outputs in the v0.2.12 release report. Evidence will be stored outside the immutable release tree under `/home/chaschel/Documents/go/worktrees/v0212-evidence/` (final path recorded in the release report).
+All final verification is Taskfile-first. Logs are stored outside the immutable
+release tree under `/home/chaschel/Documents/go/worktrees/v0212-evidence/clean-T/`.
+Final verification is executed at clean T, which differs from final R
+`990c4c23b4d38bef175046acfc9a43af772fbaaf` only by generated metadata and
+release records.
+
+| Command | Result |
+|---|---|
+| `task kernel:test` | **PASS** — `countcheck[kernel]: pass=219 skip=62 pkskip=7 (expected pass=219 skip=62 pkskip=7)`; `countcheck[kernel]: clean`; exit 0 |
+| `KERNEL_PG18_TEST_URL=<disposable PG18> task kernel:test:db` | **PASS** — `shard-guard: exact-set OK (66 tests, 9 shards)`; shards 1–9 all `exit=0`; exit 0 |
+| `task runtime:test` | **PASS** — `countcheck[runtime]: pass=180 skip=327 pkskip=5 (expected pass=180 skip=327 pkskip=5)`; `countcheck[runtime]: clean`; exit 0 |
+| `TEST_MINIAPP_DATABASE_URL=<disposable PG18> task runtime:test:db` | **PASS** — `countcheck[runtime-db]: pass=515 skip=0 pkskip=5 (expected pass=515 skip=0 pkskip=5)`; `countcheck[runtime-db]: clean`; exit 0 |
+| `task runtime:test:race` | **PASS** — all runtime packages `ok`; exit 0 |
+| `task release:gates:hermetic` | **PASS** — all 15 gates green including `frozen-diff` after the scoped ADR-0010 owner-decision record; exit 0 |
+| `task release:gates:db -- --evidence-dir <external>` | **PASS** — root local gate `pass=328 fail=0 skip=3 pkgs=7`; runtime `pass=515 skip=0 pkskip=5`; exit 0 |
+| `task framework:check` | **PASS** — exit 0 (includes canonical `frameworkgen -check` for v0.2.12) |
+| `task release:gates:ci-parity` | **PASS** — all CI mirror checks pass; exit 0 |
+| `task release:compat:v0210` | **PASS** — actual published v0.2.10 root module `h1:w3p3zSXq3puYwfbBym4iu5BkA4WWKuQCTqmVPAtKfhU=`; default v1 byte-identical; real old reader rejects versionless v2 envelope |
+| `task release:compat:v0211` | **PASS** — actual published v0.2.11 root module `h1:1lA3X6mszfzr/FNB/fL03wQLzc+SpQPKnoOwbBoU3Jo=`; default v1 byte-identical; real old reader rejects versionless v2 envelope |
+| `task release:modules-lock:verify -- --release v0.2.12` | **PASS** — `moduleslock: lock is current`; exit 0 |
+| `STAGED_CONSUMER_EVIDENCE_DIR=<external> task release:staged-consumer` | **PASS** — five staged v0.2.12 archives downloaded with empty caches through file GOPROXY and no `replace` directives; exit 0 |
+
+Evidence paths under `/home/chaschel/Documents/go/worktrees/v0212-evidence/`:
+- `clean-T/kernel-test.log`
+- `clean-T/kernel-test-db.log`
+- `clean-T/runtime-test.log`
+- `clean-T/runtime-test-db.log`
+- `clean-T/runtime-race.log`
+- `clean-T/release-gates-hermetic.log`
+- `clean-T/release-gates-db.log`
+- `clean-T/framework-check.log`
+- `clean-T/ci-parity.log`
+- `clean-T/compat-v0210/`
+- `clean-T/compat-v0211/`
+- `clean-T/moduleslock-verify.log`
+- `clean-T/staged-consumer/`
+

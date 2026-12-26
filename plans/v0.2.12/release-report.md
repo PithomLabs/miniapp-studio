@@ -124,14 +124,19 @@ The complete invariant-to-test matrix is in
 The independent review found and the implementation corrected:
 1. PostgreSQL permit lease time source (`now()` → `clock_timestamp()`).
 2. Direct `AttemptCtx.WithSendPermit` post-callback permit failure ambiguity.
-3. Atomic ownership across audit/callback invocation (now under permit).
+3. Atomic ownership across audit/callback invocation (now under permit, with
+   dedicated advisory-lock serialization against K6 `Adopt`).
 4. Nil-permit budget reservation ordering.
 5. Detached bounded cleanup in `BeginAttemptAtomic`.
 6. Historical manifest/conformance coupling (conformance file reverted).
 7. Compat script parameterization and release evidence paths.
 8. Shard duration metadata and stale row-lock comments.
 
-Final independent re-review verdict is recorded after the clean R/T runs.
+Final independent re-review verdict: **G-01 core PASS**; no remaining code or
+release-script blocker. Its remaining release-readiness condition was to run and
+record the final clean-T gate artifacts listed in the evidence matrix. That
+condition is addressed by the final T evidence under
+`/home/chaschel/Documents/go/worktrees/v0212-evidence/clean-T/`.
 
 ## 6. Known limitations / NOT RUN
 
