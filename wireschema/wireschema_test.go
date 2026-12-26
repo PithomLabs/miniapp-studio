@@ -161,15 +161,17 @@ func TestDefaultSchemaRemainsReadableByV0210(t *testing.T) {
 
 func TestParseRetainsV0210VersionSemantics(t *testing.T) {
 	// v0.2.10 Parse accepted any non-empty version with a root kind.
-	// Retain that reader behavior for legacy json/v1 records; json/v2
-	// has its own explicit parser and envelope.
+	// Retain that reader behavior for legacy json/v1 records.
 	raw := `{"version":"legacy/v0","root":{"kind":"string"}}`
 	parsed, err := Parse(raw)
 	if err != nil || parsed.Version != "legacy/v0" || parsed.Root.Kind != KindString {
 		t.Fatalf("Parse did not retain v0.2.10 version semantics: parsed=%+v err=%v", parsed, err)
 	}
-	if _, err := ParseV2(raw); err == nil {
-		t.Fatal("ParseV2 accepted a non-json/v2 legacy envelope")
+	// The in-memory SchemaV2 marker has no legacy version key, so the v1
+	// reader rejects it if accidentally marshaled.
+	inMemoryV2 := `{"format":"json/v2","root":{"kind":"string"}}`
+	if _, err := Parse(inMemoryV2); err == nil {
+		t.Fatal("Parse accepted the versionless in-memory v2 marker")
 	}
 }
 
@@ -206,75 +208,45 @@ func TestZeroArrayMarkerIsOptInAndDoesNotChangeV0210Wire(t *testing.T) {
 		t.Fatal(err)
 	}
 	if fixedTool.Format != SerializationVersionV2 || !fixedTool.Root.Fixed || sliceTool.Root.Fixed {
-		t.Fatalf("opt-in tool schemas did not preserve fixed-array identity: fixed=%+v slice=%+v", fixedTool.Root, sliceTool.Root)
+		t.Fatalf("in-memory tool schemas did not preserve fixed-array identity: fixed=%+v slice=%+v", fixedTool.Root, sliceTool.Root)
 	}
-
-	fixedV2, err := OfV2(reflect.TypeOf([0]string{}))
-	if err != nil {
-		t.Fatal(err)
+	if err := ValidateV2(fixedTool); err != nil {
+		t.Fatalf("fixed tool schema invalid: %v", err)
 	}
-	sliceV2, err := OfV2(reflect.TypeOf([]string{}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if fixedV2.Format != SerializationVersionV2 || !fixedV2.Root.Fixed || sliceV2.Root.Fixed {
-		t.Fatalf("opt-in json/v2 shapes did not distinguish [0]T and []T: fixed=%+v slice=%+v", fixedV2.Root, sliceV2.Root)
-	}
-	if ok, reason := CompatibleV2(sliceV2, fixedV2); ok {
-		t.Fatalf("slice payload was accepted by zero-array consumer: %s", reason)
-	}
-	if ok, reason := CompatibleV2(fixedV2, sliceV2); !ok {
-		t.Fatalf("zero-array payload rejected by slice consumer: %s", reason)
+	if err := ValidateV2(sliceTool); err != nil {
+		t.Fatalf("slice tool schema invalid: %v", err)
 	}
 	malformedFixed := SchemaV2{Format: SerializationVersionV2, Root: NodeV2{
 		Kind: KindArray, Len: 2, Elem: &NodeV2{Kind: KindString},
 	}}
-	if _, err := ParseV2(malformedFixed.Marshal()); err == nil {
-		t.Fatal("json/v2 parser accepted a fixed length without the fixed marker")
+	if err := ValidateV2(malformedFixed); err == nil {
+		t.Fatal("validator accepted a fixed length without the fixed marker")
 	}
-	if ok, reason := CompatibleV2(sliceV2, malformedFixed); ok {
-		t.Fatalf("slice payload accepted by malformed fixed-array target: %s", reason)
-	}
-	var oldReaderV2 Schema
-	v2Raw, err := json.Marshal(fixedV2)
+	v2Raw, err := json.Marshal(fixedTool)
 	if err != nil {
 		t.Fatal(err)
 	}
-	parsedV2, err := ParseV2(string(v2Raw))
-	if err != nil || !parsedV2.Root.Fixed {
-		t.Fatalf("json/v2 reader lost fixed-array identity: parsed=%+v err=%v", parsedV2, err)
-	}
-	if _, err := ParseV2(string(fixedRaw)); err == nil {
-		t.Fatal("json/v2 reader accepted v1 output without version negotiation")
-	}
 	if _, err := Parse(string(v2Raw)); err == nil {
-		t.Fatal("json/v1 reader accepted json/v2 output")
-	}
-	if err := json.Unmarshal(v2Raw, &oldReaderV2); err != nil {
-		t.Fatal(err)
-	}
-	if ok, _ := Compatible(oldReaderV2, sliceWire); ok {
-		t.Fatal("json/v1 reader accepted opt-in json/v2 output")
+		t.Fatal("json/v1 reader accepted the in-memory v2 marker")
 	}
 }
 
-func TestParseV2RejectsMalformedShapes(t *testing.T) {
+func TestValidateV2RejectsMalformedShapes(t *testing.T) {
 	for name, root := range map[string]NodeV2{
-		"array-no-elem":    {Kind: KindArray},
-		"map-no-elem":      {Kind: KindMap},
-		"fields-on-scalar": {Kind: KindString, Fields: []NodeV2{{Name: "x", Kind: KindString}}},
-		"opaque-no-id":     {Kind: KindOpaque},
-		"negative-len":     {Kind: KindArray, Fixed: true, Len: -1, Elem: &NodeV2{Kind: KindString}},
+		"array-no-elem":            {Kind: KindArray},
+		"map-no-elem":              {Kind: KindMap},
+		"fields-on-scalar":         {Kind: KindString, Fields: []NodeV2{{Name: "x", Kind: KindString}}},
+		"opaque-no-id":             {Kind: KindOpaque},
+		"negative-len":             {Kind: KindArray, Fixed: true, Len: -1, Elem: &NodeV2{Kind: KindString}},
+		"fixed-len-without-marker": {Kind: KindArray, Len: 2, Elem: &NodeV2{Kind: KindString}},
+		"fixed-marker-on-scalar":   {Kind: KindString, Fixed: true},
 		"duplicate-fields": {Kind: KindObject, Fields: []NodeV2{
 			{Name: "x", Kind: KindString}, {Name: "x", Kind: KindNumber},
 		}},
 	} {
 		s := SchemaV2{Format: SerializationVersionV2, Root: root}
-		if _, err := ParseV2(s.Marshal()); err == nil {
-			t.Errorf("%s: ParseV2 accepted malformed schema", name)
-		}
-		if ok, _ := CompatibleV2(s, s); ok {
-			t.Errorf("%s: CompatibleV2 accepted malformed schema", name)
+		if err := ValidateV2(s); err == nil {
+			t.Errorf("%s: ValidateV2 accepted malformed schema", name)
 		}
 	}
 }
@@ -312,50 +284,6 @@ func TestOmitzeroKeepsV1StableAndMarksV2Omittable(t *testing.T) {
 	}
 }
 
-func TestCompatibleV2RejectsMalformedOperands(t *testing.T) {
-	valid, err := OfV2(reflect.TypeOf(struct {
-		Items []string `json:"items"`
-	}{}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	malformed := map[string]SchemaV2{
-		"array-no-elem": {
-			Format: SerializationVersionV2,
-			Root:   NodeV2{Kind: KindArray},
-		},
-		"fixed-len-without-marker": {
-			Format: SerializationVersionV2,
-			Root: NodeV2{Kind: KindArray, Len: 2,
-				Elem: &NodeV2{Kind: KindString}},
-		},
-		"fixed-marker-on-scalar": {
-			Format: SerializationVersionV2,
-			Root:   NodeV2{Kind: KindString, Fixed: true},
-		},
-		"negative-len": {
-			Format: SerializationVersionV2,
-			Root: NodeV2{Kind: KindArray, Fixed: true, Len: -1,
-				Elem: &NodeV2{Kind: KindString}},
-		},
-		"empty-root-kind": {
-			Format: SerializationVersionV2,
-			Root:   NodeV2{},
-		},
-	}
-	for name, bad := range malformed {
-		if ok, reason := CompatibleV2(valid, bad); ok {
-			t.Errorf("%s: valid old + malformed new accepted: %s", name, reason)
-		}
-		if ok, reason := CompatibleV2(bad, valid); ok {
-			t.Errorf("%s: malformed old + valid new accepted: %s", name, reason)
-		}
-		if ok, reason := CompatibleV2(bad, bad); ok {
-			t.Errorf("%s: malformed self-comparison accepted: %s", name, reason)
-		}
-	}
-}
-
 func TestVersionedSchemaV2KeepsOmissionAndZeroArrayShape(t *testing.T) {
 	type request struct {
 		Required string    `json:"required"`
@@ -369,6 +297,9 @@ func TestVersionedSchemaV2KeepsOmissionAndZeroArrayShape(t *testing.T) {
 	}
 	if s.Format != SerializationVersionV2 {
 		t.Fatalf("schema format=%q, want %q", s.Format, SerializationVersionV2)
+	}
+	if err := ValidateV2(s); err != nil {
+		t.Fatalf("derived tool schema invalid: %v", err)
 	}
 	fields := map[string]NodeV2{}
 	for _, field := range s.Root.Fields {

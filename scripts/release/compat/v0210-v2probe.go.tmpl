@@ -49,7 +49,7 @@ type fixture struct {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: v2probe <emit-v2|read-old-v1|read-v2|compat> [path]")
+		fmt.Fprintln(os.Stderr, "usage: v2probe <emit-v2|read-old-v1> [path]")
 		os.Exit(2)
 	}
 	mode := os.Args[1]
@@ -79,11 +79,18 @@ func main() {
 			fmt.Fprintf(os.Stderr, "slice marked fixed: %+v\n", fields["tags"])
 			os.Exit(1)
 		}
-		raw := s.Marshal()
-		if err := os.WriteFile(os.Args[2], []byte(raw), 0o644); err != nil {
+		if err := wireschema.ValidateV2(s); err != nil {
+			fmt.Fprintf(os.Stderr, "derived tool schema invalid: %v\n", err)
+			os.Exit(1)
+		}
+		raw, err := json.Marshal(s)
+		if err != nil {
 			panic(err)
 		}
-		fmt.Printf("emit-v2 format=%s fingerprint=%s bytes=%d\n", s.Format, s.Fingerprint(), len(raw))
+		if err := os.WriteFile(os.Args[2], raw, 0o644); err != nil {
+			panic(err)
+		}
+		fmt.Printf("emit-v2 format=%s bytes=%d\n", s.Format, len(raw))
 	case "read-old-v1":
 		if len(os.Args) != 3 {
 			fmt.Fprintln(os.Stderr, "read-old-v1 requires an input path")
@@ -102,59 +109,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, "candidate Parse changed old json/v1 output")
 			os.Exit(1)
 		}
-		if _, err := wireschema.ParseV2(string(raw)); err == nil {
-			fmt.Fprintln(os.Stderr, "ParseV2 accepted json/v1 output")
-			os.Exit(1)
-		}
 		fmt.Printf("read-old-v1 version=%s fingerprint=%s bytes=%d\n", parsed.Version, parsed.Fingerprint(), len(raw))
-	case "read-v2":
-		if len(os.Args) != 3 {
-			fmt.Fprintln(os.Stderr, "read-v2 requires an input path")
-			os.Exit(2)
-		}
-		raw, err := os.ReadFile(os.Args[2])
-		if err != nil {
-			panic(err)
-		}
-		parsed, err := wireschema.ParseV2(string(raw))
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "candidate ParseV2 rejected candidate output: %v\n", err)
-			os.Exit(1)
-		}
-		if parsed.Format != wireschema.SerializationVersionV2 || parsed.Marshal() != string(raw) {
-			fmt.Fprintln(os.Stderr, "candidate ParseV2 changed canonical bytes")
-			os.Exit(1)
-		}
-		if _, err := wireschema.Parse(string(raw)); err == nil {
-			fmt.Fprintln(os.Stderr, "candidate Parse accepted explicit json/v2 output")
-			os.Exit(1)
-		}
-		fmt.Printf("read-v2 format=%s fingerprint=%s bytes=%d\n", parsed.Format, parsed.Fingerprint(), len(raw))
-	case "compat":
-		slice, err := wireschema.OfV2(reflect.TypeOf([]string{}))
-		if err != nil {
-			panic(err)
-		}
-		zero, err := wireschema.OfV2(reflect.TypeOf([0]string{}))
-		if err != nil {
-			panic(err)
-		}
-		if ok, _ := wireschema.CompatibleV2(slice, zero); ok {
-			fmt.Fprintln(os.Stderr, "CompatibleV2 accepted slice payload into zero array target")
-			os.Exit(1)
-		}
-		if ok, reason := wireschema.CompatibleV2(zero, slice); !ok {
-			fmt.Fprintf(os.Stderr, "CompatibleV2 rejected zero array payload into slice target: %s\n", reason)
-			os.Exit(1)
-		}
-		var malformed wireschema.SchemaV2
-		malformed.Format = wireschema.SerializationVersionV2
-		malformed.Root = wireschema.NodeV2{Kind: wireschema.KindArray, Len: 2, Elem: &wireschema.NodeV2{Kind: wireschema.KindString}}
-		if _, err := wireschema.ParseV2(malformed.Marshal()); err == nil {
-			fmt.Fprintln(os.Stderr, "ParseV2 accepted fixed length without fixed marker")
-			os.Exit(1)
-		}
-		fmt.Println("compat OK")
 	default:
 		fmt.Fprintf(os.Stderr, "unknown mode %q\n", mode)
 		os.Exit(2)

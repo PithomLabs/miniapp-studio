@@ -1,10 +1,43 @@
 # Framework freeze + agent guidance (G5-06)
 
-How the v0.2.0 contract freezes, how changes are classified after
+How the framework contract freezes, how changes are classified after
 freeze, and how coding agents work within it. Normative sources:
-V3 §§25–27, `framework-contract/v0.2.0.json`,
+V3 §§25–27, the current `framework-contract/v0.2.11.json`,
 `docs/architecture/api-v3-authoring.md`,
-`docs/architecture/growth-gate-template.md`.
+`docs/architecture/growth-gate-template.md`,
+`docs/architecture/library-extensions.md`, and
+`docs/architecture/provider-integrations.md`.
+
+## v0.2.11 framework freeze (current)
+
+Miniapp Studio v0.2.11 is frozen as the current framework baseline. The
+freeze covers Kernel, Runtime, SDK, T1, core lifecycle, authorization,
+effects and execution machinery, existing provider-neutral APIs, and
+extension boundaries.
+
+After the v0.2.11 freeze, core changes are accepted only for:
+
+1. reproducible bug fixes;
+2. security fixes;
+3. necessary reliability and compatibility corrections;
+4. documentation corrections that match actual behavior.
+
+Every future core change MUST include a demonstrable defect or regression, a
+reproduction test, the focused correction, regression coverage, and the
+relevant compatibility and release-gate evidence.
+
+The following are not accepted in core: new framework capabilities; new
+general-purpose abstractions; new external provider integrations; convenience
+or speculative APIs; alternative implementations of existing lifecycle,
+effect, authorization, scheduling, or persistence machinery; and refactoring
+that changes architecture without fixing a demonstrated defect.
+
+A new feature MUST be considered as an extension library first. A missing
+framework capability is escalated through the Framework Growth Gate and owner
+approval; it is not an excuse for incremental core expansion. External
+provider integrations are governed by
+`docs/architecture/library-extensions.md`; the current provider inventory and
+migration sequence are in `docs/architecture/provider-integrations.md`.
 
 ## Freeze boundary
 

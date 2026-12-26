@@ -74,8 +74,8 @@ func BindAgentToolDescriptors(h *Host, descs map[string]connector.Descriptor) er
 		default:
 			return fmt.Errorf("execb: agent descriptor %q has unsupported capability kind %d", id, decl.Kind)
 		}
-		if shape.Format != wireschema.SerializationVersionV2 {
-			return fmt.Errorf("execb: agent descriptor %q has unsupported tool schema format %q", id, shape.Format)
+		if err := wireschema.ValidateV2(shape); err != nil {
+			return fmt.Errorf("execb: agent descriptor %q has invalid tool schema: %w", id, err)
 		}
 		if err := validateAgentRequestShape(shape.Root); err != nil {
 			return fmt.Errorf("execb: agent descriptor %q request shape: %w", id, err)

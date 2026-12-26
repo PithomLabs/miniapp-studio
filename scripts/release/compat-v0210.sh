@@ -236,7 +236,7 @@ run "$WORK/oldprobe" read "$STEM.candidate-v1.json"
 log "PASS real v0.2.10 reader accepts candidate default output"
 log
 
-log "== 4. explicit opt-in json/v2 cannot be misread by v0.2.10 =="
+log "== 4. in-memory tool schema envelope cannot be misread by v0.2.10 if accidentally marshaled =="
 mkdir -p "$WORK/candv2"
 cp "$ROOT/scripts/release/compat/v0210-v2probe.go.tmpl" "$WORK/candv2/main.go"
 cat >"$WORK/candv2/go.mod" <<EOF
@@ -255,11 +255,11 @@ run go -C "$WORK/candv2" build -o "$WORK/candv2probe" .
 run "$WORK/candv2probe" emit-v2 "$STEM.candidate-v2.json"
 run sha256sum "$STEM.candidate-v2.json"
 run "$WORK/oldprobe" check-v2-rejected "$STEM.candidate-v2.json"
-log "PASS real v0.2.10 reader rejects explicit json/v2 output"
+log "PASS real v0.2.10 reader rejects the versionless in-memory v2 envelope"
+run "$WORK/candprobe" check-v2-rejected "$STEM.candidate-v2.json"
+log "PASS candidate v1 parser rejects the versionless in-memory v2 envelope"
 run "$WORK/candv2probe" read-old-v1 "$STEM.v0210-old-v1.json"
-log "PASS candidate json/v2 parser is isolated and v1 parser reads v0.2.10 output"
-run "$WORK/candv2probe" read-v2 "$STEM.candidate-v2.json"
-run "$WORK/candv2probe" compat
+log "PASS candidate v1 parser reads v0.2.10 output"
 log
 
 log "== 5. affected exported APIs compared =="

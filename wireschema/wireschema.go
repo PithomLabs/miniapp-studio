@@ -6,7 +6,7 @@
 //
 // Derivation follows encoding/json field rules exactly
 // (tags, omissions, and embedding/promotion); agent-tool metadata
-// uses a separate versioned representation. Custom marshalers and
+// uses a separate in-memory representation. Custom marshalers and
 // unknowable shapes become OPAQUE nodes keyed by type identity (fail
 // closed on change, stable when identical). Comparison implements
 // consumer compatibility for old-bytes-into-new-type: removed fields
@@ -32,10 +32,10 @@ import (
 // never silently reinterprets across schemes).
 const SerializationVersion = "json/v1"
 
-// SerializationVersionV2 is the explicit format marker for the separate
-// json/v2 schema envelope. The envelope deliberately uses "format", not
-// "version": the published v0.2.10 reader accepts any non-empty version and
-// would otherwise decode json/v2 nodes while ignoring fixed-array metadata.
+// SerializationVersionV2 is the marker for the in-memory agent tool schema.
+// It deliberately uses "format", not "version": the published v0.2.10 reader
+// accepts any non-empty version and would otherwise decode json/v2 nodes while
+// ignoring fixed-array metadata. SchemaV2 is not persisted or exchanged.
 const SerializationVersionV2 = "json/v2"
 
 // Kinds in canonical schemas.
@@ -68,19 +68,19 @@ type Schema struct {
 	Root    Node   `json:"root"`
 }
 
-// SchemaV2 explicitly opts into fixed-array identity in persisted wire
-// schemas. It is a separate public type and uses a distinct "format" envelope
-// with no "version" key, so the actual v0.2.10 reader fails its missing-version
-// check instead of silently dropping v2-only metadata. The v0.2.10 reader does
-// accept any non-empty "version" value, so a "version":"json/v2" document would
-// not be safe.
+// SchemaV2 is the runtime-only agent tool-description schema derived by OfV2.
+// It is not a persisted or interchange format. The "format" marker has no
+// legacy "version" key, so even an accidental json.Marshal produces an
+// envelope the published v0.2.10 reader rejects instead of silently dropping
+// fixed-array metadata. Production code keeps these values in memory only.
 type SchemaV2 struct {
 	Format string `json:"format"`
 	Root   NodeV2 `json:"root"`
 }
 
-// NodeV2 is the json/v2 node representation. Fixed distinguishes [0]T
-// from []T, a distinction the stable json/v1 Node cannot encode.
+// NodeV2 is the runtime-only json/v2 tool-description node. Fixed
+// distinguishes [0]T from []T, a distinction the stable json/v1 Node cannot
+// encode. It is never persisted.
 type NodeV2 struct {
 	Kind       string   `json:"kind"`
 	Nullable   bool     `json:"nullable,omitempty"`
@@ -92,13 +92,6 @@ type NodeV2 struct {
 	Elem       *NodeV2  `json:"elem,omitempty"`
 	Opaque     string   `json:"opaque,omitempty"`
 	Name       string   `json:"name,omitempty"`
-}
-
-// Fingerprint returns the canonical-content digest for a json/v2 schema.
-func (s SchemaV2) Fingerprint() string {
-	raw, _ := json.Marshal(s)
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
 }
 
 // Fingerprint is the canonical-content digest (compare across
@@ -141,12 +134,6 @@ func (s Schema) Marshal() string {
 	return string(raw)
 }
 
-// Marshal renders an explicitly versioned json/v2 schema.
-func (s SchemaV2) Marshal() string {
-	raw, _ := json.Marshal(s)
-	return string(raw)
-}
-
 // Parse decodes a persisted json/v1 schema (fail-closed on garbage).
 // It retains v0.2.10's reader semantics: any non-empty version and root
 // kind are accepted. The opt-in json/v2 envelope deliberately has no
@@ -163,23 +150,8 @@ func Parse(raw string) (Schema, error) {
 	return s, nil
 }
 
-// ParseV2 decodes only an explicitly versioned json/v2 schema.
-func ParseV2(raw string) (SchemaV2, error) {
-	var s SchemaV2
-	if err := json.Unmarshal([]byte(raw), &s); err != nil {
-		return SchemaV2{}, err
-	}
-	if s.Format != SerializationVersionV2 {
-		return SchemaV2{}, fmt.Errorf("wireschema: malformed or unsupported json/v2 schema")
-	}
-	if err := ValidateV2(s); err != nil {
-		return SchemaV2{}, fmt.Errorf("wireschema: malformed json/v2 schema: %w", err)
-	}
-	return s, nil
-}
-
-// ValidateV2 checks a json/v2 schema for malformed or impossible node
-// metadata. Callers must not persist an invalid schema.
+// ValidateV2 checks an in-memory agent tool-description schema for malformed
+// or impossible node metadata. It is not a persistence parser.
 func ValidateV2(s SchemaV2) error {
 	if s.Format != SerializationVersionV2 {
 		return fmt.Errorf("format %q is not %q", s.Format, SerializationVersionV2)
@@ -262,10 +234,10 @@ func Of(t reflect.Type) (Schema, error) {
 	return Schema{Version: SerializationVersion, Root: n.wireNode()}, nil
 }
 
-// OfV2 derives an explicitly opted-in json/v2 schema. Consumers that
-// persist this result must negotiate json/v2 support. The separate format
-// envelope has no "version" key, so v0.2.10 readers fail their missing-version
-// check instead of misreading [0]T as []T.
+// OfV2 derives the in-memory agent tool-description schema for t. The result
+// is not persisted or exchanged. The separate format envelope has no legacy
+// "version" key, so an accidental json.Marshal remains unreadable by v0.2.10
+// instead of misinterpreting [0]T as []T.
 func OfV2(t reflect.Type) (SchemaV2, error) {
 	s, err := ofV2(t)
 	if err != nil {
@@ -590,92 +562,12 @@ func structFields(t reflect.Type, seen map[reflect.Type]bool) ([]derivedNode, er
 // breaking delta (hold, never silently reinterpret).
 func Compatible(old, new Schema) (ok bool, reason string) {
 	if old.Version != new.Version {
-		// The published v0.2.10 reader accepts any non-empty version.
-		// Candidate json/v2 therefore uses a separate "format" envelope
-		// with no "version", so old readers fail its missing-version check
-		// instead of silently dropping fixed-array metadata. Keep the v1
-		// and v2 comparison paths isolated.
+		// The in-memory SchemaV2 is not a persisted interchange format and
+		// must never be coerced into a v1 comparison. Keep the v1 path
+		// isolated from v2 and from unknown versions.
 		return false, fmt.Sprintf("serialization %q → %q (scheme change)", old.Version, new.Version)
 	}
 	return compatibleNode(old.Root, new.Root, "$")
-}
-
-// CompatibleV2 reports json/v2 consumer compatibility. It accepts only
-// valid json/v2 inputs; callers must negotiate or explicitly convert schemas
-// rather than mixing v1 and v2 records.
-func CompatibleV2(old, new SchemaV2) (ok bool, reason string) {
-	if err := ValidateV2(old); err != nil {
-		return false, fmt.Sprintf("invalid old json/v2 schema: %v", err)
-	}
-	if err := ValidateV2(new); err != nil {
-		return false, fmt.Sprintf("invalid new json/v2 schema: %v", err)
-	}
-	return compatibleNodeV2(old.Root, new.Root, "$")
-}
-
-func compatibleNodeV2(o, n NodeV2, path string) (bool, string) {
-	if n.Kind == KindAny {
-		return true, ""
-	}
-	if o.Kind == KindOpaque || n.Kind == KindOpaque {
-		if o.Kind == KindOpaque && n.Kind == KindOpaque && o.Opaque == n.Opaque {
-			return true, ""
-		}
-		return false, fmt.Sprintf("%s: opaque %q → %q (unverifiable change)", path, o.Opaque, n.Opaque)
-	}
-	if o.Kind == KindAny {
-		return false, fmt.Sprintf("%s: untyped bytes into %q (unverifiable)", path, n.Kind)
-	}
-	if o.Kind != n.Kind {
-		return false, fmt.Sprintf("%s: kind %q → %q", path, o.Kind, n.Kind)
-	}
-	if o.StringNums != n.StringNums {
-		return false, fmt.Sprintf("%s: ,string %v → %v (distinct wire form)", path, o.StringNums, n.StringNums)
-	}
-	switch n.Kind {
-	case KindObject:
-		oldFields := make(map[string]NodeV2, len(o.Fields))
-		for _, field := range o.Fields {
-			oldFields[field.Name] = field
-		}
-		newFields := make(map[string]NodeV2, len(n.Fields))
-		for _, field := range n.Fields {
-			newFields[field.Name] = field
-		}
-		for name, oldField := range oldFields {
-			newField, ok := newFields[name]
-			if !ok {
-				continue
-			}
-			if oldField.Nullable != newField.Nullable {
-				return false, fmt.Sprintf("%s.%s: nullability %v → %v", path, name, oldField.Nullable, newField.Nullable)
-			}
-			if ok, reason := compatibleNodeV2(oldField, newField, path+"."+name); !ok {
-				return false, reason
-			}
-		}
-		for name, newField := range newFields {
-			if _, ok := oldFields[name]; !ok && !newField.Nullable {
-				return false, fmt.Sprintf("%s.%s: required field added (old payloads lack it)", path, name)
-			}
-		}
-		return true, ""
-	case KindArray:
-		if (n.Fixed || n.Len > 0) && (!(o.Fixed || o.Len > 0) || o.Len != n.Len) {
-			return false, fmt.Sprintf("%s: array shape fixed=%t len=%d → fixed=%t len=%d", path, o.Fixed, o.Len, n.Fixed, n.Len)
-		}
-		if o.Elem == nil || n.Elem == nil {
-			return false, fmt.Sprintf("%s: array element missing", path)
-		}
-		return compatibleNodeV2(*o.Elem, *n.Elem, path+"[]")
-	case KindMap:
-		if o.Elem == nil || n.Elem == nil {
-			return false, fmt.Sprintf("%s: map element missing", path)
-		}
-		return compatibleNodeV2(*o.Elem, *n.Elem, path+"{}")
-	default:
-		return true, ""
-	}
 }
 
 func compatibleNode(o, n Node, path string) (bool, string) {

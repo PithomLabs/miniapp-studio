@@ -56,6 +56,27 @@ Before adding a framework abstraction, apply the A–E filter in ADR-0017:
 
 A one-Miniapp requirement is not sufficient justification for a Studio-wide abstraction. Missing generic framework functionality must go through the Framework Growth Gate; it must not be hidden in a private Miniapp workaround.
 
+### 1.2.1 v0.2.11 framework freeze and extension-only providers
+
+The v0.2.11 framework is frozen: Kernel, Runtime, SDK, T1, core lifecycle,
+authorization, effects, execution machinery, existing provider-neutral APIs,
+and extension boundaries accept only reproducible bug fixes, security fixes,
+necessary reliability/compatibility corrections, and documentation corrections
+that match behavior. Every future core change must have a demonstrated defect
+or regression, a reproduction test, a focused correction, regression coverage,
+and relevant compatibility and release-gate evidence.
+
+New framework capabilities, general-purpose abstractions, external provider
+integrations in core, convenience APIs, speculative features, alternative
+implementations of existing lifecycle/effect/authorization/scheduling/persistence
+machinery, and architecture-changing refactors without a demonstrated defect
+are not accepted. External provider integrations MUST be delivered through
+independently versioned Go library extensions using existing Studio public
+contracts. The normative policy is
+`docs/architecture/freeze-guidance.md`; the extension contract is
+`docs/architecture/library-extensions.md`; the current provider inventory and
+migration sequence are in `docs/architecture/provider-integrations.md`.
+
 ### 1.3 API v3 is the universal application boundary
 
 Every Miniapp business operation MUST use the supported Miniapp API v3 registration and execution machinery, the correct execution class, T1, Kernel K1–K8, and applicable framework facilities.

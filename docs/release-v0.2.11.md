@@ -1,7 +1,7 @@
 # Miniapp Studio v0.2.11 — release documentation
 
-Status: **release candidate preparation** on topic branch
-`fix/v0.2.11-agent-runtime-compat`, based on authoritative `main`
+Status: **release candidate preparation** on the v0.2.11 framework-freeze
+branch based on authoritative `main`
 `0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3` (the v0.2.10 merge).
 This is a patch release candidate for the v0.2.10 Agent Runtime line.
 It is **not tagged, not merged, and not published**; merge, tag,
@@ -13,7 +13,7 @@ results, and evidence paths) are recorded in
 
 ## What v0.2.11 ships
 
-### Compatibility-preserving `wireschema` v2 opt-in
+### Compatibility-preserving `wireschema` v1 and in-memory tool descriptions
 
 The exported v0.2.10 `wireschema.Node` and `wireschema.Schema` field
 layout and behavior are preserved. Default `wireschema.Of` /
@@ -23,22 +23,28 @@ v0.2.10; `wireschema.SerializationVersion` remains `"json/v1"`.
 (any non-empty `version` with a root kind is accepted; malformed
 envelopes fail closed).
 
-Fixed-array identity is an explicit, separate opt-in API:
+`wireschema.Schema` v1 remains the **sole persisted schema** and the
+sole compatibility format. The agent's richer tool description is a
+separate in-memory API derived from Go request types:
 
-- `SchemaV2` / `NodeV2`, `OfV2`, `ParseV2`, `ValidateV2`,
-  `CompatibleV2`.
-- The v2 envelope is `{"format":"json/v2","root":...}` with **no**
-  legacy `version` key. Real v0.2.10 readers reject it at their
-  missing-version check instead of silently dropping `fixed` / `len`
-  metadata. Candidate `Parse` rejects json/v2, and `ParseV2` rejects
-  json/v1; `Compatible` / `CompatibleV2` never silently mix versions.
+- `SchemaV2` / `NodeV2` and `OfV2` / `ValidateV2` describe agent tool
+  parameters in memory only. There is no public `ParseV2`,
+  `CompatibleV2`, `SchemaV2.Marshal`, or `SchemaV2.Fingerprint`.
 - `NodeV2.Fixed` with `Len` distinguishes `[0]T` from `[]T` and
   other fixed arrays from slices. A fixed length without the fixed
-  marker is rejected by validation and parsing.
+  marker, missing array elements, and other malformed nodes are
+  rejected by `ValidateV2` and therefore by `OfV2`.
+- The `SchemaV2.Format` marker is `"json/v2"` and the envelope has no
+  legacy `version` key. It exists only as an accidental-marshal guard:
+  the actual published v0.2.10 reader rejects that envelope at its
+  missing-version check instead of silently dropping `fixed` / `len`
+  metadata. **SchemaV2 is not a supported persisted or interchange
+  format.** Applications must not persist or exchange it.
 
 `NodeV2.Omittable` is runtime-only metadata (`json:"-"`) for agent
 tool binding and is excluded from serialized wire identity. It is
-reconstructed from Go type derivation in memory, not persisted.
+reconstructed from Go type derivation in memory, not persisted; both
+`omitempty` and `omitzero` are rejected in agent tool request shapes.
 
 ### Agent definitions, typed tool shapes, and bounded execution
 
@@ -62,12 +68,13 @@ reconstructed from Go type derivation in memory, not persisted.
   before any model generation. System-role messages in a request
   are rejected; the system prompt comes from the bound definition.
 - **Typed tool schemas:** `BindCapability` and `BindReadCapability`
-  derive and store a v2 request schema for each tool;
+  derive an in-memory tool-description schema for each tool;
   `agent.NewEngineWithToolSchemas` binds those schemas to the engine.
   Model-facing tool parameters and runtime argument validation both
   come from the same schema. Malformed arguments, missing required
   fields, null required fields, and wrong JSON types are refused
-  before the tool executes.
+  before the tool executes. Persisted request/input shapes remain on
+  the v1 `wireschema.Schema` path.
 - **Accepted tool request shapes:** object, array (variable length
   only), string, boolean, and number, with nested objects/arrays.
   Tool request schemas that contain maps, interfaces/`any`, opaque
@@ -165,12 +172,13 @@ The additive proof is against the **real published** root module
 
 The proof covers: v0.2.10 output read by the candidate reader;
 candidate default output byte-identical to v0.2.10 output; candidate
-default output read by the real v0.2.10 reader; explicit json/v2
-rejected by the real v0.2.10 reader; an unchanged consumer with an
-unkeyed `wireschema.Node` and seven-field `Schema` compiling against
-both; and affected export/doc diffs for `wireschema`, `sdk`, and
-`runtime` packages. Evidence and fixture hashes are under
-`plans/evidence/v0.2.11/compatibility/`.
+default output read by the real v0.2.10 reader; the versionless
+in-memory v2 envelope rejected by the real v0.2.10 reader if
+accidentally marshaled; an unchanged consumer with an unkeyed
+`wireschema.Node` and seven-field `Schema` compiling against both;
+and affected export/doc diffs for `wireschema`, `sdk`, and `runtime`
+packages. Evidence and fixture hashes are recorded in the release
+evidence directory.
 
 **Nested-tag caveat (honest):** published nested v0.2.10 module tags
 (`kernel/v0.2.10`, `runtime/v0.2.10`, `sdk/v0.2.10`, `t1/v0.2.10`)
@@ -224,10 +232,10 @@ codes, target SHAs, tree states, Go version, and gate counts are in
 - **Default wire schemas are unchanged:** persisted/default json/v1
   `wireschema` records remain readable by v0.2.10 and the candidate.
   Existing v1 consumers need no change.
-- **Explicit json/v2 is opt-in only:** do not persist or exchange
-  `SchemaV2` output with v0.2.10 readers (they reject the envelope).
-  Use `wireschema.OfV2` + `ParseV2` + `CompatibleV2` only when both
-  sides negotiate json/v2.
+- **There is no persisted json/v2 format:** `SchemaV2` is an in-memory
+  tool-description type only. Do not persist or exchange it. Persisted
+  request/input shapes remain `wireschema.Schema` v1, and existing v1
+  consumers need no change.
 - **Migrate agent engine callers:** replace non-empty
   legacy `Config.Schemas` with a `NewEngineWithToolSchemas` call and
   `wireschema.OfV2` request schemas. Supply a bound
@@ -241,6 +249,69 @@ codes, target SHAs, tree states, Go version, and gate counts are in
   record-once replay exists.
 - **Narrow requests:** requests may only lower bounds and narrow the
   declared tool set; system-role messages are refused.
+
+## Framework freeze (v0.2.11)
+
+Miniapp Studio v0.2.11 is the frozen framework baseline for Kernel,
+Runtime, SDK, T1, core lifecycle/authorization/effects/execution
+machinery, existing provider-neutral APIs, and extension boundaries.
+Only reproducible bug fixes, security fixes, necessary
+reliability/compatibility corrections, and documentation corrections
+matching actual behavior are accepted in core.
+
+Every future core change requires a demonstrated defect or regression,
+a reproduction test, a focused correction, regression coverage, and
+relevant compatibility and release-gate evidence. New framework
+capabilities, general-purpose abstractions, external provider
+integrations in core, convenience/speculative APIs, alternative
+implementations of existing lifecycle/effect/authorization/scheduling/
+persistence machinery, and architecture-changing refactors without a
+demonstrated defect are not accepted.
+
+Normative policy: `docs/architecture/freeze-guidance.md`.
+Extension-only provider rule: `docs/architecture/library-extensions.md`.
+Provider inventory and migration plan:
+`docs/architecture/provider-integrations.md`.
+
+## Public API inventory (v0.2.11)
+
+The frozen public surface is covered by the module export-freeze tests and
+goldens:
+
+| Module | Frozen packages / golden |
+|---|---|
+| root `github.com/PithomLabs/miniapp-studio` | `spec`, `connector` — `policy/export_freeze_test.go`, `policy/testdata/exports.txt`; `wireschema` v1 API is additionally checked against published v0.2.10 by `scripts/release/compat-v0210.sh` |
+| `sdk` | `.`, `./policy` — `sdk/export_freeze_test.go`, `sdk/testdata/exports.txt` |
+| `kernel` | `.`, `./audit`, `./authz`, `./dryrun`, `./idempotency`, `./identity`, `./journal`, `./kerneltest`, `./minirun`, `./pgstore`, `./receipts`, `./retry`, `./tenant` — `kernel/export_freeze_test.go`, `kernel/testdata/exports.txt` |
+| `t1` | `.`, `./approvals`, `./config`, `./durable`, `./evalkit`, `./evidence`, `./httpbound`, `./identity`, `./lifecycle`, `./observe`, `./policy`, `./providerkit`, `./resilience`, `./river`, `./runlib`, `./webauth` — `t1/export_freeze_test.go`, `t1/testdata/exports.txt` |
+| `runtime` | `.`, `./acc`, `./agent`, `./agentchannel`, `./execa`, `./execb`, `./fx`, `./ingress`, `./migrate`, `./operator`, `./voice` — `runtime/export_freeze_test.go`, `runtime/testdata/exports.txt` |
+
+Import-boundary gates: `runtime/agent/eino_boundary_test.go`,
+`runtime/voice/voice_boundary_test.go`, and
+`policy/provider_sdk_boundary_test.go` (with
+`policy.DefaultBoundaryConfig().SDKPrefixes`).
+
+`wireschema.SchemaV2` is an explicitly in-memory agent tool-description type:
+`OfV2` and `ValidateV2` are retained; public `ParseV2`, `CompatibleV2`,
+`SchemaV2.Marshal`, and `SchemaV2.Fingerprint` are not part of the v0.2.11
+public API. Persisted schemas remain v1 `wireschema.Schema`.
+
+## Library extensions (specification and inventory; implementation deferred)
+
+External provider integrations must be supplied through independently
+versioned Go library extensions using existing Studio public contracts.
+No provider-specific SDK or adapter may be added to Studio core.
+
+- Architecture specification: `docs/architecture/library-extensions.md`
+  (provider-neutral operations, contracts/adapters/credentials separation,
+  SDK confinement, honest provider declarations, management-plane separation,
+  ordinary Go modules, no plugin loader/runtime).
+- Provider inventory and migration sequence:
+  `docs/architecture/provider-integrations.md` (six model providers in
+  `runtime/agent`, two voice providers in `runtime/voice`, connector SDK
+  categories in `policy/boundary.go`, no production vector store).
+  Existing integrations are preserved and migrated incrementally; no
+  representative extension is implemented in this freeze-only scope.
 
 ## Known limitations (honest)
 
@@ -259,4 +330,5 @@ codes, target SHAs, tree states, Go version, and gate counts are in
   ElevenLabs streaming remains deferred from v0.2.10.
 - **Tags/publication: NONE created.** Merge, tag, publication, and
   hosted production authority remain with the owner. The authorized
-  delivery boundary is a topic branch and draft PR only.
+  delivery boundary is a local topic branch; pushing or opening a draft
+  PR requires separate owner authorization.

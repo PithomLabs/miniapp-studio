@@ -8,6 +8,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -352,7 +353,11 @@ func (e *Engine) buildTools(names []string, st *turnState, exec ExecContext) ([]
 		if !ok {
 			return nil, fmt.Errorf("agent: tool %q has no bound request schema", name)
 		}
-		schemaBytes += len(shape.Marshal())
+		rawShape, err := json.Marshal(shape)
+		if err != nil {
+			return nil, fmt.Errorf("agent: tool %q schema encode: %w", name, err)
+		}
+		schemaBytes += len(rawShape)
 		if schemaBytes > sdk.MaxAgentPromptBytes {
 			return nil, fmt.Errorf("agent: declared tool schemas exceed byte bound")
 		}

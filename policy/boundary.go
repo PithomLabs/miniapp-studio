@@ -33,6 +33,9 @@ type BoundaryConfig struct {
 // integration.
 func DefaultBoundaryConfig() BoundaryConfig {
 	return BoundaryConfig{
+		// Directories outside CorePrefixes are application code or
+		// independently maintained extension libraries; they may use
+		// provider SDKs. Core framework packages may not.
 		CorePrefixes: []string{
 			"kernel", "admit",
 			"dbenv", "secrets", "broker",
@@ -146,7 +149,7 @@ func CheckBoundary(pkgs []PackageImports, cfg BoundaryConfig) []Finding {
 					Rule:   "boundary/sdk-in-core",
 					Module: p.Dir + ":" + imp,
 					Message: fmt.Sprintf("Technology Boundary violation: provider SDK %q imported by core package %q; "+
-						"provider integrations belong in application packages (see %s)", imp, p.Dir, policyDoc),
+						"provider integrations belong in application or extension libraries (see %s)", imp, p.Dir, policyDoc),
 				})
 			}
 			if !adapter && isDirectEngineImport(imp) {
