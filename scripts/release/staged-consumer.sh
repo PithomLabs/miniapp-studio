@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prove a clean consumer can install the staged v0.2.11 module family from
+# Prove a clean consumer can install the staged candidate module family from
 # the final release tree via a file-backed GOPROXY, empty Go caches, and no
 # replace directives.
 #
@@ -13,15 +13,15 @@
 #   checked against modules.lock in a fresh module cache first.
 #
 # Usage: task release:staged-consumer
-# Evidence: plans/evidence/v0.2.11/staged-consumer/staged-consumer-vN.log
+# Evidence: plans/evidence/<release>/staged-consumer/staged-consumer-vN.log
 #           plus versioned go.sum/download artifacts beside that log.
 set -euo pipefail
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 cd "$ROOT"
 
-EVDIR="${STAGED_CONSUMER_EVIDENCE_DIR:-$ROOT/plans/evidence/v0.2.11/staged-consumer}"
-VERSION="${STAGED_RELEASE:-v0.2.11}"
+VERSION="${STAGED_RELEASE:-v0.2.12}"
+EVDIR="${STAGED_CONSUMER_EVIDENCE_DIR:-$ROOT/plans/evidence/${VERSION}/staged-consumer}"
 TARGET_SHA="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
 SOURCE_STATUS="$(git status --porcelain --untracked-files=normal 2>/dev/null || true)"
 if [ -n "$SOURCE_STATUS" ]; then
@@ -36,7 +36,7 @@ STEM="$EVDIR/staged-consumer-v$N"
 LOG="$STEM.log"
 LOG_REL="${LOG#$ROOT/}"
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/v0211-staged-consumer.XXXXXX")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/staged-consumer-${VERSION#v}.XXXXXX")"
 TMPLOG="$WORK/evidence.log"
 trap 'code=$?; if [ -f "$TMPLOG" ] && [ ! -f "$LOG" ]; then cp "$TMPLOG" "$LOG" 2>/dev/null || true; fi; chmod -R u+w "$WORK" 2>/dev/null || true; rm -rf "$WORK" 2>/dev/null || true; exit "$code"' EXIT
 
@@ -66,7 +66,7 @@ capture() { # capture <artifact> <command...>
   fi
 }
 
-log "== v0.2.11 staged file-proxy consumer proof =="
+log "== $VERSION staged file-proxy consumer proof =="
 log "date: $(date -u +%Y%m%dT%H%M%SZ)"
 log "command: ${STAGED_CONSUMER_COMMAND:-task release:staged-consumer}"
 log "target_sha: $TARGET_SHA"

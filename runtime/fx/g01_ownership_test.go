@@ -155,7 +155,7 @@ func TestSendPermitBlocksTakeoverAndRenewalStaysHealthyPostgres(t *testing.T) {
 	// Hold beyond lease/3 and beyond the original 300ms lease.
 	time.Sleep(500 * time.Millisecond)
 
-	// A takeover (direct K6 Adopt) must block on the send permit's row lock.
+	// A takeover (direct K6 Adopt) must block on the send permit's advisory lock.
 	adoptCtx, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
 	_, err := w.stores.Idempotency.Adopt(adoptCtx,
 		idempotency.Key{Tenant: "ten1", Namespace: "fx.job", Key: key}, time.Minute)
