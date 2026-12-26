@@ -7,9 +7,9 @@
 - **Worktree:** `/home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11`
 - **Published v0.2.11 baseline preserved:** v0.2.11 tags/release remain untouched.
 - **R (verified source):**
-  `72aa3beca5278ba457bebbfdeb64ba6195fa6b9b`
-  (implementation commit `cfc6bd334c2debf9fd3a946d51c9dfd7e5bd1b1f` plus the
-  scoped ADR-0010 owner-decision record for the changed kernel files).
+  `990c4c23b4d38bef175046acfc9a43af772fbaaf`
+  (G-01 implementation, scoped ADR-0010 owner-decision record, and
+  staged-consumer v0.2.12 identity fix).
 - **T:** this release-record commit (generated metadata and final reports only).
 - **Status:** G-01 implementation verified locally; v0.2.12 is not tagged or
   published, and publication requires separate owner authorization.
