@@ -533,6 +533,9 @@ func toolParams(s wireschema.SchemaV2) (map[string]*schema.ParameterInfo, error)
 	if err := wireschema.ValidateV2(s); err != nil {
 		return nil, fmt.Errorf("request schema invalid: %w", err)
 	}
+	if err := checkToolModifiers(s.Root); err != nil {
+		return nil, fmt.Errorf("request schema: %w", err)
+	}
 	params := make(map[string]*schema.ParameterInfo, len(s.Root.Fields))
 	for _, f := range s.Root.Fields {
 		p, err := parameterInfo(f)
@@ -544,9 +547,16 @@ func toolParams(s wireschema.SchemaV2) (map[string]*schema.ParameterInfo, error)
 	return params, nil
 }
 
+func checkToolModifiers(n wireschema.NodeV2) error {
+	if n.Nullable || n.Omittable || n.StringNums || n.Fixed || n.Len != 0 {
+		return fmt.Errorf("schema modifiers nullable=%t omittable=%t stringNums=%t fixed=%t fixedLen=%d are not representable in the agent tool schema", n.Nullable, n.Omittable, n.StringNums, n.Fixed, n.Len)
+	}
+	return nil
+}
+
 func parameterInfo(n wireschema.NodeV2) (*schema.ParameterInfo, error) {
-	if n.Nullable || n.Omittable || n.StringNums || n.Fixed || n.Len > 0 {
-		return nil, fmt.Errorf("schema modifiers nullable=%t omittable=%t stringNums=%t fixed=%t fixedLen=%d are not representable in the agent tool schema", n.Nullable, n.Omittable, n.StringNums, n.Fixed, n.Len)
+	if err := checkToolModifiers(n); err != nil {
+		return nil, err
 	}
 	p := &schema.ParameterInfo{Required: !n.Nullable && !n.Omittable}
 	switch n.Kind {

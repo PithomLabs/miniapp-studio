@@ -71,10 +71,11 @@ reconstructed from Go type derivation in memory, not persisted.
 - **Accepted tool request shapes:** object, array (variable length
   only), string, boolean, and number, with nested objects/arrays.
   Tool request schemas that contain maps, interfaces/`any`, opaque
-  custom marshalers, nullable fields, `omitempty`/omittable fields,
-  `,string` numbers, or fixed arrays (including `[0]T`) are refused
-  at bind time because those modifiers are not representable in the
-  agent tool schema. Object fields present in the schema are
+  custom marshalers, nullable fields, `omitempty`/`omitzero`/omittable
+  fields, `,string` numbers, or fixed arrays (including `[0]T`) are
+  refused at bind time because those modifiers are not representable
+  in the agent tool schema. Root modifiers are refused as well as field
+  modifiers. Object fields present in the schema are
   required; unknown additional object keys in model arguments are
   currently ignored for additive JSON tolerance (closed object
   means no map/any/opaque open nodes, not strict

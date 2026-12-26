@@ -92,7 +92,7 @@ func BindAgentToolDescriptors(h *Host, descs map[string]connector.Descriptor) er
 }
 
 func validateAgentRequestShape(n wireschema.NodeV2) error {
-	if n.Nullable || n.Omittable || n.StringNums || n.Fixed || n.Len > 0 {
+	if n.Nullable || n.Omittable || n.StringNums || n.Fixed || n.Len != 0 {
 		return fmt.Errorf("schema modifiers nullable=%t omittable=%t stringNums=%t fixed=%t fixedLen=%d are not representable in the agent tool schema", n.Nullable, n.Omittable, n.StringNums, n.Fixed, n.Len)
 	}
 	if n.Kind == wireschema.KindMap || n.Kind == wireschema.KindAny || n.Kind == wireschema.KindOpaque {
@@ -106,7 +106,7 @@ func validateAgentRequestShape(n wireschema.NodeV2) error {
 		}
 	}
 	if n.Kind == wireschema.KindArray {
-		if n.Fixed || n.Len > 0 {
+		if n.Fixed || n.Len != 0 {
 			return fmt.Errorf("array shape is not representable in the agent tool schema")
 		}
 		if n.Elem == nil {

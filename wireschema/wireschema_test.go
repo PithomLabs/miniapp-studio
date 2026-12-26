@@ -279,6 +279,83 @@ func TestParseV2RejectsMalformedShapes(t *testing.T) {
 	}
 }
 
+func TestOmitzeroKeepsV1StableAndMarksV2Omittable(t *testing.T) {
+	type withOmitzero struct {
+		Required string `json:"required"`
+		Optional string `json:"optional,omitzero"`
+	}
+	type plain struct {
+		Required string `json:"required"`
+		Optional string `json:"optional"`
+	}
+	v1, err := Of(reflect.TypeOf(withOmitzero{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plainV1, err := Of(reflect.TypeOf(plain{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v1.Marshal() != plainV1.Marshal() {
+		t.Fatalf("omitzero changed json/v1 output:\n got %s\nwant %s", v1.Marshal(), plainV1.Marshal())
+	}
+	v2, err := OfV2(reflect.TypeOf(withOmitzero{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := map[string]NodeV2{}
+	for _, field := range v2.Root.Fields {
+		fields[field.Name] = field
+	}
+	if fields["required"].Omittable || !fields["optional"].Omittable {
+		t.Fatalf("omitzero was not retained as runtime omission metadata: %+v", fields)
+	}
+}
+
+func TestCompatibleV2RejectsMalformedOperands(t *testing.T) {
+	valid, err := OfV2(reflect.TypeOf(struct {
+		Items []string `json:"items"`
+	}{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	malformed := map[string]SchemaV2{
+		"array-no-elem": {
+			Format: SerializationVersionV2,
+			Root:   NodeV2{Kind: KindArray},
+		},
+		"fixed-len-without-marker": {
+			Format: SerializationVersionV2,
+			Root: NodeV2{Kind: KindArray, Len: 2,
+				Elem: &NodeV2{Kind: KindString}},
+		},
+		"fixed-marker-on-scalar": {
+			Format: SerializationVersionV2,
+			Root:   NodeV2{Kind: KindString, Fixed: true},
+		},
+		"negative-len": {
+			Format: SerializationVersionV2,
+			Root: NodeV2{Kind: KindArray, Fixed: true, Len: -1,
+				Elem: &NodeV2{Kind: KindString}},
+		},
+		"empty-root-kind": {
+			Format: SerializationVersionV2,
+			Root:   NodeV2{},
+		},
+	}
+	for name, bad := range malformed {
+		if ok, reason := CompatibleV2(valid, bad); ok {
+			t.Errorf("%s: valid old + malformed new accepted: %s", name, reason)
+		}
+		if ok, reason := CompatibleV2(bad, valid); ok {
+			t.Errorf("%s: malformed old + valid new accepted: %s", name, reason)
+		}
+		if ok, reason := CompatibleV2(bad, bad); ok {
+			t.Errorf("%s: malformed self-comparison accepted: %s", name, reason)
+		}
+	}
+}
+
 func TestVersionedSchemaV2KeepsOmissionAndZeroArrayShape(t *testing.T) {
 	type request struct {
 		Required string    `json:"required"`

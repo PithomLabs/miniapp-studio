@@ -57,6 +57,14 @@ func agentDescriptors() map[string]connector.Descriptor {
 func agentCapWorld(t *testing.T) *b1World {
 	t.Helper()
 	w := newB1World(t)
+	bindAgentCatalog(t, w)
+	return w
+}
+
+// bindAgentCatalog adds the read capability and agent definitions to an
+// existing B1 world. It is shared by Job and Batch Item safety tests.
+func bindAgentCatalog(t *testing.T, w *b1World) {
+	t.Helper()
 	hc := &http.Client{}
 	hc.Timeout = 5 * time.Second
 	conn, err := fx.NewConn(hc, w.srv.URL, 1<<20)
@@ -82,7 +90,6 @@ func agentCapWorld(t *testing.T) *b1World {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	return w
 }
 
 // agentJobWorld binds a Job whose handler runs one agent turn and
@@ -189,6 +196,117 @@ func TestRetryableAgentTurnRefusesDurableToolBeforeModelGeneration(t *testing.T)
 	}
 }
 
+func TestRetryableAgentStreamRefusesDurableToolBeforeModelGeneration(t *testing.T) {
+	var modelBuilds atomic.Int32
+	shape, err := wireschema.OfV2(reflect.TypeOf(agentReadIn{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &Host{
+		agentDefs: map[string]sdk.AgentDefinition{
+			"job-agent": {Name: "job-agent", SystemPrompt: "system", Tools: []string{"test.reader", "test.mailer"}},
+		},
+		agentDescs: agentDescriptors(),
+		agentSchemas: map[string]wireschema.SchemaV2{
+			"test.reader": shape, "test.mailer": shape,
+		},
+		agentModel: func(context.Context) (agent.Model, error) {
+			modelBuilds.Add(1)
+			return agent.NewFakeModel(agent.FakeStep{Text: "unexpected generation"}), nil
+		},
+	}
+	_, stream := h.agentHookFuncs(context.Background(), "op", "tenant", "principal", authz.Permission{}, boundHandler{
+		spec: anySpec{uses: []sdk.CapabilityRef{{ID: "test.reader"}, {ID: "test.mailer"}}},
+	}, "key", nil)
+	emitted := 0
+	err = stream("agent-site", sdk.AgentRequest{
+		Agent: "job-agent", Input: "send it", Tools: []string{"test.mailer"},
+	}, func(sdk.AgentChunk) error {
+		emitted++
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "record-once replay") {
+		t.Fatalf("stream error = %v, want record-once durable-tool refusal", err)
+	}
+	if got := modelBuilds.Load(); got != 0 {
+		t.Fatalf("model built %d times, want refusal before generation", got)
+	}
+	if emitted != 0 {
+		t.Fatalf("stream emitted %d chunks before refusal, want 0", emitted)
+	}
+}
+
+func TestAgentCallDispatchRefusesMutatingCapability(t *testing.T) {
+	h := &Host{
+		declOf: map[string]sdk.CapabilityDeclaration{
+			"test.mut": {Name: "test.mut", Kind: sdk.CapabilityMutatingEffect},
+		},
+		agentSchemas: map[string]wireschema.SchemaV2{
+			"test.mut": {
+				Format: wireschema.SerializationVersionV2,
+				Root:   wireschema.NodeV2{Kind: wireschema.KindObject},
+			},
+		},
+	}
+	call := &agentCall{host: h}
+	_, _, err := call.Execute(context.Background(), agent.ExecContext{}, "test.mut", `{}`)
+	if err == nil || !strings.Contains(err.Error(), "record-once replay") {
+		t.Fatalf("dispatch error = %v, want record-once refusal", err)
+	}
+}
+
+func TestRetryableBatchItemRefusesDurableToolBeforeModelGeneration(t *testing.T) {
+	bw := newBatchWorld(t, map[string][]batchRec{
+		"2026-12": {{Name: "a"}},
+	}, 10)
+	bindAgentCatalog(t, bw.b1World)
+	var modelBuilds atomic.Int32
+	bw.host.SetAgentModelFactory(func(context.Context) (agent.Model, error) {
+		modelBuilds.Add(1)
+		return agent.NewFakeModel(agent.FakeStep{Text: "unexpected generation"}), nil
+	})
+	var turnErr error
+	app := sdk.New("agentbatch")
+	spec := sdk.Spec[batchIn]{
+		Permission: "t.agentbatch",
+		LogicalKey: func(in batchIn) string {
+			return "ab:" + in.Month
+		},
+		Uses:    []sdk.CapabilityRef{{ID: "test.reader"}, {ID: "test.mailer"}},
+		Version: 1,
+	}
+	ref := sdk.Batch[batchIn](app, "t.agentbatch", spec, bw.source,
+		func(item sdk.Item, rec sdk.Record[batchRec]) error { return nil })
+	if err := BindBatch(bw.host, app, BatchBinding[batchIn, batchQ, batchRec]{
+		Ref: ref, Spec: spec, Source: bw.source,
+		QueryOf: func(in batchIn) batchQ { return batchQ{Month: in.Month} },
+		Handler: func(item sdk.Item, rec sdk.Record[batchRec]) error {
+			_, err := sdk.AgentTurn(item, "agent-site", sdk.AgentRequest{
+				Agent: "job-agent", Input: "send it", Tools: []string{"test.mailer"},
+			})
+			turnErr = err
+			return nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	putBatchIntake(t, bw.pool, "ten1", "t.agentbatch", "ab:2026-12", "fp-agent", "u1", 1)
+	before := bw.hits.Load()
+	if err := bw.bworker.Work(context.Background(),
+		mkBatchJob("ten1", "t.agentbatch", "ab:2026-12", "fp-agent", `{"month":"2026-12"}`)); err != nil {
+		t.Fatalf("batch work: %v", err)
+	}
+	if turnErr == nil || !strings.Contains(turnErr.Error(), "record-once replay") {
+		t.Fatalf("batch item error = %v, want record-once durable-tool refusal", turnErr)
+	}
+	if got := modelBuilds.Load(); got != 0 {
+		t.Fatalf("model built %d times, want refusal before generation", got)
+	}
+	if bw.hits.Load() != before {
+		t.Fatalf("provider hits %d, want no effect execution", bw.hits.Load())
+	}
+}
+
 func TestAgentTurnUnknownToolDenied(t *testing.T) {
 	w, _, runErr := agentJobWorld(t, []agent.FakeStep{{Text: "unreached"}}, []string{"test.unknown"})
 	before := w.hits.Load()
@@ -258,6 +376,20 @@ func TestBindAgentToolDescriptorsValidation(t *testing.T) {
 	if err := BindAgentToolDescriptors(w.host, map[string]connector.Descriptor{"test.orphan": orphan}); err == nil {
 		t.Fatal("descriptor without a typed capability binding accepted")
 	}
+	badRead := agentDescriptors()
+	rd := badRead["test.reader"]
+	rd.Effect = connector.EffectDurableUncertain
+	badRead["test.reader"] = rd
+	if err := BindAgentToolDescriptors(w.host, badRead); err == nil {
+		t.Fatal("read capability with durable descriptor accepted")
+	}
+	badMutating := agentDescriptors()
+	md := badMutating["test.mailer"]
+	md.Effect = connector.EffectBoundedSync
+	badMutating["test.mailer"] = md
+	if err := BindAgentToolDescriptors(w.host, badMutating); err == nil {
+		t.Fatal("mutating capability with non-durable descriptor accepted")
+	}
 	if err := BindAgentDefinitions(w.host, []sdk.AgentDefinition{{
 		Name: "unbound-tool", SystemPrompt: "test", Tools: []string{"test.orphan"},
 	}}); err == nil {
@@ -317,6 +449,24 @@ func TestAgentToolSchemaRejectsUnrepresentedModifiers(t *testing.T) {
 	}
 	if err := validateAgentRequestShape(optional.Root); err == nil || !strings.Contains(err.Error(), "omittable") {
 		t.Fatalf("omitempty request field error = %v", err)
+	}
+	omitzero, err := wireschema.OfV2(reflect.TypeOf(struct {
+		Optional string `json:"optional,omitzero"`
+	}{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validateAgentRequestShape(omitzero.Root); err == nil || !strings.Contains(err.Error(), "omittable") {
+		t.Fatalf("omitzero request field error = %v", err)
+	}
+	nullableRoot, err := wireschema.OfV2(reflect.TypeOf(&struct {
+		ID string `json:"id"`
+	}{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validateAgentRequestShape(nullableRoot.Root); err == nil {
+		t.Fatal("nullable root request schema accepted")
 	}
 	zeroArray, err := wireschema.OfV2(reflect.TypeOf(struct {
 		Zero [0]string `json:"zero"`

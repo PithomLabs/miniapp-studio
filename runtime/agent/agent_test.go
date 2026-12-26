@@ -626,6 +626,67 @@ func TestToolInfoMarksNestedFieldsRequired(t *testing.T) {
 	}
 }
 
+func TestToolParamsRejectsRootModifiers(t *testing.T) {
+	valid, err := wireschema.OfV2(reflect.TypeOf(struct {
+		ID string `json:"id"`
+	}{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := toolParams(valid); err != nil {
+		t.Fatalf("valid root rejected: %v", err)
+	}
+	cases := []struct {
+		name string
+		root wireschema.NodeV2
+	}{
+		{name: "nullable", root: wireschema.NodeV2{Kind: wireschema.KindObject, Nullable: true}},
+		{name: "omittable", root: wireschema.NodeV2{Kind: wireschema.KindObject, Omittable: true}},
+		{name: "stringNums", root: wireschema.NodeV2{Kind: wireschema.KindObject, StringNums: true}},
+		{name: "fixed", root: wireschema.NodeV2{Kind: wireschema.KindObject, Fixed: true}},
+		{name: "positive-len", root: wireschema.NodeV2{Kind: wireschema.KindObject, Len: 1}},
+		{name: "negative-len", root: wireschema.NodeV2{Kind: wireschema.KindObject, Len: -1}},
+	}
+	for _, tc := range cases {
+		shape := wireschema.SchemaV2{Format: wireschema.SerializationVersionV2, Root: tc.root}
+		if _, err := toolParams(shape); err == nil {
+			t.Errorf("%s: toolParams accepted root %+v", tc.name, tc.root)
+		}
+	}
+}
+
+func TestNewEngineWithToolSchemasRejectsPointerRoot(t *testing.T) {
+	shape, err := wireschema.OfV2(reflect.TypeOf(&struct {
+		ID string `json:"id"`
+	}{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !shape.Root.Nullable {
+		t.Fatalf("pointer request root is not nullable: %+v", shape.Root)
+	}
+	cfg := Config{
+		Model: NewFakeModel(), Tools: &stubExecutor{}, Descriptors: testCatalog(),
+		Agent:      sdk.AgentDefinition{Name: "a", SystemPrompt: "test", Tools: []string{"demo.lookup"}},
+		TurnPrefix: "test", Role: connector.CapRole2a, Tenant: "t", Principal: "p",
+	}
+	if _, err := NewEngineWithToolSchemas(cfg, map[string]wireschema.SchemaV2{"demo.lookup": shape}); err == nil {
+		t.Fatal("constructor accepted a nullable root tool schema")
+	}
+}
+
+func TestToolParamsRejectsOmitzero(t *testing.T) {
+	shape, err := wireschema.OfV2(reflect.TypeOf(struct {
+		Optional string `json:"optional,omitzero"`
+	}{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := toolParams(shape); err == nil || !strings.Contains(err.Error(), "omittable") {
+		t.Fatalf("omitzero request field error = %v, want omittable rejection", err)
+	}
+}
+
 func TestGoogleClientConfigUsesModelBaseURL(t *testing.T) {
 	cfg := googleClientConfig("test-key", "https://gateway.example/v1beta", 3*time.Second)
 	if cfg.HTTPOptions.BaseURL != "https://gateway.example/v1beta" {

@@ -70,8 +70,10 @@ type Schema struct {
 
 // SchemaV2 explicitly opts into fixed-array identity in persisted wire
 // schemas. It is a separate public type and uses a distinct "format" envelope
-// so v0.2.10 readers reject it at their missing-version check instead of
-// silently dropping v2-only metadata.
+// with no "version" key, so the actual v0.2.10 reader fails its missing-version
+// check instead of silently dropping v2-only metadata. The v0.2.10 reader does
+// accept any non-empty "version" value, so a "version":"json/v2" document would
+// not be safe.
 type SchemaV2 struct {
 	Format string `json:"format"`
 	Root   NodeV2 `json:"root"`
@@ -261,8 +263,9 @@ func Of(t reflect.Type) (Schema, error) {
 }
 
 // OfV2 derives an explicitly opted-in json/v2 schema. Consumers that
-// persist this result must negotiate json/v2 support; v0.2.10 readers
-// reject the separate format envelope instead of misreading [0]T as []T.
+// persist this result must negotiate json/v2 support. The separate format
+// envelope has no "version" key, so v0.2.10 readers fail their missing-version
+// check instead of misreading [0]T as []T.
 func OfV2(t reflect.Type) (SchemaV2, error) {
 	s, err := ofV2(t)
 	if err != nil {
@@ -514,7 +517,7 @@ func structFields(t reflect.Type, seen map[reflect.Type]bool) ([]derivedNode, er
 					if o == "string" {
 						stringNums = true
 					}
-					if o == "omitempty" {
+					if o == "omitempty" || o == "omitzero" {
 						omittable = true
 					}
 				}
@@ -587,10 +590,11 @@ func structFields(t reflect.Type, seen map[reflect.Type]bool) ([]derivedNode, er
 // breaking delta (hold, never silently reinterpret).
 func Compatible(old, new Schema) (ok bool, reason string) {
 	if old.Version != new.Version {
-		// json/v2 adds a marker only for [0]T. A v2 reader can
-		// structurally prove ordinary v1 shapes compatible; an
-		// ambiguous v1 zero-length array still fails in compatibleNode.
-		// Older readers reject v2 because their version gate is strict.
+		// The published v0.2.10 reader accepts any non-empty version.
+		// Candidate json/v2 therefore uses a separate "format" envelope
+		// with no "version", so old readers fail its missing-version check
+		// instead of silently dropping fixed-array metadata. Keep the v1
+		// and v2 comparison paths isolated.
 		return false, fmt.Sprintf("serialization %q → %q (scheme change)", old.Version, new.Version)
 	}
 	return compatibleNode(old.Root, new.Root, "$")
