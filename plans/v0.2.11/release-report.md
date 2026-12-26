@@ -1,116 +1,154 @@
 # Miniapp Studio v0.2.11 — release report
 
-- **Release:** v0.2.11 (Agent Runtime patch)
-- **Branch:** `fix/v0.2.11-agent-runtime-compat`
+- **Release:** v0.2.11 (Agent Runtime patch / framework freeze)
+- **Branch:** `feat/v0.2.11-framework-freeze`
 - **Authoritative base:** `origin/main` `0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3`
   (v0.2.10 merge)
 - **Worktree:** `/home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11`
-- **R (verified source):** `8b14f9c18ca4d9231991ccf6ee2add18c2825b06`
-- **T (this release record):** the commit containing the regenerated
-  `framework-contract/v0.2.11.json` (with `source_commit` = R),
-  `modules.lock`, this report, and the updated preparation tracker.
-  T adds metadata/reports only; it does not change implementation
+- **Prior verified candidate superseded:** R
+  `8b14f9c18ca4d9231991ccf6ee2add18c2825b06`, T
+  `ce64b60c95bab4b7b2f20987401878838ed030b3`
+- **R (verified source for this follow-up):**
+  `7dfe98fa5c02278b8c9ec2bc44ad008e2d41f910`
+  (`feat: freeze v0.2.11 and make agent tool schemas in-memory only`)
+- **T (this release record):** the commit containing this report,
+  `plans/v0.2.11/adv-review3-remediation-matrix.md`, the updated
+  `framework-contract/v0.2.11.json` with `source_commit` = R, and the regenerated
+  v0.2.11 `modules.lock`. T adds metadata/reports only; it changes no implementation
   source or tests.
 - **Go toolchain:** Go 1.27.3, `GOFLAGS=-buildvcs=false`
-- **Status:** locally verified release candidate on a topic branch;
-  **not pushed, not merged, not tagged, not published**; hosted
-  Fly/Neon and live provider/voice checks are NOT RUN. Merge, tag,
-  publication, and hosted operations remain owner authority.
+- **Status:** locally verified on the topic branch; **not pushed, not merged,
+  not tagged, not published**. Hosted Fly/Neon and live provider/voice checks
+  are NOT RUN. Owner retains merge, tag, publication, and hosted-operation
+  authority.
 
 ## 1. Clean-R verification results
 
-All results below were run with the branch clean at R
-`8b14f9c18ca4d9231991ccf6ee2add18c2825b06`. Evidence naming R is kept
-outside the release tree so T remains immutable; the repository
-contains the pre-R development logs under `plans/evidence/v0.2.11/`.
+All results were produced on a clean tree at R
+`7dfe98fa5c02278b8c9ec2bc44ad008e2d41f910`. Verification logs naming R are kept
+outside the release tree so T remains immutable.
 
 | Gate | Result | Evidence |
 |---|---|---|
-| `task runtime:test` | **PASS** — `pass=179 skip=324 pkskip=5` | `/home/chaschel/Documents/go/worktrees/v0211-release-evidence/clean-R/runtime-test.log` |
-| `task runtime:test:db` | **PASS** — `pass=511 skip=0 pkskip=5` on Docker PG18 | `/home/chaschel/Documents/go/worktrees/v0211-release-evidence/clean-R/runtime-test-db.log` |
-| Full runtime race (`go test -race ./...`) | **PASS** | `/home/chaschel/Documents/go/worktrees/v0211-release-evidence/clean-R/runtime-race.log` |
-| `task release:compat:v0210` | **PASS** — actual published root `github.com/PithomLabs/miniapp-studio@v0.2.10`, sum `h1:w3p3zSXq3puYwfbBym4iu5BkA4WWKuQCTqmVPAtKfhU=`; default v1 byte-identical; real v0.2.10 reader accepts default v1 and rejects the versionless `format: json/v2` envelope | `/home/chaschel/Documents/go/worktrees/v0211-release-evidence/clean-R/compat/compat-v0210-v1.log` |
-| `task release:gates:hermetic` | **PASS — all green** (fmt, vet, build, unit-root, race-kernel, race-t1, runtime-unit, receipts, policy, scripts, admit, admit-check, catalogue-lock, frozen-diff, deploy) | `/home/chaschel/Documents/go/worktrees/v0211-release-evidence/clean-R/release-gates-hermetic.log` and `.../clean-R/hermetic/gates-20261226T115252Z.log` |
-| `task release:gates:db` | **PASS** — root local gate `pass=328 fail=0 skip=3`; runtime PG18 `pass=511 skip=0 pkskip=5` | `/home/chaschel/Documents/go/worktrees/v0211-release-evidence/clean-R/release-gates-db.log`; root proof `.../clean-R/dev-test-proof/proof.json` |
-| `task framework:check` | **PASS (exit 0)** | `/home/chaschel/Documents/go/worktrees/v0211-release-evidence/clean-R/framework-check.log`; copied root proof `.../clean-R/dev-test-proof/proof.json` |
-| `go run ./cmd/frameworkgen -root . -release v0.2.11 -check` | **PASS** — `framework:manifest OK (release-contract v0.2.11 matches canonical sources)` | Run after T metadata generation |
-| `task release:modules-lock:verify -- --release v0.2.11` | **PASS** — `moduleslock: lock is current` | Run after T metadata generation |
+| `task runtime:test` | **PASS** — `pass=179 skip=324 pkskip=5` | `/home/chaschel/Documents/go/worktrees/v0211-freeze-evidence/clean-R/runtime-test.log` |
+| `task runtime:test:db` | **PASS** — `pass=511 skip=0 pkskip=5` on Docker PG18 | `/home/chaschel/Documents/go/worktrees/v0211-freeze-evidence/clean-R/runtime-test-db.log` |
+| Full runtime race (`go test -race ./...`) | **PASS** | `/home/chaschel/Documents/go/worktrees/v0211-freeze-evidence/clean-R/runtime-race.log` |
+| `task release:compat:v0210` | **PASS** — actual published root `github.com/PithomLabs/miniapp-studio@v0.2.10`, sum `h1:w3p3zSXq3puYwfbBym4iu5BkA4WWKuQCTqmVPAtKfhU=`; default v1 byte-identical; real v0.2.10 reader accepts default v1 and rejects the versionless in-memory v2 envelope; candidate v1 parser reads v0.2.10 output | `/home/chaschel/Documents/go/worktrees/v0211-freeze-evidence/clean-R/compat/compat-v0210-v1.log` |
+| `task release:gates:hermetic` | **PASS — all 15 gates green** | `/home/chaschel/Documents/go/worktrees/v0211-freeze-evidence/clean-R/release-gates-hermetic.log` |
+| `task release:gates:db` | **PASS** — root local gate `pass=328 fail=0 skip=3`; runtime PG18 `pass=511 skip=0 pkskip=5` | `/home/chaschel/Documents/go/worktrees/v0211-freeze-evidence/clean-R/release-gates-db.log` |
+| `task framework:check` | **PASS (exit 0)** | `/home/chaschel/Documents/go/worktrees/v0211-freeze-evidence/clean-R/framework-check.log` |
+| `task release:gates:ci-parity` | **PASS** | `/home/chaschel/Documents/go/worktrees/v0211-freeze-evidence/clean-R/ci-parity.log` |
 
-The clean-R compatibility log records:
+Clean-R compatibility log header:
 
 ```text
-target_sha: 8b14f9c18ca4d9231991ccf6ee2add18c2825b06
+target_sha: 7dfe98fa5c02278b8c9ec2bc44ad008e2d41f910
 target_tree_state: clean
-module: github.com/PithomLabs/miniapp-studio@v0.2.10
-module_sum: h1:w3p3zSXq3puYwfbBym4iu5BkA4WWKuQCTqmVPAtKfhU=
 PASS candidate default output is byte-identical to v0.2.10 output
 PASS candidate reader accepts published v0.2.10 output
 PASS real v0.2.10 reader accepts candidate default output
-PASS real v0.2.10 reader rejects explicit json/v2 output
+PASS real v0.2.10 reader rejects the versionless in-memory v2 envelope
+PASS candidate v1 parser rejects the versionless in-memory v2 envelope
+PASS candidate v1 parser reads v0.2.10 output
 == RESULT: PASS (published root v0.2.10 wire baseline; nested v0.2.10 tags absent, sdk/runtime baseline = tree-identical authoritative main) ==
 ```
 
 ## 2. T verification (external to T)
 
-T is immutable once created. Verification artifacts that name T are
-therefore stored outside the release tree under:
+Because T is immutable and verification logs name it, clean-T logs are kept under
+`/home/chaschel/Documents/go/worktrees/v0211-freeze-evidence/clean-T/`.
+Commands executed after the T commit:
 
-`/home/chaschel/Documents/go/worktrees/v0211-release-evidence/clean-T/`
+- `task release:compat:v0210`
+- `task release:staged-consumer`
+- `task release:gates:hermetic`
+- `task release:gates:db`
+- `task release:gates:ci-parity`
+- `task framework:check`
+- `go run ./cmd/frameworkgen -root . -release v0.2.11 -check`
+- `task release:modules-lock:verify -- --release v0.2.11`
 
-Commands to be recorded there after the T commit:
+## 3. Deliverables from prompt9
 
-- `task release:staged-consumer` — fresh empty module/build caches,
-  file-backed GOPROXY, no `replace` directives, five staged v0.2.11
-  module archives checked against `modules.lock`.
-- `task release:compat:v0210` — published root v0.2.10 compatibility
-  proof repeated at clean T.
-- `go run ./cmd/frameworkgen -root . -release v0.2.11 -check`.
-- `task release:modules-lock:verify -- --release v0.2.11`.
+| Deliverable | Status | Location |
+|---|---|---|
+| Exact adversarial-finding remediation matrix | **Complete** | `plans/v0.2.11/adv-review3-remediation-matrix.md` |
+| Verified R/T identities and history relationship | **Complete** | This report; framework contract `source_commit` = R; branch starts from prior T on authoritative `origin/main` |
+| Final v0.2.11 release-gate report | **Complete** | This file plus external clean-R/T evidence |
+| v0.2.11 framework freeze policy in canonical guidance | **Complete** | `docs/architecture/freeze-guidance.md`, `AGENTS_FRAMEWORK.md` §1.2.1, `docs/release-v0.2.11.md`, `README.md` |
+| v0.2.11 public API inventory | **Complete** | `docs/release-v0.2.11.md` “Public API inventory (v0.2.11)” and module export goldens |
+| Provider integration inventory | **Complete (inventory)** | `docs/architecture/provider-integrations.md` |
+| Library-extension architecture specification | **Complete (specification only)** | `docs/architecture/library-extensions.md` |
+| Representative working extension library | **Deferred by owner scope** | Owner selected freeze-only + spec/inventory only; not implemented |
+| Migration plan for existing providers | **Complete (plan only)** | `docs/architecture/provider-integrations.md` |
+| Updated dependency-boundary tests and policy checks | **Complete** | `policy/provider_sdk_boundary_test.go`; existing `runtime/agent/eino_boundary_test.go`, `runtime/voice/voice_boundary_test.go`; `policy/boundary.go` |
+| Owner handoff with remaining decisions and post-publication verification | **Complete** | This report and `docs/release-v0.2.11.md` known limitations |
 
-## 3. What is included
+## 4. Implementation summary
 
-- Schema correctness:
-  - `runtime/agent.toolParams` rejects root `Nullable`,
-    `Omittable`, `StringNums`, `Fixed`, and non-zero `Len`.
-  - `wireschema.structFields` treats `omitzero` as omission metadata;
-    agent tool schemas reject it alongside `omitempty`.
-  - `wireschema.ValidateV2`, `ParseV2`, and `CompatibleV2` validate
-    malformed node structure and both operands.
-  - Permanent regression tests cover root modifiers, `omitzero`,
-    malformed fixed-array metadata, and directional `CompatibleV2`
-    rejection.
-- Execution safety:
-  - Retryable Task and Batch Item turns refuse durable/mutating tools
-    before model construction.
-  - `agentCall.Execute` independently refuses mutating capabilities at
-    dispatch.
-  - Read-only tools remain usable; Flow agent turns remain refused.
-  - Permanent tests now cover normal Task refusal, `AgentStream`
-    refusal, Batch Item refusal, and dispatch refusal.
-- Runtime reliability:
-  - `TestAgentTurnUnknownToolDenied` preserves the operation `Uses`
-    authorization check and expects its refusal.
-  - `TestVoiceAgentFlowDB` uses the bound agent identity `"job-agent"`.
-  - Runtime pins are `179/324/5` (hermetic) and `511/0/5` (PG18).
-- Compatibility and migration:
-  - Stable v0.2.10 `Node`/`Schema` and `json/v1` default.
-  - Explicit `format: json/v2` envelope with `SchemaV2`/`NodeV2`,
-    `OfV2`, `ParseV2`, `ValidateV2`, and `CompatibleV2`.
-  - `NewEngine` still rejects all non-empty legacy `Config.Schemas`;
-    `NewEngineWithToolSchemas` is the explicit migration path.
-  - Full migration/rollback guidance is in
-    `docs/release-v0.2.11.md`.
+### 4.1 In-memory-only tool schemas
 
-## 4. Known limitations and owner boundary
+- `wireschema.Schema`/`Node` remain the only persisted schema contract; default
+  `Of`/`OfValue`/`MustOf` remain `json/v1` with byte-identical output.
+- `wireschema.Parse` retains v0.2.10 reader semantics: any non-empty `version`
+  plus root kind is accepted.
+- `wireschema.SchemaV2`/`NodeV2`/`OfV2`/`ValidateV2` are explicitly in-memory
+  agent tool-description types. `SchemaV2` uses a versionless
+  `{"format":"json/v2",...}` marker as an accidental-marshal guard.
+- Removed public `wireschema.ParseV2`, `wireschema.CompatibleV2`,
+  `SchemaV2.Marshal`, and `SchemaV2.Fingerprint`. `runtime/agent.buildTools`
+  uses an internal `json.Marshal` byte count for the prompt-size bound.
+- `runtime/execb` validates tool shapes with `ValidateV2` and rejects root and
+  field-level `Nullable`, `Omittable`, `StringNums`, `Fixed`, and non-zero
+  `Len`.
+- `wireschema.structFields` treats both `omitempty` and `omitzero` as omission
+  metadata; agent tool schemas reject the resulting `Omittable` nodes.
 
+### 4.2 Execution safety
+
+Unchanged production boundary and permanent tests:
+- `runtime/execb.retrySafeAgentTools` rejects durable tools before model
+  construction.
+- `runtime/execb.agentCall.Execute` independently refuses mutating capabilities
+  at dispatch.
+- `Host.Invoke` and `BatchWorker.run` both obtain hooks through
+  `agentHookFuncs`.
+- Read-only tools remain usable; Flow agent turns remain refused.
+- Tests cover normal Task, AgentStream, Batch Item, dispatch, read-only, and
+  bind-time effect/kind mismatches.
+
+### 4.3 Framework freeze and extension-only policy
+
+- `docs/architecture/freeze-guidance.md` now states the v0.2.11 freeze:
+  accepted core changes are limited to reproducible bug fixes, security fixes,
+  necessary reliability/compatibility corrections, and documentation
+  corrections matching behavior.
+- Core changes require a demonstrable defect/regression, reproduction test,
+  focused correction, regression coverage, and compatibility/release-gate
+  evidence.
+- New framework capabilities, general abstractions, external providers in core,
+  speculative APIs, and architecture-changing refactors without a defect are
+  prohibited.
+- `docs/architecture/library-extensions.md` specifies provider-neutral
+  operations, use of existing `sdk.Capability`/`ReadCapability`/declarations,
+  SDK confinement, honest idempotency/limits/error declarations, management-plane
+  separation, and ordinary independently versioned Go library extensions.
+- `docs/architecture/provider-integrations.md` inventories the six model
+  providers, two voice providers, connector SDK categories, and the absence of
+  a production vector store; it classifies current integrations and defines the
+  incremental migration sequence without removing any provider.
+
+## 5. Known limitations and owner boundary
+
+- **No representative extension library was implemented**; owner selected
+  freeze-only with specification and inventory only. Provider migration remains
+  a follow-up.
 - Nested v0.2.10 module tags (`kernel/v0.2.10`, `runtime/v0.2.10`,
-  `sdk/v0.2.10`, `t1/v0.2.10`) are absent on the Go proxy. The
-  published-root proof is genuine for `wireschema`; sdk/runtime API
-  comparisons are against the tree-identical authoritative `main` and
-  are labelled accordingly.
-- Official v0.2.11 proxy/sumdb verification is post-publication and
-  owner-run (NOT RUN).
+  `sdk/v0.2.10`, `t1/v0.2.10`) are absent on the Go proxy. The published-root
+  proof is genuine for `wireschema`; sdk/runtime API comparisons use the
+  tree-identical authoritative `main` and are labelled.
+- Official v0.2.11 `proxy.golang.org`/`sum.golang.org` verification is
+  post-publication and owner-run (**NOT RUN**).
 - Hosted Fly/Neon acceptance, live provider/voice tests, and ElevenLabs
-  streaming are NOT RUN/deferred.
-- No push, draft PR, merge, tag, or publication was performed by this
-  implementation.
+  streaming are **NOT RUN** or deferred.
+- No push, draft PR, merge, tag, or publication was performed.
