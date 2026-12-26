@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/mod/module"
 	"golang.org/x/mod/sumdb/dirhash"
 )
 
@@ -216,6 +217,46 @@ func TestArchiveDirLicenseRules(t *testing.T) {
 // license-injection path is verified by an independent construction.
 func TestModuleSumLicenseInvisibilityGuard(t *testing.T) {
 	_ = t
+}
+
+func TestStageProxyMatchesLock(t *testing.T) {
+	root := repoRoot(t)
+	proxy := t.TempDir()
+	lock, err := StageProxy(root, "v0.2.1", proxy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lock.Modules) != 5 {
+		t.Fatalf("lock modules = %d, want 5", len(lock.Modules))
+	}
+	for _, entry := range lock.Modules {
+		escaped, err := module.EscapePath(entry.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		vdir := filepath.Join(proxy, filepath.FromSlash(escaped), "@v")
+		for _, name := range []string{"v0.2.1.mod", "v0.2.1.info", "v0.2.1.zip", "list"} {
+			if _, err := os.Stat(filepath.Join(vdir, name)); err != nil {
+				t.Fatalf("%s: missing %s: %v", entry.Path, name, err)
+			}
+		}
+		if entry.Path == RootModule {
+			if entry.Sum != "" {
+				t.Fatal("root module lock entry unexpectedly has a sum")
+			}
+			continue
+		}
+		sum, err := dirhash.HashZip(filepath.Join(vdir, "v0.2.1.zip"), dirhash.DefaultHash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sum != entry.Sum {
+			t.Fatalf("%s: staged zip sum %s != lock sum %s", entry.Path, sum, entry.Sum)
+		}
+	}
+	if _, err := StageProxy(root, "v0.2.1", proxy); err == nil {
+		t.Fatal("non-empty stage-proxy directory accepted")
+	}
 }
 
 func TestModuleSumLicenseInjectionIndependently(t *testing.T) {

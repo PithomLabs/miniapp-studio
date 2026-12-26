@@ -1,0 +1,195 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"reflect"
+	"strings"
+	"time"
+
+	"github.com/PithomLabs/miniapp-studio/wireschema"
+)
+
+type address struct {
+	Street string  `json:"street"`
+	Zip    *string `json:"zip,omitempty"`
+}
+
+type upper string
+
+func (u upper) MarshalJSON() ([]byte, error) {
+	return json.Marshal(strings.ToUpper(string(u)))
+}
+
+func (u *upper) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	*u = upper(strings.ToLower(s))
+	return nil
+}
+
+type fixture struct {
+	ID      string         `json:"id"`
+	Count   int            `json:"count,omitempty"`
+	Score   float64        `json:"score"`
+	Active  bool           `json:"active"`
+	Tags    []string       `json:"tags"`
+	Pair    [2]int         `json:"pair"`
+	Zero    [0]string      `json:"zero"`
+	Lookup  map[string]any `json:"lookup"`
+	When    time.Time      `json:"when"`
+	Addr    address        `json:"addr"`
+	Maybe   *address       `json:"maybe"`
+	Untyped any            `json:"untyped"`
+	Custom  upper          `json:"custom"`
+}
+
+// Both the v0.2.10 and candidate module builds of this program must compile
+// this unkeyed v0.2.10 Node literal and seven-field Schema literal.
+var unkeyedNode = wireschema.Node{wireschema.KindString, false, false, 0, nil, nil, "", ""}
+var unkeyedSchema = wireschema.Schema{Version: wireschema.SerializationVersion, Root: unkeyedNode}
+
+func ownSchema() wireschema.Schema {
+	s, err := wireschema.Of(reflect.TypeOf(fixture{}))
+	if err != nil {
+		panic(err)
+	}
+	return s
+}
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, "usage: v1probe <emit|read|verify-api|check-v2-rejected> [path]")
+		os.Exit(2)
+	}
+	mode := os.Args[1]
+	switch mode {
+	case "emit":
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "emit requires an output path")
+			os.Exit(2)
+		}
+		s := ownSchema()
+		if err := os.WriteFile(os.Args[2], []byte(s.Marshal()), 0o644); err != nil {
+			panic(err)
+		}
+		fmt.Printf("emit version=%s fingerprint=%s schema_fields=%d\n", s.Version, s.Fingerprint(), reflect.TypeOf(wireschema.Schema{}).NumField())
+	case "read":
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "read requires an input path")
+			os.Exit(2)
+		}
+		raw, err := os.ReadFile(os.Args[2])
+		if err != nil {
+			panic(err)
+		}
+		parsed, err := wireschema.Parse(string(raw))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Parse rejected schema: %v\n", err)
+			os.Exit(1)
+		}
+		if parsed.Version != wireschema.SerializationVersion {
+			fmt.Fprintf(os.Stderr, "version=%q want %q\n", parsed.Version, wireschema.SerializationVersion)
+			os.Exit(1)
+		}
+		if parsed.Marshal() != string(raw) {
+			fmt.Fprintln(os.Stderr, "canonical bytes changed after Parse")
+			os.Exit(1)
+		}
+		own := ownSchema()
+		if parsed.Fingerprint() != own.Fingerprint() {
+			fmt.Fprintf(os.Stderr, "fingerprint=%s want %s\n", parsed.Fingerprint(), own.Fingerprint())
+			os.Exit(1)
+		}
+		if ok, reason := wireschema.Compatible(parsed, own); !ok {
+			fmt.Fprintf(os.Stderr, "Compatible rejected v1 schema: %s\n", reason)
+			os.Exit(1)
+		}
+		fmt.Printf("read version=%s fingerprint=%s bytes=%d\n", parsed.Version, parsed.Fingerprint(), len(raw))
+	case "verify-api":
+		if err := verifyAPI(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println("verify-api OK")
+	case "check-v2-rejected":
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "check-v2-rejected requires an input path")
+			os.Exit(2)
+		}
+		raw, err := os.ReadFile(os.Args[2])
+		if err != nil {
+			panic(err)
+		}
+		var envelope map[string]any
+		if err := json.Unmarshal(raw, &envelope); err != nil {
+			fmt.Fprintf(os.Stderr, "candidate v2 output is not JSON: %v\n", err)
+			os.Exit(1)
+		}
+		if _, hasVersion := envelope["version"]; hasVersion {
+			fmt.Fprintln(os.Stderr, "candidate v2 output contains a legacy version key")
+			os.Exit(1)
+		}
+		if got, _ := envelope["format"].(string); got != "json/v2" {
+			fmt.Fprintf(os.Stderr, "candidate v2 format=%q want json/v2\n", got)
+			os.Exit(1)
+		}
+		if _, err := wireschema.Parse(string(raw)); err == nil {
+			fmt.Fprintln(os.Stderr, "v0.2.10 Parse ACCEPTED candidate json/v2 output")
+			os.Exit(1)
+		} else {
+			fmt.Printf("check-v2-rejected OK Parse error=%q\n", err.Error())
+		}
+	default:
+		fmt.Fprintf(os.Stderr, "unknown mode %q\n", mode)
+		os.Exit(2)
+	}
+}
+
+func verifyAPI() error {
+	nodeT := reflect.TypeOf(wireschema.Node{})
+	fmt.Printf("SerializationVersion=%q\n", wireschema.SerializationVersion)
+	fmt.Printf("Node fields=%d\n", nodeT.NumField())
+	for i := 0; i < nodeT.NumField(); i++ {
+		f := nodeT.Field(i)
+		fmt.Printf("Node.%d name=%s type=%s tag=%s\n", i, f.Name, f.Type, f.Tag)
+	}
+	schemaT := reflect.TypeOf(wireschema.Schema{})
+	fmt.Printf("Schema fields=%d\n", schemaT.NumField())
+	for i := 0; i < schemaT.NumField(); i++ {
+		f := schemaT.Field(i)
+		fmt.Printf("Schema.%d name=%s type=%s tag=%s\n", i, f.Name, f.Type, f.Tag)
+	}
+	if unkeyedNode.Kind != wireschema.KindString || unkeyedNode.Nullable || unkeyedNode.StringNums || unkeyedNode.Len != 0 || unkeyedNode.Fields != nil || unkeyedNode.Elem != nil || unkeyedNode.Opaque != "" || unkeyedNode.Name != "" {
+		return fmt.Errorf("unkeyed Node literal changed: %+v", unkeyedNode)
+	}
+	if unkeyedSchema.Version != wireschema.SerializationVersion || unkeyedSchema.Root.Kind != wireschema.KindString {
+		return fmt.Errorf("unkeyed Schema literal changed: %+v", unkeyedSchema)
+	}
+	parsed, err := wireschema.Parse(unkeyedSchema.Marshal())
+	if err != nil {
+		return err
+	}
+	if parsed.Fingerprint() != unkeyedSchema.Fingerprint() {
+		return fmt.Errorf("unkeyed schema fingerprint changed")
+	}
+	own := ownSchema()
+	if ok, reason := wireschema.Compatible(own, own); !ok {
+		return fmt.Errorf("Compatible(own, own) failed: %s", reason)
+	}
+	byValue, err := wireschema.OfValue(fixture{})
+	if err != nil {
+		return err
+	}
+	if byValue.Fingerprint() != own.Fingerprint() {
+		return fmt.Errorf("OfValue differs from Of")
+	}
+	if !wireschema.HasOpenNode(own) {
+		return fmt.Errorf("HasOpenNode missed open fixture node")
+	}
+	_ = wireschema.MustOf(reflect.TypeOf(fixture{}))
+	return nil
+}

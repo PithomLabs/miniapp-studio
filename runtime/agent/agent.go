@@ -22,9 +22,11 @@ import (
 
 	"github.com/PithomLabs/miniapp-studio/connector"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
+	"github.com/PithomLabs/miniapp-studio/wireschema"
 )
 
-// Engine defaults (overridable per request when > 0).
+// Engine defaults. Definitions and requests may lower these values;
+// the SDK ceilings are enforced at construction and turn admission.
 const (
 	DefaultMaxTurns     = 20
 	DefaultMaxToolCalls = 20
@@ -33,9 +35,12 @@ const (
 
 // ExecContext carries the trusted invocation identity for one tool call.
 type ExecContext struct {
-	Tenant    string
-	Principal string
-	Site      string
+	Tenant     string
+	Principal  string
+	Site       string
+	Agent      string
+	CallID     string
+	CallPrefix string
 }
 
 // ToolExecutor runs one mediated tool. It returns the result payload and
@@ -53,6 +58,9 @@ type Config struct {
 	Model       Model
 	Tools       ToolExecutor
 	Descriptors map[string]connector.Descriptor
+	Agent       sdk.AgentDefinition
+	Schemas     map[string]wireschema.Schema
+	TurnPrefix  string
 	Role        connector.CapRole
 	Tenant      string
 	Principal   string
@@ -75,12 +83,29 @@ type Engine struct {
 	maxTurns     int
 	maxToolCalls int
 	timeout      time.Duration
+	agent        sdk.AgentDefinition
+	schemas      map[string]wireschema.SchemaV2
+	turnPrefix   string
 }
 
 // NewEngine validates the config and catalog. Every descriptor must pass
 // connector validation: an unverifiable catalog fails the engine, not
 // the turn.
 func NewEngine(cfg Config) (*Engine, error) {
+	if len(cfg.Schemas) != 0 {
+		return nil, fmt.Errorf("agent: legacy json/v1 tool schemas cannot establish required versus omittable fields; use NewEngineWithToolSchemas and wireschema.OfV2")
+	}
+	return newEngine(cfg, nil)
+}
+
+// NewEngineWithToolSchemas constructs an engine using the separate,
+// versioned tool-shape representation. The existing Config and Node APIs
+// remain unchanged for source and persisted-wire compatibility.
+func NewEngineWithToolSchemas(cfg Config, schemas map[string]wireschema.SchemaV2) (*Engine, error) {
+	return newEngine(cfg, schemas)
+}
+
+func newEngine(cfg Config, toolSchemas map[string]wireschema.SchemaV2) (*Engine, error) {
 	if cfg.Model == nil {
 		return nil, fmt.Errorf("agent: model required")
 	}
@@ -93,15 +118,53 @@ func NewEngine(cfg Config) (*Engine, error) {
 	if cfg.Role == "" {
 		return nil, fmt.Errorf("agent: caller role required")
 	}
+	if err := sdk.ValidateAgentDefinition(cfg.Agent); err != nil {
+		return nil, fmt.Errorf("agent: %w", err)
+	}
+	if cfg.TurnPrefix == "" {
+		return nil, fmt.Errorf("agent: turn identity required")
+	}
+	if cfg.MaxTurns > sdk.MaxAgentTurns || cfg.MaxToolCalls > sdk.MaxAgentToolCalls || cfg.Timeout > sdk.MaxAgentTimeout {
+		return nil, fmt.Errorf("agent: engine bounds exceed runtime ceilings")
+	}
 	for name, d := range cfg.Descriptors {
+		if d.ID != name {
+			return nil, fmt.Errorf("agent: descriptor key %q does not match ID %q", name, d.ID)
+		}
 		if err := d.Validate(); err != nil {
 			return nil, fmt.Errorf("agent: descriptor %q: %w", name, err)
 		}
 	}
+	for _, name := range cfg.Agent.Tools {
+		if _, ok := cfg.Descriptors[name]; !ok {
+			return nil, fmt.Errorf("agent: declared tool %q has no descriptor", name)
+		}
+		shape, ok := toolSchemas[name]
+		if !ok {
+			return nil, fmt.Errorf("agent: declared tool %q has no bound request schema", name)
+		}
+		if _, err := toolParams(shape); err != nil {
+			return nil, fmt.Errorf("agent: declared tool %q schema: %w", name, err)
+		}
+	}
+	descs := make(map[string]connector.Descriptor, len(cfg.Descriptors))
+	for name, d := range cfg.Descriptors {
+		d.Roles = append([]connector.CapRole(nil), d.Roles...)
+		d.Targets = append([]string(nil), d.Targets...)
+		d.Policy = append([]string(nil), d.Policy...)
+		descs[name] = d
+	}
+	schemas := make(map[string]wireschema.SchemaV2, len(toolSchemas))
+	for name, s := range toolSchemas {
+		schemas[name] = cloneSchema(s)
+	}
+	definition := cfg.Agent
+	definition.Tools = append([]string(nil), cfg.Agent.Tools...)
 	e := &Engine{
-		model: cfg.Model, tools: cfg.Tools, descs: cfg.Descriptors,
+		model: cfg.Model, tools: cfg.Tools, descs: descs,
 		role: cfg.Role, tenant: cfg.Tenant, principal: cfg.Principal,
 		maxTurns: cfg.MaxTurns, maxToolCalls: cfg.MaxToolCalls, timeout: cfg.Timeout,
+		agent: definition, schemas: schemas, turnPrefix: cfg.TurnPrefix,
 	}
 	if e.maxTurns <= 0 {
 		e.maxTurns = DefaultMaxTurns
@@ -115,16 +178,36 @@ func NewEngine(cfg Config) (*Engine, error) {
 	return e, nil
 }
 
+func cloneSchema(s wireschema.SchemaV2) wireschema.SchemaV2 {
+	var cloneNode func(wireschema.NodeV2) wireschema.NodeV2
+	cloneNode = func(n wireschema.NodeV2) wireschema.NodeV2 {
+		out := n
+		out.Fields = make([]wireschema.NodeV2, len(n.Fields))
+		for i, field := range n.Fields {
+			out.Fields[i] = cloneNode(field)
+		}
+		if n.Elem != nil {
+			elem := cloneNode(*n.Elem)
+			out.Elem = &elem
+		}
+		return out
+	}
+	s.Root = cloneNode(s.Root)
+	return s
+}
+
 // turnState collects one turn's outcome across model and tool events.
 type turnState struct {
 	mu          sync.Mutex
+	emitMu      sync.Mutex
 	text        strings.Builder
 	calls       []sdk.AgentToolCall
 	toolRuns    atomic.Int32
+	callID      atomic.Int32
 	generations atomic.Int32
 	maxCalls    int
 	emit        func(sdk.AgentChunk) error
-	emitErr     atomic.Value // error, sticky
+	emitErr     error // sticky; protected by emitMu
 }
 
 // countingModel wraps a Model and counts generations (Generate +
@@ -132,17 +215,38 @@ type turnState struct {
 // iterations — the unit MaxTurns budgets — instead of tool calls + 1.
 type countingModel struct {
 	Model
-	n *atomic.Int32
+	n         *atomic.Int32
+	maxTokens int
 }
 
 func (m *countingModel) Generate(ctx context.Context, msgs []*schema.Message, opts ...einomodel.Option) (*schema.Message, error) {
+	if size := modelInputBytes(msgs); size > sdk.MaxAgentPromptBytes {
+		return nil, fmt.Errorf("agent: model input %d bytes exceeds bound %d", size, sdk.MaxAgentPromptBytes)
+	}
 	m.n.Add(1)
-	return m.Model.Generate(ctx, msgs, opts...)
+	return m.Model.Generate(ctx, msgs, append(opts, einomodel.WithMaxTokens(m.maxTokens))...)
 }
 
 func (m *countingModel) Stream(ctx context.Context, msgs []*schema.Message, opts ...einomodel.Option) (*schema.StreamReader[*schema.Message], error) {
+	if size := modelInputBytes(msgs); size > sdk.MaxAgentPromptBytes {
+		return nil, fmt.Errorf("agent: model input %d bytes exceeds bound %d", size, sdk.MaxAgentPromptBytes)
+	}
 	m.n.Add(1)
-	return m.Model.Stream(ctx, msgs, opts...)
+	return m.Model.Stream(ctx, msgs, append(opts, einomodel.WithMaxTokens(m.maxTokens))...)
+}
+
+func modelInputBytes(msgs []*schema.Message) int {
+	n := 0
+	for _, msg := range msgs {
+		if msg == nil {
+			continue
+		}
+		n += len(msg.Content) + len(msg.ToolCallID) + len(msg.ToolName)
+		for _, call := range msg.ToolCalls {
+			n += len(call.ID) + len(call.Function.Name) + len(call.Function.Arguments)
+		}
+	}
+	return n
 }
 
 func (m *countingModel) WithTools(tools []*schema.ToolInfo) (Model, error) {
@@ -150,10 +254,11 @@ func (m *countingModel) WithTools(tools []*schema.ToolInfo) (Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &countingModel{Model: inner, n: m.n}, nil
+	return &countingModel{Model: inner, n: m.n, maxTokens: m.maxTokens}, nil
 }
 
-// allowTool admits one tool execution under the turn budget.
+// allowTool budgets attempts, including denied and malformed attempts:
+// the model generation and argument-validation work already consumed cost.
 func (s *turnState) allowTool() bool {
 	return s.toolRuns.Add(1) <= int32(s.maxCalls)
 }
@@ -164,17 +269,34 @@ func (s *turnState) addText(t string) {
 	s.mu.Unlock()
 }
 
-func (s *turnState) addCall(c sdk.AgentToolCall) {
+func (s *turnState) addCall(c sdk.AgentToolCall) error {
 	s.mu.Lock()
 	s.calls = append(s.calls, c)
 	s.mu.Unlock()
 	if s.emit != nil {
-		if err := s.emit(sdk.AgentChunk{Kind: sdk.AgentChunkTool, Tool: &sdk.AgentToolCall{
+		if err := s.emitChunk(sdk.AgentChunk{Kind: sdk.AgentChunkTool, Tool: &sdk.AgentToolCall{
 			Name: c.Name, Args: c.Args, Result: c.Result, Routed: c.Routed,
 		}}); err != nil {
-			s.emitErr.CompareAndSwap(nil, err)
+			return err
 		}
 	}
+	return nil
+}
+
+func (s *turnState) emitChunk(c sdk.AgentChunk) error {
+	s.emitMu.Lock()
+	defer s.emitMu.Unlock()
+	if s.emitErr != nil {
+		return s.emitErr
+	}
+	if s.emit == nil {
+		return nil
+	}
+	if err := s.emit(c); err != nil {
+		s.emitErr = err
+		return err
+	}
+	return nil
 }
 
 func (s *turnState) result() sdk.AgentResult {
@@ -192,7 +314,7 @@ func toModelMessages(req sdk.AgentRequest) ([]*schema.Message, error) {
 		var role schema.RoleType
 		switch m.Role {
 		case sdk.AgentRoleSystem:
-			role = schema.System
+			return nil, fmt.Errorf("agent: system messages come from the bound agent definition")
 		case sdk.AgentRoleUser:
 			role = schema.User
 		case sdk.AgentRoleAssistant:
@@ -220,37 +342,67 @@ func toModelMessages(req sdk.AgentRequest) ([]*schema.Message, error) {
 // an Eino tool. Unknown names fail the turn before any model call.
 func (e *Engine) buildTools(names []string, st *turnState, exec ExecContext) ([]tool.BaseTool, error) {
 	var out []tool.BaseTool
+	schemaBytes := 0
 	for _, name := range names {
 		d, err := gateTool(e.descs, e.role, name)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, &einoTool{engine: e, state: st, exec: exec, name: name, desc: d})
+		shape, ok := e.schemas[name]
+		if !ok {
+			return nil, fmt.Errorf("agent: tool %q has no bound request schema", name)
+		}
+		schemaBytes += len(shape.Marshal())
+		if schemaBytes > sdk.MaxAgentPromptBytes {
+			return nil, fmt.Errorf("agent: declared tool schemas exceed byte bound")
+		}
+		params, err := toolParams(shape)
+		if err != nil {
+			return nil, fmt.Errorf("agent: tool %q schema: %w", name, err)
+		}
+		out = append(out, &einoTool{engine: e, state: st, exec: exec, name: name, desc: d, params: params})
 	}
 	return out, nil
 }
 
 func (e *Engine) runAgent(ctx context.Context, site string, req sdk.AgentRequest, streaming bool, emit func(sdk.AgentChunk) error) (sdk.AgentResult, error) {
 	var zero sdk.AgentResult
-	timeout := e.timeout
-	if req.Timeout > 0 {
-		timeout = req.Timeout
+	if req.Agent != e.agent.Name {
+		return zero, fmt.Errorf("agent: unknown or mismatched agent %q", req.Agent)
 	}
+	if err := validateRequest(req, e.agent); err != nil {
+		return zero, err
+	}
+	names, err := selectedTools(e.agent.Tools, req.Tools)
+	if err != nil {
+		return zero, err
+	}
+	timeout := effectiveAgentTimeout(e.timeout, e.agent.Timeout, req.Timeout)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	maxTurns := e.maxTurns
+	if e.agent.MaxTurns > 0 {
+		maxTurns = min(maxTurns, e.agent.MaxTurns)
+	}
 	if req.MaxTurns > 0 {
-		maxTurns = req.MaxTurns
+		maxTurns = min(maxTurns, req.MaxTurns)
 	}
 	maxCalls := e.maxToolCalls
+	if e.agent.MaxToolCalls > 0 {
+		maxCalls = min(maxCalls, e.agent.MaxToolCalls)
+	}
 	if req.MaxToolCalls > 0 {
-		maxCalls = req.MaxToolCalls
+		maxCalls = min(maxCalls, req.MaxToolCalls)
+	}
+	maxTokens := e.agent.MaxOutputTokens
+	if maxTokens <= 0 {
+		maxTokens = sdk.DefaultAgentOutputTokens
 	}
 
 	st := &turnState{emit: emit, maxCalls: maxCalls}
-	exec := ExecContext{Tenant: e.tenant, Principal: e.principal, Site: site}
-	etools, err := e.buildTools(req.Tools, st, exec)
+	exec := ExecContext{Tenant: e.tenant, Principal: e.principal, Site: site, Agent: e.agent.Name, CallPrefix: e.turnPrefix}
+	etools, err := e.buildTools(names, st, exec)
 	if err != nil {
 		return zero, err
 	}
@@ -260,9 +412,10 @@ func (e *Engine) runAgent(ctx context.Context, site string, req sdk.AgentRequest
 		return zero, err
 	}
 	agent, err := adk.NewChatModelAgent(ctx, &adk.ChatModelAgentConfig{
-		Model: &countingModel{Model: e.model, n: &st.generations},
+		Instruction: e.agent.SystemPrompt,
+		Model:       &countingModel{Model: e.model, n: &st.generations, maxTokens: maxTokens},
 		ToolsConfig: adk.ToolsConfig{ToolsNodeConfig: compose.ToolsNodeConfig{
-			Tools: etools,
+			Tools: etools, ExecuteSequentially: true,
 			UnknownToolsHandler: func(_ context.Context, name, _ string) (string, error) {
 				return "", fmt.Errorf("agent: denied: unknown tool %q", name)
 			},
@@ -286,19 +439,147 @@ func (e *Engine) runAgent(ctx context.Context, site string, req sdk.AgentRequest
 		if merr != nil || msg == nil {
 			continue
 		}
-		if msg.Role == schema.Assistant && msg.Content != "" && len(msg.ToolCalls) == 0 {
+		if msg.Role == schema.Assistant && msg.Content != "" {
 			st.addText(msg.Content)
 			if emit != nil {
-				if err := emit(sdk.AgentChunk{Kind: sdk.AgentChunkText, Text: msg.Content}); err != nil {
+				if err := st.emitChunk(sdk.AgentChunk{Kind: sdk.AgentChunkText, Text: msg.Content}); err != nil {
 					return zero, err
 				}
 			}
 		}
 	}
-	if v := st.emitErr.Load(); v != nil {
-		return zero, v.(error)
+	if err := st.emitError(); err != nil {
+		return zero, err
 	}
 	return st.result(), nil
+}
+
+func effectiveAgentTimeout(bounds ...time.Duration) time.Duration {
+	var effective time.Duration
+	for _, bound := range bounds {
+		if bound <= 0 {
+			continue
+		}
+		if effective == 0 || bound < effective {
+			effective = bound
+		}
+	}
+	return effective
+}
+
+func (s *turnState) emitError() error {
+	s.emitMu.Lock()
+	defer s.emitMu.Unlock()
+	return s.emitErr
+}
+
+func validateRequest(req sdk.AgentRequest, def sdk.AgentDefinition) error {
+	if req.Input == "" && len(req.Messages) == 0 {
+		return fmt.Errorf("agent: turn requires input or messages")
+	}
+	if req.MaxTurns < 0 || req.MaxToolCalls < 0 || req.Timeout < 0 || req.MaxTurns > sdk.MaxAgentTurns || req.MaxToolCalls > sdk.MaxAgentToolCalls || req.Timeout > sdk.MaxAgentTimeout {
+		return fmt.Errorf("agent: request bounds exceed runtime ceilings")
+	}
+	if len(req.Messages) > sdk.MaxAgentMessages {
+		return fmt.Errorf("agent: message count exceeds bound %d", sdk.MaxAgentMessages)
+	}
+	bytes := len(req.Input) + len(def.SystemPrompt)
+	if len(req.Input) > sdk.MaxAgentMessageBytes {
+		return fmt.Errorf("agent: input exceeds message bound %d", sdk.MaxAgentMessageBytes)
+	}
+	for i, m := range req.Messages {
+		if len(m.Content) > sdk.MaxAgentMessageBytes || len(m.ToolCallID) > 256 || len(m.ToolName) > 256 {
+			return fmt.Errorf("agent: message %d field exceeds bound", i)
+		}
+		if m.Role == sdk.AgentRoleSystem {
+			return fmt.Errorf("agent: system messages come from the bound agent definition")
+		}
+		bytes += len(m.Content) + len(m.ToolCallID) + len(m.ToolName)
+	}
+	if bytes > sdk.MaxAgentPromptBytes {
+		return fmt.Errorf("agent: prompt exceeds byte bound %d", sdk.MaxAgentPromptBytes)
+	}
+	if len(req.Tools) > sdk.MaxAgentToolCalls {
+		return fmt.Errorf("agent: requested tool count exceeds bound")
+	}
+	return nil
+}
+
+func selectedTools(allowed, requested []string) ([]string, error) {
+	if len(requested) == 0 {
+		return append([]string(nil), allowed...), nil
+	}
+	permitted := make(map[string]bool, len(allowed))
+	for _, name := range allowed {
+		permitted[name] = true
+	}
+	seen := make(map[string]bool, len(requested))
+	for _, name := range requested {
+		if !permitted[name] {
+			return nil, fmt.Errorf("agent: tool %q is outside the declared tool policy", name)
+		}
+		if seen[name] {
+			return nil, fmt.Errorf("agent: duplicate requested tool %q", name)
+		}
+		seen[name] = true
+	}
+	return append([]string(nil), requested...), nil
+}
+
+func toolParams(s wireschema.SchemaV2) (map[string]*schema.ParameterInfo, error) {
+	if s.Format != wireschema.SerializationVersionV2 || s.Root.Kind != wireschema.KindObject {
+		return nil, fmt.Errorf("request must have an object schema")
+	}
+	if err := wireschema.ValidateV2(s); err != nil {
+		return nil, fmt.Errorf("request schema invalid: %w", err)
+	}
+	params := make(map[string]*schema.ParameterInfo, len(s.Root.Fields))
+	for _, f := range s.Root.Fields {
+		p, err := parameterInfo(f)
+		if err != nil {
+			return nil, fmt.Errorf("field %q: %w", f.Name, err)
+		}
+		params[f.Name] = p
+	}
+	return params, nil
+}
+
+func parameterInfo(n wireschema.NodeV2) (*schema.ParameterInfo, error) {
+	if n.Nullable || n.Omittable || n.StringNums || n.Fixed || n.Len > 0 {
+		return nil, fmt.Errorf("schema modifiers nullable=%t omittable=%t stringNums=%t fixed=%t fixedLen=%d are not representable in the agent tool schema", n.Nullable, n.Omittable, n.StringNums, n.Fixed, n.Len)
+	}
+	p := &schema.ParameterInfo{Required: !n.Nullable && !n.Omittable}
+	switch n.Kind {
+	case wireschema.KindString:
+		p.Type = schema.String
+	case wireschema.KindBool:
+		p.Type = schema.Boolean
+	case wireschema.KindNumber:
+		p.Type = schema.Number
+	case wireschema.KindObject:
+		p.Type = schema.Object
+		p.SubParams = make(map[string]*schema.ParameterInfo, len(n.Fields))
+		for _, f := range n.Fields {
+			v, err := parameterInfo(f)
+			if err != nil {
+				return nil, fmt.Errorf("field %q: %w", f.Name, err)
+			}
+			p.SubParams[f.Name] = v
+		}
+	case wireschema.KindArray:
+		if n.Elem == nil {
+			return nil, fmt.Errorf("array element shape missing")
+		}
+		p.Type = schema.Array
+		v, err := parameterInfo(*n.Elem)
+		if err != nil {
+			return nil, err
+		}
+		p.ElemInfo = v
+	default:
+		return nil, fmt.Errorf("unsupported request shape %q", n.Kind)
+	}
+	return p, nil
 }
 
 // Turn runs one bounded turn to completion.

@@ -1,0 +1,43 @@
+== v0.2.11 staged file-proxy consumer proof ==
+date: 20261226T024552Z
+command: task release:staged-consumer
+target_sha: 0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3
+target_tree_state: dirty(worktree-or-untracked)
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+release: v0.2.11
+scope: STAGED pre-publication proof; official proxy.golang.org/sumdb verification NOT RUN (owner-run post-publication)
+evidence_log: /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/staged-consumer/staged-consumer-v1.log
+ M Taskfile.release.yml
+ M Taskfile.runtime.yml
+ M Taskfile.sdk.yml
+ M runtime/agent/agent.go
+ M runtime/agent/agent_test.go
+ M runtime/agent/live_test.go
+ M runtime/agent/providers.go
+ M runtime/agent/tools.go
+ M runtime/execb/agent.go
+ M runtime/execb/agent_test.go
+ M runtime/execb/execb.go
+ M runtime/execb/taskverbs.go
+ M runtime/testdata/exports.txt
+ M runtime/voice/live_test.go
+ M scripts/release/moduleslock/main.go
+ M scripts/release/moduleslock/main_test.go
+ M sdk/agent.go
+ M sdk/agent_test.go
+ M sdk/template_test.go
+ M sdk/testdata/exports.txt
+ M wireschema/wireschema.go
+ M wireschema/wireschema_test.go
+?? plans/evidence/v0.2.11/
+?? scripts/release/compat-v0210.sh
+?? scripts/release/compat/
+?? scripts/release/staged-consumer.sh
+
+== 1. modules.lock is current and staging archives match it ==
++ go run ./scripts/release/moduleslock -root . -release v0.2.11 -verify
+moduleslock: verify: /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/modules.lock is stale; regenerate with the release:modules-lock target
+exit status 1
+FAIL exit=1 command=go run ./scripts/release/moduleslock -root . -release v0.2.11 -verify

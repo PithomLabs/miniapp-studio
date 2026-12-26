@@ -1,0 +1,18 @@
+== v0.2.11 sdk-offline verification (dirty pre-R) ==
+date: 20261226T023911Z
+command: task sdk:offline
+target_sha: 0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3
+target_tree_state: dirty(worktree-or-untracked)
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
++ task sdk:offline
+task: [sdk:offline] GOMODCACHE="$(mktemp -d)" GOPROXY=off go build ./...
+task: [sdk:offline] GOMODCACHE="$(mktemp -d)" GOPROXY=off go vet ./...
+task: [sdk:offline] GOMODCACHE="$(mktemp -d)" GOPROXY=off go test ./... -count=1
+ok  	github.com/PithomLabs/miniapp-studio/sdk	0.340s
+ok  	github.com/PithomLabs/miniapp-studio/sdk/policy	0.004s
+
+exit=0
+RESULT: PASS

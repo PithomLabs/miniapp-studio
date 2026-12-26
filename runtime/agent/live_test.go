@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PithomLabs/miniapp-studio/connector"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
 )
 
@@ -30,14 +29,9 @@ func TestLiveModelTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e, err := NewEngine(Config{
-		Model: m, Tools: &stubExecutor{}, Descriptors: testCatalog(),
-		Role: connector.CapRole2a, Tenant: "live-ten", Principal: "live-user",
-		MaxTurns: 2,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	e := testEngine(t, m, &stubExecutor{})
+	e.agent.Name = "live-probe"
+	e.tenant, e.principal, e.maxTurns = "live-ten", "live-user", 2
 	res, err := e.Turn(ctx, "live-site", sdk.AgentRequest{
 		Agent: "live-probe", Input: "Reply with exactly: live-ok", Timeout: 60 * time.Second,
 	})
@@ -62,14 +56,9 @@ func TestLiveModelToolTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	ex := &stubExecutor{}
-	e, err := NewEngine(Config{
-		Model: m, Tools: ex, Descriptors: testCatalog(),
-		Role: connector.CapRole2a, Tenant: "live-ten", Principal: "live-user",
-		MaxTurns: 4,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	e := testEngine(t, m, ex)
+	e.agent.Name = "live-probe"
+	e.tenant, e.principal, e.maxTurns = "live-ten", "live-user", 4
 	res, err := e.Turn(ctx, "live-site", sdk.AgentRequest{
 		Agent: "live-probe",
 		Input: "You MUST call the demo.lookup tool exactly once with {\"q\":\"live\"}, then summarize its result.",

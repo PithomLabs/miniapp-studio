@@ -4,7 +4,28 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 )
+
+func TestValidateAgentDefinition(t *testing.T) {
+	good := AgentDefinition{Name: "helper", SystemPrompt: "Use only declared tools.", Tools: []string{"mail.send"}, MaxTurns: 5}
+	if err := ValidateAgentDefinition(good); err != nil {
+		t.Fatalf("valid definition: %v", err)
+	}
+	for _, bad := range []AgentDefinition{
+		{},
+		{Name: "x", SystemPrompt: " "},
+		{Name: "x", SystemPrompt: "p", Tools: []string{"a", "a"}},
+		{Name: "x", SystemPrompt: "p", MaxTurns: MaxAgentTurns + 1},
+		{Name: "x", SystemPrompt: "p", MaxToolCalls: MaxAgentToolCalls + 1},
+		{Name: "x", SystemPrompt: "p", Timeout: MaxAgentTimeout + time.Nanosecond},
+		{Name: "x", SystemPrompt: "p", MaxOutputTokens: MaxAgentOutputTokens + 1},
+	} {
+		if err := ValidateAgentDefinition(bad); err == nil {
+			t.Fatalf("invalid definition accepted: %+v", bad)
+		}
+	}
+}
 
 func TestAgentTurnStub(t *testing.T) {
 	var gotSite string

@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -10,11 +11,13 @@ import (
 
 	"github.com/PithomLabs/miniapp-studio/connector"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
+	"github.com/PithomLabs/miniapp-studio/wireschema"
+	einoschema "github.com/cloudwego/eino/schema"
 )
 
-func testDescriptor(effect connector.EffectClass, roles ...connector.CapRole) connector.Descriptor {
+func testDescriptor(id string, effect connector.EffectClass, roles ...connector.CapRole) connector.Descriptor {
 	return connector.Descriptor{
-		ID: "demo.area.op", APIVersion: 1, Purpose: "test capability",
+		ID: id, APIVersion: 1, Purpose: "test capability",
 		Roles: roles, Grants: "demo:test", Effect: effect,
 		Outcomes: "ok or denial", Policy: []string{"EX-13"},
 		Verification: "agent_test", Owner: "agent-runtime",
@@ -22,23 +25,25 @@ func testDescriptor(effect connector.EffectClass, roles ...connector.CapRole) co
 }
 
 func testCatalog() map[string]connector.Descriptor {
-	lookup := testDescriptor(connector.EffectBoundedSync, connector.CapRole2a)
-	book := testDescriptor(connector.EffectDurableUncertain, connector.CapRole2a)
-	admin := testDescriptor(connector.EffectBoundedSync, connector.CapRole2b)
+	lookup := testDescriptor("demo.lookup", connector.EffectBoundedSync, connector.CapRole2a)
+	book := testDescriptor("demo.book", connector.EffectDurableUncertain, connector.CapRole2a)
+	admin := testDescriptor("demo.admin", connector.EffectBoundedSync, connector.CapRole2b)
 	return map[string]connector.Descriptor{
 		"demo.lookup": lookup, "demo.book": book, "demo.admin": admin,
 	}
 }
 
 type stubExecutor struct {
-	mu     sync.Mutex
-	calls  []string
-	result func(tool, args string) (string, string, error)
+	mu      sync.Mutex
+	calls   []string
+	callIDs []string
+	result  func(tool, args string) (string, string, error)
 }
 
 func (s *stubExecutor) Execute(_ context.Context, exec ExecContext, tool string, args string) (string, string, error) {
 	s.mu.Lock()
 	s.calls = append(s.calls, exec.Tenant+"/"+exec.Site+"/"+tool)
+	s.callIDs = append(s.callIDs, exec.CallID)
 	fn := s.result
 	s.mu.Unlock()
 	if fn != nil {
@@ -47,18 +52,68 @@ func (s *stubExecutor) Execute(_ context.Context, exec ExecContext, tool string,
 	return `{"ok":true}`, "inline", nil
 }
 
+func TestToolCallsGetDistinctInvocationIDs(t *testing.T) {
+	m := NewFakeModel(
+		FakeStep{Calls: []FakeCall{{ID: "provider-1", Name: "demo.book", Args: `{"order_id":"1"}`}, {ID: "provider-2", Name: "demo.book", Args: `{"order_id":"2"}`}}},
+		FakeStep{Text: "done"},
+	)
+	ex := &stubExecutor{}
+	e := testEngine(t, m, ex)
+	if _, err := e.Turn(context.Background(), "site", sdk.AgentRequest{Agent: "a", Input: "go", Tools: []string{"demo.book"}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(ex.callIDs) != 2 || ex.callIDs[0] == ex.callIDs[1] || !strings.HasPrefix(ex.callIDs[0], "test-turn-") {
+		t.Fatalf("tool invocation IDs = %v", ex.callIDs)
+	}
+}
+
+func TestEffectiveAgentTimeoutOnlyLowersBounds(t *testing.T) {
+	tests := []struct {
+		name   string
+		bounds []time.Duration
+		want   time.Duration
+	}{
+		{name: "request cannot widen engine", bounds: []time.Duration{2 * time.Minute, 0, 10 * time.Minute}, want: 2 * time.Minute},
+		{name: "agent is tighter", bounds: []time.Duration{2 * time.Minute, time.Minute, 10 * time.Minute}, want: time.Minute},
+		{name: "request is tighter", bounds: []time.Duration{2 * time.Minute, 5 * time.Minute, 30 * time.Second}, want: 30 * time.Second},
+		{name: "unset bounds ignored", bounds: []time.Duration{0, time.Minute, 0}, want: time.Minute},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := effectiveAgentTimeout(tt.bounds...); got != tt.want {
+				t.Fatalf("effectiveAgentTimeout(%v) = %v, want %v", tt.bounds, got, tt.want)
+			}
+		})
+	}
+}
+
 func (s *stubExecutor) count() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.calls)
 }
 
-func testEngine(t *testing.T, m *FakeModel, ex *stubExecutor) *Engine {
+func testToolShape(t *testing.T) wireschema.SchemaV2 {
 	t.Helper()
-	e, err := NewEngine(Config{
+	shape, err := wireschema.OfV2(reflect.TypeOf(struct {
+		Q       string `json:"q"`
+		OrderID string `json:"order_id"`
+	}{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return shape
+}
+
+func testEngine(t *testing.T, m Model, ex *stubExecutor) *Engine {
+	t.Helper()
+	shape := testToolShape(t)
+	e, err := NewEngineWithToolSchemas(Config{
 		Model: m, Tools: ex, Descriptors: testCatalog(),
-		Role: connector.CapRole2a, Tenant: "ten1", Principal: "user-1",
-	})
+		Agent:      sdk.AgentDefinition{Name: "a", SystemPrompt: "test agent", Tools: []string{"demo.lookup", "demo.book", "demo.admin"}},
+		TurnPrefix: "test-turn",
+		Role:       connector.CapRole2a, Tenant: "ten1", Principal: "user-1",
+	}, map[string]wireschema.SchemaV2{"demo.lookup": shape, "demo.book": shape, "demo.admin": shape})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,10 +123,18 @@ func testEngine(t *testing.T, m *FakeModel, ex *stubExecutor) *Engine {
 func TestNewEngineValidation(t *testing.T) {
 	m := NewFakeModel()
 	ex := &stubExecutor{}
+	shape := testToolShape(t)
 	good := Config{Model: m, Tools: ex, Descriptors: testCatalog(),
-		Role: connector.CapRole2a, Tenant: "t", Principal: "p"}
-	if _, err := NewEngine(good); err != nil {
+		Agent:      sdk.AgentDefinition{Name: "a", SystemPrompt: "test", Tools: []string{"demo.lookup"}},
+		TurnPrefix: "test",
+		Role:       connector.CapRole2a, Tenant: "t", Principal: "p"}
+	if _, err := NewEngineWithToolSchemas(good, map[string]wireschema.SchemaV2{"demo.lookup": shape}); err != nil {
 		t.Fatalf("valid config: %v", err)
+	}
+	legacy := good
+	legacy.Schemas = map[string]wireschema.Schema{"demo.lookup": {Version: wireschema.SerializationVersion, Root: wireschema.Node{Kind: wireschema.KindObject}}}
+	if _, err := NewEngine(legacy); err == nil || !strings.Contains(err.Error(), "cannot establish required versus omittable") {
+		t.Fatalf("legacy schema did not fail closed with migration guidance: %v", err)
 	}
 	bad := good
 	bad.Model = nil
@@ -98,9 +161,20 @@ func TestNewEngineValidation(t *testing.T) {
 	if _, err := NewEngine(bad); err == nil {
 		t.Fatal("invalid catalog accepted")
 	}
-	e, _ := NewEngine(good)
+	e, _ := NewEngineWithToolSchemas(good, map[string]wireschema.SchemaV2{"demo.lookup": shape})
 	if e.maxTurns != DefaultMaxTurns || e.maxToolCalls != DefaultMaxToolCalls || e.timeout != DefaultTimeout {
 		t.Fatalf("defaults not applied: %+v", e)
+	}
+	catalog := testCatalog()
+	copyCfg := good
+	copyCfg.Descriptors = catalog
+	e, err := NewEngineWithToolSchemas(copyCfg, map[string]wireschema.SchemaV2{"demo.lookup": shape})
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog["demo.lookup"].Roles[0] = connector.CapRole2b
+	if _, err := gateTool(e.descs, connector.CapRole2a, "demo.lookup"); err != nil {
+		t.Fatalf("caller descriptor mutation reached engine: %v", err)
 	}
 }
 
@@ -126,6 +200,72 @@ func TestTurnToolMediated(t *testing.T) {
 	}
 	if ex.count() != 1 || ex.calls[0] != "ten1/site-a/demo.lookup" {
 		t.Fatalf("executor calls: %v", ex.calls)
+	}
+}
+
+func TestTurnPreservesAssistantTextWithToolCalls(t *testing.T) {
+	m := NewFakeModel(
+		FakeStep{Text: "checking now ", Calls: []FakeCall{{ID: "c1", Name: "demo.lookup", Args: `{"q":"s"}`}}},
+		FakeStep{Text: "finished"},
+	)
+	e := testEngine(t, m, &stubExecutor{})
+	res, err := e.Turn(context.Background(), "site", sdk.AgentRequest{Agent: "a", Input: "go", Tools: []string{"demo.lookup"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Text != "checking now finished" {
+		t.Fatalf("intermediate assistant text lost: %q", res.Text)
+	}
+}
+
+func TestTurnStreamStopsOnToolEmitFailure(t *testing.T) {
+	m := NewFakeModel(
+		FakeStep{Calls: []FakeCall{{ID: "c1", Name: "demo.lookup", Args: `{}`}}},
+		FakeStep{Text: "must not be generated"},
+	)
+	e := testEngine(t, m, &stubExecutor{})
+	want := errors.New("consumer gone")
+	err := e.TurnStream(context.Background(), "site", sdk.AgentRequest{Agent: "a", Input: "go", Tools: []string{"demo.lookup"}}, func(c sdk.AgentChunk) error {
+		if c.Kind == sdk.AgentChunkTool {
+			return want
+		}
+		return nil
+	})
+	if !errors.Is(err, want) {
+		t.Fatalf("stream error = %v, want %v", err, want)
+	}
+	if m.at != 1 {
+		t.Fatalf("model advanced after emit failure: at=%d", m.at)
+	}
+}
+
+func TestAgentIdentityAndToolPolicyFailBeforeGeneration(t *testing.T) {
+	m := NewFakeModel(FakeStep{Text: "unreached"})
+	e := testEngine(t, m, &stubExecutor{})
+	if _, err := e.Turn(context.Background(), "site", sdk.AgentRequest{Agent: "not-bound", Input: "go"}); err == nil {
+		t.Fatal("unknown agent accepted")
+	}
+	if _, err := e.Turn(context.Background(), "site", sdk.AgentRequest{Agent: "a", Input: "go", Tools: []string{"demo.unbound"}}); err == nil {
+		t.Fatal("tool outside declared policy accepted")
+	}
+	if m.at != 0 {
+		t.Fatalf("invalid request reached model: at=%d", m.at)
+	}
+}
+
+func TestRequestBoundsFailBeforeGeneration(t *testing.T) {
+	m := NewFakeModel(FakeStep{Text: "unreached"})
+	e := testEngine(t, m, &stubExecutor{})
+	_, err := e.Turn(context.Background(), "site", sdk.AgentRequest{Agent: "a", Input: strings.Repeat("x", sdk.MaxAgentMessageBytes+1)})
+	if err == nil {
+		t.Fatal("oversized input accepted")
+	}
+	_, err = e.Turn(context.Background(), "site", sdk.AgentRequest{Agent: "a", Input: "go", MaxTurns: sdk.MaxAgentTurns + 1})
+	if err == nil {
+		t.Fatal("over-ceiling turns accepted")
+	}
+	if m.at != 0 {
+		t.Fatalf("invalid request reached model: at=%d", m.at)
 	}
 }
 
@@ -160,7 +300,7 @@ func TestTurnUnknownToolDenied(t *testing.T) {
 	_, err := e.Turn(context.Background(), "s", sdk.AgentRequest{
 		Agent: "a", Input: "x", Tools: []string{"demo.nope"},
 	})
-	if err == nil || !strings.Contains(err.Error(), "unknown tool") {
+	if err == nil || !strings.Contains(err.Error(), "outside the declared tool policy") {
 		t.Fatalf("expected unknown-tool denial, got %v", err)
 	}
 	if ex.count() != 0 || m.at != 0 {
@@ -206,14 +346,9 @@ func TestTurnDurableRouted(t *testing.T) {
 func TestTurnToolBudget(t *testing.T) {
 	m := NewFakeModel(FakeStep{Calls: []FakeCall{{Name: "demo.lookup", Args: `{}`}}})
 	ex := &stubExecutor{}
-	e, err := NewEngine(Config{
-		Model: m, Tools: ex, Descriptors: testCatalog(),
-		Role: connector.CapRole2a, Tenant: "t", Principal: "p", MaxToolCalls: 2,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = e.Turn(context.Background(), "s", sdk.AgentRequest{
+	e := testEngine(t, m, ex)
+	e.maxToolCalls = 2
+	_, err := e.Turn(context.Background(), "s", sdk.AgentRequest{
 		Agent: "a", Input: "x", Tools: []string{"demo.lookup"},
 	})
 	if err == nil {
@@ -411,27 +546,119 @@ func TestToolInfoCarriesObjectSchema(t *testing.T) {
 	if js.Type != "object" {
 		t.Fatalf("schema type %q, want object", js.Type)
 	}
+	qPresent := false
+	if js.Properties != nil {
+		_, qPresent = js.Properties.Get("q")
+	}
+	if !qPresent {
+		t.Fatalf("tool parameters omitted typed input fields: %+v", js)
+	}
+	q, _ := js.Properties.Get("q")
+	order, _ := js.Properties.Get("order_id")
+	if len(js.Required) != 2 || js.Required[0] != "order_id" || js.Required[1] != "q" {
+		t.Fatalf("required properties = %v, want [order_id q]", js.Required)
+	}
+	if q == nil || order == nil {
+		t.Fatalf("schema properties missing: q=%v order_id=%v", q, order)
+	}
+}
+
+func TestToolInfoMarksNestedFieldsRequired(t *testing.T) {
+	shape := wireschema.SchemaV2{Format: wireschema.SerializationVersionV2, Root: wireschema.NodeV2{
+		Kind: wireschema.KindObject, Fields: []wireschema.NodeV2{{
+			Name: "order", Kind: wireschema.KindObject, Fields: []wireschema.NodeV2{
+				{Name: "id", Kind: wireschema.KindString},
+			},
+		}},
+	}}
+	params, err := toolParams(shape)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order := params["order"]
+	if order == nil || !order.Required || order.SubParams["id"] == nil || !order.SubParams["id"].Required {
+		t.Fatalf("required nested schema = %#v", order)
+	}
+	if _, err := toolParams(wireschema.SchemaV2{Format: shape.Format, Root: wireschema.NodeV2{
+		Kind: wireschema.KindObject, Fields: []wireschema.NodeV2{{Name: "note", Kind: wireschema.KindString, Omittable: true}},
+	}}); err == nil {
+		t.Fatal("omitempty property accepted although requiredness is unavailable in provider schema")
+	}
+	js, err := einoschema.NewParamsOneOfByParams(params).ToJSONSchema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	orderJSON, ok := js.Properties.Get("order")
+	if !ok || len(orderJSON.Required) != 1 || orderJSON.Required[0] != "id" {
+		t.Fatalf("provider nested required fields = %#v", orderJSON)
+	}
+	unsupported := shape
+	unsupported.Root.Fields = []wireschema.NodeV2{{Name: "note", Kind: wireschema.KindString, Nullable: true}}
+	if _, err := toolParams(unsupported); err == nil {
+		t.Fatal("nullable shape accepted even though parameter schema cannot preserve null")
+	}
+	negative := shape
+	negative.Root.Fields = []wireschema.NodeV2{{Name: "items", Kind: wireschema.KindArray, Fixed: true, Len: -1, Elem: &wireschema.NodeV2{Kind: wireschema.KindString}}}
+	if _, err := toolParams(negative); err == nil {
+		t.Fatal("malformed negative-length schema accepted")
+	}
+	legacyArray := wireschema.Schema{Version: wireschema.SerializationVersion, Root: wireschema.Node{
+		Kind: wireschema.KindObject, Fields: []wireschema.Node{{
+			Name: "items", Kind: wireschema.KindArray,
+			Elem: &wireschema.Node{Kind: wireschema.KindString},
+		}},
+	}}
+	legacyEngineConfig := Config{Model: NewFakeModel(), Tools: &stubExecutor{}, Descriptors: testCatalog(),
+		Agent:   sdk.AgentDefinition{Name: "a", SystemPrompt: "test", Tools: []string{"demo.lookup"}},
+		Schemas: map[string]wireschema.Schema{"demo.lookup": legacyArray}, TurnPrefix: "test",
+		Role: connector.CapRole2a, Tenant: "t", Principal: "p"}
+	if _, err := NewEngine(legacyEngineConfig); err == nil {
+		t.Fatal("legacy ambiguous schema accepted without fixed/slice and required/omittable identity")
+	}
+	sliceSchema, err := wireschema.OfV2(reflect.TypeOf(struct {
+		Items []string `json:"items"`
+	}{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := toolParams(sliceSchema); err != nil {
+		t.Fatalf("explicit json/v2 slice schema rejected: %v", err)
+	}
+}
+
+func TestGoogleClientConfigUsesModelBaseURL(t *testing.T) {
+	cfg := googleClientConfig("test-key", "https://gateway.example/v1beta", 3*time.Second)
+	if cfg.HTTPOptions.BaseURL != "https://gateway.example/v1beta" {
+		t.Fatalf("Google BaseURL = %q", cfg.HTTPOptions.BaseURL)
+	}
+	if cfg.HTTPClient == nil || cfg.HTTPClient.Timeout != 3*time.Second {
+		t.Fatalf("Google timeout config = %#v", cfg.HTTPClient)
+	}
+	defaultCfg := googleClientConfig("test-key", "", 0)
+	if defaultCfg.HTTPOptions.BaseURL != "" || defaultCfg.HTTPClient != nil {
+		t.Fatalf("Google defaults changed: %#v", defaultCfg)
+	}
 }
 
 func TestToModelMessages(t *testing.T) {
 	msgs, err := toModelMessages(sdk.AgentRequest{
-		Input: "hi",
-		Messages: []sdk.AgentMessage{
-			{Role: sdk.AgentRoleSystem, Content: "sys"},
-			{Role: sdk.AgentRoleTool, Content: "r", ToolCallID: "c1", ToolName: "demo.lookup"},
-		},
+		Input:    "hi",
+		Messages: []sdk.AgentMessage{{Role: sdk.AgentRoleTool, Content: "r", ToolCallID: "c1", ToolName: "demo.lookup"}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(msgs) != 3 || string(msgs[0].Role) != "system" || msgs[2].Content != "hi" {
+	if len(msgs) != 2 || msgs[0].ToolCallID != "c1" || msgs[1].Content != "hi" {
 		t.Fatalf("bad mapping: %+v", msgs)
 	}
-	if msgs[1].ToolCallID != "c1" || msgs[1].ToolName != "demo.lookup" {
+	if msgs[0].ToolCallID != "c1" || msgs[0].ToolName != "demo.lookup" {
 		t.Fatalf("tool correlation lost: %+v", msgs[1])
 	}
 	if _, err := toModelMessages(sdk.AgentRequest{Agent: "a"}); err == nil {
 		t.Fatal("empty turn accepted")
+	}
+	if _, err := toModelMessages(sdk.AgentRequest{Messages: []sdk.AgentMessage{{Role: sdk.AgentRoleSystem, Content: "untrusted"}}}); err == nil {
+		t.Fatal("request system message accepted")
 	}
 	if _, err := toModelMessages(sdk.AgentRequest{
 		Messages: []sdk.AgentMessage{{Role: "bogus", Content: "x"}},

@@ -19,9 +19,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/module"
@@ -66,12 +68,25 @@ func run(args []string, out io.Writer) error {
 	release := fs.String("release", "v0.2.1", "release family version (module version for every module)")
 	path := fs.String("out", "", "write the lock here (default <root>/modules.lock)")
 	verify := fs.Bool("verify", false, "regenerate and compare with the checked-in lock")
+	stageProxy := fs.String("stage-proxy", "", "stage the release module family as a file GOPROXY directory (staged pre-publication proof; not official proxy evidence)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	abs, err := filepath.Abs(*root)
 	if err != nil {
 		return err
+	}
+	if *stageProxy != "" {
+		if *verify {
+			return fmt.Errorf("-stage-proxy and -verify are mutually exclusive")
+		}
+		lock, err := StageProxy(abs, *release, *stageProxy)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "moduleslock: staged %d modules at %s; nested archive sums match the generated lock\n",
+			len(lock.Modules), *stageProxy)
+		return nil
 	}
 	lock, err := Generate(abs, *release)
 	if err != nil {
@@ -110,6 +125,123 @@ func Marshal(l Lock) ([]byte, error) {
 		return nil, err
 	}
 	return append(raw, '\n'), nil
+}
+
+// StageProxy writes the canonical module archives for one release into
+// dir using the file-based Go module proxy layout. It is a staged,
+// pre-publication proof only: .info timestamps come from the checked-out
+// commit, sumdb records are deliberately absent, and nested archive sums
+// are checked against the same canonical lock Generate computes.
+func StageProxy(root, release, dir string) (Lock, error) {
+	lock, err := Generate(root, release)
+	if err != nil {
+		return Lock{}, err
+	}
+	catalog, err := Catalog(root)
+	if err != nil {
+		return Lock{}, err
+	}
+	dirs := make(map[string]string, len(catalog))
+	for _, m := range catalog {
+		dirs[m.Path] = m.Dir
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return Lock{}, err
+	}
+	existing, err := os.ReadDir(dir)
+	if err != nil {
+		return Lock{}, err
+	}
+	if len(existing) != 0 {
+		return Lock{}, fmt.Errorf("stage-proxy directory %s is not empty", dir)
+	}
+	infoTime := proxyTime(root)
+	for _, entry := range lock.Modules {
+		modDir, ok := dirs[entry.Path]
+		if !ok {
+			return Lock{}, fmt.Errorf("%s: module directory not in catalog", entry.Path)
+		}
+		work, cleanup, err := archiveDir(root, entry.Path, modDir)
+		if err != nil {
+			return Lock{}, fmt.Errorf("%s: %w", entry.Path, err)
+		}
+		escaped, err := module.EscapePath(entry.Path)
+		if err != nil {
+			cleanup()
+			return Lock{}, fmt.Errorf("%s: %w", entry.Path, err)
+		}
+		vdir := filepath.Join(dir, filepath.FromSlash(escaped), "@v")
+		if err := os.MkdirAll(vdir, 0o755); err != nil {
+			cleanup()
+			return Lock{}, err
+		}
+		modRaw, err := os.ReadFile(filepath.Join(modDir, "go.mod"))
+		if err != nil {
+			cleanup()
+			return Lock{}, fmt.Errorf("%s: read go.mod: %w", entry.Path, err)
+		}
+		if err := os.WriteFile(filepath.Join(vdir, release+".mod"), modRaw, 0o644); err != nil {
+			cleanup()
+			return Lock{}, err
+		}
+		infoRaw, err := json.Marshal(struct {
+			Version string `json:"Version"`
+			Time    string `json:"Time"`
+		}{Version: release, Time: infoTime})
+		if err != nil {
+			cleanup()
+			return Lock{}, err
+		}
+		if err := os.WriteFile(filepath.Join(vdir, release+".info"), append(infoRaw, '\n'), 0o644); err != nil {
+			cleanup()
+			return Lock{}, err
+		}
+		if err := os.WriteFile(filepath.Join(vdir, "list"), []byte(release+"\n"), 0o644); err != nil {
+			cleanup()
+			return Lock{}, err
+		}
+		zipPath := filepath.Join(vdir, release+".zip")
+		zipFile, err := os.Create(zipPath)
+		if err != nil {
+			cleanup()
+			return Lock{}, err
+		}
+		zipErr := zip.CreateFromDir(zipFile, module.Version{Path: entry.Path, Version: release}, work)
+		closeErr := zipFile.Close()
+		cleanup()
+		if zipErr != nil {
+			return Lock{}, fmt.Errorf("%s: create module zip: %w", entry.Path, zipErr)
+		}
+		if closeErr != nil {
+			return Lock{}, fmt.Errorf("%s: close module zip: %w", entry.Path, closeErr)
+		}
+		sum, err := dirhash.HashZip(zipPath, dirhash.DefaultHash)
+		if err != nil {
+			return Lock{}, fmt.Errorf("%s: hash staged zip: %w", entry.Path, err)
+		}
+		if entry.Path == RootModule {
+			// The root module is intentionally unchecksummed in the lock; its
+			// archive is still staged and will be verified by the consumer's
+			// fresh-cache download against .ziphash.
+			continue
+		}
+		if sum != entry.Sum {
+			return Lock{}, fmt.Errorf("%s: staged archive sum %s != lock sum %s", entry.Path, sum, entry.Sum)
+		}
+	}
+	return lock, nil
+}
+
+func proxyTime(root string) string {
+	out, err := exec.Command("git", "-C", root, "log", "-1", "--format=%cI").Output()
+	if err == nil {
+		if raw := strings.TrimSpace(string(out)); raw != "" {
+			if t, parseErr := time.Parse(time.RFC3339, raw); parseErr == nil {
+				return t.UTC().Format(time.RFC3339)
+			}
+		}
+	}
+	return time.Now().UTC().Format(time.RFC3339)
 }
 
 // Catalog discovers the framework module set: the root and its first-level Go

@@ -1,0 +1,16 @@
+{
+	"Path": "github.com/PithomLabs/miniapp-studio",
+	"Version": "v0.2.10",
+	"Info": "/tmp/v0210-compat.Tns8lS/modcache/cache/download/github.com/!pithom!labs/miniapp-studio/@v/v0.2.10.info",
+	"GoMod": "/tmp/v0210-compat.Tns8lS/modcache/cache/download/github.com/!pithom!labs/miniapp-studio/@v/v0.2.10.mod",
+	"Zip": "/tmp/v0210-compat.Tns8lS/modcache/cache/download/github.com/!pithom!labs/miniapp-studio/@v/v0.2.10.zip",
+	"Dir": "/tmp/v0210-compat.Tns8lS/modcache/github.com/!pithom!labs/miniapp-studio@v0.2.10",
+	"Sum": "h1:w3p3zSXq3puYwfbBym4iu5BkA4WWKuQCTqmVPAtKfhU=",
+	"GoModSum": "h1:GuFbX3aTZcS6FP0mzRp1CAFcpWZzYe4m9RNWr3eHNVk=",
+	"Origin": {
+		"VCS": "git",
+		"URL": "https://github.com/PithomLabs/miniapp-studio",
+		"Hash": "bad74433b25cc4e6899310eaa04d5e46a1969428",
+		"Ref": "refs/tags/v0.2.10"
+	}
+}

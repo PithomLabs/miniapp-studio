@@ -3,6 +3,7 @@ package execb
 import (
 	"context"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/PithomLabs/miniapp-studio/runtime/agent"
 	"github.com/PithomLabs/miniapp-studio/runtime/fx"
 	sdk "github.com/PithomLabs/miniapp-studio/sdk"
+	"github.com/PithomLabs/miniapp-studio/wireschema"
 )
 
 type agentReadIn struct {
@@ -39,7 +41,7 @@ func agentDescriptors() map[string]connector.Descriptor {
 	mk := func(id string, effect connector.EffectClass) connector.Descriptor {
 		return connector.Descriptor{
 			ID: id, APIVersion: 1, Purpose: "agent test tool",
-			Roles: []connector.CapRole{connector.CapRole2a}, Grants: "test:agent",
+			Roles: []connector.CapRole{connector.CapRole2b}, Grants: "test:agent",
 			Effect: effect, Outcomes: "ok or denial", Policy: []string{"EX-13"},
 			Verification: "agent_test", Owner: "agent-runtime",
 		}
@@ -71,6 +73,13 @@ func agentCapWorld(t *testing.T) *b1World {
 		t.Fatal(err)
 	}
 	if err := BindAgentToolDescriptors(w.host, agentDescriptors()); err != nil {
+		t.Fatal(err)
+	}
+	if err := BindAgentDefinitions(w.host, []sdk.AgentDefinition{{
+		Name: "job-agent", SystemPrompt: "Use only the tools declared for this agent.",
+		Tools: []string{"test.reader", "test.mailer"}, MaxTurns: 8,
+		MaxToolCalls: 8, MaxOutputTokens: 512,
+	}}); err != nil {
 		t.Fatal(err)
 	}
 	return w
@@ -131,26 +140,52 @@ func TestAgentTurnEffectTool(t *testing.T) {
 		{Calls: []agent.FakeCall{{ID: "c1", Name: "test.mailer", Args: `{"order_id":"o9"}`}}},
 		{Text: "sent"},
 	}, []string{"test.mailer"})
-	grants, err := fx.NewGrantStore(w.pool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := grants.Grant(context.Background(), "ten1", "u1", "op:t.agentjob", "t.verb"); err != nil {
-		t.Fatal(err)
-	}
 	before := w.hits.Load()
 	perm := authz.Permission{Subject: "u1", Object: "op:t.agentjob", Operation: "t.verb"}
 	if err := w.host.Invoke(context.Background(), "t.agentjob", "ten1", "u1", perm, verbIn{ID: "e1"}); err != nil {
 		t.Fatal(err)
 	}
-	if *runErr != nil {
-		t.Fatalf("agent turn: %v", *runErr)
+	if *runErr == nil || !strings.Contains((*runErr).Error(), "record-once replay") {
+		t.Fatalf("agent turn error = %v, want record-once refusal", *runErr)
 	}
-	if len((*res).ToolCalls) != 1 || (*res).ToolCalls[0].Routed != "durable" {
-		t.Fatalf("effect not durable-routed: %+v", *res)
+	if len((*res).ToolCalls) != 0 {
+		t.Fatalf("refused turn recorded tool calls: %+v", *res)
 	}
-	if w.hits.Load() != before+1 {
-		t.Fatalf("provider hits %d, want %d", w.hits.Load(), before+1)
+	if w.hits.Load() != before {
+		t.Fatalf("provider hits %d, want no effect execution", w.hits.Load())
+	}
+}
+
+func TestRetryableAgentTurnRefusesDurableToolBeforeModelGeneration(t *testing.T) {
+	var modelBuilds atomic.Int32
+	shape, err := wireschema.OfV2(reflect.TypeOf(agentReadIn{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &Host{
+		agentDefs: map[string]sdk.AgentDefinition{
+			"job-agent": {Name: "job-agent", SystemPrompt: "system", Tools: []string{"test.reader", "test.mailer"}},
+		},
+		agentDescs: agentDescriptors(),
+		agentSchemas: map[string]wireschema.SchemaV2{
+			"test.reader": shape, "test.mailer": shape,
+		},
+		agentModel: func(context.Context) (agent.Model, error) {
+			modelBuilds.Add(1)
+			return agent.NewFakeModel(agent.FakeStep{Text: "unexpected generation"}), nil
+		},
+	}
+	turn, _ := h.agentHookFuncs(context.Background(), "op", "tenant", "principal", authz.Permission{}, boundHandler{
+		spec: anySpec{uses: []sdk.CapabilityRef{{ID: "test.reader"}, {ID: "test.mailer"}}},
+	}, "key", nil)
+	_, err = turn("agent-site", sdk.AgentRequest{
+		Agent: "job-agent", Input: "send it", Tools: []string{"test.mailer"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "record-once replay") {
+		t.Fatalf("turn error = %v, want record-once durable-tool refusal", err)
+	}
+	if got := modelBuilds.Load(); got != 0 {
+		t.Fatalf("model built %d times, want refusal before generation", got)
 	}
 }
 
@@ -169,17 +204,18 @@ func TestAgentTurnUnknownToolDenied(t *testing.T) {
 	}
 }
 
-func TestAgentTurnEffectWithoutGrantFailsClosed(t *testing.T) {
+func TestAgentTurnEffectWithoutGrantIsRefusedBeforeGeneration(t *testing.T) {
 	w, _, runErr := agentJobWorld(t, []agent.FakeStep{
 		{Calls: []agent.FakeCall{{ID: "c1", Name: "test.mailer", Args: `{"order_id":"o9"}`}}},
 		{Text: "unreached"},
 	}, []string{"test.mailer"})
-	// No grantFx: authorization must fail before the provider.
+	// Even with no effect grant, the retry-safety gate fails before model
+	// construction or any provider/effect execution.
 	before := w.hits.Load()
 	perm := authz.Permission{Subject: "u1", Object: "op:t.agentjob", Operation: "t.verb"}
 	_ = w.host.Invoke(context.Background(), "t.agentjob", "ten1", "u1", perm, verbIn{ID: "g1"})
-	if *runErr == nil {
-		t.Fatal("ungranted effect tool succeeded")
+	if *runErr == nil || !strings.Contains((*runErr).Error(), "record-once replay") {
+		t.Fatalf("effect turn error = %v, want retry-safe refusal", *runErr)
 	}
 	if w.hits.Load() != before {
 		t.Fatal("ungranted turn reached the provider")
@@ -204,7 +240,7 @@ func TestAgentTurnRefusedInFlow(t *testing.T) {
 }
 
 func TestBindAgentToolDescriptorsValidation(t *testing.T) {
-	w := newB1World(t)
+	w := agentCapWorld(t)
 	if err := BindAgentToolDescriptors(w.host, agentDescriptors()); err != nil {
 		t.Fatal(err)
 	}
@@ -216,5 +252,79 @@ func TestBindAgentToolDescriptorsValidation(t *testing.T) {
 	mismatch := map[string]connector.Descriptor{"a": agentDescriptors()["test.reader"]}
 	if err := BindAgentToolDescriptors(w.host, mismatch); err == nil {
 		t.Fatal("key/ID mismatch accepted")
+	}
+	orphan := agentDescriptors()["test.reader"]
+	orphan.ID = "test.orphan"
+	if err := BindAgentToolDescriptors(w.host, map[string]connector.Descriptor{"test.orphan": orphan}); err == nil {
+		t.Fatal("descriptor without a typed capability binding accepted")
+	}
+	if err := BindAgentDefinitions(w.host, []sdk.AgentDefinition{{
+		Name: "unbound-tool", SystemPrompt: "test", Tools: []string{"test.orphan"},
+	}}); err == nil {
+		t.Fatal("agent definition with unbound tool accepted")
+	}
+}
+
+func TestRetrySafeAgentToolsPreservesReadOnlyAndRejectsDurable(t *testing.T) {
+	def := sdk.AgentDefinition{Name: "a", Tools: []string{"test.reader", "test.mailer"}}
+	if err := retrySafeAgentTools(def, []string{"test.reader"}, agentDescriptors()); err != nil {
+		t.Fatalf("read-only tool refused: %v", err)
+	}
+	if err := retrySafeAgentTools(def, []string{"test.mailer"}, agentDescriptors()); err == nil || !strings.Contains(err.Error(), "record-once replay") {
+		t.Fatalf("durable tool error = %v, want record-once refusal", err)
+	}
+	if err := retrySafeAgentTools(def, []string{"test.unknown"}, agentDescriptors()); err == nil {
+		t.Fatal("undeclared tool accepted")
+	}
+}
+
+func TestAgentToolArgsRejectMissingAndNullRequiredFields(t *testing.T) {
+	shape, err := wireschema.OfV2(reflect.TypeOf(struct {
+		Order struct {
+			ID string `json:"id"`
+		} `json:"order"`
+		Amount int `json:"amount"`
+	}{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{`{}`, `{"order":{},"amount":2}`, `{"order":{"id":null},"amount":2}`} {
+		if err := validateAgentToolArgs(shape.Root, raw, "$"); err == nil {
+			t.Errorf("accepted invalid required args %s", raw)
+		}
+	}
+	if err := validateAgentToolArgs(shape.Root, `{"order":{"id":"o1"},"amount":2}`, "$"); err != nil {
+		t.Fatalf("valid args rejected: %v", err)
+	}
+}
+
+func TestAgentToolSchemaRejectsUnrepresentedModifiers(t *testing.T) {
+	for _, node := range []wireschema.NodeV2{
+		{Kind: wireschema.KindString, Nullable: true},
+		{Kind: wireschema.KindNumber, StringNums: true},
+		{Kind: wireschema.KindArray, Len: 2, Fixed: true, Elem: &wireschema.NodeV2{Kind: wireschema.KindString}},
+		{Kind: wireschema.KindArray, Fixed: true, Elem: &wireschema.NodeV2{Kind: wireschema.KindString}},
+	} {
+		if err := validateAgentRequestShape(node); err == nil {
+			t.Errorf("accepted unrepresented node %#v", node)
+		}
+	}
+	optional, err := wireschema.OfV2(reflect.TypeOf(struct {
+		Optional string `json:"optional,omitempty"`
+	}{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validateAgentRequestShape(optional.Root); err == nil || !strings.Contains(err.Error(), "omittable") {
+		t.Fatalf("omitempty request field error = %v", err)
+	}
+	zeroArray, err := wireschema.OfV2(reflect.TypeOf(struct {
+		Zero [0]string `json:"zero"`
+	}{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validateAgentRequestShape(zeroArray.Root); err == nil || !strings.Contains(err.Error(), "fixed") {
+		t.Fatalf("zero-length fixed array error = %v", err)
 	}
 }

@@ -1,0 +1,103 @@
+--- /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.base-runtime.doc.txt	2026-12-26 10:24:29.122370862 +0800
++++ /home/chaschel/Documents/go/worktrees/miniapp-studio-v0.2.11/plans/evidence/v0.2.11/compatibility/compat-v0210-v2.candidate-runtime.doc.txt	2026-12-26 10:24:29.366385511 +0800
+@@ -14,7 +14,8 @@
+ 	DefaultMaxToolCalls = 20
+ 	DefaultTimeout      = 120 * time.Second
+ )
+-    Engine defaults (overridable per request when > 0).
++    Engine defaults. Definitions and requests may lower these values; the SDK
++    ceilings are enforced at construction and turn admission.
+ 
+ const (
+ 	EnvModelAPIKey  = "MODEL_API_KEY"
+@@ -61,18 +62,18 @@
+ 	{
+ 		Name: "anthropic", BaseURLDefault: "", ModelDefault: "claude-3-5-haiku-20241022",
+ 		build: func(ctx context.Context, key, model, baseURL string, timeout time.Duration) (Model, error) {
+-			cfg := &einoclaude.Config{APIKey: key, Model: model}
++			cfg := &einoclaude.Config{APIKey: key, Model: model, RequestTimeout: timeout}
+ 			if baseURL != "" {
+ 				cfg.BaseURL = &baseURL
+ 			}
+-			_ = timeout
+ 			return einoclaude.NewChatModel(ctx, cfg)
+ 		},
+ 	},
+ 	{
+ 		Name: "google", BaseURLDefault: "", ModelDefault: "gemini-2.0-flash",
+-		build: func(ctx context.Context, key, model, _ string, _ time.Duration) (Model, error) {
+-			client, err := genai.NewClient(ctx, &genai.ClientConfig{APIKey: key})
++		build: func(ctx context.Context, key, model, baseURL string, timeout time.Duration) (Model, error) {
++			cfg := googleClientConfig(key, baseURL, timeout)
++			client, err := genai.NewClient(ctx, cfg)
+ 			if err != nil {
+ 				return nil, err
+ 			}
+@@ -110,6 +111,9 @@
+ 	Model       Model
+ 	Tools       ToolExecutor
+ 	Descriptors map[string]connector.Descriptor
++	Agent       sdk.AgentDefinition
++	Schemas     map[string]wireschema.Schema
++	TurnPrefix  string
+ 	Role        connector.CapRole
+ 	Tenant      string
+ 	Principal   string
+@@ -134,6 +138,11 @@
+     connector validation: an unverifiable catalog fails the engine, not the
+     turn.
+ 
++func NewEngineWithToolSchemas(cfg Config, schemas map[string]wireschema.SchemaV2) (*Engine, error)
++    NewEngineWithToolSchemas constructs an engine using the separate, versioned
++    tool-shape representation. The existing Config and Node APIs remain
++    unchanged for source and persisted-wire compatibility.
++
+ func (e *Engine) Turn(ctx context.Context, site string, req sdk.AgentRequest) (sdk.AgentResult, error)
+     Turn runs one bounded turn to completion.
+ 
+@@ -142,9 +151,12 @@
+     emits the terminal done chunk after a nil return.
+ 
+ type ExecContext struct {
+-	Tenant    string
+-	Principal string
+-	Site      string
++	Tenant     string
++	Principal  string
++	Site       string
++	Agent      string
++	CallID     string
++	CallPrefix string
+ }
+     ExecContext carries the trusted invocation identity for one tool call.
+ 
+@@ -193,6 +205,10 @@
+     MODEL_BASE_URL override the provider defaults; MODEL_TIMEOUT (Go duration)
+     bounds OpenAI-compatible API calls.
+ 
++func ChatModelFromEnvModel(ctx context.Context, modelOverride string) (Model, error)
++    ChatModelFromEnvModel builds the host-selected provider with an optional
++    Miniapp-declared model name. Provider and credentials remain operator-owned.
++
+ func OpenAIChatModel(ctx context.Context) (Model, error)
+     OpenAIChatModel builds the default live model from a memory-only env secret.
+     MODEL_API_KEY is required (supplied by the owner's env or the live task's
+@@ -297,11 +313,15 @@
+ 
+ FUNCTIONS
+ 
++func BindAgentDefinitions(h *Host, defs []sdk.AgentDefinition) error
++    BindAgentDefinitions binds the Miniapp-owned agent identity and policy.
++    Each listed tool must already have a valid descriptor and typed binding.
++
+ func BindAgentToolDescriptors(h *Host, descs map[string]connector.Descriptor) error
+     BindAgentToolDescriptors registers the agent-callable tool catalog:
+-    one validated descriptor per tool name. This catalog is separate from the
+-    fx credentialed-send descriptors (G2-03): agent tools gate Role 2a callers,
+-    credentialed sends gate Role 2b dispatch.
++    one validated descriptor per tool name. This catalog is separate from the fx
++    credentialed-send descriptors (G2-03). Agent tools are invoked within this
++    Role 2b executor and must explicitly permit that role.
+ 
+ func BindApproval[I, D, V any](h *Host, op string, b ApprovalBinding[I, D, V]) error
+     BindApproval registers an approval signal (same mirror discipline + binder

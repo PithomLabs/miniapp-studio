@@ -104,8 +104,9 @@ func (r *loadReader) ctx() context.Context {
 
 // readCapability is a bound read-only adapter (type-erased).
 type readCapability struct {
-	decl sdk.CapabilityDeclaration
-	read func(ctx context.Context, conn *fx.Conn, req any) (any, error)
+	decl      sdk.CapabilityDeclaration
+	toolShape wireschema.SchemaV2
+	read      func(ctx context.Context, conn *fx.Conn, req any) (any, error)
 	// decode re-inflates JSON tool args into Req (built generically
 	// at Bind time, mirroring boundHandler.decode for River input).
 	decode func(json.RawMessage) (any, error)
@@ -136,6 +137,13 @@ func BindReadCapability[Req, Resp any](h *Host, cap sdk.ReadCapability[Req, Resp
 	if wireschema.HasOpenNode(rshape) {
 		return fmt.Errorf("execb: response type for %q is not a closed projection (any/map/opaque node)", id)
 	}
+	if _, serr := wireschema.Of(reflect.TypeOf((*Req)(nil)).Elem()); serr != nil {
+		return fmt.Errorf("execb: request shape for %q: %v", id, serr)
+	}
+	toolShape, serr := wireschema.OfV2(reflect.TypeOf((*Req)(nil)).Elem())
+	if serr != nil {
+		return fmt.Errorf("execb: agent tool shape for %q: %v", id, serr)
+	}
 	// Serialize with deployment-generation changes, then apply the policy
 	// before any mutation (all-or-nothing).
 	h.bindMu.Lock()
@@ -144,7 +152,8 @@ func BindReadCapability[Req, Resp any](h *Host, cap sdk.ReadCapability[Req, Resp
 		return err
 	}
 	rc := readCapability{
-		decl: decl,
+		decl:      decl,
+		toolShape: toolShape,
 		read: func(ctx context.Context, c *fx.Conn, req any) (any, error) {
 			typed, ok := req.(Req)
 			if !ok {

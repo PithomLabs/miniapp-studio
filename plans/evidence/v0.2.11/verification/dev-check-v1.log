@@ -1,0 +1,17 @@
+== v0.2.11 dev-check verification (dirty pre-R) ==
+date: 20261226T023447Z
+command: task dev:check
+target_sha: 0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3
+target_tree_state: dirty(worktree-or-untracked)
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
++ task dev:check
+task: [dev:check] test -z "$(gofmt -l .)"
+task: [dev:check] go vet ./...
+task: [dev:check] go build ./...
+task: [dev:check] go -C runtime build ./...
+
+exit=0
+RESULT: PASS

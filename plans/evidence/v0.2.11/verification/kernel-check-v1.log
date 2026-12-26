@@ -1,0 +1,17 @@
+== v0.2.11 kernel-check verification (dirty pre-R) ==
+date: 20261226T023455Z
+command: task kernel:check
+target_sha: 0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3
+target_tree_state: dirty(worktree-or-untracked)
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
++ task kernel:check
+task: [kernel:check] test -z "$(gofmt -l .)"
+task: [kernel:check] go vet ./...
+task: [kernel:check] test -z "$(go list -m all | grep miniapp-studio | grep -v '^github.com/PithomLabs/miniapp-studio/kernel$')" && echo MODULE-BOUNDARY-OK
+MODULE-BOUNDARY-OK
+
+exit=0
+RESULT: PASS

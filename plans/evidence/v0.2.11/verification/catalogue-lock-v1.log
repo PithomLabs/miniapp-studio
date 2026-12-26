@@ -1,0 +1,15 @@
+== v0.2.11 catalogue-lock verification (dirty pre-R) ==
+date: 20261226T023501Z
+command: task release:catalogue-lock
+target_sha: 0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3
+target_tree_state: dirty(worktree-or-untracked)
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
++ task release:catalogue-lock
+task: [release:catalogue-lock] ./scripts/release/catalogue-lock.sh
+catalogue lock: 15/15 intact
+
+exit=0
+RESULT: PASS

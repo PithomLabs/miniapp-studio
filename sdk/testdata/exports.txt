@@ -36,6 +36,21 @@ const (
     Agent roles for conversation messages.
 
 const (
+	MaxAgentTurns            = 100
+	MaxAgentToolCalls        = 100
+	MaxAgentTimeout          = 10 * time.Minute
+	MaxAgentOutputTokens     = 8192
+	DefaultAgentOutputTokens = 2048
+	MaxAgentMessages         = 128
+	MaxAgentMessageBytes     = 64 << 10
+	MaxAgentToolArgsBytes    = 64 << 10
+	MaxAgentPromptBytes      = 256 << 10
+)
+    Agent execution ceilings apply even when an agent definition or request
+    asks for a larger value. Prompt limits are checked before contacting a model
+    provider.
+
+const (
 	AgentChunkText = "text"
 	AgentChunkTool = "tool"
 	AgentChunkDone = "done"
@@ -221,6 +236,9 @@ func TxAs[T any](ctx any, site string, fn func(Writer) (T, error)) (T, error)
 func Unkeyed() any
     Unkeyed marks a read-only Query with no identity needs.
 
+func ValidateAgentDefinition(def AgentDefinition) error
+    ValidateAgentDefinition checks static Miniapp-owned agent policy.
+
 func ValidateCapabilityDeclaration(d CapabilityDeclaration) error
     ValidateCapabilityDeclaration enforces the v3 §11.1–11.3 declaration rules:
     kind required, limits coherent, idempotency/retention matched to the kind,
@@ -264,6 +282,22 @@ type AgentChunk struct {
 }
     AgentChunk is one streamed unit of a turn.
 
+type AgentDefinition struct {
+	Name            string        `json:"name"`
+	SystemPrompt    string        `json:"system_prompt"`
+	Model           string        `json:"model,omitempty"`
+	Tools           []string      `json:"tools"`
+	MaxTurns        int           `json:"max_turns,omitempty"`
+	MaxToolCalls    int           `json:"max_tool_calls,omitempty"`
+	Timeout         time.Duration `json:"timeout,omitempty"`
+	MaxOutputTokens int           `json:"max_output_tokens,omitempty"`
+}
+    AgentDefinition is the Miniapp-owned policy for one runtime agent.
+    The runtime resolves AgentRequest.Agent only against definitions bound by
+    the Host. Model is an optional model name within the host-selected provider;
+    it never selects a provider or credential. Tools is the maximum capability
+    set for the agent. Per-request Tools may narrow this set, never widen it.
+
 type AgentMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
@@ -282,14 +316,15 @@ type AgentRequest struct {
 	Input string `json:"input,omitempty"`
 	// Messages carries prior conversation context (oldest first).
 	Messages []AgentMessage `json:"messages,omitempty"`
-	// Tools names the Layer 2 capabilities the agent may call. Unknown
-	// names fail closed at dispatch.
+	// Tools may narrow the bound agent's capability set. They cannot add
+	// tools that the Miniapp did not declare for this agent.
 	Tools []string `json:"tools,omitempty"`
-	// MaxTurns bounds model generations (<=0 selects the engine default).
+	// MaxTurns may lower the bound agent's generation limit.
 	MaxTurns int `json:"max_turns,omitempty"`
-	// MaxToolCalls bounds tool executions (<=0 selects the default).
+	// MaxToolCalls may lower the bound agent's attempt limit. Denied and
+	// malformed attempts count because the model already spent tokens.
 	MaxToolCalls int `json:"max_tool_calls,omitempty"`
-	// Timeout bounds the turn wall-clock (<=0 selects the default).
+	// Timeout may lower the bound agent's wall-clock limit.
 	Timeout time.Duration `json:"timeout,omitempty"`
 }
     AgentRequest is one bounded agent turn.

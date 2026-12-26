@@ -1,0 +1,20 @@
+== v0.2.11 runtime-test verification (dirty pre-R) ==
+date: 20261226T023912Z
+command: task runtime:test
+target_sha: 0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3
+target_tree_state: dirty(worktree-or-untracked)
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
++ task runtime:test
+task: [runtime:test] test -z "$(gofmt -l .)"
+task: [runtime:test] go vet ./...
+task: [runtime:test] go test -json ./... -count=1 | python3 ../scripts/ci/countcheck.py --label runtime --expect-pass 170 --expect-skip 323 --expect-pkskip 5
+countcheck[runtime]: pass=174 skip=323 pkskip=5 (expected pass=170 skip=323 pkskip=5)
+countcheck[runtime]: COUNT DRIFT (curate the pins or fix the suite)
+countcheck[runtime]: GATE FAILED
+task: Failed to run task "runtime:test": exit status 1
+
+exit=201
+RESULT: FAIL

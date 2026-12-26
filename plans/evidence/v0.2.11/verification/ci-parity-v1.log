@@ -1,0 +1,31 @@
+== v0.2.11 ci-parity verification (dirty pre-R) ==
+date: 20261226T023501Z
+command: task release:gates:ci-parity
+target_sha: 0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3
+target_tree_state: dirty(worktree-or-untracked)
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
++ task release:gates:ci-parity
+task: [release:gates:ci-parity] ./scripts/release/ci-parity.sh
+PASS ci-mirror: fmt == task kernel:test / t1:test fmt legs (+ miniapps-side gofmt for lanes)
+PASS ci-mirror: vet legs
+PASS ci-mirror: build legs
+PASS ci-mirror: unit legs
+PASS ci-mirror: kernel hermetic gate
+PASS ci-mirror: t1 hermetic gate
+PASS ci-mirror: reference Miniapp gate (miniapps-pinned, P1-later)
+PASS ci-mirror: sdk unit gate (M-14)
+PASS ci-mirror: sdk offline gate (M-14)
+PASS ci-mirror: runtime DB suite (M-14)
+PASS ci-mirror: mom-n-pop host suite (miniapps-pinned, M-14)
+PASS ci-mirror: pinned miniapps checkout present for lane legs
+PASS ci-mirror: release hermetic umbrella observed by CI
+PASS ci-mirror: verify job enforces the skip allowlist
+PASS ci-lane: DB lane not invoked in CI
+PASS ci-mirror: policy gate canonical entry
+PASS ci-note: admit-reds note retired
+
+exit=0
+RESULT: PASS

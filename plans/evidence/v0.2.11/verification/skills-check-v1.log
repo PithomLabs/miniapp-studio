@@ -1,0 +1,15 @@
+== v0.2.11 skills-check verification (dirty pre-R) ==
+date: 20261226T023455Z
+command: task skills:check
+target_sha: 0369cb28ad4ae3f795054dfbe95ad85bfa3bedc3
+target_tree_state: dirty(worktree-or-untracked)
+go_version: go version go1.27.3 linux/amd64
+platform: linux/amd64
+goflags: -buildvcs=false
+
++ task skills:check
+task: [skills:check] go run ./policy/cmd/skillsgen -root .
+skills: no drift (generated bindings match canonical sources)
+
+exit=0
+RESULT: PASS

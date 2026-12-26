@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -17,6 +18,37 @@ const (
 	AgentRoleUser      = "user"
 	AgentRoleAssistant = "assistant"
 	AgentRoleTool      = "tool"
+)
+
+// AgentDefinition is the Miniapp-owned policy for one runtime agent. The
+// runtime resolves AgentRequest.Agent only against definitions bound by the
+// Host. Model is an optional model name within the host-selected provider;
+// it never selects a provider or credential. Tools is the maximum capability
+// set for the agent. Per-request Tools may narrow this set, never widen it.
+type AgentDefinition struct {
+	Name            string        `json:"name"`
+	SystemPrompt    string        `json:"system_prompt"`
+	Model           string        `json:"model,omitempty"`
+	Tools           []string      `json:"tools"`
+	MaxTurns        int           `json:"max_turns,omitempty"`
+	MaxToolCalls    int           `json:"max_tool_calls,omitempty"`
+	Timeout         time.Duration `json:"timeout,omitempty"`
+	MaxOutputTokens int           `json:"max_output_tokens,omitempty"`
+}
+
+// Agent execution ceilings apply even when an agent definition or request
+// asks for a larger value. Prompt limits are checked before contacting a
+// model provider.
+const (
+	MaxAgentTurns            = 100
+	MaxAgentToolCalls        = 100
+	MaxAgentTimeout          = 10 * time.Minute
+	MaxAgentOutputTokens     = 8192
+	DefaultAgentOutputTokens = 2048
+	MaxAgentMessages         = 128
+	MaxAgentMessageBytes     = 64 << 10
+	MaxAgentToolArgsBytes    = 64 << 10
+	MaxAgentPromptBytes      = 256 << 10
 )
 
 // Agent chunk kinds for streamed output.
@@ -45,15 +77,43 @@ type AgentRequest struct {
 	Input string `json:"input,omitempty"`
 	// Messages carries prior conversation context (oldest first).
 	Messages []AgentMessage `json:"messages,omitempty"`
-	// Tools names the Layer 2 capabilities the agent may call. Unknown
-	// names fail closed at dispatch.
+	// Tools may narrow the bound agent's capability set. They cannot add
+	// tools that the Miniapp did not declare for this agent.
 	Tools []string `json:"tools,omitempty"`
-	// MaxTurns bounds model generations (<=0 selects the engine default).
+	// MaxTurns may lower the bound agent's generation limit.
 	MaxTurns int `json:"max_turns,omitempty"`
-	// MaxToolCalls bounds tool executions (<=0 selects the default).
+	// MaxToolCalls may lower the bound agent's attempt limit. Denied and
+	// malformed attempts count because the model already spent tokens.
 	MaxToolCalls int `json:"max_tool_calls,omitempty"`
-	// Timeout bounds the turn wall-clock (<=0 selects the default).
+	// Timeout may lower the bound agent's wall-clock limit.
 	Timeout time.Duration `json:"timeout,omitempty"`
+}
+
+// ValidateAgentDefinition checks static Miniapp-owned agent policy.
+func ValidateAgentDefinition(def AgentDefinition) error {
+	if strings.TrimSpace(def.Name) == "" || strings.TrimSpace(def.Name) != def.Name || len(def.Name) > 128 {
+		return fmt.Errorf("sdk: agent definition requires a name")
+	}
+	if strings.TrimSpace(def.SystemPrompt) == "" {
+		return fmt.Errorf("sdk: agent %q requires a system prompt", def.Name)
+	}
+	if len(def.SystemPrompt) > MaxAgentMessageBytes || len(def.Model) > 256 || len(def.Tools) > MaxAgentToolCalls {
+		return fmt.Errorf("sdk: agent %q definition exceeds size bounds", def.Name)
+	}
+	if def.MaxTurns < 0 || def.MaxTurns > MaxAgentTurns ||
+		def.MaxToolCalls < 0 || def.MaxToolCalls > MaxAgentToolCalls ||
+		def.Timeout < 0 || def.Timeout > MaxAgentTimeout ||
+		def.MaxOutputTokens < 0 || def.MaxOutputTokens > MaxAgentOutputTokens {
+		return fmt.Errorf("sdk: agent %q bounds exceed runtime ceilings", def.Name)
+	}
+	seen := make(map[string]bool, len(def.Tools))
+	for _, name := range def.Tools {
+		if strings.TrimSpace(name) == "" || seen[name] {
+			return fmt.Errorf("sdk: agent %q has an empty or duplicate tool name", def.Name)
+		}
+		seen[name] = true
+	}
+	return nil
 }
 
 // AgentToolCall records one mediated tool execution.
@@ -87,17 +147,47 @@ func validateAgentRequest(site string, req AgentRequest) {
 	if req.Agent == "" {
 		panic("sdk: agent turn requires an agent name")
 	}
+	if len(req.Agent) > 128 {
+		panic("sdk: agent name exceeds runtime bound")
+	}
 	if req.Input == "" && len(req.Messages) == 0 {
 		panic("sdk: agent turn requires input or messages")
 	}
 	if req.MaxTurns < 0 || req.MaxToolCalls < 0 || req.Timeout < 0 {
 		panic("sdk: agent turn bounds must be >= 0")
 	}
+	if req.MaxTurns > MaxAgentTurns || req.MaxToolCalls > MaxAgentToolCalls || req.Timeout > MaxAgentTimeout {
+		panic("sdk: agent turn bounds exceed runtime ceilings")
+	}
+	if len(req.Messages) > MaxAgentMessages {
+		panic("sdk: agent message count exceeds runtime bound")
+	}
+	promptBytes := len(req.Input)
+	if len(req.Input) > MaxAgentMessageBytes {
+		panic("sdk: agent input exceeds runtime message bound")
+	}
+	for _, m := range req.Messages {
+		if len(m.Content) > MaxAgentMessageBytes || len(m.ToolCallID) > 256 || len(m.ToolName) > 256 {
+			panic("sdk: agent message field exceeds runtime bound")
+		}
+		promptBytes += len(m.Content) + len(m.ToolCallID) + len(m.ToolName)
+	}
+	if promptBytes > MaxAgentPromptBytes {
+		panic("sdk: agent prompt exceeds runtime byte bound")
+	}
+	for _, name := range req.Tools {
+		if strings.TrimSpace(name) == "" || len(name) > 256 {
+			panic("sdk: agent tool name must not be empty")
+		}
+	}
 	for _, m := range req.Messages {
 		switch m.Role {
 		case AgentRoleSystem, AgentRoleUser, AgentRoleAssistant, AgentRoleTool:
 		default:
 			panic(fmt.Sprintf("sdk: agent message role %q invalid", m.Role))
+		}
+		if m.Role == AgentRoleSystem {
+			panic("sdk: system messages come from the bound agent definition")
 		}
 	}
 }
